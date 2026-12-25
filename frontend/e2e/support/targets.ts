@@ -4,9 +4,10 @@ import { addButton } from './add'
 import { avatarButton } from './avatarMenu'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetPeriod } from '@tally-trace/shared'
+import { actionsButton, openFromList } from './accountPage'
 import { chooseAccount } from './accountSelect'
 import { CARD_ID, DIALOGS, RIDE_ID, openCase, openPage } from './dialogs'
-import { HOUSEHOLD_NOW, household, limitedRecurring, withInstallmentReview, withOnboarding } from './fixtures/household'
+import { HOUSEHOLD_NOW, household, housingLoan, limitedRecurring, withInstallmentReview, withLoan, withOnboarding } from './fixtures/household'
 import type { HouseholdData } from './fixtures/household'
 import type { DialogCase } from './dialogs'
 import { apiRoute, errorRoute, mockApi, queryRoute } from './mockApi'
@@ -63,11 +64,11 @@ async function cardDetail(page: Page): Promise<void> {
   await page.reload()
 }
 
-const cardControl = (testId: string): Target => ({
-  name: `card: ${testId}`,
+const cardControl = (name: string, control: (page: Page) => Locator | Promise<Locator>): Target => ({
+  name: `card: ${name}`,
   reach: async (page) => {
     await cardDetail(page)
-    return page.getByTestId(testId)
+    return control(page)
   },
 })
 
@@ -117,7 +118,6 @@ export const TARGETS: readonly Target[] = [
   closeCross('transaction actions', 'Close actions modal'),
   closeCross('recurring entry form', 'Close allocation modal'),
   closeCross('account form', 'Close account modal'),
-  closeCross('account actions', 'Close account actions modal'),
   closeCross('allocation form', 'Close allocation modal'),
   closeCross('allocation actions', 'Close allocation actions modal'),
   {
@@ -155,27 +155,23 @@ export const TARGETS: readonly Target[] = [
     name: 'active or paused: recurring entry form',
     reach: async (page) => named(await popUp(page, 'recurring entry form'), 'Active'),
   },
-  cardControl('card-statement-dates-edit'),
-  cardControl('card-minimum-edit'),
-  cardControl('card-minimum-clear'),
-  cardControl('card-due-edit'),
-  cardControl('card-due-clear'),
+  cardControl('card-statement-actions', (page) => page.getByTestId('card-statement-actions')),
+  cardControl('statement summary', (page) => page.getByTestId('statement').locator('summary')),
+  cardControl('statement menu items', async (page) => {
+    await page.getByTestId('card-statement-actions').click()
+    return page.getByRole('menuitem')
+  }),
+  cardControl('account-actions', actionsButton),
+  cardControl('account menu items', async (page) => {
+    await actionsButton(page).click()
+    return page.getByRole('menuitem')
+  }),
   {
-    name: 'statement summary',
+    name: 'loan: controls of its payments',
     reach: async (page) => {
-      await openPage(page, '/accounts', 'Accounts')
-      const card = household.accounts.find((a) => a.id === CARD_ID)!
-      await mockApi(page, [
-        apiRoute('GET', `/accounts/${CARD_ID}/statements`, {
-          view: 'full',
-          account_id: CARD_ID,
-          name: card.name,
-          currency: 'PHP',
-          statements: [{ close_date: '2026-02-20', due_date: '2026-03-13', amount_due: 1000, status: 'open', lines: [], incomplete: false }],
-        }),
-      ])
-      await page.getByRole('button', { name: new RegExp(card.name) }).first().click()
-      return page.getByTestId('statement').locator('summary')
+      await openPage(page, '/accounts', 'Accounts', withLoan(household))
+      await openFromList(page, housingLoan.name)
+      return page.getByTestId('account-loan-details').getByRole('button')
     },
   },
   {

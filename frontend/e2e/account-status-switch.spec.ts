@@ -1,13 +1,14 @@
-// STU-896: the account action modal and the Add and Edit form show an account's status as one switch row: the state
-// as the visible label, a helper line and a switch named "Account active". The API is faked in the browser with the
-// shared household fixture; there is no backend.
+// STU-896: the Add and Edit form show an account's status as one switch row: the state as the visible label, a helper
+// line and a switch named "Account active". STU-995: an account's page says the state by its title and changes it from
+// its menu. The API is faked in the browser with the shared household fixture; there is no backend.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
-import type { Account, CardStatements, PaginatedResponse } from '@tally-trace/shared'
-import { accountDetailRoutes, acct, cardStatements, createdAccount, household, mockHousehold, ownerPerms } from './support/fixtures/household'
+import type { Account, PaginatedResponse } from '@tally-trace/shared'
+import { acct, createdAccount, household, mockHousehold, ownerPerms } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { actionsButton, backToList, choicesIn, chooseAction, openFromList, pagesOf } from './support/accountPage'
 import { trackOf } from './support/switch'
 
 const READY_MS = 15_000
@@ -52,12 +53,7 @@ async function openAccounts(page: Page, current: () => Account[], routes: ApiRou
       return { items, total: items.length, has_more: false }
     }),
     apiRoute<{ items: [] }>('GET', '/cards/credit', { items: [] }),
-    ...first
-      .filter((a) => a.account_type === 'credit')
-      .flatMap((a) => [
-        ...accountDetailRoutes(data, a.id),
-        apiRoute<CardStatements>('GET', `/accounts/${a.id}/statements`, { ...cardStatements, account_id: a.id, name: a.name, statements: [] }),
-      ]),
+    ...pagesOf(data, current),
     ...routes,
   ])
   await page.goto('/accounts')
@@ -67,56 +63,50 @@ async function openAccounts(page: Page, current: () => Account[], routes: ApiRou
 
 const cardOf = (scope: Page | Locator, name: string): Locator =>
   scope.locator(`[data-testid="account-card"]:has([data-testid="account-name"]:text-is("${name}"))`)
-const modalOf = (page: Page): Locator => page.locator('.modal-backdrop')
 const switchOf = (scope: Locator): Locator => scope.getByRole('switch', { name: 'Account active' })
 const toggle = (page: Page): Locator => page.getByTestId('accounts-inactive-toggle')
-const openModal = async (page: Page, name: string): Promise<Locator> => {
-  await cardOf(page, name).getByTestId('account-name').click()
-  const modal = modalOf(page)
-  await expect(modal.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
-  return modal
+/** The state on the open account's page. */
+const statusOf = (page: Page): Locator => page.getByTestId('account-detail').getByTestId('account-status')
+const openForm = async (page: Page, name: string): Promise<Locator> => {
+  await openFromList(page, name)
+  await chooseAction(page, 'Edit account')
+  return page.locator('form')
 }
-const closeModal = (page: Page): Promise<void> => modalOf(page).getByRole('button', { name: 'Close account actions modal' }).click()
 
 test.describe('Account status switch', () => {
-  test('modal label shows the state', async ({ page }) => {
+  test('page shows the state', async ({ page }) => {
     await openAccounts(page, () => [payroll, oldPassbook, hsbc])
-    let modal = await openModal(page, 'BPI Payroll')
-    await expect(switchOf(modal)).toBeChecked()
-    await expect(modal.getByTestId('account-status-label')).toHaveText('Active')
-    await expect(modal.getByTestId('account-status-helper')).toHaveText(HELPER_ACTIVE)
-    await expect(modal.getByRole('switch')).toHaveCount(1)
-    for (const gone of ['Mark as inactive', 'Activate account']) await expect(modal.getByText(gone)).toHaveCount(0)
-    await closeModal(page)
+    await openFromList(page, 'BPI Payroll')
+    await expect(statusOf(page)).toHaveText('Active')
+    expect(await choicesIn(page, actionsButton(page))).toContain('Make inactive')
+    // The switch is in the form alone.
+    await expect(page.getByRole('switch')).toHaveCount(0)
+    await backToList(page)
 
     await toggle(page).click()
-    modal = await openModal(page, 'Old passbook')
-    await expect(switchOf(modal)).not.toBeChecked()
-    await expect(modal.getByTestId('account-status-label')).toHaveText('Inactive')
-    await expect(modal.getByTestId('account-status-helper')).toHaveText(HELPER_INACTIVE)
-    for (const gone of ['Mark as inactive', 'Activate account']) await expect(modal.getByText(gone)).toHaveCount(0)
-    await closeModal(page)
+    await openFromList(page, 'Old passbook')
+    await expect(statusOf(page)).toHaveText('Inactive')
+    expect(await choicesIn(page, actionsButton(page))).toContain('Make active')
+    await backToList(page)
 
     // A credit card keeps its statement line, once, with its wording.
-    modal = await openModal(page, 'HSBC Red Mastercard')
-    await expect(modal.getByText(STATEMENT_LINE, { exact: true })).toHaveCount(1)
-    const statusBox = modal.getByRole('heading', { name: 'Status', exact: true }).locator('..')
-    await expect(statusBox.getByText(/^(Active|Inactive)$/)).toHaveCount(0)
-    await expect(statusBox.getByText(STATEMENT_LINE, { exact: true })).toHaveCount(1)
-    await expect(switchOf(modal)).toBeChecked()
+    await openFromList(page, 'HSBC Red Mastercard')
+    await expect(page.getByText(STATEMENT_LINE, { exact: true })).toHaveCount(1)
+    await expect(statusOf(page)).toHaveText('Active')
 
     // The form carries neither old text.
-    await modal.getByRole('button', { name: 'Edit account', exact: true }).click()
-    const form = page.locator('form')
-    await expect(switchOf(form)).toBeVisible()
+    await chooseAction(page, 'Edit account')
+    await expect(switchOf(page.locator('form'))).toBeVisible()
     for (const gone of ['Mark as inactive', 'Activate account']) await expect(page.getByText(gone)).toHaveCount(0)
   })
 
-  test('flip saves once and moves card', async ({ page }) => {
+  test('make inactive saves once and moves card', async ({ page }) => {
     let active = true
     const puts: unknown[] = []
     let release: () => void = () => undefined
-    let held: Promise<void> = Promise.resolve()
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
     await openAccounts(page, () => [{ ...payroll, is_active: active }, savings])
     await page.route(`**/api/v1/accounts/${payroll.id}`, async (route: Route) => {
       if (route.request().method() !== 'PUT') return route.fallback()
@@ -125,147 +115,109 @@ test.describe('Account status switch', () => {
       active = !active
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...payroll, is_active: active }) })
     })
-    const modal = await openModal(page, 'BPI Payroll')
-    const control = switchOf(modal)
+    await openFromList(page, 'BPI Payroll')
 
-    // Click, activated again (click, then Space) while the request is pending: one update, the old state shown.
-    held = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    await trackOf(control).click()
+    // Pressed again while the request is pending: one update, and the page says that it saves.
+    await chooseAction(page, 'Make inactive')
     await expect.poll(() => puts.length).toBe(1)
-    await expect(control).toHaveAttribute('aria-readonly', 'true')
-    // The switch ignores presses while the save is on its way.
-    await trackOf(control).click({ force: true })
-    await page.keyboard.press('Space')
-    await expect(control).toBeChecked()
-    await expect(modal.getByTestId('account-status-label')).toHaveText('Active')
-    expect(puts, 'activations while pending send nothing').toHaveLength(1)
+    await expect(statusOf(page)).toHaveText('Saving…')
+    await actionsButton(page).click()
+    const again = page.getByRole('menuitem', { name: 'Make inactive' })
+    await expect(again).toHaveAttribute('aria-disabled', 'true')
+    await again.click({ force: true })
+    await page.keyboard.press('Escape')
+    expect(puts, 'presses while pending send nothing').toHaveLength(1)
     release()
-    await expect(control).not.toBeChecked()
-    await expect(control).not.toHaveAttribute('aria-readonly', 'true')
-    await expect(modal.getByTestId('account-status-label')).toHaveText('Inactive')
-    await expect(modal.getByTestId('account-status-helper')).toHaveText(HELPER_INACTIVE)
+    await expect(statusOf(page)).toHaveText('Inactive')
     expect(puts).toEqual([{ is_active: false }])
 
-    await closeModal(page)
+    await backToList(page)
     await expect(cardOf(page, 'BPI Payroll')).toHaveCount(0)
     await expect(toggle(page)).toHaveText(/Inactive accounts \(1\)/)
     await toggle(page).click()
     await expect(cardOf(page, 'BPI Payroll').getByTestId('account-status').locator('[data-status-word]')).toHaveText('Inactive')
 
-    // Space, separately: one more update, back to active.
-    held = Promise.resolve()
-    await cardOf(page, 'BPI Payroll').getByTestId('account-name').click()
-    // Tab from the link before the switch, so focus reaches it by keyboard.
-    await modal.getByTestId('view-account-transactions').focus()
-    await page.keyboard.press('Tab')
-    await expect(switchOf(modal)).toBeFocused()
-    await page.keyboard.press('Space')
-    await expect(switchOf(modal)).toBeChecked()
-    await expect(modal.getByTestId('account-status-label')).toHaveText('Active')
+    // By keyboard: one more update, back to active.
+    await openFromList(page, 'BPI Payroll')
+    await actionsButton(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menuitem').first()).toBeFocused()
+    while ((await page.locator(':focus').textContent()) !== 'Make active') await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(statusOf(page)).toHaveText('Active')
     expect(puts).toEqual([{ is_active: false }, { is_active: true }])
   })
 
   test('refused save keeps state', async ({ page }) => {
     const detail = 'Unlink the shared credit limit first'
     await openAccounts(page, () => [payroll, savings], [errorRoute('PUT', `/accounts/${payroll.id}`, 409, detail)])
-    const modal = await openModal(page, 'BPI Payroll')
-    await trackOf(switchOf(modal)).click()
-    await expect(modal.getByRole('alert')).toHaveText(detail)
-    await expect(switchOf(modal)).toBeChecked()
-    await expect(modal.getByTestId('account-status-label')).toHaveText('Active')
-    await closeModal(page)
+    await openFromList(page, 'BPI Payroll')
+    await chooseAction(page, 'Make inactive')
+    await expect(page.getByTestId('account-action-error')).toHaveText(detail)
+    await expect(statusOf(page)).toHaveText('Active')
+    await backToList(page)
     await expect(cardOf(page, 'BPI Payroll')).toBeVisible()
     await expect(page.getByTestId('accounts-inactive')).toHaveCount(0)
   })
 
-  test('viewer sees state without switch', async ({ page }) => {
+  test('viewer sees state without the choice', async ({ page }) => {
     await openAccounts(page, () => [payroll, adminOwned, adminCard, adminCardOff])
-    let modal = await openModal(page, 'Jun savings')
-    await expect(modal.getByTestId('account-status-label')).toHaveText('Active')
-    await expect(modal.getByTestId('account-status-helper')).toHaveText(HELPER_ACTIVE)
-    await expect(modal.getByRole('switch')).toHaveCount(0)
-    await expect(modal.getByRole('button', { name: /Mark as inactive|Activate account/ })).toHaveCount(0)
-    await closeModal(page)
-    // A card the viewer cannot deactivate: the state as text, active and inactive, and its statement line once.
-    modal = await openModal(page, 'Jun card')
-    await expect(modal.getByTestId('account-status-label')).toHaveText('Active')
-    await expect(modal.getByTestId('account-status-helper')).toHaveText(HELPER_ACTIVE)
-    await expect(modal.getByRole('switch')).toHaveCount(0)
-    await expect(modal.getByText(STATEMENT_LINE, { exact: true })).toHaveCount(1)
-    await expect(modal.getByRole('heading', { name: 'Status', exact: true }).locator('..').getByText(/^(Active|Inactive)$/)).toHaveCount(0)
-    await closeModal(page)
-    await toggle(page).click()
-    modal = await openModal(page, 'Jun old card')
-    await expect(modal.getByTestId('account-status-label')).toHaveText('Inactive')
-    await expect(modal.getByTestId('account-status-helper')).toHaveText(HELPER_INACTIVE)
-    await expect(modal.getByRole('switch')).toHaveCount(0)
-    await expect(modal.getByText(STATEMENT_LINE, { exact: true })).toHaveCount(1)
-    await expect(modal.getByRole('heading', { name: 'Status', exact: true }).locator('..').getByText(/^(Active|Inactive)$/)).toHaveCount(0)
+    for (const [name, state, statementLines] of [
+      ['Jun savings', 'Active', 0],
+      // A card the viewer cannot deactivate: the state as text, active and inactive, and its statement line once.
+      ['Jun card', 'Active', 1],
+      ['Jun old card', 'Inactive', 1],
+    ] as const) {
+      if (state === 'Inactive') await toggle(page).click()
+      await openFromList(page, name)
+      await expect(statusOf(page)).toHaveText(state)
+      const choices = await choicesIn(page, actionsButton(page))
+      for (const gone of ['Make inactive', 'Make active', 'Delete account']) expect(choices).not.toContain(gone)
+      await expect(page.getByText(STATEMENT_LINE, { exact: true })).toHaveCount(statementLines)
+      await backToList(page)
+    }
   })
 
-  test('save for a closed modal leaves the open one alone', async ({ page }) => {
+  test('save for an account left behind leaves the open one alone', async ({ page }) => {
     let active = true
+    let savingsActive = true
     let release: () => void = () => undefined
     const held = new Promise<void>((resolve) => {
       release = resolve
     })
-    const puts: Record<number, unknown[]> = { [payroll.id]: [], [savings.id]: [] }
-    await openAccounts(page, () => [{ ...payroll, is_active: active }, savings, oldPassbook], [
-      { method: 'PUT', path: `/accounts/${savings.id}`, body: savings, respond: () => ({ ...savings, is_active: false }) },
+    const puts: unknown[] = []
+    await openAccounts(page, () => [{ ...payroll, is_active: active }, { ...savings, is_active: savingsActive }, oldPassbook], [
+      { method: 'PUT', path: `/accounts/${savings.id}`, body: savings, respond: () => ({ ...savings, is_active: (savingsActive = false) }) },
     ])
     await page.route(`**/api/v1/accounts/${payroll.id}`, async (route: Route) => {
       if (route.request().method() !== 'PUT') return route.fallback()
-      puts[payroll.id].push(route.request().postDataJSON())
+      puts.push(route.request().postDataJSON())
       await held
       active = false
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...payroll, is_active: false }) })
     })
-    // Start a save on A, close its modal, open B before the save settles.
-    const first = await openModal(page, 'BPI Payroll')
-    await trackOf(switchOf(first)).click()
-    await expect.poll(() => puts[payroll.id].length).toBe(1)
-    await closeModal(page)
-    const modal = await openModal(page, 'Metrobank Savings')
-    // B's switch is not locked by A's save.
-    await expect(switchOf(modal)).not.toHaveAttribute('aria-readonly', 'true')
+    // Start a save on A, leave it, open B before the save settles.
+    await openFromList(page, 'BPI Payroll')
+    await chooseAction(page, 'Make inactive')
+    await expect.poll(() => puts.length).toBe(1)
+    await backToList(page)
+    await openFromList(page, 'Metrobank Savings')
+    // B isn't locked by A's save.
+    await expect(statusOf(page)).toHaveText('Active')
+    const reread = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/accounts/')
     release()
-    await expect(toggle(page)).toHaveText(/Inactive accounts \(2\)/)
-    // A settled: B's modal still shows B, with B's state.
-    await expect(modal.getByRole('heading', { level: 2, name: 'Metrobank Savings', exact: true })).toBeVisible()
-    await expect(modal.getByRole('heading', { level: 2, name: 'BPI Payroll', exact: true })).toHaveCount(0)
-    await expect(switchOf(modal)).toBeChecked()
-    await expect(modal.getByTestId('account-status-label')).toHaveText('Active')
-    // B's own switch works and sends its own update.
-    await trackOf(switchOf(modal)).click()
-    await expect(switchOf(modal)).not.toBeChecked()
-    expect(puts[payroll.id]).toEqual([{ is_active: false }])
+    await reread
+    // A settled: the page still shows B, with B's state, and B's own choice sends its own update.
+    await expect(page.getByTestId('account-detail-title')).toHaveText('Metrobank Savings')
+    await expect(statusOf(page)).toHaveText('Active')
+    await chooseAction(page, 'Make inactive')
+    await expect(statusOf(page)).toHaveText('Inactive')
+    expect(puts).toEqual([{ is_active: false }])
+    await backToList(page)
+    await expect(toggle(page)).toHaveText(/Inactive accounts \(3\)/)
   })
 
-  test('focus returns when the modal closes before the save settles', async ({ page }) => {
-    let release: () => void = () => undefined
-    const held = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    let seen = 0
-    await openAccounts(page, () => [payroll, savings, oldPassbook])
-    await page.route(`**/api/v1/accounts/${savings.id}`, async (route: Route) => {
-      if (route.request().method() !== 'PUT') return route.fallback()
-      seen += 1
-      await held
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...savings, is_active: false }) })
-    })
-    const modal = await openModal(page, 'Metrobank Savings')
-    await trackOf(switchOf(modal)).click()
-    await expect.poll(() => seen).toBe(1)
-    await closeModal(page)
-    release()
-    await expect(toggle(page)).toHaveText(/Inactive accounts \(2\)/)
-    await expect(toggle(page)).toBeFocused()
-  })
-
-  test('refusal for a closed modal does not show in the open one', async ({ page }) => {
+  test('refusal for an account left behind does not show on the open one', async ({ page }) => {
     let release: () => void = () => undefined
     const held = new Promise<void>((resolve) => {
       release = resolve
@@ -278,19 +230,18 @@ test.describe('Account status switch', () => {
       await held
       return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ detail: 'Unlink the shared credit limit first' }) })
     })
-    const first = await openModal(page, 'BPI Payroll')
-    await trackOf(switchOf(first)).click()
+    await openFromList(page, 'BPI Payroll')
+    await chooseAction(page, 'Make inactive')
     await expect.poll(() => seen).toBe(1)
-    await closeModal(page)
-    const modal = await openModal(page, 'Metrobank Savings')
+    await backToList(page)
+    await openFromList(page, 'Metrobank Savings')
+    const refused = page.waitForResponse((r) => r.request().method() === 'PUT')
     release()
-    // The refusal settles while B is open: no alert in B, and A is back as it was.
-    await expect.poll(() => page.evaluate(() => document.querySelectorAll('[data-testid="account-action-error"]').length)).toBe(0)
-    await page.waitForTimeout(300)
-    await expect(modal.getByRole('alert')).toHaveCount(0)
-    await expect(modal.getByRole('heading', { level: 2, name: 'Metrobank Savings', exact: true })).toBeVisible()
-    await expect(switchOf(modal)).not.toHaveAttribute('aria-readonly', 'true')
-    await closeModal(page)
+    await refused
+    // The refusal settles while B is open: no alert on B, and A is back as it was.
+    await expect(statusOf(page)).toHaveText('Active')
+    await expect(page.getByTestId('account-detail').getByRole('alert')).toHaveCount(0)
+    await backToList(page)
     await expect(cardOf(page, 'BPI Payroll')).toBeVisible()
   })
 
@@ -299,9 +250,7 @@ test.describe('Account status switch', () => {
     const mock = await openAccounts(page, () => [{ ...payroll, is_active: active }, savings], [
       { method: 'PUT', path: `/accounts/${payroll.id}`, body: payroll, respond: () => ({ ...payroll, is_active: (active = false) }) },
     ])
-    const modal = await openModal(page, 'BPI Payroll')
-    await modal.getByRole('button', { name: 'Edit account', exact: true }).click()
-    const form = page.locator('form')
+    const form = await openForm(page, 'BPI Payroll')
     const control = switchOf(form)
     await expect(control).toBeChecked()
     await expect(form.getByTestId('account-status-label')).toHaveText('Active')
@@ -316,6 +265,8 @@ test.describe('Account status switch', () => {
     await expect.poll(() => mock.bodies('PUT', `/accounts/${payroll.id}`)).toEqual([expect.objectContaining({ is_active: false })])
     // The form closes and the saved state moves the card into the drawer.
     await expect(page.locator('form')).toHaveCount(0)
+    await expect(statusOf(page)).toHaveText('Inactive')
+    await backToList(page)
     await expect(toggle(page)).toHaveText(/Inactive accounts \(1\)/)
     await expect(cardOf(page, 'BPI Payroll')).toHaveCount(0)
     await toggle(page).click()

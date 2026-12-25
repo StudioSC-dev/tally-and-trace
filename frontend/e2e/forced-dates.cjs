@@ -43,6 +43,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const { expandDueCard, useDueCheck, openDueTab, readTab, rowsOf, showRow } = require('./_due_pages.cjs')
 const { gate, waitQuiet } = require('./_smooth.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
+const { openFromAccounts } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -321,12 +322,12 @@ async function markPaidDate(browser) {
   await ctx.close()
 }
 
-/** Opens a loan's actions modal on the Accounts page. */
+/** Opens a loan's page from the Accounts page. */
 async function openLoan(page, name) {
   await page.goto(`${stack.webUrl}/accounts`)
   await page.locator('article').first().waitFor()
   await settle(page)
-  await page.locator('article').filter({ has: page.getByText(name, { exact: true }) }).locator('[role="button"]').first().click()
+  await openFromAccounts(page, name)
   await page.locator('[data-testid="loan-due-dates"]').waitFor()
   await waitQuiet(page)
 }

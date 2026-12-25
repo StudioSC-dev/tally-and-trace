@@ -8,11 +8,15 @@ import {
   householdDialogRoutes,
   householdSaveRoutes,
   householdWishlistRoutes,
+  housingLoan,
   installmentReviewRoutes,
+  loanScheduleRoute,
   mockHousehold,
   withInstallmentReview,
+  withLoan,
 } from './fixtures/household'
 import type { HouseholdData } from './fixtures/household'
+import { actionsButton, chooseAction, openFromList } from './accountPage'
 import { apiRoute, mockApi, queryRoute } from './mockApi'
 import type { ApiMock, ApiRoute } from './mockApi'
 import { accountTrigger, chooseAccount } from './accountSelect'
@@ -125,6 +129,9 @@ export const dialogRoutes = (data: HouseholdData = household): ApiRoute[] => [
   apiRoute<FullBudgetEntry>('GET', `/budget-entries/${REVIEW_PLAN_ID}`, reviewEntry),
   apiRoute<Record<string, never>>('DELETE', `/transactions/${RIDE_ID}`, {}),
   apiRoute<Account>('POST', '/accounts/', CARD, 201),
+  loanScheduleRoute(),
+  apiRoute('POST', `/accounts/${housingLoan.id}/loan-payment`, { id: 990 }, 201),
+  apiRoute('PUT', `/cards/${CARD_ID}/statements/2026-02-20/minimum-due`, {}),
   apiRoute<{ items: DescriptionSuggestion[] }>('GET', '/transactions/description-suggestions', { items: [] }),
   ...data.allocations
     .filter((a) => a.allocation_type === 'budget')
@@ -167,11 +174,13 @@ export interface DialogCase {
   outside: boolean
   /** Goes to where `opener` can be pressed. */
   ready: (page: Page) => Promise<ApiMock>
+  /** The menu button to press first, when `opener` is a choice in a menu. */
+  menu?: (page: Page) => Locator
   /** What opens it. */
   opener: (page: Page) => Locator
   /** What has focus once it is open, or `panel` for the pop-up itself. */
   starts: ((panel: Locator) => Locator) | 'panel'
-  /** What has focus once it is closed, when that isn't the opener. */
+  /** What has focus once it is closed, when that isn't the opener or its menu's button. */
   returns?: (page: Page) => Locator
   /** Set for a form. */
   form?: FormCase
@@ -179,6 +188,9 @@ export interface DialogCase {
 
 const byId = (id: string): string => `[data-testid="${id}"]`
 const close = (panel: Locator): Locator => panel.getByRole('button', { name: /^Close/ }).first()
+
+/** The menu of the card's one closed statement. */
+const statementActions = (page: Page): Locator => page.getByTestId('card-statement-actions').first()
 
 /** A pop-up with no test id of its own, by the heading on it. */
 const titled = (title: string): string => `.modal-backdrop:has(h2:text-is("${title}"))`
@@ -232,8 +244,8 @@ export const DIALOGS: readonly DialogCase[] = [
     outside: false,
     ready: async (page) => {
       const api = await openPage(page, '/accounts', 'Accounts')
-      await page.getByRole('button', { name: new RegExp(CARD.name) }).first().click()
-      await page.getByRole('button', { name: 'Edit account' }).click()
+      await openFromList(page, CARD.name)
+      await chooseAction(page, 'Edit account')
       await page.getByRole('button', { name: 'Show details' }).click()
       await page.locator('label:text-is("Statement closes (day of month)") + select').selectOption('24')
       return api
@@ -249,8 +261,36 @@ export const DIALOGS: readonly DialogCase[] = [
     overlay: byId('statement-dates-overlay'),
     outside: false,
     ready: (page) => openPage(page, `/accounts/${CARD_ID}`, CARD.name),
-    opener: (page) => page.getByTestId('card-statement-dates-edit').first(),
+    menu: statementActions,
+    opener: (page) => page.getByRole('menuitem', { name: 'Edit dates', exact: true }),
     starts: 'panel',
+  },
+  {
+    name: 'statement minimum',
+    source: 'account/StatementFigureDialog.tsx',
+    role: 'dialog',
+    label: 'Enter the minimum',
+    overlay: titled('Enter the minimum'),
+    outside: false,
+    ready: (page) => openPage(page, `/accounts/${CARD_ID}`, CARD.name),
+    menu: statementActions,
+    opener: (page) => page.getByRole('menuitem', { name: 'Enter the minimum', exact: true }),
+    starts: (panel) => panel.getByTestId('card-minimum-input'),
+  },
+  {
+    name: 'loan payment',
+    source: 'account/LoanPaymentDialog.tsx',
+    role: 'dialog',
+    label: 'Record payment',
+    overlay: titled('Record payment'),
+    outside: false,
+    ready: async (page) => {
+      const api = await openPage(page, '/accounts', 'Accounts', withLoan(household))
+      await openFromList(page, housingLoan.name)
+      return api
+    },
+    opener: (page) => page.getByTestId('loan-record-payment'),
+    starts: (panel) => panel.getByTestId('loan-payment-amount'),
   },
   {
     name: 'card payment',
@@ -348,10 +388,11 @@ export const DIALOGS: readonly DialogCase[] = [
     outside: true,
     ready: async (page) => {
       const api = await openPage(page, '/accounts', 'Accounts')
-      await page.getByRole('button', { name: /BPI Payroll/ }).first().click()
+      await openFromList(page, 'BPI Payroll')
       return api
     },
-    opener: (page) => page.getByRole('button', { name: 'Share account' }),
+    menu: actionsButton,
+    opener: (page) => page.getByRole('menuitem', { name: 'Share account', exact: true }),
     starts: 'panel',
   },
   {
@@ -380,7 +421,7 @@ export const DIALOGS: readonly DialogCase[] = [
   },
   {
     name: 'account form',
-    source: 'pages/Accounts.tsx',
+    source: 'accountForm/AccountForm.tsx',
     role: 'dialog',
     label: 'Create account',
     overlay: titled('Create account'),
@@ -450,17 +491,6 @@ export const DIALOGS: readonly DialogCase[] = [
     starts: close,
   },
   {
-    name: 'account actions',
-    source: 'pages/Accounts.tsx',
-    role: 'dialog',
-    label: 'BPI Payroll',
-    overlay: titled('BPI Payroll'),
-    outside: true,
-    ready: (page) => openPage(page, '/accounts', 'Accounts'),
-    opener: (page) => page.getByRole('button', { name: /BPI Payroll/ }).first(),
-    starts: close,
-  },
-  {
     name: 'allocation actions',
     source: 'pages/Allocations.tsx',
     role: 'dialog',
@@ -477,6 +507,7 @@ export const panelOf = (page: Page, d: DialogCase): Locator => page.locator(d.ov
 
 /** Opens the pop-up from its opener and waits until it has read what it shows. */
 export async function openCase(page: Page, d: DialogCase): Promise<Locator> {
+  if (d.menu) await d.menu(page).click()
   await d.opener(page).click()
   const panel = panelOf(page, d)
   await expect(panel).toBeVisible()

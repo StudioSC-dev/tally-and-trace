@@ -5,12 +5,14 @@
 // AC7's text and names check compares each surface with `icons.baseline.json`, recorded once on the PR base, before
 // the icons changed: `ICONS_RECORD=1 pnpm exec playwright test icons -g "icon replacement preserves existing
 // behaviour: .* text and names" --workers=1`. A recording run only writes the baseline; it asserts nothing.
+// STU-995 recorded the Accounts surfaces again: a card on that list is one link, and its actions are on the account's page.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, RegisterResponse } from '@tally-trace/shared'
+import { chooseAction, openFromList } from './support/accountPage'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { addButton, endMoves } from './support/add'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
@@ -278,17 +280,22 @@ const SURFACES: Surface[] = [
     target: (p) => dialogOf(p).getByRole('button', { name: 'Close account modal' }).locator('svg').or(dialogOf(p).getByRole('button', { name: 'Show details' }).locator('svg')),
   },
   {
-    key: 'account actions',
-    page: false,
-    open: (p) => openDialog(p, '/accounts', 'Accounts', (q) => q.getByRole('button', { name: /BPI Payroll/ }).first(), /BPI Payroll/),
-    target: (p) => dialogOf(p).locator('svg'),
+    key: 'account page',
+    page: true,
+    open: async (p) => {
+      await openPage(p, '/accounts', 'Accounts')
+      await openFromList(p, 'BPI Payroll')
+      await settle(p)
+    },
+    target: (p) => p.getByTestId('account-detail').locator('svg'),
   },
   {
     key: 'share account',
     page: false,
     open: async (p) => {
-      await openDialog(p, '/accounts', 'Accounts', (q) => q.getByRole('button', { name: /BPI Payroll/ }).first(), /BPI Payroll/)
-      await dialogOf(p).getByRole('button', { name: 'Share account' }).click()
+      await openPage(p, '/accounts', 'Accounts')
+      await openFromList(p, 'BPI Payroll')
+      await chooseAction(p, 'Share account')
       await expect(p.getByTestId('share-email')).toBeVisible()
       await settle(p)
     },

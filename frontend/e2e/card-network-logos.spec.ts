@@ -1,5 +1,5 @@
 // STU-813: a credit card with a network shows that network's logo beside its name on the Accounts page (cards, group
-// members, the account modal and the account page header), the dashboard's quick balances, the Due card's statement
+// members and the account page header), the dashboard's quick balances, the Due card's statement
 // rows and the Transactions list. The account form picks the network. The API is faked in the browser: the household
 // fixture plus the cards each scenario needs, with the account list and account detail answered from one store.
 import fs from 'node:fs'
@@ -22,6 +22,7 @@ import type {
 } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
 import { a11y } from './support/a11y'
+import { backToList, chooseAction, openFromList } from './support/accountPage'
 import { addButton } from './support/add'
 import { CARD_LOGO_ROOT, CARD_LOGO_SOURCE } from './support/cardLogos'
 import { accountDetailRoutes, acct, cardStatements, household, mockHousehold } from './support/fixtures/household'
@@ -350,7 +351,6 @@ async function openDue(page: Page, world: World): Promise<Api> {
 /** The account card (standalone or a group member) whose name is `name`. */
 const cardOf = (scope: Page | Locator, name: string): Locator =>
   scope.locator(`[data-testid="account-card"]:has([data-testid="account-name"]:text-is("${name}"))`)
-const accountModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ has: page.getByRole('button', { name: 'Close account actions modal' }) })
 const actionsModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
 const tileOfId = (page: Page, id: number): Locator => page.locator(`[data-testid="quick-balance-tile"][data-account-id="${id}"]`)
 const statementRow = (page: Page, id: number): Locator => page.getByTestId('due-panel-due').locator(`[data-testid="due-row"][data-source="statement:${id}"]`)
@@ -385,6 +385,16 @@ async function expectBeside(logo: Locator, name: Locator): Promise<void> {
   if (!l || !n) throw new Error('the logo or the name is not laid out')
   const gap = n.x - (l.x + l.width)
   expect(gap, `the logo ends before the name starts (gap ${gap}px)`).toBeGreaterThanOrEqual(-0.5)
+  expect(gap, `the logo is next to the name (gap ${gap}px)`).toBeLessThanOrEqual(16)
+  expect(l.y < n.y + n.height && n.y < l.y + l.height, 'the logo and the name share a line').toBe(true)
+}
+
+/** `logo` sits after `name`, on its line, next to it: an account's page where there is room (STU-995). */
+async function expectAfter(logo: Locator, name: Locator): Promise<void> {
+  const [l, n] = await Promise.all([logo.boundingBox(), name.boundingBox()])
+  if (!l || !n) throw new Error('the logo or the name is not laid out')
+  const gap = l.x - (n.x + n.width)
+  expect(gap, `the logo starts after the name ends (gap ${gap}px)`).toBeGreaterThanOrEqual(-0.5)
   expect(gap, `the logo is next to the name (gap ${gap}px)`).toBeLessThanOrEqual(16)
   expect(l.y < n.y + n.height && n.y < l.y + l.height, 'the logo and the name share a line').toBe(true)
 }
@@ -453,18 +463,6 @@ const SURFACES: Surface[] = [
     },
   },
   {
-    key: 'account-modal',
-    placement: 'line-end',
-    show: async (page, account) => {
-      await openAccounts(page, surfaces)
-      await cardOf(page, account.name).getByTestId('account-name').click()
-      const scope = accountModal(page)
-      const name = scope.getByRole('heading', { level: 2, name: account.name, exact: true })
-      await expect(name).toBeVisible()
-      return { scope, name }
-    },
-  },
-  {
     key: 'account-detail',
     placement: 'line-end',
     show: async (page, account) => {
@@ -495,12 +493,13 @@ const SURFACES: Surface[] = [
 test.describe('Card network logo shows on every surface', () => {
   for (const network of ['visa', 'mastercard'] as const) {
     for (const surface of SURFACES) {
-      test(`Card network logo shows on every surface: ${network}, ${surface.key}`, async ({ page }) => {
+      test(`Card network logo shows on every surface: ${network}, ${surface.key}`, async ({ page }, testInfo) => {
         const account = surface.cards?.[network] ?? (network === 'visa' ? visa : mastercard)
         const { scope, name } = await surface.show(page, account)
         const logo = await expectLogo(scope, network)
         await expect(name).toContainText(account.name)
-        if (surface.placement === 'line-end') await expectAtLineEnd(logo, name, scope.locator('[data-account-name-line]'))
+        if (surface.key === 'account-detail' && testInfo.project.name === 'desktop') await expectAfter(logo, name)
+        else if (surface.placement === 'line-end') await expectAtLineEnd(logo, name, scope.locator('[data-account-name-line]'))
         else await expectBeside(logo, name)
         await shot(page, `${surface.key}-${network}`)
       })
@@ -540,15 +539,14 @@ test.describe('Card network logo shows on every surface', () => {
 // ─── AC2 ────────────────────────────────────────────────────────────────────────────────────────
 
 test.describe('No logo without a network', () => {
-  test('No logo without a network: Accounts cards and the account modal', async ({ page }) => {
+  test('No logo without a network: Accounts cards and their page', async ({ page }) => {
     await openAccounts(page, surfaces)
     for (const a of [plainCard, savings, payroll, cash]) await expect(logos(cardOf(page, a.name)), `${a.name} has no logo`).toHaveCount(0)
     await expect(cardOf(page, plainCard.name).getByTestId('account-logo-slot'), 'the empty slot takes no room').toBeHidden()
     for (const a of [plainCard, savings]) {
-      await cardOf(page, a.name).getByTestId('account-name').click()
-      await expect(accountModal(page).getByRole('heading', { level: 2, name: a.name, exact: true })).toBeVisible()
-      await expect(logos(accountModal(page)), `${a.name}'s modal has no logo`).toHaveCount(0)
-      await page.getByRole('button', { name: 'Close account actions modal' }).click()
+      await openFromList(page, a.name)
+      await expect(logos(page.getByTestId('account-detail')), `${a.name}'s page has no logo`).toHaveCount(0)
+      await backToList(page)
     }
     await shot(page, 'no-network-accounts')
   })
@@ -836,8 +834,8 @@ async function startCreate(page: Page, name: string, type: Account['account_type
 }
 
 async function startEdit(page: Page, name: string): Promise<void> {
-  await cardOf(page, name).getByTestId('account-name').click()
-  await accountModal(page).getByRole('button', { name: 'Edit account', exact: true }).click()
+  await openFromList(page, name)
+  await chooseAction(page, 'Edit account')
   await expect(accountForm(page)).toBeVisible()
   await expect(accountForm(page).getByPlaceholder('Enter account name')).toHaveValue(name)
 }
@@ -847,8 +845,9 @@ async function submit(page: Page, label: 'Create account' | 'Update account'): P
   await expect(accountForm(page)).toBeHidden()
 }
 
+/** Loads the Accounts page anew. */
 async function reload(page: Page): Promise<void> {
-  await page.reload()
+  await page.goto('/accounts')
   await expect(page.getByTestId('account-card').first()).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
 }
@@ -933,6 +932,7 @@ test.describe('Card network form', () => {
     expect(api.put(savings.id).at(-1)).not.toHaveProperty('card_network')
 
     // Editing a card without touching its network leaves it out.
+    await backToList(page)
     await startEdit(page, visa.name)
     await showCreditDetails(page)
     await expect(networkSelect(page)).toHaveValue('visa')
@@ -1079,14 +1079,6 @@ test.describe('Card logo guards and axe', () => {
 
   const AXE: { key: string; open: (page: Page) => Promise<unknown> }[] = [
     { key: 'accounts', open: (page) => openAccounts(page, surfaces) },
-    {
-      key: 'account modal',
-      open: async (page) => {
-        await openAccounts(page, surfaces)
-        await cardOf(page, visa.name).getByTestId('account-name').click()
-        await expectLogo(accountModal(page), 'visa')
-      },
-    },
     { key: 'account detail', open: (page) => openDetail(page, surfaces, visa) },
     { key: 'dashboard', open: (page) => openDashboard(page, surfaces) },
     { key: 'transactions and Due', open: (page) => openDue(page, surfaces) },
@@ -1148,10 +1140,10 @@ test.describe('Card logos preserve existing account and row behavior', () => {
     for (const a of [mastercard, visa, plainCard]) {
       await expect(cardOf(page, a.name).locator('[data-cell="balance"]'), `${a.name} keeps its stat cells`).toHaveCount(1)
     }
-    // A click on the logo opens the card's modal, as a click anywhere on the card does.
+    // A click on the logo opens the card's page, as a click anywhere on the card does.
     await logos(cardOf(page, visa.name)).click()
-    await expect(accountModal(page).getByRole('heading', { level: 2, name: visa.name, exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Close account actions modal' }).click()
+    await expect(page.getByTestId('account-detail-title')).toHaveText(visa.name)
+    await backToList(page)
     // The account's own transaction list stays logo-free.
     await page.getByTestId(`account-detail-link-${mastercard.id}`).click()
     await expect(page).toHaveURL(new RegExp(`/accounts/${mastercard.id}$`))

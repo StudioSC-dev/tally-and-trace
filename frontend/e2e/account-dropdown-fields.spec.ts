@@ -5,6 +5,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, CardStatements, PaginatedResponse, User, WishlistItem } from '@tally-trace/shared'
+import { chooseAction, openFromList } from './support/accountPage'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import {
   acct,
@@ -104,7 +105,7 @@ test.describe('Loan From account', () => {
     await mockApi(page, [loanScheduleRoute()], { allow: [...householdSaveRoutes(loanWorld), ...householdDialogRoutes(loanWorld)] })
     await page.goto('/accounts')
     await page.waitForLoadState('networkidle')
-    await page.getByRole('button', { name: /Pag-IBIG housing loan/ }).first().click()
+    await openFromList(page, 'Pag-IBIG housing loan')
     await page.getByRole('button', { name: 'Record payment' }).click()
     const form = page.locator('form').filter({ has: page.locator('[data-field="from_account_id"]') })
     await expect(form).toBeVisible()
@@ -123,7 +124,7 @@ test.describe('Loan From account', () => {
     const error = form.getByTestId('field-error-from_account_id')
     await expect(error).toHaveText('Choose an account')
     await expect(trigger).toBeFocused()
-    await expect(trigger).toHaveAttribute('aria-describedby', 'loan-from-error')
+    await expect(trigger).toHaveAttribute('aria-describedby', (await error.getAttribute('id')) ?? 'none')
     await chooseAccount(form, 'from_account_id', 'BPI Payroll')
     await expect(error).toHaveCount(0)
     await listIsAboveAndEscapeClosesOnlyIt(page, page.locator('.modal-backdrop').last(), 'from_account_id')
@@ -205,8 +206,8 @@ test.describe('Account form routing', () => {
     })
     await page.goto('/accounts')
     await page.waitForLoadState('networkidle')
-    await page.getByRole('button', { name: /HSBC Red Mastercard/ }).first().click()
-    await page.getByRole('button', { name: 'Edit account', exact: true }).click()
+    await openFromList(page, 'HSBC Red Mastercard')
+    await chooseAction(page, 'Edit account')
     await page.getByRole('button', { name: 'Show details' }).click()
     const form = page.locator('form').filter({ has: page.locator('[data-field="payment_account_id"]') })
     await expect(form).toBeVisible()
@@ -292,13 +293,13 @@ async function offeredIds(page: Page, scope: Locator, field: string): Promise<nu
 const dollarLoanSchedule: ApiRoute = { ...loanScheduleRoute(), path: '/accounts/610/loan-schedule' }
 const cardStatements = apiRoute<CardStatements>('GET', '/accounts/15/statements', { view: 'full', account_id: 15, name: 'HSBC Red Mastercard', currency: 'PHP', statements: [] })
 
-async function openAccountForm(page: Page, data: HouseholdData, name: RegExp, field: string, details: boolean): Promise<{ api: ApiMock; form: Locator }> {
+async function openAccountForm(page: Page, data: HouseholdData, name: string, field: string, details: boolean): Promise<{ api: ApiMock; form: Locator }> {
   await mockHousehold(page, data)
   const api = await mockApi(page, [loanScheduleRoute()], { allow: [...householdSaveRoutes(data), ...householdDialogRoutes(data), cardStatements, dollarLoanSchedule] })
   await page.goto('/accounts')
   await page.waitForLoadState('networkidle')
-  await page.getByRole('button', { name }).first().click()
-  await page.getByRole('button', { name: 'Edit account', exact: true }).click()
+  await openFromList(page, name)
+  await chooseAction(page, 'Edit account')
   if (details) await page.getByRole('button', { name: 'Show details' }).click()
   const form = page.locator('form').filter({ has: page.locator(`[data-field="${field}"]`) })
   await expect(form).toBeVisible()
@@ -359,7 +360,7 @@ test.describe('AC1 the complete set each field offers', () => {
     await mockApi(page, [loanScheduleRoute()], { allow: [...householdSaveRoutes(mix), ...householdDialogRoutes(mix), dollarLoanSchedule] })
     await page.goto('/accounts')
     await page.waitForLoadState('networkidle')
-    await page.getByRole('button', { name: /Pag-IBIG housing loan/ }).first().click()
+    await openFromList(page, 'Pag-IBIG housing loan')
     await page.getByRole('button', { name: 'Record payment' }).click()
     const form = page.locator('form').filter({ has: page.locator('[data-field="from_account_id"]') })
     await expect(form).toBeVisible()
@@ -376,22 +377,22 @@ test.describe('AC1 the complete set each field offers', () => {
   })
 
   test('Shares credit limit with offers only unlinked active cards with a limit in the same currency', async ({ page }) => {
-    const { form } = await openAccountForm(page, mix, /HSBC Red Mastercard/, 'shares_limit_with_account_id', true)
+    const { form } = await openAccountForm(page, mix, 'HSBC Red Mastercard', 'shares_limit_with_account_id', true)
     expect(await offeredIds(page, form, 'shares_limit_with_account_id')).toEqual([605])
   })
 
   test('Paid from offers the owner own active payers and no card, loan, wallet, shared, inactive or the account itself', async ({ page }) => {
-    const { form } = await openAccountForm(page, mix, /HSBC Red Mastercard/, 'payment_account_id', true)
+    const { form } = await openAccountForm(page, mix, 'HSBC Red Mastercard', 'payment_account_id', true)
     expect(await offeredIds(page, form, 'payment_account_id')).toEqual([11, 12, 602])
   })
 
   test('Overflow to offers the Paid from list without the chosen Paid from account', async ({ page }) => {
-    const { form } = await openAccountForm(page, mix, /HSBC Red Mastercard/, 'payment_account_id', true)
+    const { form } = await openAccountForm(page, mix, 'HSBC Red Mastercard', 'payment_account_id', true)
     expect(await offeredIds(page, form, 'payment_overflow_account_id')).toEqual([12, 602])
   })
 
   test('A loan Paid from offers own active payers in the loan currency and no dollar account', async ({ page }) => {
-    const { form } = await openAccountForm(page, mix, /Pag-IBIG housing loan/, 'payment_account_id', false)
+    const { form } = await openAccountForm(page, mix, 'Pag-IBIG housing loan', 'payment_account_id', false)
     expect(await offeredIds(page, form, 'payment_account_id')).toEqual([11, 12])
   })
 
@@ -447,7 +448,7 @@ test.describe('AC2 disabled states', () => {
 
   test('Shares credit limit with is disabled while another card is linked to this one', async ({ page }) => {
     const linked: HouseholdData = { ...mix, accounts: mix.accounts.map((a) => (a.id === 606 ? { ...a, shares_limit_with_account_id: 15 } : a)) }
-    const { form } = await openAccountForm(page, linked, /HSBC Red Mastercard/, 'shares_limit_with_account_id', true)
+    const { form } = await openAccountForm(page, linked, 'HSBC Red Mastercard', 'shares_limit_with_account_id', true)
     await expect(accountTrigger(form, 'shares_limit_with_account_id')).toBeDisabled()
   })
 
@@ -501,7 +502,7 @@ test.describe('AC2 stored values', () => {
       ...mix,
       accounts: mix.accounts.map((a) => (a.id === 15 ? { ...a, my_role: 'admin' as const, owner_id: 2, owner_name: 'Jun R.', permissions: adminPerms, payment_account_id: 9999 } : a)),
     }
-    const { api, form } = await openAccountForm(page, shared, /HSBC Red Mastercard/, 'payment_account_id', true)
+    const { api, form } = await openAccountForm(page, shared, 'HSBC Red Mastercard', 'payment_account_id', true)
     await expect(accountTrigger(form, 'payment_account_id')).toContainText('Current account')
     expect(await offeredIds(page, form, 'payment_account_id')).toEqual([16])
     await openAccountList(form, 'payment_account_id')
@@ -513,7 +514,7 @@ test.describe('AC2 stored values', () => {
 
   test('Account routing clears a Current account stored target with null', async ({ page }) => {
     const hidden: HouseholdData = { ...mix, accounts: mix.accounts.map((a) => (a.id === 15 ? { ...a, payment_account_id: 9999 } : a)) }
-    const { api, form } = await openAccountForm(page, hidden, /HSBC Red Mastercard/, 'payment_account_id', true)
+    const { api, form } = await openAccountForm(page, hidden, 'HSBC Red Mastercard', 'payment_account_id', true)
     await expect(accountTrigger(form, 'payment_account_id')).toContainText('Current account')
     await openAccountList(form, 'payment_account_id')
     await page.getByRole('option', { name: 'Not set' }).click()
@@ -619,7 +620,7 @@ test.describe('Loan From before the date', () => {
     const api = await mockApi(page, [loanScheduleRoute()], { allow: [...householdSaveRoutes(loanWorld), ...householdDialogRoutes(loanWorld), paymentRoute] })
     await page.goto('/accounts')
     await page.waitForLoadState('networkidle')
-    await page.getByRole('button', { name: /Pag-IBIG housing loan/ }).first().click()
+    await openFromList(page, 'Pag-IBIG housing loan')
     await page.getByRole('button', { name: mode, exact: true }).click()
     const form = page.locator('form').filter({ has: page.locator('[data-field="from_account_id"]') })
     await expect(form).toBeVisible()
@@ -683,7 +684,7 @@ test.describe('Loan From before the date', () => {
 test.describe('Account routing stored values outside the offered list', () => {
   test('Overflow to shows an enabled Current account when Paid from takes its stored account', async ({ page }) => {
     const routed: HouseholdData = { ...mix, accounts: mix.accounts.map((a) => (a.id === 15 ? { ...a, payment_overflow_account_id: 12 } : a)) }
-    const { api, form } = await openAccountForm(page, routed, /HSBC Red Mastercard/, 'payment_account_id', true)
+    const { api, form } = await openAccountForm(page, routed, 'HSBC Red Mastercard', 'payment_account_id', true)
     await expect(shown(form, 'payment_overflow_account_id')).toHaveText('Metrobank Savings')
     await chooseAccount(form, 'payment_account_id', 'Metrobank Savings')
     const overflow = accountTrigger(form, 'payment_overflow_account_id')
@@ -701,7 +702,7 @@ test.describe('Account routing stored values outside the offered list', () => {
 
   test('Overflow to clears that Current account with null', async ({ page }) => {
     const routed: HouseholdData = { ...mix, accounts: mix.accounts.map((a) => (a.id === 15 ? { ...a, payment_overflow_account_id: 12 } : a)) }
-    const { api, form } = await openAccountForm(page, routed, /HSBC Red Mastercard/, 'payment_account_id', true)
+    const { api, form } = await openAccountForm(page, routed, 'HSBC Red Mastercard', 'payment_account_id', true)
     await chooseAccount(form, 'payment_account_id', 'Metrobank Savings')
     await openAccountList(form, 'payment_overflow_account_id')
     await page.getByRole('option', { name: 'Not set' }).click()
@@ -712,7 +713,7 @@ test.describe('Account routing stored values outside the offered list', () => {
 
   test('a loan Paid from in another currency shows an enabled Current account, stays out of an unchanged save and clears with null', async ({ page }) => {
     const dollarPayer: HouseholdData = { ...mix, accounts: mix.accounts.map((a) => (a.id === housingLoan.id ? { ...a, payment_account_id: 602 } : a)) }
-    const { api, form } = await openAccountForm(page, dollarPayer, /Pag-IBIG housing loan/, 'payment_account_id', false)
+    const { api, form } = await openAccountForm(page, dollarPayer, 'Pag-IBIG housing loan', 'payment_account_id', false)
     const trigger = accountTrigger(form, 'payment_account_id')
     await expect(trigger).toBeEnabled()
     await expect(trigger).toContainText('Current account')
@@ -726,7 +727,7 @@ test.describe('Account routing stored values outside the offered list', () => {
 
   test('a loan Paid from in another currency clears with null', async ({ page }) => {
     const dollarPayer: HouseholdData = { ...mix, accounts: mix.accounts.map((a) => (a.id === housingLoan.id ? { ...a, payment_account_id: 602 } : a)) }
-    const { api, form } = await openAccountForm(page, dollarPayer, /Pag-IBIG housing loan/, 'payment_account_id', false)
+    const { api, form } = await openAccountForm(page, dollarPayer, 'Pag-IBIG housing loan', 'payment_account_id', false)
     await openAccountList(form, 'payment_account_id')
     await page.getByRole('option', { name: 'Not set' }).click()
     await form.getByRole('button', { name: 'Update account', exact: true }).click()
@@ -744,7 +745,7 @@ test.describe('The saved value of each pick', () => {
     })
     await page.goto('/accounts')
     await page.waitForLoadState('networkidle')
-    await page.getByRole('button', { name: /Pag-IBIG housing loan/ }).first().click()
+    await openFromList(page, 'Pag-IBIG housing loan')
     await page.getByRole('button', { name: 'Record payment' }).click()
     const form = page.locator('form').filter({ has: page.locator('[data-field="from_account_id"]') })
     await chooseAccount(form, 'from_account_id', 'Metrobank Savings')
@@ -754,7 +755,7 @@ test.describe('The saved value of each pick', () => {
   })
 
   test('Shares credit limit with sends the picked card', async ({ page }) => {
-    const { api, form } = await openAccountForm(page, mix, /HSBC Red Mastercard/, 'shares_limit_with_account_id', true)
+    const { api, form } = await openAccountForm(page, mix, 'HSBC Red Mastercard', 'shares_limit_with_account_id', true)
     await chooseAccount(form, 'shares_limit_with_account_id', 'Visa B')
     await form.getByRole('button', { name: 'Update account', exact: true }).click()
     await expect.poll(() => api.bodies('PUT', '/accounts/15').length).toBe(1)
@@ -762,7 +763,7 @@ test.describe('The saved value of each pick', () => {
   })
 
   test('Account routing Overflow to sends the picked account', async ({ page }) => {
-    const { api, form } = await openAccountForm(page, mix, /HSBC Red Mastercard/, 'payment_overflow_account_id', true)
+    const { api, form } = await openAccountForm(page, mix, 'HSBC Red Mastercard', 'payment_overflow_account_id', true)
     await chooseAccount(form, 'payment_overflow_account_id', 'Metrobank Savings')
     await form.getByRole('button', { name: 'Update account', exact: true }).click()
     await expect.poll(() => api.bodies('PUT', '/accounts/15').length).toBe(1)
@@ -788,7 +789,7 @@ test.describe('The saved value of each pick', () => {
   })
 
   test('a loan Paid from sends the picked account', async ({ page }) => {
-    const { api, form } = await openAccountForm(page, mix, /Pag-IBIG housing loan/, 'payment_account_id', false)
+    const { api, form } = await openAccountForm(page, mix, 'Pag-IBIG housing loan', 'payment_account_id', false)
     await chooseAccount(form, 'payment_account_id', 'Metrobank Savings')
     await form.getByRole('button', { name: 'Update account', exact: true }).click()
     await expect.poll(() => api.bodies('PUT', `/accounts/${housingLoan.id}`).length).toBe(1)
@@ -802,7 +803,7 @@ test.describe('The saved value of each pick', () => {
       ...mix,
       accounts: mix.accounts.map((a) => (a.id === 15 ? { ...a, my_role: 'admin' as const, owner_id: 2, owner_name: 'Jun R.', permissions: adminPerms, payment_account_id: 603 } : a)),
     }
-    const { api, form } = await openAccountForm(page, shared, /HSBC Red Mastercard/, 'payment_account_id', true)
+    const { api, form } = await openAccountForm(page, shared, 'HSBC Red Mastercard', 'payment_account_id', true)
     await expect(accountTrigger(form, 'payment_account_id')).toContainText('Current account')
     expect(await offeredIds(page, form, 'payment_account_id')).toEqual([16])
     const name = form.getByPlaceholder('Enter account name')
@@ -829,7 +830,7 @@ test.describe('Loan From after a refresh', () => {
     // With a tag filter on, routing reads the whole list through a live query, which a save refreshes.
     await page.getByLabel('Filter by tag').selectOption({ label: 'Household' })
     await page.waitForLoadState('networkidle')
-    await page.getByRole('button', { name: /Pag-IBIG housing loan/ }).first().click()
+    await openFromList(page, 'Pag-IBIG housing loan')
     await page.getByRole('button', { name: 'Record payment' }).click()
     const form = page.locator('form').filter({ has: page.locator('[data-field="from_account_id"]') })
     await chooseAccount(form, 'from_account_id', 'Metrobank Savings')

@@ -544,10 +544,8 @@ test('spine is a component class, not a selector shim', async ({ page }) => {
 
 /** The words that are no page's name any more. */
 const OLD_NAMES = /\b(Dashboard|Transactions|Allocations?)\b/
-/** Where they still stand, as the whole line: what an account, a tag or a household holds, and Household's own tabs. */
+/** Where they still stand, as the whole line: what a tag or a household holds, and Household's own tabs. */
 const STAY: Readonly<Record<string, readonly string[]>> = {
-  Accounts: ['Transactions'],
-  'one account': ['Transactions'],
   Household: ['Dashboard', 'Transactions'],
   'a tag': ['Transactions'],
 }
@@ -570,8 +568,6 @@ test('no old page names', async ({ page }, testInfo) => {
     await page.keyboard.press('Escape')
   }
   // The words that stay are still there.
-  await openEveryPage(page, EVERY_PAGE.find((p) => p.name === 'one account') as EveryPage)
-  await expect(page.getByRole('heading', { level: 2, name: 'Transactions', exact: true })).toBeVisible()
   await openEveryPage(page, EVERY_PAGE.find((p) => p.name === 'Household') as EveryPage)
   for (const name of ['Dashboard', 'Transactions']) await expect(page.locator('main').getByRole('button', { name, exact: true }).or(page.locator('main').getByRole('tab', { name, exact: true }))).toBeVisible()
   // The tour, over the pages it opens.

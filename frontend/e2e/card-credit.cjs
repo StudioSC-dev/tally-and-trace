@@ -26,6 +26,7 @@
 //
 // Usage: node frontend/e2e/card-credit.cjs [a|b|c|d|e|f|g|h]
 const { startLocalStack } = require('./_local_stack.cjs')
+const { choicesOnStatement, chooseAction, chooseOnStatement, openFromAccounts, statementLine, statementsReady } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -262,8 +263,9 @@ async function ruleForm(browser) {
   await page.goto(`${stack.webUrl}/accounts`)
   await page.locator('[data-testid^="account-credit-"]').first().waitFor()
   const openForm = async () => {
-    await accountRow(page, cardB.name).locator('[role="button"]').first().click()
-    await page.getByRole('button', { name: 'Edit account' }).click()
+    await page.goto(`${stack.webUrl}/accounts`)
+    await openFromAccounts(page, cardB.name)
+    await chooseAction(page, 'Edit account')
     await page.getByRole('button', { name: 'Show details' }).click()
     await page.locator('[data-testid="minimum-due-preset"]').waitFor()
     await page.locator('[data-testid="minimum-due-preset"] option[value="bdo"]').waitFor({ state: 'attached' })
@@ -377,9 +379,9 @@ async function plannedCharges(browser) {
   check('(g) the dashboard shows the planned charges on their own line',
     (await section.locator('[data-testid="credit-planned"]').textContent({ timeout: 3000 }).catch(() => null))?.trim(), plannedLine)
   await page.goto(`${stack.webUrl}/accounts/${cardD.id}`)
-  await page.locator('[data-testid="card-credit-panel"]').waitFor()
+  await statementsReady(page)
   await settle(page)
-  const panel = page.locator('[data-testid="card-credit-panel"]')
+  const panel = page.locator('[data-testid="account-statements"]')
   check('(g) the account page shows the same line',
     (await panel.locator('[data-testid="credit-planned"]').textContent({ timeout: 3000 }).catch(() => null))?.trim(), plannedLine)
   check('(g) the opening line says what is counted now',
@@ -387,7 +389,12 @@ async function plannedCharges(browser) {
   await ctx.close()
 }
 
-// (h) A statement's printed due date, entered and cleared from the card panel.
+/** A day as the page shows it: "Mar 20", with the year when it isn't this one. */
+const short = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
+  month: 'short', day: 'numeric', ...(day.slice(0, 4) === manilaToday().slice(0, 4) ? {} : { year: 'numeric' }), timeZone: 'UTC',
+})
+
+// (h) A statement's printed due date, entered and cleared from the menu of its line.
 async function printedDue(browser) {
   console.log('\n=== (h) a statement\'s printed due date is entered and cleared from the panel')
   const today = manilaToday()
@@ -407,53 +414,57 @@ async function printedDue(browser) {
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, owner)
   await page.goto(`${stack.webUrl}/accounts/${cardE.id}`)
-  await page.locator('[data-testid="card-credit-panel"]').waitFor()
+  await statementsReady(page)
   await settle(page)
-  const row = page.locator(`[data-testid="card-statement"][data-close="${close}"]`)
+  const row = statementLine(page, close)
+  const dialog = page.locator('[data-testid="card-due-dialog"]')
+  const source = '[data-testid="card-due-source"]'
   const dueText = async (scope) => (await scope.locator('[data-testid="card-due"]').textContent())?.trim()
-  check('(h) the row reads the computed due', await dueText(row), `due ${fmt(statement.computed_due_date)}`)
-  check('(h) with no Clear', await row.locator('[data-testid="card-due-clear"]').count(), 0)
+  check('(h) the row reads the computed due', await dueText(row), `Due ${short(statement.computed_due_date)}`)
+  check('(h) with no Clear', (await choicesOnStatement(page, close)).includes('Clear the due date'), false)
 
   // On the close itself: the server's reason, inline.
-  await row.locator('[data-testid="card-due-edit"]').click()
-  check('(h) the input starts on the shown due', await row.locator('[data-testid="card-due-input"]').inputValue(), statement.due_date)
-  await row.locator('[data-testid="card-due-input"]').fill(close)
+  await chooseOnStatement(page, close, 'Enter the due date')
+  check('(h) the input starts on the shown due', await dialog.locator('[data-testid="card-due-input"]').inputValue(), statement.due_date)
+  await dialog.locator('[data-testid="card-due-input"]').fill(close)
   let saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes(`/cards/${cardE.id}/statements/${close}/due-date`))
-  await row.locator('[data-testid="card-due-save"]').click()
+  await dialog.locator('[data-testid="card-due-save"]').click()
   check('(h) a due on the close is 422', (await saved).status(), 422)
-  check('(h) the reason shows on the row', (await row.locator('[data-testid="card-due-error"]').textContent())?.trim(), 'The due date must be after the close')
+  check('(h) the reason shows in the dialog', (await dialog.locator('[data-testid="card-due-error"]').textContent())?.trim(), 'The due date must be after the close')
 
   // The screen loader takes no input until the refused save has settled.
   await settle(page)
-  await row.locator('[data-testid="card-due-input"]').fill(printed)
-  check('(h) typing clears the reason', await row.locator('[data-testid="card-due-error"]').count(), 0)
+  await dialog.locator('[data-testid="card-due-input"]').fill(printed)
+  check('(h) typing clears the reason', await dialog.locator('[data-testid="card-due-error"]').count(), 0)
   saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes(`/cards/${cardE.id}/statements/${close}/due-date`))
-  await row.locator('[data-testid="card-due-save"]').click()
+  await dialog.locator('[data-testid="card-due-save"]').click()
   check('(h) the save is 200', (await saved).status(), 200)
-  await row.locator('[data-testid="card-due-clear"]').waitFor()
+  await dialog.waitFor({ state: 'detached' })
+  await row.locator(source).waitFor({ state: 'attached' })
   const after = (await detailOf()).statements.find((s) => s.close_date === close)
   check('(h) the API takes the printed due', [after.due_overridden, after.due_date, after.computed_due_date], [true, printed, statement.computed_due_date])
-  check('(h) the row reads it "from your statement"', await dueText(row), `due ${fmt(printed)} (from your statement)`)
-  check('(h) the computed due is in its title', await row.locator('[data-testid="card-due-source"]').getAttribute('title'), `Computed due ${fmt(statement.computed_due_date)}`)
+  check('(h) the row reads the printed due', await dueText(row), `Due ${short(printed)}`)
+  check('(h) and inside it says where that is from', (await row.locator(source).textContent())?.trim(), `· Due date from your statement, usually ${short(statement.computed_due_date)}`)
 
   const removed = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().includes(`/cards/${cardE.id}/statements/${close}/due-date`))
-  await row.locator('[data-testid="card-due-clear"]').click()
+  await chooseOnStatement(page, close, 'Clear the due date')
   check('(h) the clear is 204', (await removed).status(), 204)
-  await row.locator('[data-testid="card-due-clear"]').waitFor({ state: 'detached' })
-  check('(h) the row reads the computed due again', await dueText(row), `due ${fmt(statement.computed_due_date)}`)
+  await row.locator(source).waitFor({ state: 'detached' })
+  check('(h) the row reads the computed due again', await dueText(row), `Due ${short(statement.computed_due_date)}`)
   await settle(page)
 
   // The open cycle takes one the same way.
   const open = before.open_cycle
-  const cycle = page.locator('[data-testid="card-open-cycle"]')
-  check('(h) the open cycle reads its computed due', await dueText(cycle), `due ${fmt(open.computed_due_date)}`)
-  await cycle.locator('[data-testid="card-due-edit"]').click()
-  await cycle.locator('[data-testid="card-due-input"]').fill(addDays(open.computed_due_date, 2))
+  const cycle = statementLine(page, open.close_date)
+  check('(h) the open cycle is the current one', await cycle.locator('[data-testid="statement-current"]').count(), 1)
+  check('(h) the open cycle reads its computed due', await dueText(cycle), `Due ${short(open.computed_due_date)}`)
+  await chooseOnStatement(page, open.close_date, 'Enter the due date')
+  await dialog.locator('[data-testid="card-due-input"]').fill(addDays(open.computed_due_date, 2))
   saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().includes(`/cards/${cardE.id}/statements/${open.close_date}/due-date`))
-  await cycle.locator('[data-testid="card-due-save"]').click()
+  await dialog.locator('[data-testid="card-due-save"]').click()
   check('(h) the open cycle\'s save is 200', (await saved).status(), 200)
-  await cycle.locator('[data-testid="card-due-clear"]').waitFor()
-  check('(h) the open cycle reads it "from your statement"', await dueText(cycle), `due ${fmt(addDays(open.computed_due_date, 2))} (from your statement)`)
+  await cycle.locator(source).waitFor({ state: 'attached' })
+  check('(h) the open cycle reads the printed due', await dueText(cycle), `Due ${short(addDays(open.computed_due_date, 2))}`)
   check('(h) the API agrees', (await detailOf()).open_cycle.due_overridden, true)
   await ctx.close()
 }

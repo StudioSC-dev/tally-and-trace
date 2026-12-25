@@ -4,9 +4,10 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { Account, AccountPermissions, CardCredit, CardStatements, PaginatedResponse } from '@tally-trace/shared'
+import type { Account, AccountPermissions, CardCredit, PaginatedResponse } from '@tally-trace/shared'
 import { a11y } from './support/a11y'
-import { accountDetailRoutes, acct, cardStatements, editorPerms, household, housingLoan, loanScheduleRoute, mockHousehold, ownerPerms, tripTag } from './support/fixtures/household'
+import { actionsButton, backToList, choicesIn, chooseAction, openFromList, pagesOf } from './support/accountPage'
+import { acct, editorPerms, household, housingLoan, loanScheduleRoute, mockHousehold, ownerPerms, tripTag } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
@@ -105,13 +106,7 @@ async function openAccounts(page: Page, world: World): Promise<ApiMock> {
       const limit = Number(q.get('limit') ?? Infinity)
       return pageOf(tag === null ? listed() : listed().filter((a) => a.tags.some((t) => String(t.id) === tag)), limit)
     }),
-    // A card's modal and transactions page read its credit detail and statements.
-    ...world.accounts
-      .filter((a) => a.account_type === 'credit')
-      .flatMap((a) => [
-        ...accountDetailRoutes(data, a.id),
-        apiRoute<CardStatements>('GET', `/accounts/${a.id}/statements`, { ...cardStatements, account_id: a.id, name: a.name, statements: [] }),
-      ]),
+    ...pagesOf(data, listed),
     ...(hasLoan && loan === 'ready' ? [loanScheduleRoute()] : []),
     ...(hasLoan && loan === 'error' ? [errorRoute('GET', schedulePath, 500, 'Loan schedule failed')] : []),
     ...(Array.isArray(credits) ? [apiRoute<{ items: CardCredit[] }>('GET', '/cards/credit', { items: credits })] : []),
@@ -171,10 +166,6 @@ const redTexts = (page: Page): Promise<string[]> =>
     }
     return out
   })
-
-const closeModal = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close account actions modal' }).click()
-
-const modalHeading = (page: Page, name: string): Locator => page.locator('.modal-backdrop').getByRole('heading', { level: 2, name, exact: true })
 
 /** Lists the accounts again (a tag, then All tags), as a later visit would. `GET /cards/credit` is not asked again. */
 async function relist(page: Page, mock: ApiMock): Promise<void> {
@@ -692,10 +683,12 @@ test.describe('Shared-limit groups', () => {
       asked = true
     })
     await cardOf(group, 'BPI Rewards').getByTestId('account-name').click()
-    await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit account', exact: true }).click()
+    await chooseAction(page, 'Edit account')
     const form = page.locator('form')
     await form.getByPlaceholder('Add a description for this account').fill('Online shopping')
     await form.getByRole('button', { name: 'Update account' }).click()
+    await expect(form).toHaveCount(0)
+    await backToList(page)
     await expect(cardOf(group, 'BPI Rewards').getByTestId('account-description')).toHaveText('Online shopping')
     await expect.poll(() => asked).toBe(true)
     await expect(group.getByTestId(`account-credit-pending-${amore.id}`)).toHaveCount(0)
@@ -762,32 +755,26 @@ test.describe('Shared-limit groups', () => {
 })
 
 test.describe('Account card behaviour', () => {
-  test('Standalone and grouped account cards preserve modal and transaction navigation', async ({ page }) => {
-    await openAccounts(page, {
-      accounts: everyType,
-      credits: everyTypeCredit,
-      routes: [payroll, amex].flatMap((a) => accountDetailRoutes({ ...household, accounts: everyType }, a.id)),
-    })
-    for (const name of ['BPI Payroll', 'UnionBank Visa', 'Amex Platinum']) {
-      const card = cardOf(page, name)
-      const opener = card.getByRole('button').first()
-      await card.getByTestId('account-name').click()
-      await expect(modalHeading(page, name), `a click opens ${name}`).toBeVisible()
-      await closeModal(page)
-      for (const key of ['Enter', ' ']) {
-        await opener.focus()
-        await page.keyboard.press(key === ' ' ? 'Space' : key)
-        await expect(modalHeading(page, name), `${key === ' ' ? 'Space' : key} opens ${name}`).toBeVisible()
-        await closeModal(page)
-        await expect(modalHeading(page, name)).toHaveCount(0)
+  test('Standalone and grouped account cards open their page', async ({ page }) => {
+    await openAccounts(page, { accounts: everyType, credits: everyTypeCredit })
+    for (const a of [payroll, unionBank, amex]) {
+      const card = cardOf(page, a.name)
+      const opener = card.getByRole('link')
+      await expect(opener, 'the whole card is one link').toHaveCount(1)
+      await expect(card.getByRole('button')).toHaveCount(0)
+      for (const by of ['name', 'corner', 'Enter'] as const) {
+        if (by === 'name') await card.getByTestId('account-name').click()
+        else if (by === 'corner') await opener.click({ position: { x: 4, y: 4 } })
+        else {
+          await opener.focus()
+          await page.keyboard.press('Enter')
+        }
+        await expect(page).toHaveURL(new RegExp(`/accounts/${a.id}$`))
+        await expect(page.getByRole('heading', { level: 1, name: a.name }), `${by} opens ${a.name}`).toBeVisible()
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        await page.goBack()
+        await expect(opener, 'focus is back on the card').toBeFocused()
       }
-    }
-    for (const a of [payroll, amex]) {
-      await page.getByTestId(`account-detail-link-${a.id}`).click()
-      await expect(page).toHaveURL(new RegExp(`/accounts/${a.id}$`))
-      await expect(page.getByRole('heading', { level: 1, name: a.name })).toBeVisible()
-      await page.goBack()
-      await expect(page.getByTestId('account-card').first()).toBeVisible()
     }
   })
 
@@ -919,42 +906,36 @@ test.describe('Account card behaviour', () => {
       ],
     })
     // Metadata on standalone cards and compact members.
-    await expect(cardOf(page, 'GCash').getByText('Not counted')).toBeVisible()
+    await expect(cardOf(page, 'GCash').getByText('Not in Forecast')).toBeVisible()
     await expect(cardOf(page, 'BDO Joint household').getByTestId('account-role-badge')).toHaveText(/Editor\s*Shared by Jun R\./)
     const member = cardOf(page.getByTestId(`shared-limit-group-${unionBank.id}`), 'Amex Platinum')
     await expect(member.getByTestId('account-description')).toHaveText('Groceries and fuel')
     await expect(member.getByText(tripTag.name)).toBeVisible()
 
-    // The member's modal keeps its contents and actions, and its edit form saves the member.
-    await member.getByTestId('account-name').click()
-    await expect(modalHeading(page, 'Amex Platinum')).toBeVisible()
-    const modal = page.locator('.modal-backdrop')
-    await expect(modal.getByRole('link', { name: 'View transactions' }), 'the modal offers View transactions').toBeVisible()
-    await expect(modal.getByRole('switch', { name: 'Account active' }), 'the modal offers the status switch').toBeVisible()
-    for (const action of ['Edit account', 'Share account', 'Delete account']) {
-      await expect(modal.getByRole('button', { name: action, exact: true }), `the modal offers ${action}`).toBeVisible()
-    }
-    await modal.getByRole('button', { name: 'Edit account', exact: true }).click()
+    // The member's page has its actions, and its edit form saves the member.
+    await openFromList(page, 'Amex Platinum')
+    await expect(page.getByRole('heading', { level: 2, name: 'Activity' })).toBeVisible()
+    expect(await choicesIn(page, actionsButton(page))).toEqual(['Edit account', 'Share account', 'Make inactive', 'Delete account'])
+    await chooseAction(page, 'Edit account')
     const form = page.locator('form')
     await expect(form.locator('input[type="text"]').first()).toHaveValue('Amex Platinum')
     const field = form.getByPlaceholder('Add a description for this account')
     await expect(field).toHaveValue('Groceries and fuel')
     await field.fill(description)
     await form.getByRole('button', { name: 'Update account' }).click()
-    await expect(member.getByTestId('account-description')).toHaveText(description)
+    await expect(page.getByTestId('account-description')).toHaveText(description)
     await expect.poll(() => mock.requests().filter((r) => r.startsWith('PUT ')), 'one update, to the member').toEqual([`PUT /accounts/${amex.id}`])
     await expect.poll(() => mock.bodies('PUT', `/accounts/${amex.id}`)).toEqual([expect.objectContaining({ description })])
+    await backToList(page)
+    await expect(member.getByTestId('account-description')).toHaveText(description)
 
-    // A loan's modal keeps the existing loan summary, not the list's stat cells.
-    await cardOf(page, 'Pag-IBIG housing loan').getByTestId('account-name').click()
-    await expect(modalHeading(page, 'Pag-IBIG housing loan')).toBeVisible()
-    await expect(modal.getByTestId('loan-section')).toHaveCount(0)
-    await expect(modal.locator('[data-cell]')).toHaveCount(0)
-    const summary = modal.locator('dl').filter({ has: page.locator('dt', { hasText: 'Owed' }) })
-    await expect(summary.locator('dt')).toHaveText(['Owed', 'Payments left', 'Next due'])
-    await expect(summary.locator('dd').first()).toHaveText('₱1,180,000.00')
-    await expect(summary.locator('dd').first()).toHaveClass(/text-danger/)
-    await shot(page, 'loan-modal')
+    // A loan's page keeps the three facts its dialog had.
+    await openFromList(page, 'Pag-IBIG housing loan')
+    await expect(page.locator('[data-cell]')).toHaveCount(0)
+    await expect(page.getByTestId('account-balance-label')).toHaveText('Owed')
+    await expect(page.getByTestId('account-detail-balance')).toHaveText('₱1,180,000.00')
+    await expect(page.getByTestId('loan-facts').locator('dt')).toHaveText(['Next due', 'Payments left'])
+    await shot(page, 'loan-page')
   })
 
   test('Accounts layout preserves card metadata and account controls: role badges on compact members', async ({ page }) => {

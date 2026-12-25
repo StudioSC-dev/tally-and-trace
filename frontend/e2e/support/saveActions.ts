@@ -1,6 +1,7 @@
 // STU-1003: the saves, shares and changes of the ticket's table, each with how to reach its button.
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { chooseAction, openFromList } from './accountPage'
 import { chooseAccount, accountTrigger } from './accountSelect'
 import { CARD_ID, openPage } from './dialogs'
 import { household } from './fixtures/household'
@@ -72,10 +73,8 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     path: /\/accounts\/\d+$/,
     open: async (page) => {
       await openPage(page, '/accounts', 'Accounts')
-      const open = async () => {
-        await page.getByRole('button', { name: /BPI Payroll/ }).first().click()
-        await named(page, 'Edit account').click()
-      }
+      await openFromList(page, 'BPI Payroll')
+      const open = () => chooseAction(page, 'Edit account')
       await open()
       const button = () => named(dialog(page), 'Update account')
       return { button: button(), ...(await typed(page.getByPlaceholder('Enter account name'), 'BPI Salary')), reopen: reopening(page, open, button) }
@@ -89,8 +88,8 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     open: async (page) => {
       await openPage(page, '/accounts', 'Accounts')
       const card = household.accounts.find((a) => a.id === CARD_ID)!
-      await page.getByRole('button', { name: new RegExp(card.name) }).first().click()
-      await named(page, 'Edit account').click()
+      await openFromList(page, card.name)
+      await chooseAction(page, 'Edit account')
       await named(page, 'Show details').click()
       await page.locator('label:text-is("Statement closes (day of month)") + select').selectOption('24')
       const field = await typed(page.getByPlaceholder('Enter account name'), 'Everyday card')
@@ -388,8 +387,8 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
 
 async function openShare(page: Page): Promise<void> {
   await openPage(page, '/accounts', 'Accounts')
-  await page.getByRole('button', { name: /BPI Payroll/ }).first().click()
-  await named(page, 'Share account').click()
+  await openFromList(page, 'BPI Payroll')
+  await chooseAction(page, 'Share account')
 }
 
 async function openHousehold(page: Page): Promise<void> {

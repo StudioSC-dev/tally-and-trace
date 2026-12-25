@@ -567,7 +567,14 @@ const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
     await panel.getByRole('button', { name: 'Add', exact: true }).click()
   },
   'transaction actions': (panel) => panel.getByRole('button', { name: 'Mark as not posted', exact: true }).click(),
-  'account actions': (panel) => panel.locator('[role="switch"]').dispatchEvent('click'),
+  'statement minimum': async (panel) => {
+    await panel.getByTestId('card-minimum-input').fill('500')
+    await panel.getByTestId('card-minimum-save').click()
+  },
+  'loan payment': async (panel) => {
+    await chooseAccount(panel, 'from_account_id', 'BPI Payroll')
+    await panel.getByTestId('loan-payment-save').click()
+  },
   'allocation actions': (panel) => panel.getByRole('button', { name: 'Pause allocation', exact: true }).click(),
 }
 

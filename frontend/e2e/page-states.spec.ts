@@ -15,6 +15,7 @@ import { actionProblems, popUpProblems, recordMotion } from './support/pageRules
 import type { ActionRule, DialogRule, MenuRule, RuleCase } from './support/pageRules'
 import { addButton } from './support/add'
 import { withAdd } from './support/addRules'
+import { ACCOUNT_CASES, ACCOUNT_RULES } from './support/accountRules'
 import { SETTINGS_RULES } from './support/settingsRules'
 import { shot } from './support/shot'
 
@@ -110,6 +111,7 @@ const CASES: PageCase[] = [
     },
     figures: null,
   },
+  ...ACCOUNT_CASES,
 ]
 
 const sizeOf = (project: string): { width: number; height: number } => (project === 'phone' ? { width: 360, height: 780 } : { width: 1440, height: 900 })
@@ -187,7 +189,7 @@ test('the checks catch a bad page', async ({ page }) => {
 })
 
 /** Every page's own list, and what Add in the bar brings to all of them. */
-const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES].map(withAdd)
+const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES, ...ACCOUNT_RULES].map(withAdd)
 
 const documentAt = (name: string): string => fs.readFileSync(`../docs/${name}`, 'utf8')
 /** The reasons the document accepts for a menu of more than five. */
@@ -345,10 +347,14 @@ test('the documents hold the rules', () => {
   expect(row(10)).toContain('"Opening…"')
   expect(row(10)).toContain('"Updating..."')
   // What is left is named, not claimed done: these send with no working words yet.
-  for (const name of ['Pause allocation', 'Resume allocation', 'Mark as purchased', 'Skip', 'Get started', 'Archive', 'Unarchive', 'Turn off', 'Switch to manual', 'Turn on autopay', 'Mark as not posted', 'Account active'])
+  for (const name of ['Pause allocation', 'Resume allocation', 'Mark as purchased', 'Skip', 'Get started', 'Archive', 'Unarchive', 'Turn off', 'Mark as not posted'])
     expect(row(10).split('|').at(-2), name).toContain(`"${name}"`)
-  for (const name of ['Transactions', 'Your household', 'Manage household sharing', 'Pin a main account in Settings', 'Manage recurring entries', 'Review or Mark paid them in Installments', 'Link'])
-    expect(row(8).split('|').at(-2), name).toContain(`"${name}"`)
+  for (const name of ['Pin a main account in Settings', 'Manage recurring entries', 'Link']) expect(row(8).split('|').at(-2), name).toContain(`"${name}"`)
+  // What an account's page has put right is gone from the list (STU-995).
+  for (const name of ['Account active', 'Switch to manual', 'Turn on autopay']) expect(row(10), name).not.toContain(name)
+  for (const name of ['Transactions', 'Your household', 'Manage household sharing', 'Review or Mark paid them']) expect(row(8), name).not.toContain(name)
+  expect(row(9)).toContain('"Account actions" has four (Edit account, Share account, Make inactive, Delete account)')
+  expect(row(9)).toContain('a statement\'s has up to five (Edit dates, Enter the due date, Enter the minimum, and Clear for each one entered)')
   expect(principles).toContain('approved all five on 25 December 2026')
   expect(principles, 'rule 7').toContain('paging and changing tab are instant. The entry form moves as it opens and closes, and holds nothing up')
   expect(row(3)).toContain('"Show password" and "Hide password" on sign-up turn into each other')
@@ -386,10 +392,14 @@ test('the documents hold the rules', () => {
   expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
   expect(design).toContain('**Page label:**')
   expect(design).toContain('**`pending`:**')
-  expect(principles).toContain('Settings and Home.')
+  expect(principles).toContain('Settings, Home, and one account as a card, a\nloan and a wallet.')
   expect(design).toContain('## Home\'s lead')
   expect(design).toContain('current\n  liquidity 34px on a phone, 44px from 768px and 56px from 1024px, net worth 24px and 30px')
   expect(design).toContain('"Up ₱84,507 (32%) since Mar 12, 2025"')
   expect(design).toMatch(/`on-spine-ok`, `on-spine-danger`/)
   expect(design).toMatch(/a text button, an icon button, a menu item/)
+  expect(design).toContain('## An account\'s page')
+  expect(design).toContain('**The balance panel** is one panel on `.spine`')
+  expect(design).toContain('| Card or loan | "Owed" ₱6,261.75 | "Owed" ₱0.00 | "Paid ahead" ₱500.00 |')
+  expect(design).toContain('**"Not in Forecast"** marks an account')
 })

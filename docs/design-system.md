@@ -285,18 +285,20 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   artwork (Apache-2.0, licence beside it and served at `/licenses/card-network-logos.txt`),
   never redrawn or recoloured. Each is an image (`role="img"`, named after its network),
   not a Phosphor icon, and shows only beside a credit card's name on the Accounts page
-  (cards, the account dialog and the account page header), Home's quick
+  (cards) and the title of an account's page, Home's quick
   balances, the Due card's statement rows, transaction rows and the account pickers (the
   account dropdown's trigger and rows, before the currency). The icon and colour guards
   exempt this one file and these rendered marks, nothing else. On cards, headers and
-  quick-balance tiles it sits at the right edge of the name's line; on rows it gives its
+  quick-balance tiles it sits at the right edge of the name's line, on an account's page
+  right after the name where there is room; on rows it gives its
   slot to the card's bank logo when the card has one.
 - **Bank logos:** not an exemption. `BankMark` (`frontend/src/components/bankLogo/`)
   shows a bank's or e-wallet's logo as an `<img>` of its pinned file (named after the
   bank, never redrawn or recoloured), contained in a small white tile left of the
   account's name: 72×28 on cards and headers, 44×16 on rows, Due statement rows and
   quick-balance tiles. A cash account shows the Phosphor `Money` icon through `Icon` on
-  the cash tile, named "Cash". The tile colours are the `--logo-tile` and `--cash-tile`
+  the cash tile, named "Cash"; on its own page the type's tile has that icon, and no mark
+  stands beside the name. The tile colours are the `--logo-tile` and `--cash-tile`
   tokens. Each file's source, digests and rights basis are in the module's `NOTICE.md`,
   served at `/licenses/bank-logos.txt`. The icon and colour guards need no exemption.
 
@@ -437,7 +439,8 @@ list, `NAV_TABS`, and only one shows at a time.
 - **Switch (`Switch`):** a setting that is on or off. A checkbox with `role="switch"` in a label with a round track:
   Space turns it, Enter does not. While it saves it is read-only and keeps its focus. The track is 44 by 24px at every
   size. On touch the label around it, which is what is pressed, grows to 44 by 44px.
-- **Menu (`Menu`, `MenuLink`, `MenuAction`):** a button and its list of actions, used by the user menu.
+- **Menu (`Menu`, `MenuLink`, `MenuAction`):** a button and its list of actions, used by the user menu
+  and on an account's page. `iconOnly` is for a button that shows only an icon, which then takes the menu's name.
   It opens on `<body>`, moves with the arrows, closes on Escape or an outside press and gives focus back.
   A choice runs once the menu has closed, so a dialog it opens keeps the focus.
 - **Shared dialog (`Dialog`):** the one pop-up, a panel over the dimmed page, drawn on `<body>`. Every form,
@@ -652,6 +655,37 @@ when it is a year ago; before that the compared day ends the first month on reco
 
 A line shows only while the comparison and the balances on screen give the same figures, and its place is kept while
 there is nothing to say.
+
+## An account's page
+
+One page for every type, in this order: the link back to Accounts, the title line, the balance panel, a card's
+Statements or a loan's Payments, then Activity. The titles of these parts are `text-xl`.
+
+**The title line.** The type as an icon on a tile, the logos and the name (it wraps, and is never cut), then the type's
+name, the currency and the role. Beside them, or under them on a phone: the tags, "Not in Forecast" and the status. The
+actions are one menu, "Account actions", at the right end, and beside the avatar on a phone. It holds only what the
+person may do, and is left out when that is nothing.
+
+**The balance panel** is one panel on `.spine`, as Home's lead is. The balance is the page's leading figure: 34px on a
+phone and 44px from 768px, on one line, smaller when it doesn't fit. What belongs beside it is under it on a phone, with
+a rule between: a card's Available, Limit, how much is used with a bar, and what is held for installments; a loan's Next
+due and Payments left. When one of these can't be read, it says so there and the balance stays.
+
+**The words for a balance:**
+
+| Account | Below zero | Zero | Above zero |
+|---|---|---|---|
+| Card or loan | "Owed" ₱6,261.75 | "Owed" ₱0.00 | "Paid ahead" ₱500.00 |
+| Any other | "Balance" with a minus, in `on-spine-danger` | "Balance" ₱0.00 | "Balance" |
+
+What is owed has no minus and no red: owing on a card is not an error.
+
+**"Not in Forecast"** marks an account whose balance shows but isn't counted. Its page says so under the balance: "Its
+balance isn't counted in Forecast or in the month-end figures."
+
+**A statement** is one line that opens in place on its charges and on what is behind its figures. The current cycle is
+first. Past the sixth closed one, a paid statement with its usual dates waits behind "Show … older". Each line's own
+actions are in its menu.
 
 ## Layout concept
 

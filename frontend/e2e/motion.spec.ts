@@ -251,6 +251,8 @@ const rowRect = (page: Page, id = ACCOUNT_ID): Promise<Rect> =>
     const { left, top, width, height } = el.getBoundingClientRect()
     return { left, top, width, height }
   })
+/** The middle of the row is what is pressed, so it is put clear of the bars first: the press then scrolls nothing. */
+const rowInView = (page: Page, id = ACCOUNT_ID): Promise<void> => rowLink(page, id).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
 const back = (page: Page): Locator => page.getByTestId('account-detail-back')
 /** An in-app move, by address. */
 const go = (page: Page, path: string): Promise<void> => page.evaluate((to) => window.history.pushState({}, '', to), path)
@@ -258,7 +260,7 @@ const scrollY = (page: Page): Promise<number> => page.evaluate(() => Math.round(
 const scrollTo = (page: Page, top: number): Promise<void> => page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), top)
 
 async function openFromRow(page: Page): Promise<Rect> {
-  await rowLink(page).scrollIntoViewIfNeeded()
+  await rowInView(page)
   const rect = await rowRect(page)
   await rowLink(page).click()
   await expect(page.getByTestId('account-detail-title')).toHaveText(ACCOUNT.name)
@@ -998,7 +1000,7 @@ test('account grows from its row', async ({ page }) => {
   await open(page, '/accounts')
   await expectBox(page, 'grows', await openFromRow(page))
 
-  // From the row's own dialog too, and while the account is still loading.
+  // While the account is still loading too.
   await navTab(page, 'Accounts').click()
   await expectNoMove(page, '/accounts')
   let answer = (): void => undefined
@@ -1007,9 +1009,9 @@ test('account grows from its row', async ({ page }) => {
     await held
     await route.fallback()
   })
-  await row(page, 12).getByRole('button').first().click()
+  await rowInView(page, 12)
   const rect = await rowRect(page, 12)
-  await page.getByTestId('view-account-transactions').click()
+  await rowLink(page, 12).click()
   await expect(page.getByTestId('account-loading')).toBeVisible()
   await expectNothingLeft(page)
   answer()
@@ -1054,7 +1056,7 @@ test('back link and browser back shrink it', async ({ page }) => {
 
   // So does a list that no longer shows the row: the closed accounts are folded away again.
   await page.getByTestId('accounts-inactive-toggle').click()
-  await rowLink(page, CLOSED.id).scrollIntoViewIfNeeded()
+  await rowInView(page, CLOSED.id)
   const folded = await rowRect(page, CLOSED.id)
   await rowLink(page, CLOSED.id).click()
   await expectBox(page, 'grows', folded)

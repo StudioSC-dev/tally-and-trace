@@ -1,19 +1,15 @@
 import { Link, getRouteApi } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { isOwnerFull, joinNames, listBounds, manilaToday, pageWindow, parsePositiveId, pendingTargets } from '@tally-trace/shared'
-import type { Account } from '@tally-trace/shared'
-import { AccountRoleBadge } from '../components/AccountRoleBadge'
+import { isOwnerFull, listBounds, manilaToday, pageWindow, parsePositiveId, pendingTargets } from '@tally-trace/shared'
+import { AccountHead } from '../components/account/AccountHead'
+import { AccountOutline } from '../components/account/AccountOutline'
 import { AccountTransactionList } from '../components/AccountTransactionList'
-import { CardCreditPanel } from '../components/CardCreditPanel'
 import { SkeletonRows } from '../components/Loading'
 import { Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { recall, viewKey } from '../store/visitCache'
 import { Pager } from '../components/Pager'
-import { TagChips } from '../components/TagChips'
-import { AccountNetworkMark } from '../components/cardNetwork/CardNetworkMark'
-import { AccountMark } from '../components/bankLogo/BankMark'
 import { TransactionActionsModal } from '../components/transactions/TransactionActionsModal'
 import { TransactionFormModal } from '../components/transactions/TransactionFormModal'
 import { transactionMeta } from '../components/transactions/transactionMeta'
@@ -28,15 +24,13 @@ import {
   useGetAccountQuery,
   useGetAccountsQuery,
   useGetBudgetEntriesQuery,
-  useGetCardCreditQuery,
   useGetCategoriesQuery,
   useGetTransactionsQuery,
 } from '../store/api'
 import type { CurrencyCode, Transaction } from '../store/api'
 import { lastChoices } from '../store/places'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
-import { formatCurrency } from '../utils/currency'
-import { balanceClass, formatBalance } from '../utils/amount'
+import { dayText } from '../utils/calendarDay'
 import { Button } from '../components/Button'
 
 const route = getRouteApi('/accounts_/$accountId')
@@ -44,11 +38,11 @@ const route = getRouteApi('/accounts_/$accountId')
 const PAGE_SIZE = 25
 
 /**
- * One account: its header and balance, and the transactions that touch it (a transfer
- * shows on both of its accounts), newest first, a page at a time. A row opens over the page
- * what Transactions opens for it (STU-894): its edit form when the caller may edit it, else
- * its action modal. A credit card's owner or admin also has its credit panel (statement
- * minimums and Pay).
+ * One account, where everything about it is done (STU-995): its title with its actions, its
+ * balance, a card's statements or a loan's payments, and its activity: the transactions that
+ * touch it (a transfer shows on both of its accounts), newest first, a page at a time. A row
+ * opens over the page what Activity opens for it (STU-894): its edit form when the caller may
+ * edit it, else its action modal.
  */
 export function AccountDetailPage() {
   const { isAuthenticated, isLoading: authLoading, user } = useAuth()
@@ -233,7 +227,7 @@ export function AccountDetailPage() {
   const accountStatus = apiErrorStatus(accountError)
   if (id === null || accountStatus === 404 || accountStatus === 403) {
     return (
-      <div className="max-w-5xl mx-auto px-3 py-6 sm:px-4 lg:px-6 space-y-4">
+      <div className="page">
         <BackLink />
         <div className="card p-6" data-testid="account-not-found">
           <h1 tabIndex={-1} className="text-base font-semibold text-ink focus:outline-hidden">This account doesn&apos;t exist or isn&apos;t shared with you.</h1>
@@ -244,7 +238,7 @@ export function AccountDetailPage() {
 
   if (!account && accountView.phase === 'error') {
     return (
-      <div className="max-w-5xl mx-auto px-3 py-6 sm:px-4 lg:px-6 space-y-4">
+      <div className="page">
         <BackLink />
         <div className="card p-6 space-y-3" role="alert" data-testid="account-error">
           <h1 tabIndex={-1} className="text-sm text-danger focus:outline-hidden">{apiErrorMessage(accountError) || 'Could not load this account.'}</h1>
@@ -258,11 +252,9 @@ export function AccountDetailPage() {
 
   if (!account) {
     return (
-      <div className="max-w-5xl mx-auto px-3 py-6 sm:px-4 lg:px-6 space-y-4">
+      <div className="page">
         <BackLink />
-        <div className="card p-6" data-testid="account-loading">
-          <Outline label="Loading this account" />
-        </div>
+        <AccountOutline />
       </div>
     )
   }
@@ -270,63 +262,20 @@ export function AccountDetailPage() {
   const currency = account.currency as CurrencyCode
 
   return (
-    <div className="max-w-5xl mx-auto px-3 py-6 sm:px-4 lg:px-6 space-y-6" data-testid="account-detail">
-      <div className="space-y-2">
-        <BackLink />
-        {/* The bank logo (or the cash mark) left of the name, a card's network logo at the line's right edge (STU-815). */}
-        <div className="flex min-w-0 items-center gap-3" data-account-name-line>
-          <AccountMark account={account} />
-          <h1 tabIndex={-1} className="min-w-0 break-words text-2xl font-bold text-ink focus:outline-hidden" data-testid="account-detail-title">{account.name}</h1>
-          <AccountNetworkMark account={account} className="ml-auto shrink-0" />
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-body">
-          <span className="capitalize text-sm text-muted">{account.account_type.replace('_', ' ')}</span>
-          <AccountRoleBadge account={account} />
-          {account.is_active === false && (
-            <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1 font-medium text-body">Inactive</span>
-          )}
-          {account.is_spending_wallet && (
-            <span
-              className="inline-flex items-center gap-1 rounded border border-line px-2 py-1 text-muted"
-              title="Spending wallet: shown, but not counted in available cash or projections"
-            >
-              Not counted
-            </span>
-          )}
-          <TagChips tags={account.tags} />
-        </div>
-      </div>
-
-      <RefreshNotice of={[accountView, transactionsView, accountListView, categoriesView]} />
-
-      <div className="card p-4 sm:p-5 space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <p className="text-sm text-muted">Balance ({account.currency})</p>
-          <p
-            className={`text-2xl font-bold ${balanceClass(account.balance)}`}
-            data-testid="account-detail-balance"
-          >
-            {formatBalance(account.balance, currency)}
-          </p>
-        </div>
-        {account.account_type === 'credit' && account.credit_limit != null && (
-          <p className="text-sm text-body">Limit {formatCurrency(account.credit_limit, currency)}</p>
-        )}
-        {account.account_type === 'credit' && account.permissions.can_edit_settings && <SharedLimitLine account={account} manilaDay={manilaDay} />}
-        {account.my_role === 'tag_viewer' && (
-          <p className="rounded border border-line bg-sunken p-3 text-sm text-body" data-testid="tag-viewer-note">
-            {account.owner_name ?? 'Its owner'} shares this account through their Household. You can see its balance and
-            the Household-tagged records on it, read-only.
-          </p>
-        )}
-      </div>
-
-      {account.account_type === 'credit' && account.permissions.can_edit_settings && <CardCreditPanel account={account} />}
+    <div className="page" data-testid="account-detail">
+      {/* By account, so that a save or a dialog of one never shows on another. */}
+      <AccountHead
+        key={account.id}
+        account={account}
+        accounts={accountList?.items ?? []}
+        back={<BackLink />}
+        notice={<RefreshNotice of={[accountView, transactionsView, accountListView, categoriesView]} />}
+      />
 
       <section className="space-y-3" data-testid="account-transactions">
         <div>
-          <h2 ref={headingRef} tabIndex={-1} className="scroll-below-nav text-lg font-semibold text-ink focus:outline-hidden">Transactions</h2>
-          <p className="text-sm text-muted">On or before today, newest first.</p>
+          <h2 ref={headingRef} tabIndex={-1} className="scroll-below-nav text-xl font-semibold text-ink focus:outline-hidden">Activity</h2>
+          <p className="text-sm text-muted">Up to {dayText(manilaDay, manilaDay)}, newest first</p>
         </div>
 
         {!transactions && transactionsView.phase === 'error' ? (
@@ -403,24 +352,5 @@ function BackLink() {
         &larr; Accounts
       </Link>
     </div>
-  )
-}
-
-/**
- * The shared-limit line under the balance: a linked card says whose limit it uses, and a card
- * whose limit others use names them. Reads the card's credit, which the panel below loads too.
- */
-function SharedLimitLine({ account, manilaDay }: { account: Account; manilaDay: string }) {
-  const query = useGetCardCreditQuery({ accountId: account.id, manilaDay }, { refetchOnMountOrArgChange: true })
-  const { data: detail } = useKept(`account:${account.id}:credit:${manilaDay}`, query, {
-    dropPrefix: `account:${account.id}:`,
-    repeats: false,
-  })
-  const names = (detail?.credit?.shared_with ?? []).map((c) => c.name)
-  if (names.length === 0) return null
-  return (
-    <p className="text-sm text-body" data-testid="account-detail-shared-limit">
-      {account.shares_limit_with_account_id != null ? 'Shares limit with' : 'Limit shared with'} {joinNames(names)}
-    </p>
   )
 }

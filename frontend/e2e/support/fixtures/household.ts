@@ -1836,6 +1836,10 @@ export const accountDetailRoutes = (data: HouseholdData, accountId: number): Api
   return [
     apiRoute<Account>('GET', `/accounts/${accountId}`, account),
     apiRoute<CardCreditDetail>('GET', `/cards/${accountId}/credit`, credit),
+    // The page of a card lists its statements (STU-995).
+    ...(account.account_type === 'credit'
+      ? [apiRoute<CardStatements>('GET', `/accounts/${accountId}/statements`, { ...cardStatements, account_id: accountId, name: account.name, statements: [] })]
+      : []),
   ]
 }
 
@@ -1863,7 +1867,8 @@ export const entryOccurrencesRoute = (data: HouseholdData, entryId: number): Api
 /**
  * The lookups the Due card's and Recurring tab's dialogs make when they open, answered from `data`: each full
  * recurring entry (`GET /budget-entries/{id}`, for Mark paid) with the occurrence it was opened for listed as due and
- * unrecorded (`.../occurrences?include=`), and each credit card's detail for Pay (no limit, no closed statements).
+ * unrecorded (`.../occurrences?include=`), each account for its page, and each credit card's detail for Pay and for its
+ * page (no limit, no closed statements).
  */
 export const householdDialogRoutes = (data: HouseholdData): ApiRoute[] => [
   ...data.entries
@@ -1887,7 +1892,7 @@ export const householdDialogRoutes = (data: HouseholdData): ApiRoute[] => [
         }
       }),
     ]),
-  ...data.accounts.filter((a) => a.account_type === 'credit').flatMap((a) => accountDetailRoutes(data, a.id).filter((r) => r.path.endsWith('/credit'))),
+  ...data.accounts.flatMap((a) => accountDetailRoutes(data, a.id).filter((r) => a.account_type === 'credit' || r.path === `/accounts/${a.id}`)),
 ]
 
 /**

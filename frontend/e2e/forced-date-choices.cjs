@@ -31,6 +31,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const { expandDueCard, useDueCheck, openDueTab, rowsOf, showRow } = require('./_due_pages.cjs')
 const { gate, waitQuiet } = require('./_smooth.cjs')
 const { trackNativeDialogs } = require('./_dialogs.cjs')
+const { openFromAccounts } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -381,7 +382,7 @@ async function noChoice(browser) {
   await page.goto(`${stack.webUrl}/accounts`)
   await page.locator('article').first().waitFor()
   await settle(page)
-  await page.locator('article').filter({ has: page.getByText('D Car loan', { exact: true }) }).locator('[role="button"]').first().click()
+  await openFromAccounts(page, 'D Car loan')
   await page.locator('[data-testid="loan-due-dates"]').waitFor()
   await waitQuiet(page)
   const first = page.locator('[data-testid="loan-due-date"]').first()

@@ -14,12 +14,16 @@ import { ChartPieSliceIcon } from '@phosphor-icons/react/dist/csr/ChartPieSlice'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
 import { CircleIcon } from '@phosphor-icons/react/dist/csr/Circle'
+import { CreditCardIcon } from '@phosphor-icons/react/dist/csr/CreditCard'
+import { DeviceMobileIcon } from '@phosphor-icons/react/dist/csr/DeviceMobile'
 import { DotsSixVerticalIcon } from '@phosphor-icons/react/dist/csr/DotsSixVertical'
+import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { EnvelopeIcon } from '@phosphor-icons/react/dist/csr/Envelope'
 import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
 import { EyeSlashIcon } from '@phosphor-icons/react/dist/csr/EyeSlash'
 import { FunnelIcon } from '@phosphor-icons/react/dist/csr/Funnel'
 import { GearIcon } from '@phosphor-icons/react/dist/csr/Gear'
+import { HandCoinsIcon } from '@phosphor-icons/react/dist/csr/HandCoins'
 import { HouseIcon } from '@phosphor-icons/react/dist/csr/House'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
@@ -55,12 +59,14 @@ const ICONS = {
   'caret-left': CaretLeftIcon,
   'caret-right': CaretRightIcon,
   'caret-up': CaretUpIcon,
+  card: CreditCardIcon,
   cash: MoneyIcon,
   check: CheckIcon,
   close: XIcon,
   delete: TrashIcon,
   'drag-handle': DotsSixVerticalIcon,
   down: ArrowDownIcon,
+  'e-wallet': DeviceMobileIcon,
   edit: PencilSimpleIcon,
   error: XCircleIcon,
   'external-link': ArrowUpRightIcon,
@@ -69,6 +75,8 @@ const ICONS = {
   hide: EyeSlashIcon,
   home: HouseIcon,
   info: InfoIcon,
+  loan: HandCoinsIcon,
+  more: DotsThreeIcon,
   overdue: WarningOctagonIcon,
   pause: PauseIcon,
   play: PlayIcon,
