@@ -144,6 +144,33 @@ describe('confirmedOccurrence', () => {
     expect(entryAmountOn({ ...plan, max_occurrences: 0 }, '2027-03-15')).toBe(1500)
     expect(entryAmountOn({ ...plan, max_occurrences: 120 }, '2037-02-15')).toBe(1499.5)
   })
+
+  // The server counts calendar days (`capped_distinct_days`): the 30th and the 31st are one payment in February.
+  it('counts two days a short month merges as one payment', () => {
+    const plan = {
+      ...monthly, cadence: 'semi_monthly' as const, semi_monthly_day_1: 30, semi_monthly_day_2: 31,
+      next_occurrence: '2027-01-30T00:00:00Z', end_mode: 'after_occurrences' as const, final_amount: 900,
+    }
+    const amounts = (count: number, days: string[]) => days.map((d) => entryAmountOn({ ...plan, max_occurrences: count }, d))
+    expect(amounts(3, ['2027-01-30', '2027-01-31', '2027-02-28', '2027-03-30'])).toEqual([1500, 1500, 900, 1500])
+    expect(amounts(4, ['2027-01-31', '2027-02-28', '2027-03-30', '2027-03-31'])).toEqual([1500, 1500, 900, 1500])
+    // Jan 30 and 31, Feb 28, Mar 30 and 31, and Apr 30, which the 31st falls on too.
+    expect(amounts(6, ['2027-03-31', '2027-04-30', '2027-05-30'])).toEqual([1500, 900, 1500])
+    // Five more months merge the two before this one ends.
+    expect(amounts(24, ['2028-02-29', '2028-03-30', '2028-03-31'])).toEqual([1500, 1500, 900])
+  })
+
+  it('starts the count at the next date only when the schedule falls on it', () => {
+    const plan = { ...monthly, cadence: 'semi_monthly' as const, end_mode: 'after_occurrences' as const, max_occurrences: 2, final_amount: 900 }
+    const amounts = (next: string, days: string[]) => days.map((d) => entryAmountOn({ ...plan, next_occurrence: next }, d))
+    // Days 1 and 15: a next date between them is no payment, and one on them is the first.
+    expect(amounts('2027-03-10T00:00:00Z', ['2027-03-10', '2027-03-15', '2027-04-01'])).toEqual([1500, 1500, 900])
+    expect(amounts('2027-03-15T00:00:00Z', ['2027-03-15', '2027-04-01', '2027-04-15'])).toEqual([1500, 900, 1500])
+    // A monthly entry's next date is always its first, whatever its day of the month.
+    expect(entryAmountOn({ ...plan, cadence: 'monthly', anchor_day: 20, next_occurrence: '2027-03-10T00:00:00Z' }, '2027-04-20')).toBe(900)
+    // An end date the entry still has stops the count sooner, as it does on the server.
+    expect(entryAmountOn({ ...plan, cadence: 'monthly', max_occurrences: 6, end_date: '2027-05-20T00:00:00Z', next_occurrence: '2027-03-15T00:00:00Z' }, '2027-05-15')).toBe(900)
+  })
 })
 
 describe('what the form shows and sends', () => {

@@ -109,13 +109,19 @@ const dueDay = (o: ListedOccurrence): string => effectiveDay(o.occurrence_date, 
 
 const FAR = new Date(Date.UTC(9999, 0, 1))
 
-/** The day billed at `final_amount`: the last payment of an entry with a set number of them. The server's `final_occurrence_day`. */
+/**
+ * The day billed at `final_amount`: the last payment of an entry with a set number of them. The server's
+ * `final_occurrence_day`: the count is of calendar days, so two that a short month merges (the 30th and the 31st on
+ * Feb 28) are one payment. `generateOccurrences` counts both, so it is asked for the days alone, and they are counted here.
+ */
 function finalDay(entry: PaidEntry): string | null {
   const count = entry.max_occurrences
   if (entry.final_amount == null || entry.end_mode !== 'after_occurrences' || count == null || count <= 0) return null
-  const days = generateOccurrences({ ...entry, end_date: null }, parseEntryDate(entry.next_occurrence), FAR, count + 1)
-  const last = days[days.length - 1]
-  return last === undefined ? null : entryDay(last)
+  const next = parseEntryDate(entry.next_occurrence)
+  // Every month has one day at least, but the first may be past its last.
+  const listed = generateOccurrences({ ...entry, end_mode: 'on_date', max_occurrences: null }, next, FAR, count + 1)
+  const days = [...new Set(listed.map(entryDay))].slice(0, count)
+  return days[days.length - 1] ?? entryDay(next)
 }
 
 /** What the entry bills on the day, whatever is held for it. The server's `occurrence_amount`. */
