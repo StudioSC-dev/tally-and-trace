@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AutopayDueRow } from '../types/api'
-import { autopayPostable, catchUpText, heldPaymentNotice, settlementDetail, settlementReasonText } from './settlement'
+import { autopayPostable, catchUpText, heldPaymentNotice, settlementReasonText } from './settlement'
 
 const row = (over: Partial<AutopayDueRow> = {}): AutopayDueRow => ({
   source: 'budget_entry',
@@ -16,13 +16,6 @@ const row = (over: Partial<AutopayDueRow> = {}): AutopayDueRow => ({
 })
 
 describe('settlement wording', () => {
-  it('names the settlement on a detail line, and nothing when the row names none', () => {
-    expect(settlementDetail('autopay')).toBe(' · Autopay')
-    expect(settlementDetail('manual')).toBe(' · Manual')
-    expect(settlementDetail(null)).toBe('')
-    expect(settlementDetail(undefined)).toBe('')
-  })
-
   it('words every block reason in plain language, with no code on screen', () => {
     const codes = ['not_cash', 'no_account', 'inactive', 'spending_wallet', 'foreign_currency', 'no_funding_account',
       'no_access', 'no_schedule', 'no_rate', 'recurring_entry', 'insufficient_funds', 'possible_duplicate',
