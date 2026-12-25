@@ -822,7 +822,7 @@ export function DueAndOverdueSection({
     for (const txn of shownTransactions) if (transactionOffer(txn) === 'checking') onCheckTransaction(txn, answer)
   }, [shownTransactions, transactionOffer, onCheckTransaction, answer])
 
-  const toPay = snapshot !== undefined && entries !== undefined ? toPayBy(snapshot, entries, today, mainCurrency) : null
+  const toPay = snapshot !== undefined && entries !== undefined ? toPayBy(snapshot, entries, accountOf, today, mainCurrency) : null
 
   const list = (
     <ul className="divide-y divide-line" data-testid="due-list">
