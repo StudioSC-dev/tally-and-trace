@@ -49,6 +49,8 @@ interface EntrySaveOptions {
   clear: () => void
   /** The server said no: the entry has left the outbox and is the form's again. */
   onRefused: (entry: OutboxEntry) => void
+  /** The server said no to an entry the form no longer holds as it was sent: its toast has it, and the form is the next one's. */
+  onRefusedAfterChange: () => void
   /** Whether anything was changed since the press. */
   changedSince: () => boolean
 }
@@ -94,6 +96,10 @@ export function useEntrySave(options: EntrySaveOptions) {
       }
     } else if (outcome === 'unanswered') {
       show({ ...now, step: 'unanswered', locked: true })
+    } else if (outcome === 'refused' && latest.current.changedSince()) {
+      // The outbox has the only copy of what was sent.
+      letGo()
+      latest.current.onRefusedAfterChange()
     } else if (outcome === 'refused') {
       const entry = store.getState().outbox.entries.find((e) => e.clientId === now.id) as OutboxEntry
       dispatch(outboxActions.editHandled(now.id))

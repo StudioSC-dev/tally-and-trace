@@ -57,9 +57,11 @@ export interface OutboxSliceState extends OutboxState {
   held: string | null
   /** Successes that a form showed itself, by client id: their toast says so without the pulse. */
   answered: string[]
+  /** The entry form stayed open after "Save and add another", and holds something of a next entry that is nowhere else. */
+  nextTyped: boolean
 }
 
-const initialState: OutboxSliceState = { ...emptyOutbox, highlight: null, editRequest: null, latestRequest: null, lockedRows: [], held: null, answered: [] }
+const initialState: OutboxSliceState = { ...emptyOutbox, highlight: null, editRequest: null, latestRequest: null, lockedRows: [], held: null, answered: [], nextTyped: false }
 
 /** Runs a pure rule on a plain copy of the state (the rules build new objects, never drafts). */
 function applyRule(draft: OutboxSliceState, rule: (state: OutboxState) => OutboxState): OutboxSliceState {
@@ -126,6 +128,9 @@ const outboxSlice = createSlice({
     /** The form lets go: the toast takes over with whatever is true by now. */
     released(state, action: PayloadAction<string>) {
       if (state.held === action.payload) state.held = null
+    },
+    nextTyped(state, action: PayloadAction<boolean>) {
+      state.nextTyped = action.payload
     },
     editHandled(state, action: PayloadAction<string>) {
       // The draft is in the form (again): the failed entry is replaced by whatever it saves next.
