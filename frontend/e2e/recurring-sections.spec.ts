@@ -169,6 +169,8 @@ interface OpenOptions {
   credit?: boolean
   /** The household has the housing loan too. */
   loan?: boolean
+  /** Holds every answer about the accounts until it settles. */
+  accounts?: Promise<void>
 }
 
 async function open(page: Page, entries: BudgetEntry[], options: OpenOptions = {}): Promise<Fake> {
@@ -177,6 +179,12 @@ async function open(page: Page, entries: BudgetEntry[], options: OpenOptions = {
   await addRoutes(page, [...householdViewRoutes(data), ...householdWishlistRoutes()])
   if (options.credit) await addRoutes(page, [apiRoute<{ items: CardCredit[] }>('GET', '/cards/credit', { items: [CARD_CREDIT] })])
   const fake = await installEntries(page, entries, options.hook)
+  if (options.accounts) {
+    await page.route(/\/api\/v1\/accounts\/\?/, async (route) => {
+      await options.accounts
+      return route.fallback()
+    })
+  }
   await page.goto(`/allocations${options.query ?? '?tab=recurring'}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
   // The Recurring tab shows its sections once the first load has settled.
@@ -433,6 +441,18 @@ test('one list: every entry is in one group, once, under one search, sort, statu
   const credit = page.getByTestId('kind-credit-lines')
   await expect(credit).toHaveCount(2)
   for (const key of ['bills', 'subscriptions']) await expect(section(page, key).getByTestId('kind-credit-line')).toHaveText(/Available credit on HSBC Red Mastercard/)
+})
+
+test('one list: the groups wait for the accounts, which tell a payment of a card or loan from a bill', async ({ page }) => {
+  const accounts = gate()
+  const landed = page.waitForResponse((response) => response.url().includes('after_id='))
+  await open(page, everyKind(), { loan: true, query: '?tab=recurring', accounts: accounts.wait })
+  await landed
+  await settle(page)
+  await expect(page.getByTestId('recurring-pending')).toBeVisible()
+  await expect(page.locator('[data-testid^="kind-section-"]')).toHaveCount(0)
+  accounts.open()
+  await expect.poll(async () => (await groupsShown(page)).map((group) => group.count)).toEqual(['2', '3', '2', '3', '2'])
 })
 
 test('one list: an address with a filter for each kind opens with none, and the new one holds one of each', async ({ page }) => {
