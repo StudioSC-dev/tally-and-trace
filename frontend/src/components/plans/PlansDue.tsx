@@ -109,6 +109,8 @@ export function PlansDue({ filter, onFilter, onChanged }: Props) {
     onChanged: changed,
     // A transaction edited here is a transaction like any other: Edit on its failed save opens Activity.
     formShown: false,
+    // A held payment posted here is a payment from the due list: it carries its row's marker, and Edit reopens it here.
+    heldPayments: true,
   })
   const { openActionModal, handleInitPostingForm } = dialogs
 

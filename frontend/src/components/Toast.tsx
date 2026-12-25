@@ -234,8 +234,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   // Opens the page a form is on: an account's page, or the form's own.
   const goToForm = (path: OutboxFormHandlers['path'], target: OutboxEditTarget | null) => {
-    if (target === null) {
-      void navigate(toForm(path))
+    if (target === null || target.to === '/allocations') {
+      void navigate(toForm(target?.to ?? path))
     } else if (router.state.location.pathname !== `/accounts/${target.params.accountId}`) {
       // Already on that account page (on any page of its list): the form opens over it as it is.
       void navigate({ to: target.to, params: target.params })
@@ -276,7 +276,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       }
       const accountId = entryOpenerAccountId(entry)
       dispatch(outboxActions.latestRequested({ clientId: entry.clientId, accountId, transaction }))
-      goToForm(path, accountId === null ? null : accountTarget(accountId))
+      goToForm(path, accountId === null ? (OUTBOX_FORMS[entry.form]?.editTarget?.(entry.draft) ?? null) : accountTarget(accountId))
       return null
     })
   // A held Load the latest goes on once nothing is in its way, and reads the row again.

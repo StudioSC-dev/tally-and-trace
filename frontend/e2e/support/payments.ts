@@ -78,6 +78,8 @@ export interface PayServer extends SaveServer {
   dueReads: () => number
   /** Answers the due list's reads from now on with a 500. */
   dueDown: (down: boolean) => void
+  /** How many held payments one page of the due list has from now on (50). */
+  heldPerPage: (size: number) => void
 }
 
 const cents = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100
@@ -146,6 +148,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
   }
   const recorded: Recorded[] = []
   let down = false
+  let perPage = 50
 
   const accountName = (id: number | null | undefined): string => data.accounts.find((a) => a.id === id)?.name ?? ''
   const debtOf = (accountId: number | null | undefined): Debt | undefined => own.debts.find((d) => d.accountId === accountId)
@@ -166,7 +169,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
 
   // ─── What it lists ────────────────────────────────────────────────────────
 
-  const due = (): DashboardDue => {
+  const due = (page = 1): DashboardDue => {
     const payables: Payable[] = []
     const later: UpcomingOccurrence[] = []
     for (const e of own.entries) {
@@ -243,7 +246,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
       ...nothing.due,
       payables,
       card_statements_due: statements,
-      unposted: { items: rows, total: rows.length, page: 1, page_size: 50, has_more: false },
+      unposted: { items: rows.slice((page - 1) * perPage, page * perPage), total: rows.length, page, page_size: perPage, has_more: rows.length > page * perPage },
       upcoming_occurrences: listOf(later.filter((o) => o.plan_kind !== 'subscription')),
       subscription_occurrences: listOf(later.filter((o) => o.plan_kind === 'subscription')),
     }
@@ -440,7 +443,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     const json = (body: unknown) => route.fulfill({ status: 200, json: body })
     if (path === '/dashboard/due') {
       dueReads += 1
-      return down ? route.fulfill({ status: 500, json: { detail: 'Internal Server Error' } }) : json(due())
+      return down ? route.fulfill({ status: 500, json: { detail: 'Internal Server Error' } }) : json(due(Number(new URL(request.url()).searchParams.get('unposted_page') ?? 1)))
     }
     if (path === '/transactions/scheduled') {
       const list = due()
@@ -471,6 +474,9 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     dueReads: () => dueReads,
     dueDown: (value: boolean) => {
       down = value
+    },
+    heldPerPage: (size: number) => {
+      perPage = size
     },
   })
 }

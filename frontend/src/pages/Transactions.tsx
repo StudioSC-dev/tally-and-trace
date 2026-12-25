@@ -5,7 +5,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import type {
   Transaction,
 } from '../store/api'
-import { ordinalDay, formatEntryDate, isLimited, isOwnerFull, listBounds, pageWindow, scheduledRange, postingDay, transactionDate, transactionDescription, transactionStatus, completionShown, pendingTargets } from '@tally-trace/shared'
+import { changesTransaction, ordinalDay, formatEntryDate, isLimited, isOwnerFull, listBounds, pageWindow, scheduledRange, postingDay, transactionDate, transactionDescription, transactionStatus, completionShown, pendingTargets } from '@tally-trace/shared'
 import { accountPickerGroups } from '@tally-trace/shared'
 import type { ListRange, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
@@ -717,7 +717,7 @@ export function TransactionsPage() {
   const [highlightedId, setHighlightedId] = useState<number | null>(null)
   useEffect(() => {
     const highlight = outbox.highlight
-    if (!highlight || highlight.form !== 'transaction' || !mainCurrent || isScheduled) return
+    if (!highlight || !changesTransaction(highlight.form) || !mainCurrent || isScheduled) return
     dispatch(outboxActions.highlightHandled(highlight.seq))
     const row = document.querySelector(`[data-transaction-id="${highlight.id}"]`)
     if (!row) return

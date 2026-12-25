@@ -1,6 +1,7 @@
 // What each outbox form offers in its toasts: where View and Edit go, and how Undo is queued.
 // A form missing here still saves in the background; its toasts offer Retry and Discard only.
-import type { NewOutboxEntry, OutboxCompletion, OutboxEntry, RecurringAction } from '@tally-trace/shared'
+import { HELD_PAYMENT_FORM } from '@tally-trace/shared'
+import type { NewOutboxEntry, OutboxCompletion, OutboxEntry, RecurringAction, Transaction } from '@tally-trace/shared'
 import type { CurrencyCode } from '../utils/currency'
 import { newOutboxId } from './outbox'
 
@@ -15,11 +16,11 @@ export interface OutboxFormHandlers {
   savedState?: string
 }
 
-/** A page Edit can reopen a form on, other than the form's `path`: the account page a transaction was edited on. */
-export interface OutboxEditTarget {
-  to: '/accounts/$accountId'
-  params: { accountId: string }
-}
+/**
+ * A page Edit can reopen a form on, other than the form's `path`: the account page a transaction was edited on, or Plans,
+ * where a held payment was posted.
+ */
+export type OutboxEditTarget = { to: '/accounts/$accountId'; params: { accountId: string } } | { to: '/allocations' }
 
 /** An account's page, as an edit target. */
 export const accountTarget = (accountId: number): OutboxEditTarget => ({ to: '/accounts/$accountId', params: { accountId: String(accountId) } })
@@ -112,6 +113,16 @@ export interface CardPayDraft {
   checked?: boolean
 }
 
+/** What posting a held payment on Plans was sent with (STU-993): Edit reopens its action dialog with it. */
+export interface HeldPaymentDraft {
+  /** The payment as it was when posted, which the dialog shows until it is read again. */
+  transaction: Transaction
+  /** The posting form as typed; null for one that needed no figure. */
+  posting: { amount: string; received: string; postedOn: string } | null
+  /** Whether it was sent with its row's marker: then it is never sent again without. */
+  checked?: boolean
+}
+
 /**
  * Queues a Due-card POST (Mark paid, Post all due, Pay card): sent with its own client id as the
  * idempotency key, so Retry after an unknown outcome cannot record it twice. `draft` is the
@@ -171,6 +182,8 @@ export const OUTBOX_FORMS: Record<string, OutboxFormHandlers> = {
   // The due list's dialogs: Edit reopens them in Plans, on the Recurring tab (DueAndOverdueSection).
   [DUE_ENTRY_FORM]: { path: '/allocations' },
   [CARD_PAY_FORM]: { path: '/allocations' },
+  // A held payment posted there: View shows the transaction it is, on Activity, and Edit its dialog in Plans.
+  [HELD_PAYMENT_FORM]: { path: '/transactions', editTarget: () => ({ to: '/allocations' }) },
   [INSTALLMENT_PLAN_FORM]: {
     path: '/transactions',
     savedState: 'Installment plan saved',

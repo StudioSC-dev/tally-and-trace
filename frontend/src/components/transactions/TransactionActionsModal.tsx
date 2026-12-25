@@ -1,11 +1,12 @@
 import { useId } from 'react'
-import { formatCadenceLabel, formatEntryDate, isOwnerFull, RECORD_DATE_MIN, recordDateMax, transactionDescription, transactionStatus } from '@tally-trace/shared'
+import { formatCadenceLabel, formatEntryDate, isOwnerFull, manilaToday, RECORD_DATE_MIN, recordDateMax, transactionDescription, transactionStatus } from '@tally-trace/shared'
 import type { TransactionStatus } from '@tally-trace/shared'
 import { formatCurrency, getCurrencySymbol } from '../../utils/currency'
 import { amountClass } from '../../utils/amount'
 import { Button } from '../Button'
 import { Dialog } from '../Dialog'
 import { Icon } from '../Icon'
+import { OwedNow } from '../OwedNow'
 import { DESTINATION_UNAVAILABLE, STATUS_LABELS } from './useTransactionDialogs'
 import type { TransactionDialogs } from './useTransactionDialogs'
 
@@ -52,6 +53,8 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
     actionLocked,
     actionBusy,
     actionPermissions,
+    heldBack,
+    actionOnlyClose,
     closeActionModal,
     handleUploadReceipt,
     handleViewReceipt,
@@ -79,14 +82,35 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
               {transactionDescription(actionTransaction) || 'No description'}
             </p>
           </div>
-                    <button
-            onClick={closeActionModal}
-            className="tap-target text-muted hover:text-body transition-colors duration-200"
-            aria-label="Close actions modal"
-          >
-            <Icon name="close" />
-          </button>
+          {actionOnlyClose ? (
+            <Button variant="secondary" onClick={closeActionModal}>
+              Close
+            </Button>
+          ) : (
+            <button
+              onClick={closeActionModal}
+              className="tap-target text-muted hover:text-body transition-colors duration-200"
+              aria-label="Close actions modal"
+            >
+              <Icon name="close" />
+            </button>
+          )}
         </div>
+
+        {/* A held payment that came back (STU-993): what is owed now, over the form it was sent from. */}
+        {heldBack && (
+          <div className="mt-4 space-y-2 empty:hidden">
+            {heldBack.changed && <OwedNow changed={heldBack.changed} today={manilaToday()} />}
+            {actionOnlyClose && (heldBack.failure !== null || !heldBack.changed) && (
+              <p className="text-sm text-danger" role="alert" data-testid="held-payment-closed">
+                {heldBack.failure ?? heldBack.error ?? 'This payment is no longer on the due list.'}
+              </p>
+            )}
+            {!actionOnlyClose && heldBack.phase !== 'ready' && (
+              <p className="text-sm text-muted" role="status" data-testid="held-payment-loading">Loading…</p>
+            )}
+          </div>
+        )}
 
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="rounded border border-line p-4">
@@ -196,6 +220,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
           </div>
         </div>
 
+        {!actionOnlyClose && (
         <div className="mt-6 space-y-4">
           {isOwnerFull(actionTransaction) && externalLink(actionTransaction.receipt_url) && (
             <a
@@ -309,7 +334,8 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
               </Button>
               )
             ) : (
-              actionPermissions.can_post && (
+              // What was typed is in the form below.
+              actionPermissions.can_post && !(heldBack && postingFormState.visible) && (
               <Button
                 variant="secondary"
                 onClick={() => handleInitPostingForm(actionTransaction)}
@@ -497,6 +523,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
             </div>
           )}
         </div>
+        )}
     </Dialog>
   )
 }

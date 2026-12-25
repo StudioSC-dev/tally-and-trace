@@ -11,7 +11,7 @@ import { endMoves } from './support/add'
 import { addRoutes, apiRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
-import { DUE_CHANGED, entryOf, heldOf, payServer, TODAY } from './support/payments'
+import { DUE_CHANGED, entryOf, heldInto, heldOf, payServer, TODAY } from './support/payments'
 import type { Debt, PayServer } from './support/payments'
 import { REFUSED, saveToast } from './support/saves'
 import type { Try } from './support/saves'
@@ -116,6 +116,23 @@ async function openPay(page: Page): Promise<void> {
   await dueRow(page, 'due', CARD_NAME).getByTestId('due-pay').click()
   await expect(page.getByTestId('card-pay-amount')).toBeVisible()
 }
+const actions = (page: Page): Locator => page.getByRole('dialog').filter({ hasText: 'Transaction actions' })
+const postingAmount = (page: Page): Locator => actions(page).getByRole('spinbutton').first()
+const postingDate = (page: Page): Locator => page.getByTestId('posting-form-date')
+const savePosted = (page: Page): Promise<void> => actions(page).getByRole('button', { name: 'Save posted amount' }).click()
+/** Opens a held payment's posting form with its row's button. */
+async function openPosting(page: Page, name: string): Promise<void> {
+  await openDue(page, 'not-posted')
+  await dueRow(page, 'not-posted', name).getByTestId('due-mark-posted').click()
+  await expect(postingAmount(page)).toBeVisible()
+}
+/** The same from the action dialog, which a press on the row opens. */
+async function openPostingInDialog(page: Page, name: string, tab: DueTabName = 'not-posted'): Promise<void> {
+  await openDue(page, tab)
+  await dueRow(page, tab, name).getByRole('button', { name: new RegExp(name) }).first().click()
+  await actions(page).getByRole('button', { name: 'Mark as posted' }).click()
+  await expect(postingAmount(page)).toBeVisible()
+}
 const failed = (page: Page): Locator => saveToast(page).filter({ hasText: 'Not saved' })
 /** Presses Edit in the failed payment's message. */
 const editFailed = (page: Page): Promise<void> => failed(page).getByTestId('save-toast-edit').click()
@@ -179,6 +196,13 @@ const openScheduled = async (page: Page, name: string, button = 'Mark paid'): Pr
   await expect(page.getByTestId('mark-paid-date')).toBeVisible()
 }
 const later = (e: ReturnType<typeof entryOf>, day = '2026-03-20') => ({ entry: { ...e, next_occurrence: `${day}T00:00:00` }, days: [{ day }] })
+
+const HELD = { id: 9201, name: 'Card payment on hold', amount: 1500, day: '2026-03-08' }
+const heldCard = (over = {}) => heldInto(HELD.id, HELD.day, HELD.name, HELD.amount, CARD, over)
+const heldBooks = (over = {}, debt = statement()) => () => ({ entries: [], debts: [debt], held: [heldCard(over)] })
+/** What posting `HELD` sends, but for its marker. */
+const HELD_BODY = { is_posted: true, posting_date: `${TODAY}T00:00:00.000Z`, amount: HELD.amount, currency: 'PHP', exchange_rate: 1, expected_updated_at: `${HELD.day}T09:00:00` }
+const STATUS_ONLY = { can_edit: false, can_delete: false, can_post: true, can_revert: true, can_tag: false }
 
 const PAYMENTS: Payment[] = [
   {
@@ -305,6 +329,66 @@ const PAYMENTS: Payment[] = [
     stays: true,
   },
   {
+    name: 'a held payment into a card',
+    books: heldBooks(),
+    open: (page) => openPosting(page, HELD.name),
+    line: null,
+    press: savePosted,
+    body: { ...HELD_BODY, due_marker: 'card-1' },
+    recorded: [{ what: HELD.name, amount: HELD.amount }],
+  },
+  {
+    name: 'a held payment into a card, from its action dialog',
+    books: heldBooks(),
+    open: (page) => openPostingInDialog(page, HELD.name),
+    line: null,
+    press: savePosted,
+    body: { ...HELD_BODY, due_marker: 'card-1' },
+    recorded: [{ what: HELD.name, amount: HELD.amount }],
+  },
+  {
+    name: 'a held payment into a card, with one press',
+    books: heldBooks({ permissions: STATUS_ONLY }),
+    open: (page) => openDue(page, 'not-posted'),
+    line: null,
+    press: (page) => dueRow(page, 'not-posted', HELD.name).getByTestId('due-mark-posted').click(),
+    body: { is_posted: true, expected_updated_at: `${HELD.day}T09:00:00`, due_marker: 'card-1' },
+    recorded: [{ what: HELD.name, amount: HELD.amount }],
+  },
+  {
+    name: 'a held payment into a loan',
+    books: () => ({ accounts: [housingLoan], entries: [], debts: [loan()], held: [heldInto(9202, HELD.day, 'Loan payment on hold', 9000, LOAN, { transfer_fee: 850, loan_payment_kind: 'scheduled' })] }),
+    open: (page) => openPosting(page, 'Loan payment on hold'),
+    line: null,
+    press: savePosted,
+    // The form asks for the whole payment, 9,850, and sends its principal, as before.
+    body: { ...HELD_BODY, amount: 9000, due_marker: 'loan-1' },
+    recorded: [{ what: 'Loan payment on hold', amount: 9000 }],
+  },
+  {
+    name: 'any other held row, nothing new',
+    books: () => ({ entries: [], debts: [statement()], held: [heldOf(9203, HELD.day, 'Dinner on hold', HELD.amount)] }),
+    open: (page) => openPosting(page, 'Dinner on hold'),
+    line: null,
+    press: savePosted,
+    body: HELD_BODY,
+    recorded: [{ what: 'Dinner on hold', amount: HELD.amount }],
+  },
+  {
+    name: 'a held payment on Activity, nothing new',
+    books: heldBooks(),
+    open: async (page) => {
+      await page.goto('/transactions')
+      await page.getByRole('button', { name: new RegExp(HELD.name) }).filter({ visible: true }).first().click()
+      await actions(page).getByRole('button', { name: 'Mark as posted' }).click()
+      await expect(postingAmount(page)).toBeVisible()
+    },
+    line: null,
+    press: savePosted,
+    body: HELD_BODY,
+    recorded: [{ what: HELD.name, amount: HELD.amount }],
+  },
+  {
     name: 'a bill from All recurring entries',
     books: billBooks(),
     open: (page) => openEntry(page, BILL.name, 'entry-posted-button'),
@@ -394,6 +478,19 @@ test('sends what was shown: the list refreshed under the open form', async ({ pa
 })
 
 // ─── AC5 ────────────────────────────────────────────────────────────────────────────────────────
+
+test('held payment', async ({ page }) => {
+  const server = await payServer(page, heldBooks()())
+  await openPosting(page, HELD.name)
+  await postingAmount(page).fill('1200')
+  await savePosted(page)
+  await expect(saveToast(page)).toContainText('Saved')
+  await expect(dueRow(page, 'not-posted', HELD.name)).toHaveCount(0)
+  expect(server.recorded).toEqual([{ what: HELD.name, amount: 1200 }])
+  expect(bodies(server)).toEqual([{ ...HELD_BODY, amount: 1200, exchange_rate: 0.8, due_marker: 'card-1' }])
+  await page.getByTestId('due-tab-due').click()
+  await expect(dueRow(page, 'due', CARD_NAME).getByTestId('due-amount'), 'the list shows what is left').toHaveText('₱3,000.00')
+})
 
 test('part payment: a card', async ({ page }) => {
   const server = await payServer(page, { entries: [], held: [], debts: [statement()] })
@@ -557,6 +654,142 @@ test('changed since: Full pressed by hand follows what is owed', async ({ page }
   await page.getByTestId('card-pay-submit').click()
   await expect(saveToast(page)).toContainText('Saved')
   expect(server.recorded).toEqual([{ what: CARD_NAME, amount: 3100 }])
+})
+
+for (const [from, open] of [
+  ['its row', openPosting],
+  ['the action dialog', openPostingInDialog],
+] as const) {
+  test(`changed since: a held payment into a card, from ${from}`, async ({ page }) => {
+    const debt = statement()
+    const server = await payServer(page, heldBooks({}, debt)())
+    await open(page, HELD.name)
+    debt.marker = 'card-2'
+    debt.items = [{ due_date: '2026-02-13', amount: 700 }, { due_date: '2026-03-13', amount: 4200 }]
+    await postingAmount(page).fill('1622.40')
+    await postingDate(page).fill('2026-03-11')
+    await savePosted(page)
+    await expect(actions(page)).toHaveCount(0)
+    await expect(failed(page)).toContainText(DUE_CHANGED)
+    expect(server.recorded).toEqual([])
+
+    await editFailed(page)
+    await expectOwed(page, ['Feb 13 ₱700.00', 'Mar 13 ₱4,200.00'], '₱4,900.00')
+    await expect(postingAmount(page), 'what was typed stays').toHaveValue('1622.40')
+    await expect(postingDate(page)).toHaveValue('2026-03-11')
+    await expect(page.getByTestId('posting-error')).toHaveText(DUE_CHANGED)
+
+    // It changes once more: the second press is refused like the first.
+    debt.marker = 'card-3'
+    debt.items = [{ due_date: '2026-03-13', amount: 4300 }]
+    await savePosted(page)
+    await expect(failed(page)).toContainText(DUE_CHANGED)
+    await editFailed(page)
+    await expectOwed(page, ['Mar 13 ₱4,300.00'], '₱4,300.00')
+    await expect(postingAmount(page)).toHaveValue('1622.40')
+    await savePosted(page)
+    await expect(saveToast(page)).toContainText('Saved')
+    expect(server.recorded).toEqual([{ what: HELD.name, amount: 1622.4 }])
+    expect(bodies(server).map((b) => [b.amount, b.posting_date, b.due_marker])).toEqual(
+      ['card-1', 'card-2', 'card-3'].map((marker) => [1622.4, '2026-03-11T00:00:00.000Z', marker]),
+    )
+    expectNewKeys(server)
+  })
+}
+
+test('changed since: a held payment that takes one press', async ({ page }) => {
+  const debt = statement()
+  const server = await payServer(page, heldBooks({ permissions: STATUS_ONLY }, debt)())
+  await openDue(page, 'not-posted')
+  debt.marker = 'card-2'
+  await dueRow(page, 'not-posted', HELD.name).getByTestId('due-mark-posted').click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  await editFailed(page)
+  await expectOwed(page, ['Mar 13 ₱4,200.00'], '₱4,200.00')
+  await expect(page.getByTestId('transaction-action-error')).toHaveText(DUE_CHANGED)
+  await actions(page).getByRole('button', { name: 'Mark as posted' }).click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(bodies(server).map((b) => b.due_marker)).toEqual(['card-1', 'card-2'])
+  expect(server.recorded).toHaveLength(1)
+  expectNewKeys(server)
+})
+
+test('changed since: a held payment waits for its row and marker', async ({ page }) => {
+  const debt = statement()
+  const server = await payServer(page, heldBooks({}, debt)())
+  await openPosting(page, HELD.name)
+  debt.marker = 'card-2'
+  await savePosted(page)
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  let release = (): void => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/v1/dashboard/due*', async (route) => {
+    await held
+    await route.fallback()
+  })
+  await editFailed(page)
+  await expect(page.getByTestId('held-payment-loading')).toBeVisible()
+  await expect(actions(page).getByRole('button', { name: 'Mark as posted' }), 'nothing can be sent yet').toBeDisabled()
+  await expect(postingAmount(page)).toHaveCount(0)
+  release()
+  await expect(postingAmount(page)).toBeVisible()
+  await savePosted(page)
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(bodies(server).at(-1)).toMatchObject({ due_marker: 'card-2' })
+})
+
+test('changed since: a held payment with nothing to check it against', async ({ page }) => {
+  const debt = statement()
+  const server = await payServer(page, heldBooks({}, debt)())
+  await openPosting(page, HELD.name)
+  debt.marker = null
+  await savePosted(page)
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  await editFailed(page)
+  await expectOwed(page, ['Mar 13 ₱4,200.00'], '₱4,200.00')
+  await expectOnlyClose(page, actions(page), server)
+
+  // And when nothing is owed.
+  debt.marker = 'card-1'
+  await openPosting(page, HELD.name)
+  Object.assign(debt, { marker: null, items: [] })
+  await savePosted(page)
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  await editFailed(page)
+  await expect(page.getByTestId('owed-nothing')).toHaveText('Nothing is owed here any more')
+  await expectOnlyClose(page, actions(page), server)
+  expect(server.recorded).toEqual([])
+})
+
+test('changed since: a held payment on the second page of its list', async ({ page }) => {
+  const debt = statement()
+  const server = await payServer(page, heldBooks({}, debt)())
+  await openPosting(page, HELD.name)
+  debt.marker = 'card-2'
+  await savePosted(page)
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  // Others come before it now, and fill the first page.
+  server.books.held.unshift(...[1, 2].map((n) => heldOf(9300 + n, HELD.day, `Dinner ${n}`, 100)))
+  server.heldPerPage(2)
+  await editFailed(page)
+  await expect(postingAmount(page)).toBeVisible()
+  await savePosted(page)
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(bodies(server).at(-1)).toMatchObject({ due_marker: 'card-2' })
+})
+
+test('changed since: a held payment whose list could not be read', async ({ page }) => {
+  const debt = statement()
+  const server = await payServer(page, heldBooks({}, debt)())
+  await openPosting(page, HELD.name)
+  debt.marker = 'card-2'
+  await savePosted(page)
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  server.dueDown(true)
+  await editFailed(page)
+  await expect(page.getByTestId('held-payment-closed')).toBeVisible()
+  await expectOnlyClose(page, actions(page), server)
+  expect(server.recorded).toEqual([])
 })
 
 test('changed since: an entry that pays a loan', async ({ page }) => {
@@ -831,6 +1064,53 @@ test('failed payment', async ({ page }) => {
   expect(server.recorded).toEqual([{ what: CARD_NAME, amount: 4200 }])
 })
 
+test('failed payment: a held payment', async ({ page }) => {
+  const server = await payServer(page, heldBooks()())
+  await openPosting(page, HELD.name)
+  const button = dueRow(page, 'not-posted', HELD.name).getByTestId('due-mark-posted')
+  await postingAmount(page).fill('1622.40')
+  await postingDate(page).fill('2026-03-11')
+  server.reply = 'refused'
+  const release = server.hold()
+  await savePosted(page)
+  await expect(actions(page)).toHaveCount(0)
+  await expect(button, 'no press while it is on its way').toBeDisabled()
+  await release()
+  await expect(failed(page)).toContainText(REFUSED)
+  await expect(button, 'the row is back').toBeEnabled()
+  await editFailed(page)
+  await expect(postingAmount(page)).toHaveValue('1622.40')
+  await expect(postingDate(page)).toHaveValue('2026-03-11')
+  await expect(page.getByTestId('posting-error')).toHaveText(REFUSED)
+  await expect(owedNow(page)).toHaveCount(0)
+
+  // No answer: Retry sends the same body with the same key, and one payment is written down.
+  server.reply = 'dropped'
+  await savePosted(page)
+  await expect(saveToast(page)).toContainText('Not confirmed')
+  server.reply = 'saved'
+  await saveToast(page).getByTestId('save-toast-retry').click()
+  await expect(saveToast(page)).toContainText('Saved')
+  const [first, second] = server.tries.slice(-2)
+  expect(second.key).toBe(first.key)
+  expect(second.body).toEqual(first.body)
+  expect(server.recorded).toEqual([{ what: HELD.name, amount: 1622.4 }])
+})
+
+test('failed payment: a held payment that was changed elsewhere', async ({ page }) => {
+  const server = await payServer(page, heldBooks()())
+  await openPosting(page, HELD.name)
+  Object.assign(server.books.held[0], { amount: 1700, updated_at: `${TODAY}T08:00:00` })
+  await savePosted(page)
+  await saveToast(page).getByTestId('save-toast-load-latest').click()
+  await expect(postingAmount(page), 'as it is now').toHaveValue('1700')
+  expect(new URL(page.url()).pathname).toBe('/allocations')
+  await savePosted(page)
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(bodies(server).at(-1)).toMatchObject({ amount: 1700, due_marker: 'card-1', expected_updated_at: `${TODAY}T08:00:00` })
+  expect(server.recorded).toEqual([{ what: HELD.name, amount: 1700 }])
+})
+
 test('failed payment: the first did arrive', async ({ page }) => {
   const server = await payServer(page, billBooks()())
   await openDue(page)
@@ -878,6 +1158,31 @@ for (const [place, address] of Object.entries(PLACES)) {
       await expect(form).toHaveCount(0)
     }
     expect(server.recorded).toEqual([])
+  })
+}
+
+for (const [place, address] of Object.entries(PLACES)) {
+  test(`edit from another page: a held payment, from ${place}`, async ({ page }) => {
+    const server = await payServer(page, heldBooks()())
+    await openPosting(page, HELD.name)
+    await postingAmount(page).fill('1622.40')
+    await postingDate(page).fill('2026-03-11')
+    server.reply = 'refused'
+    await savePosted(page)
+    await expect(failed(page)).toHaveCount(1)
+    await page.goto(address)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await editFailed(page)
+    await expect(actions(page)).toHaveCount(1)
+    await expect(postingAmount(page)).toHaveValue('1622.40')
+    await expect(postingDate(page)).toHaveValue('2026-03-11')
+    expect(new URL(page.url()).pathname).toBe('/allocations')
+    server.reply = 'saved'
+    await savePosted(page)
+    await expect(saveToast(page)).toContainText('Saved')
+    expect(bodies(server).at(-1)).toMatchObject({ amount: 1622.4, due_marker: 'card-1' })
+    expect(server.recorded).toHaveLength(1)
   })
 }
 

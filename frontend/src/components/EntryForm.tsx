@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import type { ReactNode } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useRouterState } from '@tanstack/react-router'
+import { changesTransaction } from '@tally-trace/shared'
 import { EntryFormAskedContext, EntryFormContext } from '../hooks/useEntryForm'
 import type { EntryFormButton } from '../hooks/useEntryForm'
 import { useOnLeave } from '../hooks/useOnLeave'
@@ -43,7 +44,7 @@ const draftAsked = ({ outbox: { editRequest, entries } }: RootState): string | n
 }
 /** The change whose Edit was pressed, until its page answers. */
 const changeAsked = ({ outbox: { editRequest, entries } }: RootState): string | null =>
-  entries.find((e) => e.clientId === editRequest && e.form === 'transaction' && !isNewEntry(e))?.clientId ?? null
+  entries.find((e) => e.clientId === editRequest && changesTransaction(e.form) && !isNewEntry(e))?.clientId ?? null
 /** The change whose Load the latest was pressed, until its page answers. */
 const latestAsked = ({ outbox }: RootState): string | null => outbox.latestRequest?.clientId ?? null
 

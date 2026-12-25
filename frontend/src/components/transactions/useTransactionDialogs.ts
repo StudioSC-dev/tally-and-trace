@@ -12,13 +12,15 @@ import type {
 import { entryDay, DEFAULT_SETTLEMENT, canMakeRepeat, editFormProjectedAmount, repeatFieldControl, repeatingRefusal, repeatScheduleOf, scheduleRequest, schedulePreview, scheduleState, settlementControlState, formatEntryDate, isLimited, isOwnerFull, isSharedFull, localToday, manilaToday, tagOffered, postedCycleHint, postingDateField, postingDay, recordDateError, relativeEntryDay, toTotal, transactionDate, transactionDescription, transferAccountFields, withoutError } from '@tally-trace/shared'
 import { AUTOFILL_FIELDS, accountPickerGroups, autofillForm, cleanFormForType } from '@tally-trace/shared'
 import { cappedPaymentDays, centavosToAmount, deferredCloses, firstChargeLabel, installmentInput, installmentScheduleDraft, statementCloseDay, statementCycleClose, toWireWallTime } from '@tally-trace/shared'
-import { STALE_COPY, isStaleCopy, withOpenedVersion } from '@tally-trace/shared'
+import { HELD_PAYMENT_FORM, STALE_COPY, isStaleCopy, readDueChanged, withOpenedVersion } from '@tally-trace/shared'
 import type { AutofillField, DescriptionSuggestion, TypeFits } from '@tally-trace/shared'
 import type { BudgetEntryInput, FieldErrors, NewOutboxEntry, OutboxEntry, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage, apiErrorStatus } from '../../utils/apiError'
 import { onlyReceiptChanged, readLatestToOpen, readLatestTransaction } from '../../utils/latestRead'
 import { outcomeOf, useEntrySave } from './useEntrySave'
 import type { SaveButton } from './useEntrySave'
+import { heldReturn, onlyCloseLeft, readHeldPayment } from './heldPayment'
+import type { HeldReturn } from './heldPayment'
 import { useConfirm } from '../../hooks/useConfirm'
 import { useLatestRef } from '../../hooks/useRequestGeneration'
 import { useAuth } from '../../contexts/AuthContext'
@@ -26,6 +28,7 @@ import { currentSessionGeneration } from '../../store/baseQuery'
 import type { AppDispatch, RootState } from '../../store'
 import { newOutboxId, outboxActions } from '../../store/outbox'
 import { INSTALLMENT_PLAN_FORM, INSTALLMENT_PLAN_TAGS, isNewEntry, TRANSACTION_TAGS, transactionDelete } from '../../store/outboxForms'
+import type { HeldPaymentDraft } from '../../store/outboxForms'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../../utils/currency'
 import type { ScheduleFieldKey } from '../RecurringScheduleFields'
 import type { RepeatErrorKey } from './RepeatSection'
@@ -308,6 +311,12 @@ export type TransactionDialogsOptions = {
    * else. Every other opener answers for its own changes.
    */
   newEntries?: boolean
+  /**
+   * Plans (STU-993): what is posted here has an outbox form of its own, is sent with the marker of the due-list row it
+   * was opened from, and its message's Edit and Load the latest open the action dialog here. Every other opener leaves
+   * those alone, and this one answers nothing else.
+   */
+  heldPayments?: boolean
   /** Another opener's form took the place of what was open here: `onClose` is not called. */
   onReplaced?: () => void
 }
@@ -374,6 +383,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     openerAccountId,
     formShown = true,
     newEntries = false,
+    heldPayments = false,
   } = options
   const onChangedRef = useLatestRef(options.onChanged)
   const onCloseRef = useLatestRef(options.onClose)
@@ -451,6 +461,11 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   // Mark as not posted from an outdated dialog (STU-973): the warning shows with Load the latest, off while it reads.
   const [actionOutdated, setActionOutdated] = useState(false)
   const [actionLoadingLatest, setActionLoadingLatest] = useState(false)
+  // The marker of the due-list row the action modal was opened from. It is kept as it was then: a payment says what the
+  // person was looking at.
+  const dueMarker = useRef<string | null>(null)
+  // The action modal is open for a held payment that came back.
+  const [heldBack, setHeldBack] = useState<HeldReturn | null>(null)
   // Names the action modal's current opening: an answer that lands after it closed changes nothing.
   const actionOpening = useRef(0)
   const askConfirm = useConfirm()
@@ -861,7 +876,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     : 'not_loan'
   // The row is being changed outside the queue (Mark as not posted, a receipt upload): every action waits for it.
   const actionBusy = actionTransaction !== null && outbox.lockedRows.includes(actionTransaction.id)
-  const actionLocked = lockedBy(actionLoanStatus) || actionBusy
+  const actionLocked = lockedBy(actionLoanStatus) || actionBusy || (heldBack !== null && heldBack.phase !== 'ready')
+  const actionOnlyClose = heldBack !== null && onlyCloseLeft(heldBack)
   // Every control follows the row's server-computed flags, never its view kind.
   const actionPermissions = actionTransaction?.permissions ?? NO_PERMISSIONS
 
@@ -1047,6 +1063,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     resetReceiptUpload()
     receiptFor.current = transaction.id
     clearActionErrors()
+    dueMarker.current = !heldPayments || isLimited(transaction) ? null : transaction.due_marker ?? null
+    setHeldBack(null)
     actionOpening.current += 1
     setActionTransaction(transaction)
     setIsActionModalOpen(true)
@@ -1061,6 +1079,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     resetReceiptUpload()
     receiptFor.current = null
     clearActionErrors()
+    dueMarker.current = null
+    setHeldBack(null)
     actionOpening.current += 1
     resetPostingFormState()
   }
@@ -1975,6 +1995,13 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   // through the save outbox: the modal closes and the row reads "Saving…" until it settles.
   const queuePost = (transaction: Transaction, data: Record<string, unknown>) => {
     const description = transactionDescription(transaction)?.trim() || 'Untitled transaction'
+    const marker = dueMarker.current
+    const { visible, amount, received, postedOn } = postingFormState
+    const draft: HeldPaymentDraft = {
+      transaction,
+      posting: visible ? { amount, received, postedOn } : null,
+      ...(marker !== null ? { checked: true } : {}),
+    }
     dispatch(
       outboxActions.enqueued(
         withOpenedVersion(
@@ -1982,11 +2009,10 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
             clientId: newOutboxId(),
             kind: 'due-action',
             targetId: transaction.id,
-            form: 'transaction',
-            draft: null,
+            ...(heldPayments ? { form: HELD_PAYMENT_FORM, draft } : { form: 'transaction', draft: null }),
             label: `Posting "${description}"…`,
             description,
-            request: { method: 'PUT', url: `transactions/${transaction.id}`, body: data },
+            request: { method: 'PUT', url: `transactions/${transaction.id}`, body: marker === null ? data : { ...data, due_marker: marker } },
             tags: TRANSACTION_TAGS,
             viewable: true,
             ...(openerAccountId !== undefined ? { openerAccountId } : {}),
@@ -2119,10 +2145,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     onChangedRef.current()
   }
 
-  const handleInitPostingForm = (transaction: Transaction) => {
-    if (isLimited(transaction)) {
-      return
-    }
+  /** The posting form a row opens with, or null for one whose status is all there is to send. */
+  const postingFormOf = (transaction: DetailedTransaction): PostingFormState | null => {
     const account = accounts.find((item) => item.id === transaction.account_id)
     const accountCurrency = (account?.currency as CurrencyCode) || fallbackCurrency
     const destinationId = transaction.transaction_type === 'transfer' ? transaction.transfer_to_account_id : null
@@ -2136,14 +2160,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       const face = (transaction.projected_currency as CurrencyCode | undefined) ?? (transaction.currency as CurrencyCode)
       const needsAmount = transaction.transaction_type !== 'transfer' && face !== accountCurrency
       const needsStoredReceived = needsReceived && !(transaction.received_amount != null && transaction.received_amount > 0)
-      if (!needsAmount && !needsStoredReceived) {
-        setActionError(null)
-        void handlePostStatusOnly(transaction).then((message) => {
-          if (message) setActionError(message)
-        })
-        return
-      }
-      setPostingFormState({
+      if (!needsAmount && !needsStoredReceived) return null
+      return {
         ...emptyPostingForm(accountCurrency),
         visible: true,
         projectedAmount: transaction.projected_amount ?? null,
@@ -2152,8 +2170,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         needsReceived: needsStoredReceived,
         destinationCurrency: destinationCurrency ?? accountCurrency,
         statusOnly: true,
-      })
-      return
+      }
     }
     // A loan payment is posted for its whole amount (principal + interest).
     const projectedAmount =
@@ -2167,7 +2184,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       (transaction.currency as CurrencyCode) ??
       accountCurrency
     const needsConversion = projectedCurrency !== accountCurrency
-    setPostingFormState({
+    return {
       ...emptyPostingForm(accountCurrency),
       visible: true,
       amount:
@@ -2185,6 +2202,21 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       statusOnly: false,
       // Read now, not from the page's cached day, which can lag Manila midnight by a poll.
       postedOn: manilaToday(),
+    }
+  }
+
+  const handleInitPostingForm = (transaction: Transaction) => {
+    if (isLimited(transaction)) {
+      return
+    }
+    const form = postingFormOf(transaction)
+    if (form !== null) {
+      setPostingFormState(form)
+      return
+    }
+    setActionError(null)
+    void handlePostStatusOnly(transaction).then((message) => {
+      if (message) setActionError(message)
     })
   }
 
@@ -2253,6 +2285,60 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     resetPostingFormState()
   }
 
+  // A held payment that came back: its action dialog opens at once with the row as it was sent, and waits while the row
+  // and its marker are read again. What is pressed next is sent with those.
+  const bringBackHeld = async (sent: Transaction, back: Parameters<typeof heldReturn>[0]) => {
+    replaceOthers()
+    resetForm()
+    setIsCreateModalOpen(false)
+    openActionModal(sent)
+    setHeldBack(heldReturn(back))
+    const opening = actionOpening.current
+    const read = await readHeldPayment(dispatch, store, sent.id, back.checked)
+    if (actionOpening.current !== opening) return
+    if ('error' in read) {
+      setHeldBack((prev) => prev && { ...prev, failure: read.error })
+      return
+    }
+    dueMarker.current = read.marker
+    setActionTransaction(read.transaction)
+    setHeldBack((prev) => prev && { ...prev, phase: 'read', marked: read.marker !== null })
+  }
+  useEffect(() => {
+    if (!heldPayments || editEntry?.form !== HELD_PAYMENT_FORM || editEntry.draft === null) return
+    if (isAccountsLoading || isCategoriesLoading) return
+    const { transaction, posting, checked = false } = editEntry.draft as HeldPaymentDraft
+    const refused = editEntry.error
+    dispatch(outboxActions.editHandled(editEntry.clientId))
+    void bringBackHeld(transaction, {
+      posting,
+      checked,
+      error: refused?.superseded
+        ? 'This payment was changed again after this. Posting it applies these values over that change.'
+        : apiErrorMessage(refused?.raw) || refused?.message || 'Could not mark the transaction as posted. Please try again.',
+      changed: readDueChanged(refused?.raw),
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request; the openers are read as they are
+  }, [editEntry, isAccountsLoading, isCategoriesLoading, dispatch, heldPayments])
+  // Once the row is read and classified, the posting form opens on it with what was typed.
+  useEffect(() => {
+    if (heldBack?.phase !== 'read' || actionTransaction === null || actionLoanStatus === 'pending') return
+    setHeldBack({ ...heldBack, phase: 'ready' })
+    if (actionOnlyClose || isLimited(actionTransaction) || actionTransaction.is_posted || !actionTransaction.permissions.can_post) return
+    const form = postingFormOf(actionTransaction)
+    if (form === null) {
+      setActionError(heldBack.error)
+      return
+    }
+    const typed = heldBack.posting
+    setPostingFormState({
+      ...form,
+      ...(typed ? { amount: typed.amount, received: typed.received, postedOn: typed.postedOn || form.postedOn } : {}),
+      error: heldBack.error,
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each payment brought back
+  }, [heldBack, actionTransaction, actionLoanStatus])
+
   const openEditFromModal = (transaction: Transaction) => {
     closeActionModal()
     handleEdit(transaction)
@@ -2283,9 +2369,21 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     // Sent again or superseded before a page could open it: there is nothing to open.
     return request && state.outbox.entries.some((e) => e.clientId === request.clientId && e.error?.stale) ? request : null
   })
+  // A held payment posted on Plans is opened there; its account pages' and Activity's openers leave it alone.
+  const latestHeld = useSelector((state: RootState) =>
+    latestRequest === null ? undefined : state.outbox.entries.find((e) => e.clientId === latestRequest.clientId && e.form === HELD_PAYMENT_FORM),
+  )
   useEffect(() => {
     if (latestRequest === null || newEntries || (latestRequest.accountId ?? undefined) !== openerAccountId) return
-    if (!formShown || isAccountsLoading || isCategoriesLoading) return
+    if ((latestHeld !== undefined) !== heldPayments || isAccountsLoading || isCategoriesLoading) return
+    if (latestHeld !== undefined) {
+      const { checked = false } = latestHeld.draft as HeldPaymentDraft
+      dispatch(outboxActions.latestHandled(latestRequest.clientId))
+      void bringBackHeld(latestRequest.transaction, { posting: null, checked, error: null, changed: null })
+      refreshOutdatedLists()
+      return
+    }
+    if (!formShown) return
     dispatch(outboxActions.latestHandled(latestRequest.clientId))
     replaceOthers()
     resetForm()
@@ -2294,7 +2392,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     openTransaction(latestRequest.transaction)
     refreshOutdatedLists()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request; the openers are read as they are
-  }, [latestRequest, isAccountsLoading, isCategoriesLoading, dispatch, openerAccountId, formShown, newEntries])
+  }, [latestRequest, latestHeld, isAccountsLoading, isCategoriesLoading, dispatch, openerAccountId, formShown, newEntries, heldPayments])
 
   const actionModalMeta = useMemo(() => {
     if (!actionTransaction) {
@@ -2494,6 +2592,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     actionLocked,
     actionBusy,
     actionPermissions,
+    heldBack,
+    actionOnlyClose,
     destinationTransferFee,
     transferIntoLoan,
     contextHint,
