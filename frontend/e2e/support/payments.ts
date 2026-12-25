@@ -47,6 +47,8 @@ export interface Entry {
   capped?: boolean
   /** How many of the days are listed, but for one asked for: a list that is cut short. */
   listed?: number
+  /** A payment moves the schedule on, so the day paid and those before it are off it, as on the server. */
+  movesOn?: boolean
 }
 
 /** What a card or a loan owes, and the marker its rows carry; null when it has no row on the due list. */
@@ -171,7 +173,8 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     return held ? face(held) : e.entry.amount
   }
   const dueOf = (day: Day): string => day.due ?? day.day
-  const unpaid = (e: Entry): Day[] => (e.entry.is_active ? e.days.filter((d) => !d.paid) : [])
+  const scheduled = (e: Entry): Day[] => (e.movesOn ? e.days.slice(e.days.map((d) => d.paid === true).lastIndexOf(true) + 1) : e.days)
+  const unpaid = (e: Entry): Day[] => (e.entry.is_active ? scheduled(e).filter((d) => !d.paid) : [])
 
   // ─── What it lists ────────────────────────────────────────────────────────
 
@@ -269,7 +272,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     latest_due: null,
     oldest_unrecorded: unpaid(e)[0]?.day ?? null,
     omitted: 0,
-    occurrences: (e.capped ? unpaid(e).slice(0, 1) : e.entry.is_active ? e.days.filter((d, i) => i < (e.listed ?? Infinity) || d.day === include) : []).map((d): EntryOccurrence => ({
+    occurrences: (e.capped ? unpaid(e).slice(0, 1) : e.entry.is_active ? scheduled(e).filter((d, i) => i < (e.listed ?? Infinity) || d.day === include) : []).map((d): EntryOccurrence => ({
       occurrence_date: d.day,
       effective_date: dueOf(d),
       due: dueOf(d) <= TODAY,
@@ -467,7 +470,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     const e = entry && own.entries.find((x) => x.entry.id === Number(entry[1]))
     if (entry?.[2] && e) {
       const include = new URL(request.url()).searchParams.get('include')
-      if (include !== null && !e.days.some((d) => d.day === include)) return route.fulfill({ status: 422, json: { detail: 'Not an occurrence of this schedule' } })
+      if (include !== null && !scheduled(e).some((d) => d.day === include)) return route.fulfill({ status: 422, json: { detail: 'Not an occurrence of this schedule' } })
       return json(occurrences(e, include))
     }
     if (entry && e) return json(e.entry)

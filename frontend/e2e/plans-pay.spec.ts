@@ -1456,6 +1456,93 @@ for (const [what, payFrom] of [
   })
 }
 
+// The due list's button waits for the save, but the entry's own row below it opens the form again.
+for (const [what, first, next, day, shows] of [
+  ['the one it opened on', null, '2026-04-10', BILL.day, 'Due Apr 10, ₱1,500.00'],
+  ['one picked by hand', '2026-04-10', '2026-05-10', '2026-04-10', 'Due May 10, ₱1,500.00'],
+] as const) {
+  test(`open form: another save lands and takes ${what} off the list`, async ({ page }) => {
+    const server = await payServer(page, { held: [], debts: [], entries: [{ entry: bill(), movesOn: true, days: [{ day: BILL.day }, { day: '2026-04-10' }, { day: '2026-05-10' }] }] })
+    await openDue(page)
+    await openRecord(page, 'due', BILL.name, 'due-posted')
+    if (first) await occurrenceList(page).selectOption(first)
+    const release = server.hold()
+    await submit(page).click()
+    await expect(markPaid(page)).toHaveCount(0)
+
+    await page.locator('article[data-testid="row"]').filter({ hasText: BILL.name }).getByTestId('entry-posted-button').click()
+    await expect(occurrenceList(page)).toHaveValue(BILL.day)
+    if (first) await occurrenceList(page).selectOption(first)
+    await page.getByTestId('mark-paid-amount').fill('1622.40')
+    await page.getByTestId('mark-paid-date').fill('2026-03-11')
+    await chooseAccount(markPaid(page), 'mark-paid-pay-from', 'BPI Payroll')
+    await release()
+    await expect(saveToast(page)).toContainText('Saved')
+    expect(server.recorded).toEqual([{ what: BILL.name, amount: 1500 }])
+
+    await expect(page.getByTestId('mark-paid-which')).toHaveText('The payment you were making is no longer listed. Choose the one you are paying.')
+    await expect(occurrenceList(page)).toHaveValue('')
+    await submit(page).click()
+    await expect(page.getByTestId('mark-paid-error')).toHaveText('Choose the occurrence you are paying')
+    await page.waitForLoadState('networkidle')
+    expect(server.tries, 'nothing is sent before a pick').toHaveLength(1)
+    await expect(page.getByTestId('mark-paid-amount'), 'what was typed stays').toHaveValue('1622.40')
+    await expect(page.getByTestId('mark-paid-date')).toHaveValue('2026-03-11')
+
+    await occurrenceList(page).selectOption(next)
+    await expect(confirmed(page)).toHaveText(shows)
+    await submit(page).click()
+    await expect(markPaid(page)).toHaveCount(0)
+    expect(server.recorded).toEqual([{ what: BILL.name, amount: 1500 }, { what: BILL.name, amount: 1622.4 }])
+    expect(bodies(server).map((b) => b.occurrence_date)).toEqual([wire(day), wire(next)])
+    expect(bodies(server)[1]).toMatchObject({ amount: 1622.4, account_id: 11, transaction_date: wire('2026-03-11'), confirmed_due_date: next })
+  })
+}
+
+test('open form: the list is cut before the one picked by hand', async ({ page }) => {
+  const server = await payServer(page, { held: [], debts: [], entries: [{ entry: bill(), movesOn: true, days: [{ day: BILL.day }, { day: '2026-04-10' }, { day: '2026-05-10' }] }] })
+  await openDue(page)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  const release = server.hold()
+  await submit(page).click()
+  await expect(markPaid(page)).toHaveCount(0)
+  await page.locator('article[data-testid="row"]').filter({ hasText: BILL.name }).getByTestId('entry-posted-button').click()
+  await occurrenceList(page).selectOption('2026-05-10')
+  await page.getByTestId('mark-paid-amount').fill('1622.40')
+  server.books.entries[0].listed = 1
+  await release()
+  await expect(saveToast(page)).toContainText('Saved')
+  await expect(occurrenceList(page).locator('option:enabled')).toHaveText([/Apr/, /May/])
+  await expect(occurrenceList(page)).toHaveValue('2026-05-10')
+  await expect(page.getByTestId('mark-paid-which')).toHaveCount(0)
+  await expect(page.getByTestId('mark-paid-amount')).toHaveValue('1622.40')
+  await submit(page).click()
+  await expect(markPaid(page)).toHaveCount(0)
+  expect(bodies(server).map((b) => b.occurrence_date)).toEqual([wire(BILL.day), wire('2026-05-10')])
+  expect(server.recorded).toHaveLength(2)
+})
+
+test('open form: another save lands while its own is on its way', async ({ page }) => {
+  const server = await payServer(page, { held: [], debts: [], entries: [{ entry: bill(), movesOn: true, days: [{ day: BILL.day }, { day: '2026-04-10' }] }] })
+  await openDue(page)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  const releaseFirst = server.hold()
+  await submit(page).click()
+  await expect(markPaid(page)).toHaveCount(0)
+  await page.locator('article[data-testid="row"]').filter({ hasText: BILL.name }).getByTestId('entry-posted-button').click()
+  await page.getByTestId('mark-paid-amount').fill('1622.40')
+  const releaseOwn = server.hold()
+  await submit(page).click()
+  await expect.poll(() => server.tries.length).toBe(2)
+  await releaseFirst()
+  await expect(occurrenceList(page).locator('option'), 'the list was read again').toHaveText([/Apr/])
+  await expect(page.getByTestId('mark-paid-which'), 'nothing is asked while it is on its way').toHaveCount(0)
+  await releaseOwn()
+  await expect(page.getByTestId('mark-paid-already')).toHaveText('Already paid')
+  await expectOnlyClose(page, markPaid(page), server)
+  expect(server.recorded).toEqual([{ what: BILL.name, amount: 1500 }])
+})
+
 test('failed payment: an older installment month is open before Edit', async ({ page }) => {
   const entry = bill({ kind: 'installment', end_mode: 'after_occurrences', max_occurrences: 6 })
   const server = await payServer(page, { held: [], debts: [], entries: [{ entry, capped: true, days: [{ day: BILL.day }, { day: '2026-04-10' }] }] })

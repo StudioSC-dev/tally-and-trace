@@ -201,6 +201,10 @@ export function MarkPaidDialog(props: Props) {
   )
 }
 
+/** While the form asks which occurrence is meant it stands on one that can still take the account picked. */
+const standInFor = (occurrences: readonly EntryOccurrence[]): EntryOccurrence | null =>
+  occurrences.find((o) => o.linked === null) ?? occurrences[0] ?? null
+
 interface FormProps extends Props {
   titleId: string
   closeRef: RefObject<HTMLButtonElement | null>
@@ -227,8 +231,11 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     { refetchOnMountOrArgChange: true },
   )
   const occurrencesError = occurrencesQuery.error
+  // The last one asked for that the schedule doesn't have.
+  const [offSchedule, setOffSchedule] = useState<string | null>(null)
   useEffect(() => {
     if (include && occurrencesError && 'status' in occurrencesError && occurrencesError.status === 422) {
+      setOffSchedule(include)
       setInclude(undefined)
     }
   }, [include, occurrencesError])
@@ -275,8 +282,10 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   // there is what is paid, whatever amount is picked after it.
   const [askWhich, setAskWhich] = useState(false)
   const [choseOccurrence, setChoseOccurrence] = useState(false)
-  // The refused occurrence is not listed any more: `askWhich`, over the whole list.
-  const [gone, setGone] = useState(false)
+  // The occurrence it was for is not listed any more, after a refusal or under the open form: `askWhich`, over the
+  // whole list. A form never goes on to another payment by itself.
+  const [goneDay, setGoneDay] = useState<string | null>(null)
+  const gone = goneDay !== null
   // The server had it recorded already, so it recorded nothing.
   const [alreadyPaid, setAlreadyPaid] = useState(false)
 
@@ -295,7 +304,8 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   // The clicked occurrence when listed (a capped entry lists only its oldest month), else the first.
   const defaultSelected =
     occurrences.find((o) => o.occurrence_date === requested)?.occurrence_date ?? occurrences[0]?.occurrence_date ?? null
-  const selected = occurrences.find((o) => o.occurrence_date === (selectedInput ?? defaultSelected)) ?? null
+  const selected =
+    occurrences.find((o) => o.occurrence_date === (selectedInput ?? defaultSelected)) ?? (gone ? standInFor(occurrences) : null)
 
   const kind = listing?.kind ?? detailed?.kind ?? null
   const source = sourceId !== null ? accounts.get(sourceId) ?? sourceLookup.currentData : undefined
@@ -336,7 +346,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   const amountInput = typedAmount !== null && typedAmount.currency === chargedCurrency ? typedAmount.value : null
   // A pick that falls away (the entry is capped now, or the account left the list) is dropped with its checkbox, and a
   // figure typed in its currency is cleared when the entry's account charges another.
-  const pickFellBack = pickInput !== null && pick === null && listing !== undefined && detailed !== undefined && source !== undefined
+  const pickFellBack = pickInput !== null && pick === null && selected !== null && detailed !== undefined && source !== undefined
   useEffect(() => {
     if (!pickFellBack) return
     setPickInput(null)
@@ -401,7 +411,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     occurrences.some((o) => o.occurrence_date === occurrenceDate && effectiveDay(o.occurrence_date, o.effective_date) === shownOccurrence?.dueDate)
 
   // Still on the schedule, so its request was answered: an installment lists its oldest month alone, now an older one.
-  const olderFirst = gone && include !== undefined && include === refusedDay
+  const olderFirst = gone && include === goneDay
 
   const ambiguous = selected?.linked === 'ambiguous'
   // A reopened payment waits for the accounts as they are now, so it can't go on without them. Otherwise the entry's own
@@ -444,10 +454,8 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     // whatever the refusal was, what was typed waits for the person to say which one they are paying.
     const unlisted = refusedDay !== null && !occurrences.some((o) => o.occurrence_date === refusedDay)
     const asks = unlisted && occurrences.length > 0
-    // Until then the form stands on one that can still take the account picked.
-    const standIn = occurrences.find((o) => o.linked === null) ?? occurrences[0]
     const result = restoreMarkPaidDraft({
-      draft: unlisted ? { ...restore.draft, occurrenceDate: standIn?.occurrence_date ?? null } : restore.draft,
+      draft: unlisted ? { ...restore.draft, occurrenceDate: standInFor(occurrences)?.occurrence_date ?? null } : restore.draft,
       occurrences,
       offeredAccountIds: payAccounts.map((a) => a.id),
       entryAccountId: sourceId,
@@ -462,7 +470,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     // No occurrence of the draft survived: the normal default occurrence applies.
     if (result.occurrenceDate === null) setRequested(null)
     setAskWhich(asks)
-    setGone(asks)
+    setGoneDay(asks ? refusedDay : null)
     setRestored(true)
   }, [restored, restore, refusedDay, restoreReady, payAccounts, occurrences, source, sourceId, chargedCurrency])
 
@@ -472,6 +480,25 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   useEffect(() => {
     if (alreadyPaid) closeRef.current?.focus()
   }, [alreadyPaid, closeRef])
+
+  // The occurrence shown is held, so a list read again under the open form can't put what was typed on another one.
+  const heldDay = selectedInput
+  useEffect(() => {
+    if (restored && !loading && selected !== null && heldDay === null) setSelectedInput(selected.occurrence_date)
+  }, [restored, loading, selected, heldDay])
+  const lost =
+    restored && !loading && !occurrencesQuery.isFetching && !busy && !onlyClose && !gone && heldDay !== null && occurrences.length > 0 && selected === null
+  useEffect(() => {
+    if (!lost) return
+    // A list cut short may only lack it: it is asked for by name first.
+    if (include !== heldDay && offSchedule !== heldDay) {
+      setInclude(heldDay)
+      return
+    }
+    setGoneDay(heldDay)
+    setAskWhich(true)
+    setPickedOwed(null)
+  }, [lost, include, heldDay, offSchedule])
 
   const canSubmit = !loading && !loadError && selected !== null && !ambiguous && !busy
 
@@ -622,7 +649,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                   setSelectedInput(e.target.value)
                   setChoseOccurrence(true)
                   setAskWhich(false)
-                  setGone(false)
+                  setGoneDay(null)
                   // A linked occurrence hides Pay from: the pick and the checkbox are dropped, not just unsent.
                   if (occurrences.find((o) => o.occurrence_date === e.target.value)?.linked !== null) {
                     setPickInput(null)
@@ -630,6 +657,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                   }
                   // The answer to which one is being paid: what was typed is for that one.
                   if (gone || (askWhich && isOnDate(e.target.value))) {
+                    if (gone) setPickedOwed(null)
                     setError(null)
                     return
                   }
