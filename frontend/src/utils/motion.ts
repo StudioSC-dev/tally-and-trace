@@ -86,6 +86,24 @@ export const mayMove = (): boolean => animationsOn() && !deviceAsksForLess() && 
 export const move = (element: Element, frames: Keyframe[], { ms, easing }: { ms: number; easing: string }, fill: FillMode = 'none'): Animation =>
   element.animate(frames, { duration: ms, easing, fill })
 
+/** How much of a pull past the end is followed at first. */
+const GIVE = 0.55
+
+/**
+ * How far something follows a pull of `distance` px past its end, either way: less and less, and never more than
+ * `MOTION.pull.most`. It doesn't follow at all when nothing may move.
+ */
+export function pullPast(distance: number): number {
+  const { most } = MOTION.pull
+  return mayMove() ? Math.sign(distance) * most * (1 - 1 / ((Math.abs(distance) * GIVE) / most + 1)) : 0
+}
+
+/** The pull that has something `offset` px past its end, so that one caught on its way back goes on from there. */
+export function pullBehind(offset: number): number {
+  const { most } = MOTION.pull
+  return ((Math.sign(offset) * most) / GIVE) * (1 / (1 - Math.min(0.98, Math.abs(offset) / most)) - 1)
+}
+
 /** Wipes in what has just been put on the page, from left to right. */
 export function wipeIn(element: Element): void {
   if (mayMove()) move(element, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }], MOTION.wipe)
