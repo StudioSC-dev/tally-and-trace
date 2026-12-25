@@ -27,7 +27,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const d = require('./_dialogs.cjs')
 const { pick } = require('./_picker.cjs')
-const { expandDueCard, useDueCheck, showRow } = require('./_due_pages.cjs')
+const { expandDueCard, pressChangeDate, useDueCheck, showRow } = require('./_due_pages.cjs')
 const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
@@ -369,7 +369,7 @@ async function scenarioE(browser) {
     await h.waitQuiet(page)
     const missed = page.locator(`[data-testid="due-row"][data-kind="missed"][data-source="budget_entry:${entry.id}"]`)
     await showRow(page, missed)
-    await missed.locator('[data-testid="row-change-date"]').click()
+    await pressChangeDate(missed)
     const dialog = page.locator('[data-testid="force-date-dialog"]')
     await dialog.waitFor()
     await h.waitQuiet(page)

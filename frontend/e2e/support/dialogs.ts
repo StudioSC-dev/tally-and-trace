@@ -20,7 +20,7 @@ import { actionsButton, chooseAction, openFromList } from './accountPage'
 import { apiRoute, addRoutes, mockApi, queryRoute } from './mockApi'
 import type { ApiMock, ApiRoute } from './mockApi'
 import { accountTrigger, chooseAccount } from './accountSelect'
-import { expandDue } from './transactions'
+import { expandDue, filterDue, onPhone } from './transactions'
 import { addButton } from './add'
 import { balanceWith, estimateOf, forecastOf, timelineRoute } from './forecast'
 import { adjustButton, FULL, usualServer } from './usualWindow'
@@ -339,6 +339,17 @@ export const DIALOGS: readonly DialogCase[] = [
     starts: close,
   },
   {
+    name: 'due details',
+    source: 'due/DueDetails.tsx',
+    role: 'dialog',
+    label: /^Emergency fund top-up$/,
+    overlay: byId('due-details-overlay'),
+    outside: true,
+    ready: (page) => duePage(page),
+    opener: (page) => page.getByTestId('due-row').locator('button[data-row-title]').first(),
+    starts: close,
+  },
+  {
     name: 'change date',
     source: 'ForceDateDialog.tsx',
     role: 'dialog',
@@ -346,7 +357,12 @@ export const DIALOGS: readonly DialogCase[] = [
     overlay: byId('force-date-overlay'),
     outside: true,
     ready: (page) => duePage(page),
-    opener: (page) => page.getByTestId('row-change-date').first(),
+    // In the row's menu, or on a phone, which has none, in its details.
+    menu: (page) => {
+      const row = page.getByTestId('due-row').filter({ has: page.getByTestId('due-mark-paid') }).first()
+      return onPhone(page) ? row.locator('button[data-row-title]') : row.getByTestId('due-more')
+    },
+    opener: (page) => (onPhone(page) ? page.getByTestId('due-details-change-date') : page.getByRole('menuitem', { name: 'Change date' })),
     starts: (panel) => panel.locator('input[type="date"]'),
   },
   {
@@ -358,7 +374,7 @@ export const DIALOGS: readonly DialogCase[] = [
     outside: true,
     ready: async (page) => {
       const api = await duePage(page, withInstallmentReview(household))
-      await page.getByRole('tab', { name: /^Installments/ }).click()
+      await filterDue(page, 'installments')
       return api
     },
     opener: (page) => page.getByTestId('due-review').first(),

@@ -289,7 +289,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
                     setReceiptUploadError(null)
                     setReceiptUploaded(false)
                   }}
-                  className="min-w-0 text-sm text-body"
+                  className="min-w-0 text-sm text-body pointer-coarse:min-h-11"
                 />
                 <Button
                   variant="secondary"

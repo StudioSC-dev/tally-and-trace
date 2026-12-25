@@ -5,6 +5,7 @@ import type { ButtonProps as AriaButtonProps } from 'react-aria-components/Butto
 import { ProgressBarContext } from 'react-aria-components/ProgressBar'
 import { pulse } from '../utils/motion'
 import { Icon } from './Icon'
+import { Spinner } from './Loading'
 
 /** The four button variants in docs/design-system.md ("Button"). */
 export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger'
@@ -42,10 +43,15 @@ type ButtonProps = Omit<AriaButtonProps, 'isDisabled' | 'isPending' | 'className
   pending?: boolean
   pendingLabel?: string
   /**
-   * Its work succeeded: it reads "Saved" with a check, at the size it had, and pulses once. It takes presses again
+   * Its work succeeded: it reads `savedLabel` with a check, at the size it had, and pulses once. It takes presses again
    * unless it is still `pending`. Set only after the server's reply.
    */
   saved?: boolean
+  savedLabel?: string
+  /** Leave it out of a `saved` that is no success of this press, such as a bill someone else had paid. */
+  pulses?: boolean
+  /** It shows only an icon: a spinner while `pending` and a check once `saved`, whose words are then its name. */
+  iconOnly?: boolean
 }
 
 /** What a button says for now, over its own words, which keep their room unseen. */
@@ -59,16 +65,19 @@ function LabelOver({ children }: { children: ReactNode }) {
   )
 }
 
-function SavedLabel() {
+function SavedLabel({ words, pulses, iconOnly }: { words: string; pulses: boolean; iconOnly: boolean }) {
   const ref = useRef<HTMLSpanElement>(null)
+  const pulsed = useRef(!pulses)
   useLayoutEffect(() => {
     const button = ref.current?.closest('button')
-    if (button) pulse(button)
+    if (!button || pulsed.current) return
+    pulsed.current = true
+    pulse(button)
   }, [])
   return (
     <LabelOver>
       <Icon name="check" />
-      <span ref={ref}>Saved</span>
+      <span ref={ref} className={iconOnly ? 'sr-only' : undefined}>{words}</span>
     </LabelOver>
   )
 }
@@ -82,7 +91,7 @@ function SavedLabel() {
  * wiping what it sets itself while pending.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant, type = 'button', disabled = false, className, title, 'aria-busy': busy, 'aria-disabled': ariaDisabled, 'aria-label': label, pending = false, pendingLabel = 'Saving…', saved = false, children, ...rest },
+  { variant, type = 'button', disabled = false, className, title, 'aria-busy': busy, 'aria-disabled': ariaDisabled, 'aria-label': label, pending = false, pendingLabel = 'Saving…', saved = false, savedLabel = 'Saved', pulses = true, iconOnly = false, children, ...rest },
   ref,
 ) {
   const over = pending || saved
@@ -104,7 +113,20 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         <>
           {/* A box of its own, so that unseen really is out of the name: text straight inside `contents` still counts to some tools. */}
           <span className="invisible inline-flex items-center justify-center gap-[inherit]">{children}</span>
-          {saved ? <SavedLabel /> : <LabelOver>{pendingLabel}</LabelOver>}
+          {saved ? (
+            <SavedLabel words={savedLabel} pulses={pulses} iconOnly={iconOnly} />
+          ) : (
+            <LabelOver>
+              {iconOnly ? (
+                <>
+                  <Spinner size="sm" />
+                  <span className="sr-only">{pendingLabel}</span>
+                </>
+              ) : (
+                pendingLabel
+              )}
+            </LabelOver>
+          )}
         </>
       ) : (
         children

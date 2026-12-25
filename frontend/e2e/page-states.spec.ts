@@ -18,6 +18,7 @@ import { withAdd } from './support/addRules'
 import { ACCOUNT_LIST_CASES, ACCOUNT_LIST_RULES } from './support/accountListRules'
 import { ACCOUNT_CASES, ACCOUNT_RULES } from './support/accountRules'
 import { FORECAST_CASES, FORECAST_RULES } from './support/forecastRules'
+import { PLANS_CASES, PLANS_RULES } from './support/plansRules'
 import { SETTINGS_RULES } from './support/settingsRules'
 import { shot } from './support/shot'
 
@@ -116,6 +117,7 @@ const CASES: PageCase[] = [
   ...ACCOUNT_LIST_CASES,
   ...ACCOUNT_CASES,
   ...FORECAST_CASES,
+  ...PLANS_CASES,
 ]
 
 const sizeOf = (project: string): { width: number; height: number } => (project === 'phone' ? { width: 360, height: 780 } : { width: 1440, height: 900 })
@@ -193,7 +195,7 @@ test('the checks catch a bad page', async ({ page }) => {
 })
 
 /** Every page's own list, and what Add in the bar brings to all of them. */
-const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES, ...ACCOUNT_LIST_RULES, ...ACCOUNT_RULES, FORECAST_RULES].map(withAdd)
+const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES, ...ACCOUNT_LIST_RULES, ...ACCOUNT_RULES, FORECAST_RULES, ...PLANS_RULES].map(withAdd)
 
 const documentAt = (name: string): string => fs.readFileSync(`../docs/${name}`, 'utf8')
 /** The reasons the document accepts for a menu of more than five. */
@@ -410,7 +412,15 @@ test('the documents hold the rules', () => {
   expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
   expect(design).toContain('**Page label:**')
   expect(design).toContain('**`pending`:**')
-  expect(principles).toContain('Settings, Home, Accounts, a Household,\nForecast, and one account as a card, a loan and a wallet.')
+  expect(principles).toContain('Settings, Home, Accounts, a Household,\nForecast, Plans\' Recurring tab, and one account as a card, a loan and a wallet.')
+  // The due list (STU-993).
+  expect(times.split('\n').find((line) => line.includes('| The pulse of a save that worked'))).toContain('the main button of a due row')
+  expect(row(1)).toContain('A due row\'s button says "Paid" and pulses once')
+  expect(row(9)).toContain('the menu on a due row')
+  expect(row(9).split('|').at(-2)).not.toContain('due row')
+  expect(row(10)).toContain('a due row says "Saving…" while its payment is on its way')
+  expect(design).toContain('\n## The due list\n')
+  for (const words of ['"To pay by Mar 15"', 'three choices at most', 'on a phone under it', 'everything the row and its entry can do', '"Nothing left to pay"', 'says "Paused" on its title line and is never faded']) expect(design.replace(/\s+/g, ' ')).toContain(words)
   expect(row(7).split('|').at(-2)).toBe(' Nothing ')
   expect(row(2)).toContain("An account's row turns into its page, and back")
   expect(design).toContain('## Home\'s lead')

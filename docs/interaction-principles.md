@@ -43,7 +43,7 @@ durations, sizes and components. The iPhone app follows the same ten.
 ## The five rules, as checks
 
 The shared list is the pages `frontend/e2e/page-states.spec.ts` checks: Settings, Home, Accounts, a Household,
-Forecast, and one account as a card, a loan and a wallet.
+Forecast, Plans' Recurring tab, and one account as a card, a loan and a wallet.
 
 | # | Rule | Check |
 |---|---|---|
@@ -58,14 +58,14 @@ fewer items.
 
 ### More than five choices, and why
 
-None is accepted yet. Two sets are over five: a wishlist row, which is due to be cut, and the menu on a due row in
-the approved drawing, which waits for the owner's pick.
+None is accepted yet. One set is over five: a wishlist row, which is due to be cut. The menu on a due row was drawn
+with six and has three. What it lost is in the row's details.
 
 ## Where the app stands (25 December 2026)
 
 | # | Already complies | To change |
 |---|---|---|
-| 1 | The entry form's Save says "Saved" and pulses once the server has the entry. When the form has closed by then, the toast's check does | The Save of every other form and dialog, which close at once and leave it to the toast |
+| 1 | The entry form's Save says "Saved" and pulses once the server has the entry. When the form has closed by then, the toast's check does. A due row's button says "Paid" and pulses once, though its form closes at once | The Save of every other form and dialog, which close at once and leave it to the toast |
 | 2 | An account's row turns into its page, and back. Its icon, name, logos, type and balance stay on screen the whole way | Budget cards, with Plans. More bills, with Home's |
 | 3 | "Show password" and "Hide password" on sign-up turn into each other | "Pin to Home" swaps at once, until one account's new page |
 | 4 | | No sheet or list can be dragged yet. Goals come with Plans, and sheets with their own step |
@@ -73,5 +73,5 @@ the approved drawing, which waits for the owner's pick.
 | 6 | Every dialog, the phone account picker and the tour dim the page | Nothing |
 | 7 | Search, filters, menus, dialogs and changing tab are instant. The entry form's move, an account opening and the sliding choice hold nothing up. Panels never move on hover, and Settings has a switch that turns every move off. A toast arrives in one short move and never again | Nothing |
 | 8 | Shared buttons, tabs, switches and fields are at least 44 px on touch, and so are menu items, the Close button in dialogs and the text buttons, both bars, the avatar and the back links. Add is in the bar on every page: at the top from 768px, and by the thumb on a phone, where it is 48 by 48 px | Some standalone links are under 44 px on touch: Home's closing-balance account names and a wishlist item's "Link" |
-| 9 | Row actions, the user menu and most strips have three or fewer. Forecast's strip of periods has five (30, 60 and 90 days, 6 months, the end of this year), which is within the limit. Two menus on an account's page have more: "Account actions" has four (Edit account, Share account, Make inactive, Delete account), and a statement's has up to five (Edit dates, Enter the due date, Enter the minimum, and Clear for each one entered) | A wishlist row has up to six actions. The approved due row drawing has six in its menu |
-| 10 | Transactions, payments, sign-in and filters answer at once. The entry form never waits for a slow reply: at 400 ms it closes and a toast goes on. A slow page change says "Opening…", search says "Updating..." at the first key, and most saves, shares and changes say they are working. "Use this" in the "Usual spending" window says "Saving…" until all of it is saved | "Pause allocation", "Resume allocation" and a wishlist item's "Mark as purchased" show no sign and can be pressed twice, and so do the tour's "Skip" and "Get started". "Archive" and "Unarchive" on a finished installment, "Turn off" auto-post and "Mark as not posted" only grey out |
+| 9 | Row actions, the menu on a due row, the user menu and most strips have three or fewer. Forecast's strip of periods has five (30, 60 and 90 days, 6 months, the end of this year), which is within the limit. Two menus on an account's page have more: "Account actions" has four (Edit account, Share account, Make inactive, Delete account), and a statement's has up to five (Edit dates, Enter the due date, Enter the minimum, and Clear for each one entered) | A wishlist row has up to six actions |
+| 10 | Transactions, payments, sign-in and filters answer at once. The entry form never waits for a slow reply: at 400 ms it closes and a toast goes on. A slow page change says "Opening…", search says "Updating..." at the first key, a due row says "Saving…" while its payment is on its way, and most saves, shares and changes say they are working. "Use this" in the "Usual spending" window says "Saving…" until all of it is saved | "Pause allocation", "Resume allocation" and a wishlist item's "Mark as purchased" show no sign and can be pressed twice, and so do the tour's "Skip" and "Get started". "Archive" and "Unarchive" on a finished installment, "Turn off" auto-post and "Mark as not posted" only grey out |

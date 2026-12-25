@@ -196,12 +196,6 @@ async function openPage(browser, user, route, { big }) {
   await h.uiLogin(page, stack, user)
   if (route !== '/') await page.goto(`${stack.webUrl}${route}`)
   await page.locator('nav.fixed.bottom-0 [data-onboarding="nav-home"]').waitFor()
-  // The Due card opens collapsed, its tabs unmounted (STU-687), so the card is opened before its tabs are read.
-  if (route !== '/') {
-    const toggle = page.locator('[data-testid="due-section-toggle"]')
-    await toggle.waitFor()
-    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
-  }
   await (route === '/' ? periodButtons(page).first() : dueTabs(page).first()).waitFor()
   await h.waitQuiet(page)
   return { ctx, page }

@@ -3,12 +3,13 @@
 // Goals, budgets and wishlist items are never shared, so those tabs hold nothing of the owner's for either. Every
 // figure is made up.
 import { expect, test } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import type { AccountPermissions, BudgetEntry, FullBudgetEntry, RecordPermissions, Transaction } from '@tally-trace/shared'
-import { household, householdDialogRoutes, householdWishlistRoutes, mockHousehold, withDueRows } from './support/fixtures/household'
+import { household, householdDialogRoutes, householdWishlistRoutes, installmentReviewRoutes, mockHousehold, withDueRows } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
-import { DUE_URL, expandDue } from './support/transactions'
+import { offeredByAll, pressable, showDue } from './support/dueOffers'
+import { DUE_URL, expandDue, onPhone } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -55,24 +56,12 @@ const sharedAs = (role: 'viewer' | 'editor'): HouseholdData => {
   }
 }
 
-/** The names of what can be pressed inside `scope`, in reading order. */
-const pressable = (scope: Locator): Promise<string[]> =>
-  scope.locator('button, a[href], [role="switch"], [role="checkbox"], [role="menuitem"]').filter({ visible: true }).evaluateAll((els) =>
-    els.map((el) => (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/\s+/g, ' ').trim()))
-
 const openPlans = async (page: Page, data: HouseholdData): Promise<void> => {
   await mockHousehold(page, data)
-  await addRoutes(page, [...householdDialogRoutes(data), ...householdWishlistRoutes([])])
+  await addRoutes(page, [...householdDialogRoutes(data), ...householdWishlistRoutes([]), ...installmentReviewRoutes()])
   await page.goto(DUE_URL)
   await expandDue(page)
 }
-const showDue = async (page: Page, tab: string): Promise<Locator> => {
-  await page.getByTestId(`due-tab-${tab}`).click()
-  const panel = page.getByTestId(`due-panel-${tab}`)
-  await expect(panel).toBeVisible()
-  return panel
-}
-const DUE_TABS = ['due', 'not-posted', 'upcoming', 'subscriptions', 'installments'] as const
 /** Moving around the list: its pages, and a scheduled row whose details open. */
 const WAYS_ROUND: readonly string[] = ['Previous', '1', '2', '3', 'Next', 'See everything scheduled']
 const without = (names: string[], left: readonly string[]): string[] => names.filter((name) => !left.includes(name))
@@ -84,24 +73,24 @@ const TABS: readonly string[] = ['Recurring', 'Budgets', 'Savings', 'Wishlist']
 
 test('view only', async ({ page }) => {
   await openPlans(page, sharedAs('viewer'))
-  const offered: Record<string, string[]> = {}
-  for (const tab of DUE_TABS) offered[tab] = without(await pressable(await showDue(page, tab)), WAYS_ROUND)
-  const dues = "Condo duesMar 20th, 2026 · Planned₱3,200.00"
-  expect(offered, 'the due list offers nothing but a row to read').toEqual({ due: [], 'not-posted': [], upcoming: [dues], subscriptions: [], installments: [] })
-  await expect((await showDue(page, 'due')).getByText('Emergency fund top-up'), 'and still says what is due').toBeVisible()
+  // Nothing to press but the rows themselves, which open to be read. A held payment opens nothing: its dialog would offer nothing.
+  const reads = (name: string) => ({ row: [name], menu: [], inside: ['Close', 'View account'] })
+  const plain = { row: [], menu: [], inside: [] }
+  expect(await offeredByAll(page)).toEqual({
+    'due: HMO dependent add-on': reads('HMO dependent add-on'),
+    'due: Emergency fund top-up': reads('Emergency fund top-up'),
+    'due: Meralco February bill, pending': plain,
+    'not-posted: Lazada order, pending': plain,
+    'upcoming: Palengke run': reads('Palengke run'),
+    'upcoming: Payroll': reads('Payroll'),
+    'upcoming: Condo dues': { row: ['Condo dues'], menu: [], inside: ['Close actions modal'] },
+    'subscriptions: Spotify Duo': reads('Spotify Duo'),
+    'installments: Laptop, 12 months': reads('Laptop, 12 months'),
+  })
 
-  // The one row that opens shows its details, with no way to change it.
-  const upcoming = await showDue(page, 'upcoming')
-  await upcoming.getByRole('button', { name: /Condo dues/ }).click()
-  const details = page.getByRole('dialog', { name: 'Transaction actions' })
-  await expect(details.getByText('Condo dues')).toBeVisible()
-  expect(await pressable(details)).toEqual(['Close actions modal'])
-  await details.getByRole('button', { name: 'Close actions modal' }).click()
-  await expect(details).toHaveCount(0)
-
-  await page.getByTestId('due-section-toggle').click()
   await expect(page.getByText('Netflix Standard')).toBeVisible()
-  expect(without(await pressable(page.locator('main')), [...WAYS_ROUND, ...GROUP_CONTROLS, ...TABS]), 'the entries below, and no Add').toEqual(['Show due items'])
+  const below = async () => without(await pressable(page.locator('main')), [...await pressable(page.getByTestId('due-section')), ...WAYS_ROUND, ...GROUP_CONTROLS, ...TABS])
+  expect(await below(), 'the entries below, and no Add').toEqual([])
 
   // Goals, budgets and wishes are the reader's own: what they add there is theirs.
   await tabButton(page, 'Budgets').click()
@@ -117,25 +106,35 @@ test('view only', async ({ page }) => {
 
 test('editor, not the owner', async ({ page }) => {
   await openPlans(page, sharedAs('editor'))
-  const offered: Record<string, string[]> = {}
-  for (const tab of DUE_TABS) offered[tab] = without(await pressable(await showDue(page, tab)), WAYS_ROUND)
-  expect(offered).toEqual({
-    due: ['HMO dependent add-on', 'Mark paid', 'Change date', 'Emergency fund top-up', 'Mark paid', 'Change date', 'Meralco February bill, pending', 'Mark posted'],
-    'not-posted': ['Lazada order, pending', 'Mark posted'],
-    upcoming: ['Palengke run', 'Mark paid', 'Change date', 'Payroll', 'Mark received', 'Change date', 'Condo duesMar 20th, 2026 · Planned₱3,200.00'],
-    subscriptions: ['Spotify Duo', 'Charged', 'Posted', 'Change date'],
-    installments: ['Laptop, 12 months', 'Review', 'Charged', 'Posted', 'Change date'],
+  const wide = !onPhone(page)
+  /** An entry's row: its main button, the menu on a wide screen, and all of it in the details. */
+  const entry = (name: string, main: string, second: string[] = []) => {
+    const more = ['Change amount or account', 'Change date', 'Edit recurring entry']
+    return { row: wide ? [name, main, `More for ${name}`] : [name, `${main}: ${name}`], menu: wide ? more : [], inside: ['Close', main, ...second, ...more, 'View account'] }
+  }
+  const held = (name: string) => ({ row: [name, wide ? 'Mark posted' : `Mark posted: ${name}`], menu: [], inside: ['Close actions modal', 'Upload receipt', 'Mark as posted', 'Edit transaction', 'Delete transaction'] })
+  const laptop = entry('Laptop, 12 months', 'Review', ['Charged', 'Posted'])
+  expect(await offeredByAll(page)).toEqual({
+    'due: HMO dependent add-on': entry('HMO dependent add-on', 'Mark paid'),
+    'due: Emergency fund top-up': entry('Emergency fund top-up', 'Mark paid'),
+    'due: Meralco February bill, pending': held('Meralco February bill, pending'),
+    'not-posted: Lazada order, pending': held('Lazada order, pending'),
+    'upcoming: Palengke run': entry('Palengke run', 'Mark paid'),
+    'upcoming: Payroll': entry('Payroll', 'Mark received'),
+    'upcoming: Condo dues': { ...held('Condo dues'), row: ['Condo dues'] },
+    'subscriptions: Spotify Duo': entry('Spotify Duo', 'Charged', ['Posted']),
+    // Its press opens the review itself, with everything else its row could do.
+    'installments: Laptop, 12 months': { ...laptop, inside: ['Close', 'Move the next date instead', 'Record 1 month and turn on auto-post', ...laptop.inside.filter((name) => name !== 'Close' && name !== 'Review'), 'Cancel'] },
   })
 
   // Mark paid opens the form with what it confirms, as it does for the owner.
   const due = await showDue(page, 'due')
-  await due.getByRole('button', { name: 'Mark paid', exact: true }).first().click()
+  await due.getByTestId('due-mark-paid').first().click()
   const form = page.getByTestId('mark-paid-dialog')
   await expect(form.getByTestId('mark-paid-submit')).toBeEnabled()
   await form.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(form).toHaveCount(0)
 
-  await page.getByTestId('due-section-toggle').click()
   await expect(page.getByText('Netflix Standard')).toBeVisible()
   const entries = without(await pressable(page.locator('main')), [...WAYS_ROUND, ...GROUP_CONTROLS, ...TABS])
   expect(entries).toEqual(expect.arrayContaining(['Add recurring entry', 'Netflix Standard', 'Charged', 'Posted', 'Laptop, 12 months', 'Review', 'Phone, 6 months', 'Archive', 'Palengke run', 'Mark paid', 'Payroll', 'Mark received']))
