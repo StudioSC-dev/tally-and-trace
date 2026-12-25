@@ -788,6 +788,7 @@ export function DueAndOverdueSection({
     answer: answers.includes(undefined) ? undefined : answers.join(' '),
   })
 
+  const transactionOpens = (txn: Transaction): boolean => tab === 'upcoming' || transactionOffer(txn) === 'actions'
   const actions = useDueActions({
     // Rows that stand still while the new list is there are out of date.
     waits: (item) =>
@@ -800,8 +801,8 @@ export function DueAndOverdueSection({
     onPost,
     // A held row opens the page's action dialog once the lists are settled and the dialog would offer an enabled
     // change; an upcoming one opens it always, as in the Scheduled view.
-    openTransaction: (txn) =>
-      tab === 'upcoming' || (!listsFetching && transactionOffer(txn) === 'actions') ? () => onOpenTransaction(txn) : null,
+    openTransaction: (txn) => (tab === 'upcoming' || (!listsFetching && transactionOpens(txn)) ? () => onOpenTransaction(txn) : null),
+    transactionOpens,
     postDue: { run: postDueNow, busy: posting },
     ...(entryActions ? { entryActions } : {}),
   })

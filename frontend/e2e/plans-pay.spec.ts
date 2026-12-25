@@ -1903,6 +1903,86 @@ for (const width of [1440, 360] as const) {
   })
 }
 
+/** The household's due list with only `parts`, each held payment of which has a name of three lines or more at 360 px. */
+const longHeld = (parts: Parameters<typeof withDueRows>[1]): HouseholdData => {
+  const data = withDueRows(household, parts)
+  const { unposted } = data.due
+  if (!unposted) throw new Error('no held payments')
+  const ids = new Set(unposted.items.map((t) => t.id))
+  const named = (t: (typeof data.transactions)[number]) => (ids.has(t.id) ? { ...t, description: `${LONG}, ${t.id}` } : t)
+  return { ...data, transactions: data.transactions.map(named), due: { ...data.due, unposted: { ...unposted, items: unposted.items.map(named) } } }
+}
+
+async function openLongHeld(page: Page, data: HouseholdData): Promise<ApiMock> {
+  const api = await mockHousehold(page, data)
+  await addRoutes(page, [...householdDialogRoutes(data), ...householdSaveRoutes(data), ...dueRowRoutes(data)])
+  await page.setViewportSize({ width: 360, height: 900 })
+  await page.goto(DUE_URL)
+  await expect(page.getByTestId('due-panel-due')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => document.fonts.ready)
+  return api
+}
+const lines = (name: Locator): Promise<number> => name.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)))
+
+test('row and details: a held payment that opens nothing is shown in full', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'a wide row has room for its name')
+  const api = await openLongHeld(page, longHeld(['tiedReadOnly', 'oneOffReadOnly', 'transferLocked', 'oneOff']))
+  const seen: { tab: string; id: string; opens: boolean; cut: boolean; long: boolean }[] = []
+  for (const tab of ['due', 'not-posted'] as const) {
+    await filterDue(page, tab)
+    // Its row can say whether it opens once the account has been looked for.
+    if (tab === 'not-posted') await expect.poll(() => api.count('GET', '/accounts/98')).toBeGreaterThan(0)
+    await page.waitForLoadState('networkidle')
+    await eachRow(page, tab, async (row) => {
+      const name = row.getByTestId('due-name')
+      seen.push({ tab, id: (await name.innerText()).replace(`${LONG}, `, ''), opens: (await row.locator('button[data-row-title]').count()) > 0, cut: (await cutTexts(row)).length > 0, long: (await lines(name)) > 2 })
+    })
+  }
+  expect(seen).toEqual([
+    { tab: 'due', id: '98102', opens: false, cut: false, long: true },
+    { tab: 'not-posted', id: '98123', opens: false, cut: false, long: true },
+    { tab: 'not-posted', id: '98111', opens: true, cut: true, long: false },
+    { tab: 'not-posted', id: '98112', opens: false, cut: false, long: true },
+  ])
+})
+
+test('row and details: a cut name stays as it is while its payment is on its way', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'a wide row has room for its name')
+  await openLongHeld(page, longHeld(['oneOff', 'postOnly']))
+  await filterDue(page, 'not-posted')
+  const rows = page.getByTestId('due-panel-not-posted').getByTestId('due-row')
+  await expect(rows).toHaveCount(2)
+  const paid = rows.filter({ hasText: '98114' })
+  for (const row of await rows.all()) expect(await cutTexts(row)).toHaveLength(1)
+  // Every height either row has from here on.
+  await rows.evaluateAll((all) => {
+    const heights: Record<string, number[]> = {}
+    Object.assign(window, { __heights: heights })
+    const observer = new ResizeObserver((changes) => {
+      for (const { target } of changes) (heights[target.textContent!.match(/981\d\d/)![0]] ??= []).push(target.getBoundingClientRect().height)
+    })
+    for (const row of all) observer.observe(row)
+  })
+  let release = (): void => undefined
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route(/\/api\/v1\/transactions\/98114/, async (route) => {
+    await held
+    await route.fallback()
+  })
+  await paid.getByTestId('due-mark-posted').click()
+  await expect(paid).toHaveAttribute('data-save', 'saving')
+  await expect(paid.locator('button[data-row-title]')).toHaveCount(0)
+  expect(await cutTexts(paid)).toHaveLength(1)
+  // Saved, and the list read again: each opens as before.
+  release()
+  await expect(paid).not.toHaveAttribute('data-save')
+  await expect(rows.locator('button[data-row-title]')).toHaveCount(2)
+  const heights = await page.evaluate(() => (window as unknown as { __heights: Record<string, number[]> }).__heights)
+  expect(Object.keys(heights)).toHaveLength(2)
+  for (const [id, seen] of Object.entries(heights)) expect(new Set(seen).size, `${id}: ${seen.join(', ')}`).toBe(1)
+})
+
 /** The parts of a row that lie over another or stick out of it. */
 const overlaps = (row: Locator): Promise<string[]> =>
   row.evaluate((el) => {
