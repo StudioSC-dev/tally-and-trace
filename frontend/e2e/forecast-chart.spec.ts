@@ -445,6 +445,17 @@ test.describe('detail line', () => {
 
 test('keyboard', async ({ page }) => {
   await openForecast(page)
+  /** How far down the page is, once it has stood still for ten frames. */
+  const resting = (): Promise<number> =>
+    page.evaluate(async () => {
+      let [at, still] = [window.scrollY, 0]
+      while (still < 10) {
+        await new Promise(requestAnimationFrame)
+        still = window.scrollY === at ? still + 1 : 0
+        at = window.scrollY
+      }
+      return at
+    })
   const count = 60
   await period(page, 90).focus()
   await page.keyboard.press('Tab')
@@ -484,19 +495,16 @@ test('keyboard', async ({ page }) => {
 
   // Up, Down and the Page keys scroll the page and leave the day.
   await at('ArrowRight', 1)
-  // Read where each scroll ended: a key pressed while the page still moves starts from halfway.
-  await page.evaluate(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' })
-    document.addEventListener('scrollend', () => { document.body.dataset.ended = String(window.scrollY) })
-  })
-  const ended = (): Promise<number> => page.evaluate(() => Number(document.body.dataset.ended ?? 0))
+  // The page scrolls smoothly, so each step waits until it is at rest. The first is Tab's, which brought the chart in
+  // sight: what is left of it would move the page on after the jump.
+  await resting()
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  await expect.poll(resting, { message: 'at the top' }).toBe(0)
   for (const [down, up] of [['ArrowDown', 'ArrowUp'], ['PageDown', 'PageUp']]) {
-    const before = await ended()
     await page.keyboard.press(down)
-    await expect.poll(ended, { message: `${down} scrolls` }).toBeGreaterThan(before)
-    const low = await ended()
+    await expect.poll(resting, { message: `${down} scrolls` }).toBeGreaterThan(0)
     await page.keyboard.press(up)
-    await expect.poll(ended, { message: `${up} scrolls back` }).toBeLessThan(low)
+    await expect.poll(resting, { message: `${up} scrolls back` }).toBe(0)
   }
   await expect(date).toHaveText(longDate(day(1)))
   await expect(chart(page)).toBeFocused()
