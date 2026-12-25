@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, Allocation, BudgetEntry, CardCredit, Category, PaginatedResponse, User } from '@tally-trace/shared'
-import { landingStubs } from './support/landing'
+import { dueStubs, landingStubs } from './support/landing'
 import { apiRoute, mockApi, sequenceRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
@@ -112,6 +112,7 @@ async function openAllocations(page: Page, tab: 'Savings' | 'Budgets', lists: St
   await mockApi(page, [], {
     allow: [
       ...landingStubs().filter((r) => r.path !== '/allocations/'),
+      ...dueStubs(),
       apiRoute<Category[]>('GET', '/categories/', [groceries]),
       apiRoute<PaginatedResponse<BudgetEntry>>('GET', '/budget-entries/', page_<BudgetEntry>([])),
       apiRoute<{ items: CardCredit[] }>('GET', '/cards/credit', { items: [] }),

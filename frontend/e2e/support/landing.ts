@@ -3,10 +3,13 @@ import type {
   Allocation,
   CashflowTimeline,
   DashboardComparison,
+  DashboardDue,
   DashboardSnapshot,
+  InstallmentPlans,
   PaginatedResponse,
   QuickBalances,
   Tag,
+  Transaction,
   TransactionSummary,
 } from '@tally-trace/shared'
 import { apiRoute } from './mockApi'
@@ -64,6 +67,23 @@ const emptySummary: TransactionSummary = {
 
 const emptyQuickBalances: QuickBalances = { pinned: false, max_tiles: 4, tiles: [] }
 
+const emptyDue: DashboardDue = {
+  payables: [],
+  upcoming_this_month: [],
+  card_charges: [],
+  missed: [],
+  card_statements_due: [],
+  installment_review: [],
+  installment_auto_post: [],
+  autopay_due: [],
+  auto_post_scheduled: true,
+  today: '2026-01-15',
+  linked_pending: [],
+  upcoming_occurrences: { items: [], total: 0, auto_post_scheduled: true },
+  subscription_occurrences: { items: [], total: 0, auto_post_scheduled: true },
+  unposted: { items: [], total: 0, page: 1, page_size: 20, has_more: false },
+}
+
 /** The calls the signed-in landing page (`/`) makes on load, answered with empty typed data. */
 export const landingStubs = (): ApiRoute[] => [
   apiRoute<PaginatedResponse<Account>>('GET', '/accounts/', emptyPage<Account>()),
@@ -75,4 +95,11 @@ export const landingStubs = (): ApiRoute[] => [
   apiRoute<CashflowTimeline>('GET', '/forecast/timeline', emptyTimeline),
   apiRoute<Tag[]>('GET', '/tags/', []),
   apiRoute<TransactionSummary>('GET', '/transactions/summary/period', emptySummary),
+]
+
+/** The due list's reads, which Plans makes on its first tab, Recurring (STU-993), answered with empty typed data. */
+export const dueStubs = (): ApiRoute[] => [
+  apiRoute<DashboardDue>('GET', '/dashboard/due', emptyDue),
+  apiRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', emptyPage<Transaction>()),
+  apiRoute<InstallmentPlans>('GET', '/budget-entries/installment-plans', { items: [], auto_post_scheduled: true, today: emptyDue.today }),
 ]
