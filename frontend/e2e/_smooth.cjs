@@ -456,6 +456,15 @@ async function slowReplies(page) {
   })
 }
 
+/** Presses a save button of the entry form, and waits for the form to stop answering for that save: 400 ms with no reply. */
+async function pressSave(button) {
+  // Its name changes meanwhile, so the button itself is kept.
+  const pressed = await button.elementHandle()
+  await button.click()
+  const until = Date.now() + 3000
+  while (Date.now() < until && (await pressed.evaluate((b) => b.isConnected && b.textContent.includes('Saving…')).catch(() => false))) await sleep(50)
+}
+
 /**
  * A fresh browser context and page. `contextOptions` are Playwright context options,
  * for example `{ timezoneId: 'Asia/Manila' }` for a scenario that crosses a day, or
@@ -676,6 +685,7 @@ module.exports = {
   waitQuiet,
   newPage,
   slowReplies,
+  pressSave,
   olderApi,
   alignServerDay,
   logRequests,

@@ -214,11 +214,11 @@ async function fillEntry(modal, description, amount, account = 'Sav Checking') {
 
 async function clickAnother(page, modal) {
   await h.waitQuiet(page)
-  await anotherOf(modal).click()
+  await h.pressSave(anotherOf(modal))
 }
 async function clickPrimary(page, modal) {
   await h.waitQuiet(page)
-  await primaryOf(modal).click()
+  await h.pressSave(primaryOf(modal))
 }
 
 /** The API's rows whose description is in `names`. */
@@ -483,7 +483,7 @@ async function scenarioD(browser) {
     // A second save while the first is held is queued behind it, not sent alongside.
     await control(modal, 'description').fill('Tea')
     await control(modal, 'amount').fill('20')
-    await anotherOf(modal).click()
+    await h.pressSave(anotherOf(modal))
     await waitNotice(modal, 'Saving "Tea ₱20.00"…')
     await page.waitForTimeout(400)
     await h.check('d.second-queued', 'B', async () =>
@@ -566,7 +566,7 @@ async function scenarioD2(browser) {
       if (isCreate(r) && (r.postData() || '').includes('"Dinner"')) events.push({ kind: 'second-post-done' })
     })
     await fillEntry(modal, 'Dinner', 40)
-    await primaryOf(modal).click()
+    await h.pressSave(primaryOf(modal))
     await h.check('d2.buttons-never-wait', 'B', async () => (await modal.count()) === 0 || 'the primary save did not close the dialog')
     postGate.release({ disarm: true })
     await waitToast(page, 'Dinner', 'saved')
@@ -1143,7 +1143,7 @@ async function scenarioK(browser) {
       const got = [await anotherOf(again).isEnabled(), await primaryOf(again).isEnabled()]
       return got.every(Boolean) || `enabled: another, primary ${JSON.stringify(got)}`
     })
-    await anotherOf(again).click()
+    await h.pressSave(anotherOf(again))
     await waitNotice(again, 'Saving "Fresh ₱25.00"…')
     await page.waitForTimeout(400)
     await h.check('k.queued-behind-first', 'B', async () =>

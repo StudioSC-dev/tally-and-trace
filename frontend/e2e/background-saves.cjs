@@ -153,7 +153,7 @@ async function scenarioA(browser) {
     })
     await h.check('a.pending-label', 'B', async () => {
       const t = await text(toasts(page).first())
-      return t.includes(`Saving ₱1,234.00 to ${checking.name}`) || `toast reads "${t}"`
+      return (t.includes('Saving…') && t.includes('BG A Lunch · ₱1,234.00')) || `toast reads "${t}"`
     })
     await h.check('a.saving-row', 'B', async () => {
       const row = pendingRowFor(page, 'BG A Lunch')
@@ -202,6 +202,8 @@ async function scenarioB(browser) {
       return held.hits === 1 || `${held.hits} POSTs reached the server while the first was held`
     })
     await h.check('b.toasts-stack', 'B', async () => {
+      // The last one has its toast once its form has closed.
+      await toasts(page).nth(2).waitFor({ timeout: 3000 }).catch(() => {})
       const n = await toasts(page).count()
       return n === 3 || `${n} toasts`
     })
