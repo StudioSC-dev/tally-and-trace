@@ -2229,6 +2229,43 @@ test('paid pulse: the newer of two missed dates is on the row that is known to h
   expect(await pulses(page)).toEqual(['button 480ms'])
 })
 
+test('paid pulse: two answers 400 ms apart, each with its word and one pulse', async ({ page }) => {
+  const water = { entry: entryOf('Water', 700, BILL.day), days: [{ day: BILL.day }] }
+  const server = await openToPay(page, { held: [], debts: [], entries: [rent(), water] })
+  const button = (name: string) => dueRow(page, 'due', name).locator('[data-due-main]')
+  await openRecord(page, 'due', RENT.name)
+  const first = server.hold()
+  await submit(page).click()
+  await expect.poll(() => server.tries.length).toBe(1)
+  await openRecord(page, 'due', 'Water')
+  await stopClock(page)
+  await endMoves(page)
+  await words(page)
+  await pulses(page)
+  const second = server.hold()
+  await submit(page).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button('Water')).toHaveAccessibleName('Saving…')
+  const reads = server.dueReads()
+  await first()
+  await expect(button(RENT.name)).toHaveAccessibleName('Paid')
+  await expect.poll(() => server.tries.length).toBe(2)
+  await page.clock.runFor(400)
+  await expect(button('Water')).toHaveAccessibleName('Saving…')
+  await second()
+  await expect(button('Water')).toHaveAccessibleName('Paid')
+  await listRead(page, server, reads)
+  // 480 ms after the first answer, and up to the last millisecond of the second one's.
+  await almost(page)
+  await expect(button(RENT.name)).toHaveAccessibleName('Paid')
+  await expect(button('Water')).toHaveAccessibleName('Paid')
+  await page.clock.runFor(1)
+  await expect(button(RENT.name)).toHaveCount(0)
+  await expect(button('Water')).toHaveCount(0)
+  await page.clock.runFor(5_000)
+  expect(await pulses(page), 'one for each').toEqual(['button 480ms', 'button 480ms'])
+})
+
 test('row and details: what each missed date costs', async ({ page }) => {
   const books = { held: [], debts: [], entries: [missedRent(['2026-02-10', BILL.day])] }
   const course = { ...rent([{ day: '2026-02-05' }, { day: '2026-03-05' }]), entry: entryOf('Course', 500, '2026-02-05', { end_mode: 'after_occurrences', max_occurrences: 2, final_amount: 480 }), missed: true, last: 480 }
