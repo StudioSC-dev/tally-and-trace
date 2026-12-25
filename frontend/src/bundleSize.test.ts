@@ -11,6 +11,10 @@ const HOME = 'src/pages/Home.tsx'
 /** The form for a new entry (STU-990), and what it is made of. */
 const ENTRY_FORM = 'src/components/transactions/NewEntryForm.tsx'
 const FORM_PARTS = [ENTRY_FORM, 'src/components/transactions/TransactionFormModal.tsx', 'src/components/transactions/useTransactionDialogs.ts']
+/** The forecast chart (STU-991), the only file that may hold Recharts and what it brings. */
+const CHART = 'src/components/forecast/BalanceChart.tsx'
+const FORECAST = 'src/pages/Forecast.tsx'
+const CHART_PACKAGES = ['recharts', 'es-toolkit', 'd3-array', 'd3-scale', 'd3-shape', 'decimal.js-light', 'eventemitter3', 'react-is']
 /** Every page, as the manifest names it. */
 const PAGES = Object.keys(import.meta.glob('./pages/*.tsx')).map((path) => path.replace('./', 'src/'))
 
@@ -75,5 +79,32 @@ describe('what Home loads (STU-985)', () => {
     // It is a file of its own that the frame and the pages ask for, and never bring along.
     expect(manifest[ENTRY_FORM].isDynamicEntry).toBe(true)
     expect(modulesOf('index.html', ...PAGES)).not.toContain(ENTRY_FORM)
+  })
+
+  it('only a chart loads the chart package', () => {
+    /** The packages with code in a file, each with its version. */
+    const packagesIn = (file: string): string[] => {
+      const { modules } = chunks.get(file)!
+      return [...new Set(Object.keys(modules).flatMap((id) => (modules[id].renderedLength > 0 ? (/node_modules\/\.pnpm\/((?:@[^+/]+\+)?[^@/]+@[^_/]+)/.exec(id)?.[1] ?? []) : [])))].sort()
+    }
+    const named = (listed: string[]): string[] => listed.map((name) => name.replace(/@[^@]*$/, ''))
+    const chart = manifest[CHART]
+    expect(chart.isDynamicEntry, 'it is asked for on demand').toBe(true)
+    const inside = packagesIn(chart.file)
+    expect(named(inside)).toEqual(expect.arrayContaining(CHART_PACKAGES))
+    // The chart brings newer copies of two packages the app has. They stay with it, and it shares the app's own store.
+    const app = packagesIn(manifest['index.html'].file)
+    expect(named(app)).toEqual(expect.arrayContaining(['@reduxjs+toolkit', 'react-redux', 'immer', 'reselect']))
+    expect(inside.filter((name) => app.includes(name)), 'nothing is in both').toEqual([])
+    expect(named(inside).filter((name) => named(app).includes(name)), 'in both, in two versions').toEqual(['immer', 'reselect'])
+    // No other file has any of it, and none brings the chart's file along.
+    const only = inside.filter((name) => !app.includes(name))
+    for (const file of chunks.keys()) {
+      if (file !== chart.file) expect(packagesIn(file).filter((name) => only.includes(name)), `${file}: ${packagesIn(file).join(', ')}`).toEqual([])
+    }
+    expect(filesFor('index.html', ...PAGES)).not.toContain(chart.file)
+    expect(manifest[FORECAST].dynamicImports).toContain(CHART)
+    const askers = Object.keys(manifest).filter((key) => manifest[key].dynamicImports?.includes(CHART))
+    expect(askers, 'only Forecast asks for it').toEqual([FORECAST])
   })
 })

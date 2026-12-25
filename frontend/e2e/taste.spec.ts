@@ -452,12 +452,12 @@ for (const scheme of SCHEMES) {
     expect(await drawn(menu), 'the user menu').toEqual({ shadow: overlay, radius: '12px 12px 12px 12px' })
     await onlyOverlays(1)
 
+    // The day read in the forecast chart is said in a line above it (STU-991), so nothing floats.
     await openLook(page, PAGES[6], scheme)
-    await page.getByTestId('chart-box').getByTestId('chart-target').nth(1).focus()
-    const tooltip = page.getByTestId('chart-tooltip')
-    await expect(tooltip).toBeVisible()
-    expect(await drawn(tooltip), "the chart's tooltip").toEqual({ shadow: overlay, radius: '12px 12px 12px 12px' })
-    await onlyOverlays(1)
+    await page.getByTestId('forecast-chart').focus()
+    await page.keyboard.press('End')
+    await expect(page.locator('.chart-guide').first()).toBeAttached()
+    await onlyOverlays(0)
   })
 
   test(`shadows only where named: a toast, ${scheme}`, async ({ page }, testInfo) => {

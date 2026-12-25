@@ -1384,11 +1384,12 @@ test.describe('AC7: source has one button path', () => {
     )
   const BUTTON_FILE = 'src/components/Button.tsx'
   const CSS_FILE = 'src/assets/index.css'
-  /** `bg-ok` uses that are not actions: two status dots and a status icon. */
+  /** `bg-ok` uses that are not actions: two status dots, a status icon and the mark for money in beside Forecast's chart. */
   const OK_FILLS = [
     { file: 'src/pages/Settings.tsx', marker: "dot: 'bg-ok'" },
     { file: 'src/pages/Home.tsx', marker: 'bg-ok' },
     { file: CSS_FILE, marker: '@apply bg-ok' },
+    { file: 'src/components/forecast/ChartSpace.tsx', marker: '<Mark className="size-3 bg-ok" name="In" />' },
   ]
 
   test('source has one button path', async ({ page }) => {
@@ -1397,7 +1398,7 @@ test.describe('AC7: source has one button path', () => {
     expect(scan(/bg-ink text-paper/), 'bg-ink text-paper').toEqual([])
     expect(scan(/hover:bg-ok\b/), 'hover:bg-ok').toEqual([])
     const okFills = scan(/\bbg-ok\b/)
-    expect(okFills.filter((hit) => !OK_FILLS.some((o) => hit.startsWith(`${o.file}:`) && hit.includes(o.marker))), 'bg-ok outside the status dots and icon').toEqual([])
+    expect(okFills.filter((hit) => !OK_FILLS.some((o) => hit.startsWith(`${o.file}:`) && hit.includes(o.marker))), 'bg-ok outside the status dots, the icon and the mark').toEqual([])
     expect(okFills.filter((hit) => /<(button|a|Link)\b|onClick/.test(hit)), 'bg-ok on an action').toEqual([])
     expect(scan(/\bbtn-(primary|secondary|danger)\b/, tsx), 'React elements using btn-primary, btn-secondary or btn-danger').toEqual([])
     const helpers = scan(/\b(const|let|var|function)\s+(buttonClass|primaryButtonClass)\b/).map((h) => h.split(':')[0])

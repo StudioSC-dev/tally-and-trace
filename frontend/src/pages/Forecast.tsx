@@ -16,7 +16,11 @@ import { useSelectedCurrency } from '../hooks/useSelectedCurrency'
 import { FxNotice } from '../components/FxNotice'
 import { ShortfallBanner } from '../components/ShortfallBanner'
 import { useGetForecastTimelineQuery } from '../store/api'
-import { RunningBalanceChart } from '../components/RunningBalanceChart'
+import type { ChosenBy } from '../components/forecast/BalanceChart'
+import { ChartSpace } from '../components/forecast/ChartSpace'
+import { DayLine } from '../components/forecast/DayLine'
+import { useArrival } from '../components/forecast/arrival'
+import { useChartFile } from '../components/forecast/chartFile'
 import { TagFilter } from '../components/TagFilter'
 import { PageHeader } from '../components/PageHeader'
 import { SegmentedControl } from '../components/SegmentedControl'
@@ -31,6 +35,10 @@ const longDate = (iso: string | null) => {
   if (Number.isNaN(d.getTime())) return iso
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(d)
 }
+
+/** The chart's name for a screen reader. The period ends on the last day there is a balance for. */
+const chartName = (days: readonly { date: string }[]) =>
+  `Balance and money in and out from ${longDate(days[0]?.date ?? null)} to ${longDate(days[days.length - 1]?.date ?? null)}. The same figures are in the Scheduled items table.`
 
 // The id an overflow move names: a limited event's public id, else its event id.
 const timelineEventId = (e: CashflowTimelineEvent | LimitedTimelineEvent) => (e.view === 'limited' ? e.public_id : e.event_id)
@@ -66,7 +74,7 @@ export function ForecastPage() {
   }, [isAuthenticated, authLoading, navigate])
 
   const args = {
-    days,
+    horizon: `${days}d` as const,
     ...(selectedTag !== undefined ? { tag: selectedTag } : {}),
     ...(accountId !== undefined ? { account_id: accountId } : {}),
   }
@@ -118,12 +126,39 @@ export function ForecastPage() {
     }
   }
 
+  const failed = !data && view.phase === 'error' && !refused
+  const file = useChartFile()
+  const arrived = useArrival(failed ? 'failed' : !data ? 'picture' : !row ? 'none' : file.Chart ? 'chart' : file.failed ? 'failed' : 'picture')
+
+  // The day being read in the chart. It belongs to the figures it was chosen in: other ones start with none.
+  const figures = viewKey(currency, args)
+  const [reading, setReading] = useState<{ figures: string; day: string; by: ChosenBy } | null>(null)
+  if (reading && reading.figures !== figures) setReading(null)
+  const readDay = (day: string | null, by: ChosenBy) => setReading(day === null ? null : { figures, day, by })
+
   if (!isAuthenticated) return null
 
   // A converted event reads "≈ PHP 4,640.00 (USD 80.00)"; a limited one has no labels to show.
   const signedEvent = (e: CashflowTimelineEvent | LimitedTimelineEvent) => {
     const amount = timelineEventAmount(e)
     return `${amountSign(amount, currency)}${e.view === 'limited' ? format(Math.abs(amount)) : estimateText(Math.abs(amount), currency, e)}`
+  }
+
+  const dayLine = () => {
+    if (!data || !row) return null
+    const chosen = reading?.figures === figures ? row.daily_balances?.find(({ date }) => date.slice(0, 10) === reading.day) : undefined
+    if (!chosen) return <DayLine date={`Today, ${longDate(data.window_start)}`} balance={format(row.opening_balance)} items={null} announce={false} />
+    const events = row.events.filter((e) => e.date.slice(0, 10) === reading?.day)
+    const lowest = Math.min(...events.map((e) => e.running_balance))
+    return (
+      <DayLine
+        date={longDate(chosen.date)}
+        balance={format(chosen.balance)}
+        asLowAs={lowest < chosen.balance ? format(lowest) : undefined}
+        items={events.map((e) => ({ name: timelineEventName(e), amount: signedEvent(e), title: e.view === 'limited' ? undefined : estimateTitle(e) }))}
+        announce={reading?.by !== 'mouse'}
+      />
+    )
   }
 
   return (
@@ -172,7 +207,7 @@ export function ForecastPage() {
 
       <RefreshNotice of={[{ ...view, data }]} />
 
-      {!data && (view.phase !== 'error' || refused) ? (
+      {!data && !failed ? (
         <Outline label="Loading the cash-flow timeline" rows={5} testId="forecast-outline" />
       ) : !data ? (
         <LoadFailed
@@ -194,7 +229,20 @@ export function ForecastPage() {
 
           {/* Chart */}
           <div className="card p-4 sm:p-6">
-            <RunningBalanceChart timeline={{ window_start: data.window_start, window_end: data.window_end, ...row }} format={format} height={320} tooltip={{ amountText: signedEvent, dateText: longDate }} />
+            {dayLine()}
+            <div className="mt-3">
+              <ChartSpace
+                file={file}
+                currency={currency}
+                opening={row.opening_balance}
+                days={row.daily_balances ?? []}
+                lowest={row.lowest_balance}
+                lowestOn={row.trough_date}
+                bars={{ groups: row.groups ?? [], by: data.grouping ?? 'day' }}
+                reading={{ label: chartName(row.daily_balances ?? []), day: reading?.day ?? null, onDay: readDay }}
+                onDrawn={arrived}
+              />
+            </div>
             <dl className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
                 { label: data.account ? `Opening · ${scopeName ?? 'account'}` : 'Opening', value: row.opening_balance, color: 'text-ink' },

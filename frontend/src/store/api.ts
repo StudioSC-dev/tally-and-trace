@@ -150,6 +150,7 @@ import type {
   InstallmentPlans,
   TransactionSummary,
   CashflowTimeline,
+  ForecastHorizon,
   DashboardSnapshot,
   DashboardDue,
   QuickBalances,
@@ -898,7 +899,7 @@ export const accountingApi = createApi({
     }),
 
     // ── Forecast ──────────────────────────────────────────────────────────────
-    getForecastTimeline: builder.query<CashflowTimeline, { days?: number; tag?: number; account_id?: number } | void>({
+    getForecastTimeline: builder.query<CashflowTimeline, { days?: number; horizon?: ForecastHorizon; tag?: number; account_id?: number } | void>({
       query: (params) => ({ url: 'forecast/timeline', params: params ?? {} }),
       providesTags: ['Account', 'BudgetEntry', 'Transaction'],
     }),

@@ -87,48 +87,46 @@ test.describe('outside press on a button closes the picker and the tooltip', () 
   test.describe('on a touch screen', () => {
     test.use({ hasTouch: true })
 
-    /** Forecast with a day's card open, and the ranges it asks for from then on. */
-    async function openCard(page: Page): Promise<{ tip: Locator; days: Locator; asked: string[] }> {
+    /** Forecast with a day chosen by a tap (STU-991), and the periods it asks for from then on. */
+    async function openDay(page: Page): Promise<{ guide: Locator; days: Locator; asked: string[] }> {
       await open(page, '/forecast', 'Forecast')
-      const target = page.getByTestId('chart-target').first()
-      await expect(target).toBeVisible()
-      await target.hover()
-      const tip = page.getByTestId('chart-tooltip')
-      await expect(tip).toBeVisible()
+      const guide = page.locator('.chart-guide')
+      await expect(page.locator('.chart-line path')).toBeAttached()
+      await page.getByTestId('forecast-chart').tap()
+      await expect(guide).toHaveCount(2)
       const days = page.getByRole('button', { name: '30 days', exact: true })
       await expect(days).toHaveAttribute('aria-pressed', 'false')
       const asked: string[] = []
       page.on('request', (r) => {
-        if (r.url().includes('/forecast/timeline')) asked.push(new URL(r.url()).searchParams.get('days') ?? '')
+        if (r.url().includes('/forecast/timeline')) asked.push(new URL(r.url()).searchParams.get('horizon') ?? '')
       })
-      return { tip, days, asked }
+      return { guide, days, asked }
     }
 
-    test('outside press on a button closes the picker and the tooltip: one touch closes the chart tooltip and acts once', async ({ page }) => {
-      const { tip, days, asked } = await openCard(page)
+    test('outside press on a button closes the picker and the tooltip: one touch clears the day read in the chart and acts once', async ({ page }) => {
+      const { guide, days, asked } = await openDay(page)
       await days.evaluate((el) => {
         const seen: string[] = []
         Object.assign(window, { __seen: seen })
         for (const type of ['pointerdown', 'pointerup', 'click']) document.addEventListener(type, (e) => el.contains(e.target as Node) && seen.push(`${type} ${(e as PointerEvent).pointerType}`), true)
       })
       await days.tap()
-      await expect(tip).toHaveCount(0)
+      await expect(guide).toHaveCount(0)
       await expect(days).toHaveAttribute('aria-pressed', 'true')
       await page.waitForLoadState('networkidle')
       expect(await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen), 'one whole touch').toEqual(['pointerdown touch', 'pointerup touch', 'click touch'])
-      expect(asked, 'forecasts asked for').toEqual(['30'])
+      expect(asked, 'forecasts asked for').toEqual(['30d'])
     })
 
-    test('outside press on a button closes the picker and the tooltip: a touch that is cancelled closes the chart tooltip and does nothing else', async ({ page }) => {
-      const { tip, days, asked } = await openCard(page)
-      // The finger lands on the button while the chart still has the pointer: nothing blurs or leaves the chart, so only
-      // the listener on the document can hide the card.
+    test('outside press on a button closes the picker and the tooltip: a touch that is cancelled leaves the day read in the chart and does nothing else', async ({ page }) => {
+      const { guide, days, asked } = await openDay(page)
+      // Nothing floats over the page, so a touch elsewhere has nothing to close.
       await days.dispatchEvent('pointerdown', { pointerId: 7, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1 })
-      await expect(tip).toHaveCount(0)
       await days.dispatchEvent('pointercancel', { pointerId: 7, pointerType: 'touch', isPrimary: true })
       await page.waitForLoadState('networkidle')
       await expect(days).toHaveAttribute('aria-pressed', 'false')
       expect(asked, 'forecasts asked for').toEqual([])
+      await expect(guide).toHaveCount(2)
     })
   })
 })
@@ -643,10 +641,10 @@ test('migrated dialogs use the shared dialog', () => {
   const read = (file: string): string => fs.readFileSync(`${SRC}${file}`, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
   const using = (pattern: RegExp): string[] => sourceFiles().filter((f) => pattern.test(read(f))).map((f) => f.replace('components/', '')).sort()
   // A question only names its role, and the page moves look for what is open.
-  // The account lists, category picker, suggestions, chart tooltip and tour keep their own, and dragging a goal is cancelled by Escape.
+  // The account lists, category picker, suggestions, forecast chart and tour keep their own, and dragging a goal is cancelled by Escape.
   // `TransactionFormModal.tsx` names it, and Tab, only to let them through to the dialog while a save is under way (STU-1004).
   const lists = ['AccountMultiSelect.tsx', 'AccountSelect.tsx']
-  expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'RankedGoals.tsx', 'RunningBalanceChart.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx', 'transactions/TransactionFormModal.tsx'])
+  expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'RankedGoals.tsx', 'accountOverlay.ts', 'forecast/BalanceChart.tsx', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx', 'transactions/TransactionFormModal.tsx'])
   // `entryFormMoves.ts` switches off only the picture that a closed entry form leaves (STU-1004).
   expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'accountOverlay.ts', 'entryFormMoves.ts'])
   expect(using(/createPortal/), 'draw outside their page').toEqual([...lists, 'Toast.tsx'])

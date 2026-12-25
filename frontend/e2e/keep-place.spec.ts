@@ -18,6 +18,7 @@ import {
 } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, meRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
+import { timelineRoute } from './support/forecast'
 import { expandDue, openTransactionFilters } from './support/transactions'
 import { avatarButton } from './support/avatarMenu'
 import { slowReplies } from './support/saves'
@@ -100,7 +101,7 @@ async function showsRows(page: Page, section: 'cash' | 'subscription', names: st
 async function withPinnedForecast(page: Page): Promise<void> {
   await mockHousehold(page, withMainAccount(household))
   await addRoutes(page, [
-    queryRoute<CashflowTimeline>('GET', '/forecast/timeline', (q) =>
+    timelineRoute((q) =>
       q.has('account_id')
         ? { ...household.timeline, account: { account_id: ACCOUNT_ID, account_name: 'BPI Payroll' } as CashflowTimeline['account'] }
         : household.timeline,
@@ -840,7 +841,7 @@ test.describe('restored choices drive the requests', () => {
     await tagFilter(page).selectOption(String(TAG.id))
     await settled(page)
     const chosen = await sentOnReload(page, sent)
-    expect(chosen.get('days')).toBe('90')
+    expect(chosen.get('horizon')).toBe('90d')
     expect(chosen.get('tag')).toBe(String(TAG.id))
     expect(chosen.has('account_id')).toBe(false)
     await button(days, '60 days').click()

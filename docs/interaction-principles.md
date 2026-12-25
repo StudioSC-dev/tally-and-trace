@@ -69,7 +69,7 @@ the approved drawing, which waits for the owner's pick.
 | 2 | An account opens out of its row, but as a plain box, not the row itself | An account's name and balance staying on screen, with one account's new page. Budget cards, with Plans. More bills, with Home's |
 | 3 | "Show password" and "Hide password" on sign-up turn into each other | "Pin to Home" swaps at once, until one account's new page |
 | 4 | | No sheet or list can be dragged yet. Goals come with Plans, and sheets with their own step |
-| 5 | Loading outlines are still, and content replaces them at once | Forecast's line, the first time it shows, and more bills on Home |
+| 5 | Loading outlines are still, and content replaces them at once. Forecast's chart is wiped in, once for each visit | More bills on Home |
 | 6 | Every dialog, the phone account picker and the tour dim the page | Nothing |
 | 7 | Search, filters, menus, dialogs and changing tab are instant. The entry form's move and the sliding choice hold nothing up. Panels never move on hover, and Settings has a switch that turns every move off. A toast arrives in one short move and never again | Opening an account still moves as a plain box, until its row turns into the page |
 | 8 | Shared buttons, tabs, switches and fields are at least 44 px on touch, and so are menu items, the Close button in dialogs and the text buttons, both bars, the avatar and the back links. Add is in the bar on every page: at the top from 768px, and by the thumb on a phone, where it is 48 by 48 px | Some standalone links are under 44 px on touch: "Pin a main account in Settings" on Forecast, "Manage recurring entries", Home's closing-balance account names and a wishlist item's "Link" |
