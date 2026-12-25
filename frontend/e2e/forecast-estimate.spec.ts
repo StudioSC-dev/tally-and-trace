@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import type { CashflowTimeline, CurrencyCode, CurrencyEstimate, EstimateMode, EstimateSettings, SpendingEstimate } from '@tally-trace/shared'
-import { household, mockHousehold } from './support/fixtures/household'
+import { household, mockHousehold, withMainAccount } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { balanceWith, dayAfter, estimateOf, forecastOf, planned, spends, timelineRoute, withHorizon } from './support/forecast'
 import type { Planned, PlannedLimited } from './support/forecast'
@@ -1068,4 +1068,51 @@ test('year ends soon', async ({ page }) => {
   await period(page, 30).click()
   await expect(line).toHaveCount(0)
   await expect(page.getByTestId('forecast-figures')).toContainText('On Jan 29, 2027')
+})
+
+test('long lists', async ({ page }) => {
+  const COUNT = 25
+  const at = (i: number): string => dayAfter(TODAY, 3 + i * 3)
+  const short = Array.from({ length: COUNT }, (_, i) => ({ date: at(i), name: `Bill ${i + 1}`, account_id: 11, account_name: 'BPI Payroll', short_amount: 100 + i, overflow_used: 0 }))
+  const moves = Array.from({ length: COUNT }, (_, i) => ({ date: at(i), name: `Cover ${i + 1}`, from_account_id: 11, from_account_name: 'BPI Payroll', to_account_id: 13, to_account_name: 'GCash', amount: 50 + i, currency: 'PHP' as const }))
+  const base = withMainAccount(asOf(TODAY, 90_000, within(TODAY, '2026-12-31')))
+  const timeline: CashflowTimeline = { ...base.timeline, account: { account_id: 11, account_name: 'BPI Payroll', currency: 'PHP' }, by_currency: base.timeline.by_currency.map((r) => ({ ...r, account_shortfalls: short, overflow_moves: moves })) }
+  const lists = [
+    { list: page.getByTestId('funding-shortfall'), more: page.getByTestId('funding-more'), heading: page.getByRole('heading', { name: "Bills their account can't cover on the day" }), words: "Bills their account can't cover on the day", one: 'Bill' },
+    { list: page.getByTestId('overflow-pull'), more: page.getByTestId('overflow-more'), heading: page.getByRole('heading', { name: 'Overflow pulls from this account' }), words: 'Overflow pulls from this account', one: 'Cover' },
+  ]
+  await openOn(page, TODAY, '6m', { ...base, timeline })
+  for (const { list, more, heading, words: named, one } of lists) {
+    await expect(heading, 'the total').toHaveText(`${named} ${COUNT}`)
+    await expect(list).toHaveCount(8)
+    await expect(more).toHaveText('Show 12 more')
+    await more.click()
+    await expect(list).toHaveCount(20)
+    await expect(more).toHaveText('Show 5 more')
+    // The button goes with the last ones, and its focus passes to the first of them.
+    await more.press('Enter')
+    await expect(list).toHaveCount(COUNT)
+    await expect(more).toHaveCount(0)
+    await expect(list.nth(20)).toBeFocused()
+    for (const i of [0, 19, COUNT - 1]) await expect(list.nth(i)).toContainText(`${one} ${i + 1}`)
+  }
+  // Another period starts with the first again. A short one has them all, and no total.
+  await period(page, 'End of 2026').click()
+  await drawn(page)
+  for (const { list, more } of lists) {
+    await expect(list).toHaveCount(8)
+    await more.click()
+    await expect(list).toHaveCount(20)
+  }
+  // So does one that was read before, and is here at once.
+  await period(page, '6 months').click()
+  await drawn(page)
+  for (const { list } of lists) await expect(list).toHaveCount(8)
+  await period(page, 90).click()
+  await drawn(page)
+  for (const { list, more, heading, words: named } of lists) {
+    await expect(list).toHaveCount(COUNT)
+    await expect(more).toHaveCount(0)
+    await expect(heading).toHaveText(named)
+  }
 })

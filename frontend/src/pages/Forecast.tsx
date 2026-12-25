@@ -9,6 +9,7 @@ import { useCurrency } from '../hooks/useCurrency'
 import { useManilaDay } from '../hooks/useManilaDay'
 import type { CurrencyCode } from '../utils/currency'
 import { apiErrorStatus } from '../utils/apiError'
+import { isLong } from '../utils/calendarDay'
 import { amountSign, formatAmount, formatSigned, formatWhole } from '../utils/amount'
 import { figuresIn, usualBalance, whyNone } from '../utils/estimate'
 import { estimateText, estimateTitle } from '../utils/fx'
@@ -25,6 +26,7 @@ import { ForecastFigures } from '../components/forecast/ForecastFigures'
 import { PanelOutline, SentenceOutline } from '../components/forecast/ForecastOutline'
 import { ForecastSentence, OtherShortfalls } from '../components/forecast/ForecastSentence'
 import { FundingShortfalls } from '../components/forecast/FundingShortfalls'
+import { OverflowPulls } from '../components/forecast/OverflowPulls'
 import { ScheduledItems } from '../components/forecast/ScheduledItems'
 import { NotIncluded, UsualSpending } from '../components/forecast/UsualSpending'
 import type { ReadBy } from '../components/forecast/ScheduledItems'
@@ -145,6 +147,8 @@ export function ForecastPage() {
   )
   const usual = usualIn.get(currency)
   const estimate = data?.estimate
+  // Every currency has the same days.
+  const long = isLong(data?.by_currency[0]?.daily_balances?.length ?? 0)
   // Funding shortfalls in every currency, whichever one is selected.
   const fundingShortfalls = data?.by_currency.flatMap((r) => r.account_shortfalls.map((sf) => ({ ...sf, currency: r.currency }))) ?? []
   // Pinned: a row an overflow move covers says where the money would come from. A pull
@@ -288,7 +292,7 @@ export function ForecastPage() {
           />
           <NotIncluded className="text-sm text-muted" />
           <FxNotice fx={data.fx} />
-          <FundingShortfalls shortfalls={fundingShortfalls} accounts={accounts} date={longDate} />
+          <FundingShortfalls key={`short/${figures}`} shortfalls={fundingShortfalls} accounts={accounts} date={longDate} long={long} />
         </>
       ) : (
         <>
@@ -332,7 +336,7 @@ export function ForecastPage() {
 
           {/* The count is of scheduled items. The rates are those of everything shown. */}
           <FxNotice fx={usual && estimate ? { ...data.fx, rates: [...data.fx.rates, ...estimate.fx.rates] } : data.fx} />
-          <FundingShortfalls shortfalls={fundingShortfalls} accounts={accounts} date={longDate} />
+          <FundingShortfalls key={`short/${figures}`} shortfalls={fundingShortfalls} accounts={accounts} date={longDate} long={long} />
 
           <ScheduledItems
             key={figures}
@@ -345,21 +349,7 @@ export function ForecastPage() {
             note={(e) => overflowNotes.get(timelineEventId(e))}
             counts={usual && 'Balances here count scheduled items only.'}
           >
-            {overflowPulls.length > 0 && (
-              <section className="p-4 sm:p-6 border-b border-line" aria-labelledby="overflow-pulls-heading" data-testid="timeline-overflow-pulls">
-                <h3 id="overflow-pulls-heading" className="text-sm font-semibold text-ink">Overflow pulls from this account</h3>
-                <p className="text-xs text-muted mt-1">Not in the running balance below, which would be lower by each amount from its date on.</p>
-                <ul className="mt-2 space-y-1 text-sm">
-                  {overflowPulls.map((m, i) => (
-                    <li key={`${m.date}-${m.to_account_id}-${i}`} className="flex flex-wrap gap-x-2">
-                      <span className="text-muted">{longDate(m.date)}</span>
-                      <span className="font-medium text-danger">{formatAmount('negative', m.amount, currency)}</span>
-                      <span className="text-body">to {m.to_account_name ?? 'another account'} ({m.name})</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
+            <OverflowPulls pulls={overflowPulls} date={longDate} amount={(n) => formatAmount('negative', n, currency)} long={long} />
           </ScheduledItems>
         </>
       )}
