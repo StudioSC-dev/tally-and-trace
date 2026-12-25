@@ -152,5 +152,14 @@ export const FORECAST_RULES: RuleCase = {
     },
     press('show more items', 0, (page) => page.getByTestId('timeline-more')),
     press('a long period', 1, toYearEnd),
+    {
+      ...press('a month', 0, (page) => page.getByTestId('items-month-toggle').nth(1)),
+      open: async (page) => {
+        await openForecast(page)
+        await toYearEnd(page).click()
+        await page.waitForLoadState('networkidle')
+        return page.getByTestId('items-month-toggle').nth(1)
+      },
+    },
   ],
 }

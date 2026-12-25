@@ -849,6 +849,13 @@ const strip = (page: Page): Locator => page.getByRole('group', { name: 'Days ahe
 const barsTitle = (page: Page): Locator => page.getByTestId('chart-bars-title')
 const readDate = (page: Page): Locator => page.getByTestId('day-line-date')
 const rowsIn = (within: Locator | Page): Locator => within.getByTestId('timeline-row')
+const chosenRows = (page: Page): Locator => page.locator('[data-testid="timeline-row"][data-chosen]')
+const months = (page: Page): Locator => page.getByTestId('items-month')
+const monthButton = (page: Page, name: string): Locator => months(page).getByRole('button', { name: new RegExp(`^\\W*${name}`) })
+/** The names of the months that are open. */
+const openMonths = (page: Page): Promise<string[]> => months(page).evaluateAll((all) => all.filter((m) => m.querySelector('[aria-expanded="true"]')).map((m) => m.querySelector('[data-testid="items-month-name"]')!.textContent!))
+const monthName = (iso: string): string => new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso))
+
 /** The rent on the 5th, the pay on the 15th and the 30th, and a bill of its own amount on the 20th, for `count` months. */
 const monthly = (first: string, count: number): Planned[] =>
   Array.from({ length: count }, (_, m) => {
@@ -1044,6 +1051,7 @@ test.describe('long periods', () => {
       await counted(page, false, value)
       await expect(control(page)).toHaveCount(0)
       await expect(words(page).last()).toHaveText(NOT_INCLUDED)
+      await expect(months(page).first()).toBeVisible()
     }
   })
 })
@@ -1054,6 +1062,7 @@ test('year ends soon', async ({ page }) => {
   await openOn(page, '2026-12-21', 'eoy', asOf('2026-12-21', 20_000, [planned('2026-12-28', 'Rent', -15_000)]))
   await expect(page.getByTestId('forecast-figures')).toContainText('On Dec 31')
   await expect(line).toHaveCount(0)
+  await expect(months(page)).toHaveCount(0)
   await expect(rowsIn(page)).toHaveCount(1)
   // The last day alone, with something on it and with nothing.
   const room = (await boxOf(sentence(page))).height
@@ -1068,6 +1077,194 @@ test('year ends soon', async ({ page }) => {
   await period(page, 30).click()
   await expect(line).toHaveCount(0)
   await expect(page.getByTestId('forecast-figures')).toContainText('On Jan 29, 2027')
+})
+
+/** The row of a limited item, whose cash is a part of what it is about. */
+const PART: PlannedLimited = { view: 'limited', public_id: 'lim-9', date: '2026-05-08', original_date: null, overdue: false, display_name: 'Household item', face_amount: 3_000, cash_delta: -1_500.1, currency: 'PHP', account: null, kind: 'expense' }
+/** Nothing in June, one item in July, and fourteen in August. */
+const UNEVEN = [
+  ...within(TODAY, '2026-05-31'),
+  PART,
+  planned('2026-07-14', 'Refund', 0.2),
+  ...Array.from({ length: 14 }, (_, i) => planned(`2026-08-${String(i + 5).padStart(2, '0')}`, `Bill ${i + 1}`, -(100.1 + i))),
+  ...within('2026-09-01', '2026-12-31'),
+]
+
+test('items grouped by month', async ({ page }) => {
+  const data = asOf(TODAY, 20_000, UNEVEN)
+  await openOn(page, TODAY, 'eoy', data)
+  const { events } = withHorizon(data.timeline, 'eoy').by_currency[0]
+  const own = new Map<string, number[]>()
+  for (const e of events) own.set(e.date.slice(0, 7), [...(own.get(e.date.slice(0, 7)) ?? []), e.view === 'limited' ? e.cash_delta : e.amount])
+  const sum = (amounts: number[]): number => Math.round(Math.abs(amounts.reduce((a, b) => a + b, 0)) * 100) / 100
+  const expected = [...own].map(([key, amounts]) => [monthName(`${key}-01`), `${amounts.length} ${amounts.length === 1 ? 'item' : 'items'}`, peso(sum(amounts.filter((a) => a > 0))), peso(sum(amounts.filter((a) => a < 0)))])
+  const headings = (): Promise<(string | null)[][]> => months(page).evaluateAll((all) => all.map((m) => ['name', 'count', 'in', 'out'].map((id) => m.querySelector(`[data-testid="items-month-${id}"]`)!.textContent)))
+  expect(await headings(), 'a heading for each month with items').toEqual(expected)
+  expect(expected.map(([name]) => name)).not.toContain('June 2026')
+  expect(expected).toContainEqual(['July 2026', '1 item', '₱0.20', '₱0.00'])
+  await expect(page.getByTestId('scheduled-items').getByRole('heading', { level: 2 })).toHaveText(`Scheduled items ${events.length}`)
+
+  // All closed, and each says so.
+  await expect(rowsIn(page)).toHaveCount(0)
+  await expect(months(page).getByRole('heading', { level: 3 }).getByRole('button', { expanded: false })).toHaveCount(expected.length)
+  for (const button of await months(page).getByRole('button').all()) expect((await boxOf(button)).height).toBeGreaterThanOrEqual(44)
+  const august = monthButton(page, 'August 2026')
+  await expect(august).toHaveAccessibleName(/August 2026 14 items In ₱0\.00 Out ₱1,492\.40$/)
+
+  // Opened, a month has all of its items, and others stay as they are.
+  await august.click()
+  await expect(august).toHaveAttribute('aria-expanded', 'true')
+  await expect(rowsIn(page)).toHaveCount(14)
+  await expect(page.getByTestId('timeline-more')).toHaveCount(0)
+  await monthButton(page, 'May 2026').press('Enter')
+  expect(await openMonths(page)).toEqual(['May 2026', 'August 2026'])
+  const read = (name: string): Promise<(string | null)[][]> =>
+    rowsIn(months(page).filter({ has: page.getByText(name, { exact: true }) })).evaluateAll((rows) => rows.map((r) => ['date', 'name', 'amount', 'balance'].map((id) => r.querySelector(`[data-testid="timeline-${id}"]`)!.textContent)))
+  for (const [name, key] of [['May 2026', '2026-05'], ['August 2026', '2026-08']]) {
+    expect(await read(name), name).toEqual(
+      events.filter((e) => e.date.startsWith(key)).map((e) => {
+        const amount = e.view === 'limited' ? e.cash_delta : e.amount
+        return [longDate(e.date), e.view === 'limited' ? e.display_name : e.name, `${amount > 0 ? '+' : ''}${peso(amount)}`, peso(e.running_balance)]
+      }),
+    )
+  }
+  expect(await headings(), 'the headings stay').toEqual(expected)
+  await august.click()
+  expect(await openMonths(page)).toEqual(['May 2026'])
+
+  // Ninety days are a list, and one more is by month.
+  for (const [today, count] of [['2026-10-03', 90], ['2026-10-02', 91]] as const) {
+    await openOn(page, today, 'eoy', asOf(today, 90_000, within(today, '2026-12-31')))
+    await chart(page).press('End')
+    await expect(readDate(page)).toHaveText(longDate(dayAfter(today, count - 1)))
+    await page.keyboard.press('Escape')
+    await expect(months(page), `${count} days`).toHaveCount(count > 90 ? 3 : 0)
+    await expect(page.getByTestId('timeline-more')).toHaveCount(count > 90 ? 0 : 1)
+  }
+  await period(page, 90).click()
+  await drawn(page)
+  await expect(months(page), 'ninety days ahead').toHaveCount(0)
+  await expect(rowsIn(page)).toHaveCount(8)
+})
+
+test.describe('month opens with its day', () => {
+  const scrolled = (page: Page): Promise<number> => page.evaluate(() => window.scrollY)
+  const atOf = (iso: string): number => (Date.parse(iso) - Date.parse(TODAY)) / 86_400_000
+  const DAYS = atOf('2026-12-31') + 1
+  const LONG = asOf(TODAY, 90_000, UNEVEN)
+  const inTheMiddle = (page: Page): Promise<void> => chart(page).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+
+  test('by a key, once, and by an item', async ({ page }) => {
+    await openOn(page, TODAY, 'eoy', LONG)
+    await inTheMiddle(page)
+    await chart(page).evaluate((el: HTMLElement | SVGElement) => el.focus({ preventScroll: true }))
+    const at = await scrolled(page)
+    await page.keyboard.press('End')
+    await expect.poll(() => openMonths(page), { message: 'a day with nothing on it opens its month too' }).toEqual(['December 2026'])
+    await expect(chosenRows(page)).toHaveCount(0)
+    await page.keyboard.press('ArrowLeft')
+    await expect(chosenRows(page)).toHaveCount(1)
+    await expect(chosenRows(page)).toContainText('Dec 30, 2026')
+    await page.keyboard.press('Home')
+    await expect.poll(() => openMonths(page)).toEqual(['March 2026', 'December 2026'])
+    expect(await scrolled(page), 'the page stays').toBe(at)
+
+    // Closed while its day is chosen, it stays closed until a day is chosen again.
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight')
+    await expect(chosenRows(page)).toHaveCount(1)
+    await monthButton(page, 'March 2026').click()
+    await expect(chosenRows(page)).toHaveCount(0)
+    expect(await openMonths(page)).toEqual(['December 2026'])
+    await expect(readDate(page), 'the day is still read').toHaveText('Mar 15, 2026')
+
+    // An item chooses its day, and moves nothing.
+    const salary = rowsIn(page).filter({ hasText: 'Dec 15, 2026' })
+    await salary.getByRole('button').scrollIntoViewIfNeeded()
+    const here = await scrolled(page)
+    await salary.getByRole('button').click()
+    await expect(readDate(page)).toHaveText('Dec 15, 2026')
+    await expect(salary).toHaveAttribute('data-chosen', '')
+    expect(await openMonths(page)).toEqual(['December 2026'])
+    expect(await scrolled(page), 'the page stays').toBe(here)
+    await page.keyboard.press('Escape')
+    await expect(chosenRows(page)).toHaveCount(0)
+    expect(await openMonths(page), 'Escape closes none').toEqual(['December 2026'])
+  })
+
+  test('by a tap', async ({ page }) => {
+    test.skip(test.info().project.name !== 'phone', 'a touch screen')
+    await openOn(page, TODAY, 'eoy', LONG)
+    await inTheMiddle(page)
+    const at = await scrolled(page)
+    await page.touchscreen.tap((await daysAcross(page, DAYS))(atOf('2026-08-06')), (await boxOf(chart(page))).y + 100)
+    // Under 1 px a day: the nearest day is read, and its month opens.
+    await expect(readDate(page)).toHaveText(/^Aug \d+, 2026$/)
+    expect(await openMonths(page)).toEqual(['August 2026'])
+    await expect(chosenRows(page)).toHaveCount(1)
+    await expect(chosenRows(page)).toContainText((await readDate(page).textContent())!)
+    expect(await scrolled(page), 'the page stays').toBe(at)
+  })
+
+  test('not by a mouse', async ({ page }) => {
+    test.skip(test.info().project.name !== 'desktop', 'a mouse')
+    await openOn(page, TODAY, 'eoy', LONG)
+    await pointAt(page, atOf('2026-08-06'), DAYS)
+    await expect(readDate(page)).toHaveText('Aug 6, 2026')
+    expect(await openMonths(page)).toEqual([])
+    // It marks what is already open.
+    await monthButton(page, 'August 2026').press('Enter')
+    await pointAt(page, atOf('2026-08-07'), DAYS)
+    await expect(readDate(page)).toHaveText('Aug 7, 2026')
+    await expect(chosenRows(page)).toHaveCount(1)
+    expect(await openMonths(page)).toEqual(['August 2026'])
+  })
+
+  test('and closes with other figures, not with a refresh', async ({ page }) => {
+    const both = withDollars(withMainAccount(LONG), 100, [planned('2026-08-20', 'Hosting', -20, { currency: 'USD' })])
+    let opening = 90_000
+    const timelineOf = (q: URLSearchParams): CashflowTimeline => {
+      const { timeline } = withDollars(asOf(TODAY, opening, UNEVEN), 100, [planned('2026-08-20', 'Hosting', -20, { currency: 'USD' })])
+      return q.has('account_id') ? { ...timeline, account: { account_id: 11, account_name: 'BPI Payroll', currency: 'PHP' } } : timeline
+    }
+    await mockHousehold(page, both)
+    await addRoutes(page, [timelineRoute(timelineOf, FINE), settingsRoute])
+    await page.goto('/forecast?days=eoy')
+    await drawn(page)
+    // Back on the page its figures are the kept ones, and are read again behind it.
+    await page.locator('nav').getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    const timelines = await hold(page, 'GET', '/forecast/timeline')
+    opening = 91_000
+    await page.goBack()
+    await drawn(page)
+    await monthButton(page, 'May 2026').click()
+    await monthButton(page, 'August 2026').click()
+    await expect(page.getByTestId('day-line-balance')).toHaveText(peso(90_000))
+    await expect.poll(() => timelines.sent().length).toBeGreaterThan(0)
+    await timelines.release()
+    await expect(page.getByTestId('day-line-balance')).toHaveText(peso(91_000))
+    expect(await openMonths(page), 'after a refresh').toEqual(['May 2026', 'August 2026'])
+
+    const scope = page.getByTestId('timeline-scope')
+    const changes: [string, () => Promise<unknown>][] = [
+      ['the period', () => period(page, '6 months').click()],
+      ['the period, back to one already here', () => period(page, 'End of 2026').click()],
+      ['the account', () => scope.getByRole('button', { name: 'All cash accounts' }).click()],
+      ['the currency', () => chooseCurrency(page, 'USD')],
+      ['the currency, back', () => chooseCurrency(page, 'PHP')],
+      ['the tag', () => page.getByTestId('tag-filter').selectOption({ index: 1 })],
+    ]
+    for (const [what, change] of changes) {
+      if ((await openMonths(page)).length === 0) await monthButton(page, 'August 2026').click()
+      expect((await openMonths(page)).length, `one is open before ${what}`).toBeGreaterThan(0)
+      await change()
+      await page.waitForLoadState('networkidle')
+      await drawn(page)
+      await expect(months(page).first()).toBeVisible()
+      expect(await openMonths(page), what).toEqual([])
+    }
+  })
 })
 
 test('long lists', async ({ page }) => {

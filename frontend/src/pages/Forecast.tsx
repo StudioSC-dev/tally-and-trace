@@ -340,6 +340,7 @@ export function ForecastPage() {
 
           <ScheduledItems
             key={figures}
+            byMonth={long}
             events={row.events}
             reading={reading}
             onDay={(day) => readDay(day, 'item')}

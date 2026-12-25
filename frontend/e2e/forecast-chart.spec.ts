@@ -943,6 +943,8 @@ test('same request', async ({ page }) => {
     const days = row.daily_balances!
     await expect(page.getByTestId('forecast-sentence-account')).toHaveText(account ? ['This is BPI Payroll alone, before overflow.'] : [])
     await showAll(page)
+    // A long period has its items in their months.
+    for (const month of await page.getByTestId('items-month-toggle').all()) await month.click()
     await expect
       .poll(() => page.locator('dl > div').evaluateAll((all) => all.map((f) => [f.querySelector('dt')?.textContent, f.querySelector('dd')?.textContent])), { message: `${request}: the figures` })
       .toEqual([
