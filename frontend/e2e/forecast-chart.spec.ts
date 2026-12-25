@@ -443,6 +443,42 @@ test.describe('detail line', () => {
     })
   }
 
+  for (const [size, times] of [['tens of millions', 1], ['billions', 100]] as const) for (const width of [360, 390, 768, 1440]) {
+    test(`holds ${size} at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const amounts = [-98_765_432, 45_678_901, -12_345_678, -11_111_111, 10_000_000].map((amount) => amount * times)
+      const opening = 12_345_678 * times
+      const data = withItems(opening, amounts.map((amount, i) => planned(day(9), `Made-up item ${i + 1}`, amount)))
+      await openForecast(page, data)
+      const rows = page.getByTestId('day-line-rows')
+      const before = await boxOf(dayLine(page))
+      await pointAt(page, 9, 60)
+      await expect(page.getByTestId('day-line-balance')).toHaveText(peso(amounts.reduce((sum, a) => sum + a, opening)))
+      await expect(page.getByTestId('day-line-low')).toHaveText(`as low as ${peso(opening + amounts[0])}`)
+      await expect(page.getByTestId('day-line-more')).toHaveText('and 2 more')
+      await expect(page.getByTestId('day-line-amount')).toHaveText([peso(amounts[0]), `+${peso(amounts[1])}`, peso(amounts[2])])
+      expect(await boxOf(dayLine(page)), 'no jump').toEqual(before)
+      // What is in it, not only its box.
+      const frame = await boxOf(rows)
+      const texts = await written(rows.locator('[data-testid]:not([data-testid="day-line-balance-word"])'))
+      expect(texts.length).toBeGreaterThan(10)
+      for (const text of texts) {
+        expect(text.x, `"${text.text}" starts inside`).toBeGreaterThanOrEqual(frame.x)
+        expect(text.x + text.width, `"${text.text}" ends inside`).toBeLessThanOrEqual(frame.x + frame.width + 0.5)
+        expect(text.y + text.height, `"${text.text}" stays above the edge`).toBeLessThanOrEqual(frame.y + frame.height + 0.5)
+      }
+      expect(await rows.evaluate((el) => [el.scrollWidth <= el.clientWidth, el.scrollHeight <= el.clientHeight])).toEqual([true, true])
+      // The date, the amount and the word are on one row. Only beside billions on the narrowest screen does the word give way, and then all of it.
+      const [date, balance, word] = await Promise.all(['day-line-date', 'day-line-balance', 'day-line-balance-word'].map((id) => boxOf(page.getByTestId(id))))
+      expect(Math.abs(balance.y - date.y), 'the balance is beside the date').toBeLessThan(1)
+      expect(overlaps(balance, date)).toBe(false)
+      const under = word.y >= balance.y + balance.height - 1
+      expect(under || (Math.abs(word.y - balance.y) < 1 && word.x + word.width <= balance.x && word.x >= date.x + date.width), 'the word is whole or out of sight').toBe(true)
+      expect(under, 'only where the row is full').toBe(times === 100 && width === 360)
+      await shot(page, `large-${times}-${width}`, { fullPage: false })
+    })
+  }
+
   test('says what the table says for every item', async ({ page }) => {
     await openForecast(page, DATA, 30)
     const { days } = sent(DATA, 30)

@@ -39,18 +39,22 @@ export function DayLine(props: Props) {
   return (
     <div className="@container rounded bg-sunken/50 px-3 py-2 text-sm text-body" data-testid="day-line">
       <p className="sr-only" aria-live="polite" data-testid="day-line-spoken">{announce ? spoken(props) : ''}</p>
-      <div className="h-30 @xl:h-15 @4xl:h-10">
-        <p className="flex flex-wrap justify-between gap-x-4 whitespace-nowrap @xl:flex-nowrap @xl:justify-start">
-          <span className="font-semibold text-ink" data-testid="day-line-date">{date}</span>
-          <span>
-            Balance <span className="font-semibold text-ink" data-testid="day-line-balance">{balance}</span>
-          </span>
-          {asLowAs !== undefined && (
-            <span className="w-full text-right @xl:w-auto" data-testid="day-line-low">
-              as low as <span className="font-semibold text-ink">{asLowAs}</span>
+      <div className="h-30 @xl:h-15 @4xl:h-10" data-testid="day-line-rows">
+        <div className="whitespace-nowrap @xl:flex @xl:gap-x-4">
+          <p className="flex justify-between gap-x-4">
+            <span className="shrink-0 font-semibold text-ink" data-testid="day-line-date">{date}</span>
+            {/* Beside a very long amount there is no room for the word: it wraps under the amount, out of sight. */}
+            <span className="flex h-5 min-w-0 flex-wrap-reverse content-end justify-end gap-x-1 overflow-hidden">
+              <span data-testid="day-line-balance-word">Balance</span>{' '}
+              <span className="font-semibold text-ink" data-testid="day-line-balance">{balance}</span>
             </span>
+          </p>
+          {asLowAs !== undefined && (
+            <p className="text-right" data-testid="day-line-low">
+              as low as <span className="font-semibold text-ink">{asLowAs}</span>
+            </p>
           )}
-        </p>
+        </div>
         {items === null ? (
           <p className="text-muted" data-testid="day-line-hint">
             <span className="pointer-coarse:hidden">Point at the chart, or use the arrow keys, to read any day</span>
