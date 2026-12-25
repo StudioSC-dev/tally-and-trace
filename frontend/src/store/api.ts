@@ -150,6 +150,8 @@ import type {
   InstallmentPlans,
   TransactionSummary,
   CashflowTimeline,
+  EstimateSettings,
+  EstimateSettingsUpdate,
   ForecastHorizon,
   DashboardSnapshot,
   DashboardDue,
@@ -899,9 +901,13 @@ export const accountingApi = createApi({
     }),
 
     // ── Forecast ──────────────────────────────────────────────────────────────
-    getForecastTimeline: builder.query<CashflowTimeline, { days?: number; horizon?: ForecastHorizon; tag?: number; account_id?: number } | void>({
+    getForecastTimeline: builder.query<CashflowTimeline, { days?: number; horizon?: ForecastHorizon; estimate?: true; tag?: number; account_id?: number } | void>({
       query: (params) => ({ url: 'forecast/timeline', params: params ?? {} }),
       providesTags: ['Account', 'BudgetEntry', 'Transaction'],
+    }),
+    // Nothing is read again: the timeline has the same figures whether usual spending counts or not.
+    updateEstimateSettings: builder.mutation<EstimateSettings, EstimateSettingsUpdate>({
+      query: (body) => ({ url: 'forecast/estimate-settings', method: 'PATCH', body }),
     }),
 
     // ── Tags ──────────────────────────────────────────────────────────────────
@@ -1220,6 +1226,7 @@ export const {
   usePutQuickBalancesMutation,
   // Forecast hooks
   useGetForecastTimelineQuery,
+  useUpdateEstimateSettingsMutation,
 
   // Wishlist hooks
   useGetWishlistQuery,
