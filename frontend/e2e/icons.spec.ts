@@ -7,13 +7,15 @@
 // behaviour: .* text and names" --workers=1`. A recording run only writes the baseline; it asserts nothing.
 // STU-995 recorded the Accounts surfaces again: a card on that list is one link, and its actions are on the account's page. Again
 // when that list became rows in groups, under the net worth panel.
-// STU-993 recorded Plans' Recurring and Wishlist tabs again, with the two dialogs opened from them: one list, and an item's own view.
+// STU-993 recorded Plans' Recurring and Wishlist tabs again, with the two dialogs opened from them: one list, and an item's own view. Then
+// Budgets and Savings, whose cards and numbered rows took the place of the old ones.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, RegisterResponse } from '@tally-trace/shared'
+import { goalRow } from './support/budgets'
 import { chooseAction, openFromList } from './support/accountPage'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { addButton, endMoves } from './support/add'
@@ -137,7 +139,7 @@ async function openAccount(page: Page, name: string): Promise<void> {
   await expect(page.getByTestId('account-transactions').locator('[data-transaction-id]').first()).toBeVisible()
 }
 
-const BUDGET = household.allocations.find((a) => a.allocation_type === 'budget')?.name ?? ''
+const GOAL = household.allocations.find((a) => a.allocation_type !== 'budget')?.name ?? ''
 const SAVINGS_ACCOUNT = household.accounts.find((a) => a.account_type === 'savings')?.name ?? ''
 const QUICK_BALANCES = household.quickBalances.tiles.map((t) => t.name)
 const formAccount: Account = createdAccount(household, 91, { ...newAccountInput, tag_ids: [...newAccountInput.tag_ids] })
@@ -333,8 +335,8 @@ const SURFACES: Surface[] = [
     key: 'allocation actions',
     page: false,
     open: async (p) => {
-      await openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.locator('main article.card').filter({ has: q.getByText(BUDGET, { exact: true }) }), BUDGET)
-      await expect(dialogOf(p).getByText('Spending limit')).toBeVisible()
+      await openDialog(p, '/allocations?tab=savings', 'Plans', (q) => goalRow(q, GOAL).getByTestId('goal-name'), GOAL)
+      await expect(dialogOf(p).getByTestId('goal-actions-saved')).toBeVisible()
     },
     target: (p) => dialogOf(p).locator('svg'),
   },

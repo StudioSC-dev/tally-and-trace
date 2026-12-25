@@ -6,6 +6,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, CardStatements } from '@tally-trace/shared'
+import { goalRow, openBudget } from './support/budgets'
 import { chooseAction, openFromList } from './support/accountPage'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
@@ -193,7 +194,6 @@ async function openEntryForm(page: Page, name: string, routes: ApiRoute[] = []):
   await page.getByTestId('due-details').getByRole('button', { name: 'Edit recurring entry', exact: true }).click()
   await expect(top(page).getByRole('heading', { name: 'Edit recurring entry', exact: true })).toBeVisible()
 }
-const allocationCard = (page: Page, name: string): Locator => page.locator('main article.card').filter({ has: page.getByText(name, { exact: true }) }).first()
 /** Opens Accounts, an account's page from it, and a choice of its actions menu. */
 async function openAccountAction(page: Page, name: string, choice: string): Promise<void> {
   await openPage(page, '/accounts')
@@ -451,14 +451,20 @@ const SURFACES: Surface[] = [
   { name: 'charged dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=recurring', (q) => q.getByTestId('entry-charged-button').first(), household, [], 'Netflix Standard') },
   { name: 'add budget envelope dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=budgets', (q) => q.getByRole('button', { name: named('add budget') })) },
   { name: 'add savings tracker dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=savings', (q) => q.getByRole('button', { name: named('add savings goal') })) },
-  { name: 'budget envelope actions dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=budgets', (q) => allocationCard(q, budgetName)) },
-  { name: 'savings tracker actions dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=savings', (q) => allocationCard(q, savingsName)) },
+  {
+    name: 'allocations, a budget open',
+    open: async (p) => {
+      await openPage(p, '/allocations?tab=budgets')
+      await openBudget(p, budgetName)
+    },
+  },
+  { name: 'savings tracker actions dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=savings', (q) => goalRow(q, savingsName).getByTestId('goal-name')) },
   {
     name: 'edit allocation dialog',
     dialog: true,
     open: async (p) => {
-      await openDialog(p, '/allocations?tab=budgets', (q) => allocationCard(q, budgetName))
-      await top(p).getByRole('button', { name: named('edit allocation') }).click()
+      await openPage(p, '/allocations?tab=budgets')
+      await (await openBudget(p, budgetName)).getByTestId('budget-edit').click()
     },
   },
   { name: 'add wishlist item dialog', dialog: true, open: (p) => openDialog(p, '/allocations?tab=wishlist', (q) => q.getByRole('button', { name: 'Add wishlist item', exact: true })) },
@@ -864,21 +870,30 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       ],
     },
   },
+  // Each budget is a card (STU-993): its name is a heading, and the button that opens it in place.
   'allocations, budgets': {
-    headings: ['Plans', 'Budget envelopes'],
+    headings: ['Plans', 'Budgets', 'Dining out', 'Groceries', 'Shopping', 'Transport', 'Utilities'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist'],
+    buttons: ['Add', 'MS Mara Santos', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Dining out', 'Groceries', 'Shopping', 'Transport', 'Utilities'],
     phone: {
-      buttons: ['MS', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Add entry'],
+      buttons: ['MS', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Dining out', 'Groceries', 'Shopping', 'Transport', 'Utilities', 'Add entry'],
+    },
+  },
+  'allocations, a budget open': {
+    headings: ['Plans', 'Budgets', 'Dining out', 'Groceries', 'Shopping', 'Transport', 'Utilities'],
+    titles: [],
+    buttons: ['Add', 'MS Mara Santos', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Dining out', 'Past periods', 'Pause', 'Edit', 'Delete', 'Groceries', 'Shopping', 'Transport', 'Utilities'],
+    phone: {
+      buttons: ['MS', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Dining out', 'Past periods', 'Pause', 'Edit', 'Delete', 'Groceries', 'Shopping', 'Transport', 'Utilities', 'Add entry'],
     },
   },
   'allocations, savings': {
     // STU-803: the tab's intro is its one heading; the ranked list has none of its own.
-    headings: ['Plans', 'Savings & investment targets'],
+    headings: ['Plans', 'Savings goals'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Move Emergency fund up', 'Move Emergency fund down', 'Move Japan trip, October up', 'Move Japan trip, October down', 'Move New laptop up', 'Move New laptop down', 'Move Christmas gifts up', 'Move Christmas gifts down', 'Move Car maintenance up', 'Move Car maintenance down', 'Create a savings target'],
+    buttons: ['Add', 'MS Mara Santos', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Emergency fund', 'Move Emergency fund up', 'Move Emergency fund down', 'Japan trip, October', 'Move Japan trip, October up', 'Move Japan trip, October down', 'New laptop', 'Move New laptop up', 'Move New laptop down', 'Christmas gifts', 'Move Christmas gifts up', 'Move Christmas gifts down', 'Car maintenance', 'Move Car maintenance up', 'Move Car maintenance down'],
     phone: {
-      buttons: ['MS', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Move Emergency fund up', 'Move Emergency fund down', 'Move Japan trip, October up', 'Move Japan trip, October down', 'Move New laptop up', 'Move New laptop down', 'Move Christmas gifts up', 'Move Christmas gifts down', 'Move Car maintenance up', 'Move Car maintenance down', 'Create a savings target', 'Add entry'],
+      buttons: ['MS', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Emergency fund', 'Move Emergency fund up', 'Move Emergency fund down', 'Japan trip, October', 'Move Japan trip, October up', 'Move Japan trip, October down', 'New laptop', 'Move New laptop up', 'Move New laptop down', 'Christmas gifts', 'Move Christmas gifts up', 'Move Christmas gifts down', 'Car maintenance', 'Move Car maintenance up', 'Move Car maintenance down', 'Add entry'],
     },
   },
   'allocations, wishlist': {
@@ -1144,20 +1159,20 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   'allocations, budgets, empty': {
     // STU-692: the empty list's own next step, a primary button under its sentence.
-    headings: ['Plans', 'Budget envelopes'],
+    headings: ['Plans', 'Budgets'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a budget envelope'],
+    buttons: ['Add', 'MS Mara Santos', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Set a budget'],
     phone: {
-      buttons: ['MS', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a budget envelope', 'Add entry'],
+      buttons: ['MS', 'Add budget', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Set a budget', 'Add entry'],
     },
   },
   'allocations, savings, empty': {
     // STU-692: the empty list's own next step, a primary button under its sentence.
-    headings: ['Plans', 'Savings & investment targets'],
+    headings: ['Plans', 'Savings goals'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a savings target'],
+    buttons: ['Add', 'MS Mara Santos', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Add a goal'],
     phone: {
-      buttons: ['MS', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Create a savings target', 'Add entry'],
+      buttons: ['MS', 'Add savings goal', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Add a goal', 'Add entry'],
     },
   },
   'accounts, empty': {
@@ -1746,13 +1761,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Cancel',
     ],
   },
-  'budget envelope actions dialog': {
-    headings: ['Dining out', 'Budget snapshot', 'Details'],
-    titles: ['Dining out'],
-    buttons: ['Close allocation actions modal', 'View period history', 'Pause allocation', 'Edit allocation', 'Delete allocation'],
-  },
   'savings tracker actions dialog': {
-    headings: ['Emergency fund', 'Current progress', 'Details'],
+    headings: ['Emergency fund'],
     titles: ['Emergency fund'],
     buttons: ['Close allocation actions modal', 'Pause allocation', 'Edit allocation', 'Delete allocation'],
   },
@@ -2214,8 +2224,8 @@ const ACTIONS: ActionCase[] = [
   {
     name: 'Update allocation',
     open: async (p) => {
-      await openDialog(p, '/allocations?tab=budgets', (q) => allocationCard(q, budgetName))
-      await top(p).getByRole('button', { name: 'Edit allocation', exact: true }).click()
+      await openPage(p, '/allocations?tab=budgets')
+      await (await openBudget(p, budgetName)).getByTestId('budget-edit').click()
       // The fixture's envelopes hold no category, and an envelope needs one to save.
       await top(p).getByRole('button', { name: 'Dining out', exact: true }).click()
       return top(p).getByRole('button', { name: 'Update allocation', exact: true })

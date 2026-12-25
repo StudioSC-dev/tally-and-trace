@@ -96,10 +96,10 @@ test('view only', async ({ page }) => {
 
   // Goals, budgets and wishes are the reader's own: what they add there is theirs.
   await tabButton(page, 'Budgets').click()
-  await expect(tabButton(page, 'Add budget')).toBeVisible()
+  await expect(page.getByTestId('budgets-empty')).toBeVisible()
   expect(without(await pressable(page.locator('main')), TABS)).toEqual(['Add budget'])
   await tabButton(page, 'Savings').click()
-  await expect(tabButton(page, 'Add savings goal')).toBeVisible()
+  await expect(page.getByTestId('ranked-goals-empty')).toBeVisible()
   expect(without(await pressable(page.locator('main')), TABS)).toEqual(['Add savings goal'])
   await tabButton(page, 'Wishlist').click()
   await expect(tabButton(page, 'Add an item')).toBeVisible()

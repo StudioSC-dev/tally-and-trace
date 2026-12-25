@@ -221,15 +221,6 @@
             "variant": null,
             "selection": false,
             "look": "",
-            "floored": false
-          },
-          {
-            "name": "View period history",
-            "height": 44,
-            "icons": 1,
-            "variant": "secondary",
-            "selection": false,
-            "look": "",
             "floored": true
           },
           {
@@ -260,7 +251,7 @@
             "floored": true
           }
         ],
-        "text": "Dining outBudget EnvelopeCadence: MonthlyStarts Mar 1, 2026Ends Mar 30, 2026Accounts: All accountsBudget snapshotSpending limit₱5,000.00Spent₱2,500.0050.0% of limit usedRemaining₱2,500.00DetailsActiveView period historyPause allocationEdit allocationDelete allocation"
+        "text": "Emergency fundSavings₱186,400.00 of ₱300,000.0062.1% fundedMonthly target₱10,000.00AccountMetrobank SavingsPause allocationEdit allocationDelete allocation"
       },
       "allocation-create": {
         "controls": [
@@ -3777,14 +3768,12 @@
       "allocation-actions | Delete allocation | 1": {
         "fields": [],
         "rows": [],
-        "url": "/allocations?tab=budgets",
-        "dialogs": 3,
+        "url": "/allocations?tab=savings",
+        "dialogs": 4,
         "headings": [
           "Plans",
-          "Budget envelopes",
-          "Dining out",
-          "Budget snapshot",
-          "Details",
+          "Savings goals",
+          "Emergency fund",
           "Delete allocation?"
         ],
         "buttons": [
@@ -3796,13 +3785,27 @@
           "Forecast",
           "Add",
           "MSMara Santos",
-          "Add budget",
+          "Add savings goal",
           "Recurring",
           "Budgets",
           "Savings",
           "Wishlist",
+          "Emergency fund",
+          "Move Emergency fund up",
+          "Move Emergency fund down",
+          "Japan trip, October",
+          "Move Japan trip, October up",
+          "Move Japan trip, October down",
+          "New laptop",
+          "Move New laptop up",
+          "Move New laptop down",
+          "Christmas gifts",
+          "Move Christmas gifts up",
+          "Move Christmas gifts down",
+          "Car maintenance",
+          "Move Car maintenance up",
+          "Move Car maintenance down",
           "Close allocation actions modal",
-          "View period history",
           "Pause allocation",
           "Edit allocation",
           "Delete allocation",
@@ -3813,18 +3816,19 @@
       },
       "allocation-actions | Edit allocation | 1": {
         "fields": [
-          "text:Dining out",
+          "text:Emergency fund",
           "textarea:",
-          "date:2026-03-01",
-          "date:2026-03-31",
-          "number:5000"
+          "select-one:PHP",
+          "number:300000",
+          "number:10000",
+          "date:"
         ],
         "rows": [],
-        "url": "/allocations?tab=budgets",
-        "dialogs": 1,
+        "url": "/allocations?tab=savings",
+        "dialogs": 2,
         "headings": [
           "Plans",
-          "Budget envelopes",
+          "Savings goals",
           "Edit allocation"
         ],
         "buttons": [
@@ -3836,24 +3840,31 @@
           "Forecast",
           "Add",
           "MSMara Santos",
-          "Add budget",
+          "Add savings goal",
           "Recurring",
           "Budgets",
           "Savings",
           "Wishlist",
+          "Emergency fund",
+          "Move Emergency fund up",
+          "Move Emergency fund down",
+          "Japan trip, October",
+          "Move Japan trip, October up",
+          "Move Japan trip, October down",
+          "New laptop",
+          "Move New laptop up",
+          "Move New laptop down",
+          "Christmas gifts",
+          "Move Christmas gifts up",
+          "Move Christmas gifts down",
+          "Car maintenance",
+          "Move Car maintenance up",
+          "Move Car maintenance down",
           "Close allocation modal",
-          "Dining out",
-          "Groceries",
-          "Health",
-          "Household help",
-          "Rent",
-          "All 11 categories",
-          "All accounts",
-          "Daily",
-          "Weekly",
-          "Monthly",
-          "Quarterly",
-          "Carry over to next period",
+          "Target account balanceTrack a single account's balance against a goal.",
+          "Combined account totalWatch a collection of accounts grow together.",
+          "Savings transactions totalSum the transfers tagged as savings over time.",
+          "Metrobank SavingsSavingsPHP",
           "Active",
           "Update allocation",
           "Cancel"
@@ -3863,14 +3874,12 @@
       "allocation-actions | Pause allocation | 1": {
         "fields": [],
         "rows": [],
-        "url": "/allocations?tab=budgets",
-        "dialogs": 1,
+        "url": "/allocations?tab=savings",
+        "dialogs": 2,
         "headings": [
           "Plans",
-          "Budget envelopes",
-          "Dining out",
-          "Budget snapshot",
-          "Details"
+          "Savings goals",
+          "Emergency fund"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -3881,53 +3890,36 @@
           "Forecast",
           "Add",
           "MSMara Santos",
-          "Add budget",
+          "Add savings goal",
           "Recurring",
           "Budgets",
           "Savings",
           "Wishlist",
+          "Emergency fund",
+          "Move Emergency fund up",
+          "Move Emergency fund down",
+          "Japan trip, October",
+          "Move Japan trip, October up",
+          "Move Japan trip, October down",
+          "New laptop",
+          "Move New laptop up",
+          "Move New laptop down",
+          "Christmas gifts",
+          "Move Christmas gifts up",
+          "Move Christmas gifts down",
+          "Car maintenance",
+          "Move Car maintenance up",
+          "Move Car maintenance down",
           "Close allocation actions modal",
-          "View period history",
-          "Resume allocation",
+          "Pause allocation",
           "Edit allocation",
           "Delete allocation"
         ],
         "requests": [
-          "GET /allocations/66",
           "GET /allocations/?ranked=false&limit=10&offset=0",
-          "PUT /allocations/66 {\"is_active\":false}"
-        ]
-      },
-      "allocation-actions | View period history | 1": {
-        "fields": [],
-        "rows": [],
-        "url": "/allocations?tab=budgets",
-        "dialogs": 2,
-        "headings": [
-          "Plans",
-          "Budget envelopes",
-          "Dining out",
-          "Periods"
-        ],
-        "buttons": [
-          "₱Tally & Trace",
-          "Home",
-          "Accounts",
-          "Activity",
-          "Plans",
-          "Forecast",
-          "Add",
-          "MSMara Santos",
-          "Add budget",
-          "Recurring",
-          "Budgets",
-          "Savings",
-          "Wishlist",
-          "Close envelope history"
-        ],
-        "requests": [
-          "GET /allocations/66",
-          "GET /allocations/66/periods"
+          "GET /allocations/ranked",
+          "GET /wishlist/free-flow",
+          "PUT /allocations/61 {\"is_active\":false}"
         ]
       },
       "allocation-create | Cancel | 1": {
@@ -3937,7 +3929,12 @@
         "dialogs": 0,
         "headings": [
           "Plans",
-          "Budget envelopes"
+          "Budgets",
+          "Dining out",
+          "Groceries",
+          "Shopping",
+          "Transport",
+          "Utilities"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -3952,20 +3949,31 @@
           "Recurring",
           "Budgets",
           "Savings",
-          "Wishlist"
+          "Wishlist",
+          "Dining out",
+          "Groceries",
+          "Shopping",
+          "Transport",
+          "Utilities"
         ],
         "requests": []
       },
       "allocation-create | Create budget envelope | 1": {
         "fields": [],
         "rows": [
-          "Pet careBudget EnvelopeDining outCadence: MonthlyStarts Mar 1, 2026Ends Mar 31, 2026Accounts: All accountsActiveSpending limit₱3,000.00Spent this period₱0.000.0% of limit usedRemaining₱3,000.00Active"
+          "Pet care₱3,000.00 left₱0.00 of ₱3,000.00"
         ],
         "url": "/allocations?tab=budgets",
         "dialogs": 0,
         "headings": [
           "Plans",
-          "Budget envelopes"
+          "Budgets",
+          "Dining out",
+          "Groceries",
+          "Pet care",
+          "Shopping",
+          "Transport",
+          "Utilities"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -3980,7 +3988,13 @@
           "Recurring",
           "Budgets",
           "Savings",
-          "Wishlist"
+          "Wishlist",
+          "Dining out",
+          "Groceries",
+          "Pet care",
+          "Shopping",
+          "Transport",
+          "Utilities"
         ],
         "requests": [
           "GET /allocations/?ranked=false&limit=10&offset=0",
@@ -12174,18 +12188,9 @@
         "controls": [
           {
             "name": "Close allocation actions modal",
-            "height": 24,
-            "icons": 1,
-            "variant": null,
-            "selection": false,
-            "look": "",
-            "floored": false
-          },
-          {
-            "name": "View period history",
             "height": 44,
             "icons": 1,
-            "variant": "secondary",
+            "variant": null,
             "selection": false,
             "look": "",
             "floored": true
@@ -12218,7 +12223,7 @@
             "floored": true
           }
         ],
-        "text": "Dining outBudget EnvelopeCadence: MonthlyStarts Mar 1, 2026Ends Mar 30, 2026Accounts: All accountsBudget snapshotSpending limit₱5,000.00Spent₱2,500.0050.0% of limit usedRemaining₱2,500.00DetailsActiveView period historyPause allocationEdit allocationDelete allocation"
+        "text": "Emergency fundSavings₱186,400.00 of ₱300,000.0062.1% fundedMonthly target₱10,000.00AccountMetrobank SavingsPause allocationEdit allocationDelete allocation"
       },
       "allocation-create": {
         "controls": [
@@ -15493,34 +15498,46 @@
       "allocation-actions | Delete allocation | 1": {
         "fields": [],
         "rows": [],
-        "url": "/allocations?tab=budgets",
-        "dialogs": 3,
+        "url": "/allocations?tab=savings",
+        "dialogs": 4,
         "headings": [
           "Plans",
-          "Budget envelopes",
-          "Dining out",
-          "Budget snapshot",
-          "Details",
+          "Savings goals",
+          "Emergency fund",
           "Delete allocation?"
         ],
         "buttons": [
           "MSMara Santos",
-          "Add budget",
+          "Add savings goal",
           "Recurring",
           "Budgets",
           "Savings",
           "Wishlist",
-          "Close allocation actions modal",
-          "View period history",
-          "Pause allocation",
-          "Edit allocation",
-          "Delete allocation",
+          "Emergency fund",
+          "Move Emergency fund up",
+          "Move Emergency fund down",
+          "Japan trip, October",
+          "Move Japan trip, October up",
+          "Move Japan trip, October down",
+          "New laptop",
+          "Move New laptop up",
+          "Move New laptop down",
+          "Christmas gifts",
+          "Move Christmas gifts up",
+          "Move Christmas gifts down",
+          "Car maintenance",
+          "Move Car maintenance up",
+          "Move Car maintenance down",
           "Home",
           "Accounts",
           "Activity",
           "Plans",
           "Forecast",
           "Add entry",
+          "Close allocation actions modal",
+          "Pause allocation",
+          "Edit allocation",
+          "Delete allocation",
           "Cancel",
           "Delete allocation"
         ],
@@ -15528,118 +15545,108 @@
       },
       "allocation-actions | Edit allocation | 1": {
         "fields": [
-          "text:Dining out",
+          "text:Emergency fund",
           "textarea:",
-          "date:2026-03-01",
-          "date:2026-03-31",
-          "number:5000"
+          "select-one:PHP",
+          "number:300000",
+          "number:10000",
+          "date:"
         ],
         "rows": [],
-        "url": "/allocations?tab=budgets",
-        "dialogs": 1,
+        "url": "/allocations?tab=savings",
+        "dialogs": 2,
         "headings": [
           "Plans",
-          "Budget envelopes",
+          "Savings goals",
           "Edit allocation"
         ],
         "buttons": [
           "MSMara Santos",
-          "Add budget",
+          "Add savings goal",
           "Recurring",
           "Budgets",
           "Savings",
           "Wishlist",
-          "Close allocation modal",
-          "Dining out",
-          "Groceries",
-          "Health",
-          "Household help",
-          "Rent",
-          "All 11 categories",
-          "All accounts",
-          "Daily",
-          "Weekly",
-          "Monthly",
-          "Quarterly",
-          "Carry over to next period",
-          "Active",
-          "Update allocation",
-          "Cancel",
-          "Home",
-          "Accounts",
-          "Activity",
-          "Plans",
-          "Forecast",
-          "Add entry"
-        ],
-        "requests": []
-      },
-      "allocation-actions | Pause allocation | 1": {
-        "fields": [],
-        "rows": [],
-        "url": "/allocations?tab=budgets",
-        "dialogs": 1,
-        "headings": [
-          "Plans",
-          "Budget envelopes",
-          "Dining out",
-          "Budget snapshot",
-          "Details"
-        ],
-        "buttons": [
-          "MSMara Santos",
-          "Add budget",
-          "Recurring",
-          "Budgets",
-          "Savings",
-          "Wishlist",
-          "Close allocation actions modal",
-          "View period history",
-          "Resume allocation",
-          "Edit allocation",
-          "Delete allocation",
-          "Home",
-          "Accounts",
-          "Activity",
-          "Plans",
-          "Forecast",
-          "Add entry"
-        ],
-        "requests": [
-          "GET /allocations/66",
-          "GET /allocations/?ranked=false&limit=10&offset=0",
-          "PUT /allocations/66 {\"is_active\":false}"
-        ]
-      },
-      "allocation-actions | View period history | 1": {
-        "fields": [],
-        "rows": [],
-        "url": "/allocations?tab=budgets",
-        "dialogs": 2,
-        "headings": [
-          "Plans",
-          "Budget envelopes",
-          "Dining out",
-          "Periods"
-        ],
-        "buttons": [
-          "MSMara Santos",
-          "Add budget",
-          "Recurring",
-          "Budgets",
-          "Savings",
-          "Wishlist",
+          "Emergency fund",
+          "Move Emergency fund up",
+          "Move Emergency fund down",
+          "Japan trip, October",
+          "Move Japan trip, October up",
+          "Move Japan trip, October down",
+          "New laptop",
+          "Move New laptop up",
+          "Move New laptop down",
+          "Christmas gifts",
+          "Move Christmas gifts up",
+          "Move Christmas gifts down",
+          "Car maintenance",
+          "Move Car maintenance up",
+          "Move Car maintenance down",
           "Home",
           "Accounts",
           "Activity",
           "Plans",
           "Forecast",
           "Add entry",
-          "Close envelope history"
+          "Close allocation modal",
+          "Target account balanceTrack a single account's balance against a goal.",
+          "Combined account totalWatch a collection of accounts grow together.",
+          "Savings transactions totalSum the transfers tagged as savings over time.",
+          "Metrobank SavingsSavingsPHP",
+          "Active",
+          "Update allocation",
+          "Cancel"
+        ],
+        "requests": []
+      },
+      "allocation-actions | Pause allocation | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/allocations?tab=savings",
+        "dialogs": 2,
+        "headings": [
+          "Plans",
+          "Savings goals",
+          "Emergency fund"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Add savings goal",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Emergency fund",
+          "Move Emergency fund up",
+          "Move Emergency fund down",
+          "Japan trip, October",
+          "Move Japan trip, October up",
+          "Move Japan trip, October down",
+          "New laptop",
+          "Move New laptop up",
+          "Move New laptop down",
+          "Christmas gifts",
+          "Move Christmas gifts up",
+          "Move Christmas gifts down",
+          "Car maintenance",
+          "Move Car maintenance up",
+          "Move Car maintenance down",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry",
+          "Close allocation actions modal",
+          "Pause allocation",
+          "Edit allocation",
+          "Delete allocation"
         ],
         "requests": [
-          "GET /allocations/66",
-          "GET /allocations/66/periods"
+          "GET /allocations/?ranked=false&limit=10&offset=0",
+          "GET /allocations/ranked",
+          "GET /wishlist/free-flow",
+          "PUT /allocations/61 {\"is_active\":false}"
         ]
       },
       "allocation-create | Cancel | 1": {
@@ -15649,7 +15656,12 @@
         "dialogs": 0,
         "headings": [
           "Plans",
-          "Budget envelopes"
+          "Budgets",
+          "Dining out",
+          "Groceries",
+          "Shopping",
+          "Transport",
+          "Utilities"
         ],
         "buttons": [
           "MSMara Santos",
@@ -15658,6 +15670,11 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Dining out",
+          "Groceries",
+          "Shopping",
+          "Transport",
+          "Utilities",
           "Home",
           "Accounts",
           "Activity",
@@ -15670,13 +15687,19 @@
       "allocation-create | Create budget envelope | 1": {
         "fields": [],
         "rows": [
-          "Pet careBudget EnvelopeDining outCadence: MonthlyStarts Mar 1, 2026Ends Mar 31, 2026Accounts: All accountsActiveSpending limit₱3,000.00Spent this period₱0.000.0% of limit usedRemaining₱3,000.00Active"
+          "Pet care₱3,000.00 left₱0.00 of ₱3,000.00"
         ],
         "url": "/allocations?tab=budgets",
         "dialogs": 0,
         "headings": [
           "Plans",
-          "Budget envelopes"
+          "Budgets",
+          "Dining out",
+          "Groceries",
+          "Pet care",
+          "Shopping",
+          "Transport",
+          "Utilities"
         ],
         "buttons": [
           "MSMara Santos",
@@ -15685,6 +15708,12 @@
           "Budgets",
           "Savings",
           "Wishlist",
+          "Dining out",
+          "Groceries",
+          "Pet care",
+          "Shopping",
+          "Transport",
+          "Utilities",
           "Home",
           "Accounts",
           "Activity",
