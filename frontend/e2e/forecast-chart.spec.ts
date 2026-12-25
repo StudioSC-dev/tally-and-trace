@@ -809,17 +809,20 @@ test.describe('tap', () => {
 
 test('limited and foreign rows', async ({ page }) => {
   await openForecast(page)
-  for (const [n, name, amount] of [[13, FX_NAME, '−≈ PHP 640.00 (USD 11.99)'], [16, 'Household item', '−₱1,500.00']] as const) {
+  for (const [n, name, amount, says] of [
+    [13, FX_NAME, '−≈ PHP 640.00 (USD 11.99)', 'Estimated at 53.4 per USD, rate for 2026-03-24'],
+    [16, 'Household item', '−₱1,500.00', null],
+  ] as const) {
     await pointAt(page, n, 60)
     await expect(page.getByTestId('day-line-date')).toHaveText(longDate(day(n)))
     await expect(items(page)).toHaveCount(1)
     await expect(page.getByTestId('day-line-name')).toHaveText(name)
     await expect(page.getByTestId('day-line-amount')).toHaveText(amount)
     await expect(tableRow(page, name).getByTestId('timeline-amount')).toHaveText(amount)
-    // What the amount says when pointed at is the table's too, which is nothing for a limited item.
-    const said = await tableRow(page, name).getByTestId('timeline-amount').getAttribute('title')
-    expect(await page.getByTestId('day-line-amount').getAttribute('title')).toBe(said)
-    if (n === 16) expect(said).toBeNull()
+    // What the amount says when pointed at: the rate and its day, and nothing for a limited item.
+    for (const shown of [page.getByTestId('day-line-amount'), tableRow(page, name).getByTestId('timeline-amount')]) {
+      expect(await shown.getAttribute('title')).toBe(says)
+    }
   }
 })
 
