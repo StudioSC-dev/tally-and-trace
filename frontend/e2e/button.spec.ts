@@ -19,6 +19,10 @@
 // STU-1003 re-recorded only the boxes it moves on purpose: the close buttons and colour swatches at 44px on a touch screen,
 // the controls those push along, and Transactions' controls below its "Updating..." line, which moved to the card's top.
 // STU-990 did so for the entry form on a phone, where Mark as posted is 44px tall: what is below it moves by 24px.
+//
+// STU-993 moved the due list to Plans, so the entries for both pages and for the dialogs the list opens were recorded
+// again: the list's controls went from one page to the other as they were, a line that says so took their place, and
+// Mark paid shows and sends the date and amount it confirms.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -1283,16 +1287,6 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
     { key: 'forecast', dialog: false, open: (p) => openPage(p, '/forecast', 'Forecast') },
     { key: 'household', dialog: false, open: (p) => openPage(p, '/accounts/household', 'Your household', householdViewRoutes(household)) },
     { key: 'allocations-budgets', dialog: false, open: (p) => openPage(p, '/allocations?tab=budgets', 'Plans') },
-    {
-      key: 'transactions-due-open',
-      dialog: false,
-      open: async (p) => {
-        const api = await openPage(p, '/allocations?tab=recurring', 'Plans')
-        await expandDue(p)
-        await settle(p)
-        return api
-      },
-    },
     {
       key: 'loan-payment-form',
       dialog: true,

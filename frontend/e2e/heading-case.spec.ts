@@ -497,6 +497,9 @@ const SURFACES: Surface[] = [
   { name: 'payable dialog', dialog: true, open: (p) => openDialog(p, '/', (q) => q.getByTestId('payable-open').first()) },
 ]
 
+/** The due list's controls, once it is expanded: its toggle, its five filters and its rows. */
+const DUE_LIST = ['Hide', 'Due and overdue 2', 'Not posted yet 0', 'Upcoming 16', 'Subscriptions 2', 'Installments 0', 'Emergency fund top-up', 'Mark paid', 'Change date', 'HSBC Red Mastercard statement', 'Pay']
+
 /**
  * What each surface shows, in document order, once each: its headings and card titles, its dialog titles and its
  * buttons. Each list is sentence case; capitals left are proper nouns and acronyms (PHP, GCash, HSBC, MTD, Metrobank,
@@ -549,15 +552,13 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       ],
     },
   },
-  // STU-687: the Due card opens collapsed behind its Show toggle (Hide once open, on the filters-shown surface), Spending
-  // breakdown sits beside the view switch and Filters ends the one toolbar row; an empty household has no Due card.
+  // STU-687: Spending breakdown sits beside the view switch and Filters ends the one toolbar row.
   'transactions': {
     headings: ['Activity'],
     titles: [],
     buttons: [
       'Add',
       'MS Mara Santos',
-      'Show',
       'To date',
       'Scheduled',
       'Spending breakdown',
@@ -592,7 +593,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     phone: {
       buttons: [
         'MS',
-        'Show',
         'To date',
         'Scheduled',
         'Month',
@@ -633,17 +633,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: [
       'Add',
       'MS Mara Santos',
-      'Hide',
-      'Due and overdue 2',
-      'Not posted yet 0',
-      'Upcoming 16',
-      'Subscriptions 2',
-      'Installments 0',
-      'Emergency fund top-up',
-      'Mark paid',
-      'Change date',
-      'HSBC Red Mastercard statement',
-      'Pay',
       'To date',
       'Scheduled',
       'Spending breakdown',
@@ -694,17 +683,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     phone: {
       buttons: [
         'MS',
-        'Hide',
-        'Due and overdue 2',
-        'Not posted yet 0',
-        'Upcoming 16',
-        'Subscriptions 2',
-        'Installments 0',
-        'Emergency fund top-up',
-        'Mark paid',
-        'Change date',
-        'HSBC Red Mastercard statement',
-        'Pay',
         'To date',
         'Scheduled',
         'Month',
@@ -761,7 +739,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: [
       'Add',
       'MS Mara Santos',
-      'Show',
       'To date',
       'Scheduled',
       'Filters',
@@ -776,7 +753,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     phone: {
       buttons: [
         'MS',
-        'Show',
         'To date',
         'Scheduled',
         'Filters',
@@ -791,6 +767,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       ],
     },
   },
+  // STU-993: the due list opens collapsed behind its Show toggle; an empty household has none.
   'allocations, recurring': {
     headings: ['Plans', 'Recurring entries', 'Subscriptions', 'Cash expenses', 'Income & transfers'],
     titles: [],
@@ -802,6 +779,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Budgets',
       'Savings',
       'Wishlist',
+      'Show',
       'Ascending',
       'Descending',
       'All',
@@ -835,6 +813,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Budgets',
         'Savings',
         'Wishlist',
+        'Show',
         'Ascending',
         'Descending',
         'All',
@@ -850,6 +829,79 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Palengke run',
         '+1',
         'Mark paid',
+        'Yaya salary',
+        'Globe Postpaid',
+        'HMO dependent add-on',
+        'Maynilad water',
+        'Previous',
+        '1',
+        '2',
+        'Next',
+        'Payroll',
+        'Mark received',
+        'Add entry',
+      ],
+    },
+  },
+  'allocations, due list shown': {
+    headings: ['Plans', 'Recurring entries', 'Subscriptions', 'Cash expenses', 'Income & transfers'],
+    titles: [],
+    buttons: [
+      'Add',
+      'MS Mara Santos',
+      'Add recurring entry',
+      'Recurring',
+      'Budgets',
+      'Savings',
+      'Wishlist',
+      ...DUE_LIST,
+      'Ascending',
+      'Descending',
+      'All',
+      'Active',
+      'Paused',
+      // STU-820: the Subscriptions section's Account filter is the account dropdown.
+      'All accounts',
+      'Disney+ Premium',
+      'Spotify Duo',
+      'Charged',
+      'Posted',
+      'Netflix Standard',
+      'Palengke run',
+      'Yaya salary',
+      'Globe Postpaid',
+      'HMO dependent add-on',
+      'Maynilad water',
+      'Previous',
+      '1',
+      '2',
+      'Next',
+      'Payroll',
+      'Mark received',
+    ],
+    phone: {
+      buttons: [
+        'MS',
+        'Add recurring entry',
+        'Recurring',
+        'Budgets',
+        'Savings',
+        'Wishlist',
+        ...DUE_LIST,
+        'Ascending',
+        'Descending',
+        'All',
+        'Active',
+        'Paused',
+        // STU-820: the Subscriptions section's Account filter is the account dropdown.
+        'All accounts',
+        'Disney+ Premium',
+        'Spotify Duo',
+        'Charged',
+        'Posted',
+        'Netflix Standard',
+        'Palengke run',
+        '+1',
         'Yaya salary',
         'Globe Postpaid',
         'HMO dependent add-on',
@@ -1184,9 +1236,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'transactions, loading': {
     headings: ['Activity'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Show', 'To date', 'Scheduled', 'Spending breakdown', 'Month', 'Year', 'View previous month', 'View next month', 'Filters'],
+    buttons: ['Add', 'MS Mara Santos', 'To date', 'Scheduled', 'Spending breakdown', 'Month', 'Year', 'View previous month', 'View next month', 'Filters'],
     phone: {
-      buttons: ['MS', 'Show', 'To date', 'Scheduled', 'Month', 'Year', 'Spending breakdown', 'View previous month', 'View next month', 'Filters', 'Add entry'],
+      buttons: ['MS', 'To date', 'Scheduled', 'Month', 'Year', 'Spending breakdown', 'View previous month', 'View next month', 'Filters', 'Add entry'],
     },
   },
   'account, loading': {
@@ -1212,7 +1264,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: [
       'Add',
       'MS Mara Santos',
-      'Show',
       'To date',
       'Scheduled',
       'Spending breakdown',
@@ -1226,7 +1277,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     phone: {
       buttons: [
         'MS',
-        'Show',
         'To date',
         'Scheduled',
         'Month',
@@ -1457,7 +1507,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: [
       'Add',
       'MS Mara Santos',
-      'Show',
       'To date',
       'Scheduled',
       'Spending breakdown',
@@ -1494,7 +1543,6 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     phone: {
       buttons: [
         'MS',
-        'Show',
         'To date',
         'Scheduled',
         'Month',
