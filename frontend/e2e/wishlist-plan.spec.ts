@@ -43,6 +43,7 @@ import {
 import { addRoutes, apiRoute, queryRoute, sequenceRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { purchase } from './support/wishlist'
 
 // STU-791: the wishlist panel shows where its dates come from. The "Assuming..." sentence is three monthly figures per
 // currency (net flow, for saving, free for the wishlist) and, when the history is under 12 months, "based on your
@@ -499,6 +500,39 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await expect(note).toBeVisible()
     await shot(page, 'purchase-note')
   })
+
+  for (const from of ['its row', 'the opened item'] as const) {
+    test(`marking an item purchased says that it is working, and sends once: from ${from}`, async ({ page }) => {
+      const api = await open(page, PLAN_OK)
+      let release = (): void => undefined
+      const answered = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route(`**/api/v1/wishlist/${IDS.desk}`, async (route) => {
+        await answered
+        return route.fallback()
+      })
+      let sent = 0
+      page.on('request', (request) => {
+        if (request.method() === 'PUT') sent += 1
+      })
+      const row = purchase(rowOf(page, IDS.desk))
+      const button = from === 'its row' ? row : (await openItem(page, IDS.desk)).locator('.button-primary')
+      // Twice in the same instant, before anything is drawn, and again once it is.
+      await button.evaluate((el: HTMLButtonElement) => {
+        el.click()
+        el.click()
+      })
+      await expect(button).toHaveText('Saving…', { useInnerText: true })
+      await button.click({ force: true })
+      await button.press('Enter')
+      expect(sent).toBe(1)
+      release()
+      await expect(row).not.toHaveText('Saving…', { useInnerText: true })
+      expect(api.bodies('PUT', `/wishlist/${IDS.desk}`)).toEqual([{ is_purchased: true }])
+      expect(sent).toBe(1)
+    })
+  }
 
   for (const theme of ['light', 'dark'] as const) {
     test(`a purchased item says so in full strength: ${theme}`, async ({ page }) => {
