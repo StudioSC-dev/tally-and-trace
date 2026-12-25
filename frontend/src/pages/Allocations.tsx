@@ -1497,7 +1497,7 @@ export function AllocationsPage() {
                         onChange={(e) =>
                           setAllocationForm((prev) => ({ ...prev, currency: e.target.value as CurrencyCode }))
                         }
-                        className="mt-1 block w-full border border-line px-3 py-2"
+                        className="tap-target mt-1 block w-full border border-line px-3 py-2"
                         data-field="currency"
                       >
                         {CURRENCY_OPTIONS.map((c) => (
