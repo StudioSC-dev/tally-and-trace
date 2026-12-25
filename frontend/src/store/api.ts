@@ -874,7 +874,7 @@ export const accountingApi = createApi({
       providesTags: ['Account', 'Transaction'],
     }),
 
-    // The Transactions page's Due card in one request (docs/dashboard-due.md): the snapshot's due
+    // The due list, in Plans, in one request (docs/dashboard-due.md): the snapshot's due
     // lists, the pending rows they link, both upcoming-occurrence lists and the unposted rows.
     // Its own `Due` tag: every mutation that can change a due list invalidates it, and a
     // transaction save leaves `Account` and `Allocation` alone. An API without the route answers 404;
