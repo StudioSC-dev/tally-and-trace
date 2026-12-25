@@ -14,6 +14,7 @@ import {
   rankedGoals,
 } from './support/fixtures/household'
 import { chooseAccount } from './support/accountSelect'
+import { colouredTexts, contrast, fadedOver } from './support/contrast'
 import { COVERED, SHORT_BY_500 } from './support/fixtures/freeFlow'
 import {
   IDS,
@@ -42,11 +43,13 @@ import {
 import { addRoutes, apiRoute, queryRoute, sequenceRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { purchase } from './support/wishlist'
 
 // STU-791: the wishlist panel shows where its dates come from. The "Assuming..." sentence is three monthly figures per
-// currency (net flow, kept for saving, free for the wishlist) and, when the history is under 12 months, "based on your
-// last N full months"; the row-status and shortfall messages show when they apply. Urgent needs are listed first, each
-// with its net flow after the purchase and what comes out of saving, and wants follow. An item with no date shows its
+// currency (net flow, for saving, free for the wishlist) and, when the history is under 12 months, "based on your
+// last N full months"; the row-status and shortfall messages show when they apply. Urgent needs are listed first and
+// wants follow. STU-993: each item is one row with one action, and opening it says its net flow after the purchase, what
+// comes out of saving and what fits, which is asked for only then. An item with no date shows its
 // note in place of one, and a paid-from-savings item shows its note and no date. Amounts read in each item's own
 // currency. The item form describes Critical as an urgent need and the rest as wants. Marking an item purchased says the
 // estimate moves only once the transaction is recorded. Writes refresh the plan, outlook and dashboard reads. The API is
@@ -80,17 +83,34 @@ async function open(page: Page, plan: WishlistPlan | ApiRoute, extra: ApiRoute[]
   const planAnswer = 'method' in plan ? plan : planRoute(plan)
   const api = await addRoutes(page, [...householdViewRoutes(household), ...wishlistRoutes(planAnswer, ITEMS, outlooks), ...extra])
   await page.goto('/allocations?tab=wishlist')
-  await expect(page.getByTestId('purchase-plan')).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByTestId(`wishlist-item-${IDS.desk}`)).toBeVisible()
+  await expect(page.getByTestId(`wishlist-item-${IDS.desk}`)).toBeVisible({ timeout: 15_000 })
   await page.waitForLoadState('networkidle')
   return api
 }
 
-const panel = (page: Page): Locator => page.getByTestId('purchase-plan')
+const panel = (page: Page): Locator => page.getByTestId('wishlist-panel')
 const figure = (page: Page, which: 'net' | 'kept' | 'free'): Locator => panel(page).getByTestId(`flow-${which}`)
 const figureValue = (page: Page, which: 'net' | 'kept' | 'free'): Locator => figure(page, which).locator('dd')
-const planItem = (page: Page, id: number): Locator => panel(page).getByTestId(`plan-item-${id}`)
-const cardOf = (page: Page, id: number): Locator => page.getByTestId(`wishlist-item-${id}`)
+const rowOf = (page: Page, id: number): Locator => panel(page).getByTestId(`wishlist-item-${id}`)
+const details = (page: Page): Locator => page.getByTestId('wishlist-details')
+
+/** Presses the item's row and gives what opens. */
+async function openItem(page: Page, id: number): Promise<Locator> {
+  await rowOf(page, id).locator('[data-row-title]').click()
+  await expect(details(page).getByRole('heading', { level: 2, name: ITEM_BY_ID(id).name, exact: true })).toBeVisible()
+  return details(page)
+}
+
+async function closeItem(page: Page): Promise<void> {
+  await details(page).getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(details(page)).toHaveCount(0)
+}
+
+/** What the opened desk says of the month's budget, and closes it again. */
+async function deskSays(page: Page, words: string): Promise<void> {
+  await expect((await openItem(page, IDS.desk)).getByTestId('budget-badge')).toHaveText(words)
+  await closeItem(page)
+}
 
 test.describe('wishlist plan and priority wording (STU-791)', () => {
   test('AC1: three monthly figures replace the "Assuming" sentence, with the sample size under 12 months', async ({ page }) => {
@@ -100,7 +120,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     for (const which of ['net', 'kept', 'free'] as const) await expect(figure(page, which)).toBeVisible()
     await expect(figure(page, 'net').locator('dt')).toHaveText('Net flow')
     await expect(figureValue(page, 'net')).toHaveText('₱60,000.00')
-    await expect(figure(page, 'kept').locator('dt')).toHaveText('Kept for saving')
+    await expect(figure(page, 'kept').locator('dt')).toHaveText('For saving')
     await expect(figureValue(page, 'kept')).toHaveText('₱42,000.00')
     await expect(figure(page, 'free').locator('dt')).toHaveText('Free for the wishlist')
     await expect(figureValue(page, 'free')).toHaveText('₱18,000.00')
@@ -108,6 +128,28 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await expect(sample).toBeVisible()
     await expect(sample).toHaveText('Based on your last 4 full months')
     await shot(page, 'figures')
+  })
+
+  test('Free for the wishlist shows with nothing on the list, and stays once the last item is bought', async ({ page }) => {
+    const [last] = ITEMS.filter((item) => item.id === IDS.desk)
+    const none: WishlistPlan = { ...PLAN_OK, items: [], installments: [] }
+    let bought = false
+    await open(page, PLAN_OK, [
+      queryRoute<WishlistItem[]>('GET', '/wishlist/', () => (bought ? [] : [last])),
+      queryRoute<WishlistPlan>('GET', PLAN_PATH, () => (bought ? none : { ...PLAN_OK, items: PLAN_OK.items.filter((item) => item.item_id === last.id) })),
+    ])
+    await page.route(`**/api/v1/wishlist/${last.id}`, (route) => { bought = true; return route.fallback() })
+    await expect(figureValue(page, 'free')).toHaveText('₱18,000.00')
+    const planRead = page.waitForResponse((response) => response.url().endsWith(PLAN_PATH))
+    await purchase(rowOf(page, last.id)).click()
+    await planRead
+    await expect(page.getByTestId('wishlist-empty')).toBeVisible()
+    for (const which of ['net', 'kept', 'free'] as const) await expect(figure(page, which)).toBeVisible()
+    await expect(figureValue(page, 'free')).toHaveText('₱18,000.00')
+    // The same on opening the page with an empty list.
+    await page.reload()
+    await expect(page.getByTestId('wishlist-empty')).toBeVisible()
+    await expect(figureValue(page, 'free')).toHaveText('₱18,000.00')
   })
 
   test('AC1: no sample note once the figures rest on a full 12 months', async ({ page }) => {
@@ -128,6 +170,17 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await expect(usd.getByTestId('flow-kept').locator('dd')).toHaveText('$300.00')
     await expect(usd.getByTestId('flow-free').locator('dd')).toHaveText('$600.00')
     await shot(page, 'two-currencies')
+  })
+
+  test('Free for the wishlist leads: the largest figure, with the main currency before any other, whatever the order sent', async ({ page }) => {
+    const [php, usd] = PLAN_TWO_CURRENCIES.net_flow ?? []
+    await open(page, { ...PLAN_TWO_CURRENCIES, net_flow: [usd, php] })
+    await expect(panel(page).locator('[data-testid^="flow-"] [data-testid="flow-free"] dd')).toHaveText(['₱18,000.00', '$600.00'])
+    const sizes = await panel(page).locator('[data-testid="flow-PHP"] dd, [data-testid="flow-USD"] dd').evaluateAll((all) =>
+      all.map((dd) => ({ text: dd.textContent, size: parseFloat(getComputedStyle(dd).fontSize) })))
+    const size = (text: string): number => sizes.find((one) => one.text === text)?.size ?? 0
+    for (const { text, size: other } of sizes) if (text !== '₱18,000.00') expect(size('₱18,000.00'), `larger than ${text}`).toBeGreaterThan(other)
+    for (const text of ['$900.00', '$300.00']) expect(size('$600.00'), `larger than ${text}`).toBeGreaterThan(size(text))
   })
 
   test('AC2: a user with no full month of history is told what is needed, and sees no figures', async ({ page }) => {
@@ -211,7 +264,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await open(page, PLAN_INCOMPLETE)
     const viewport = page.viewportSize()
     for (const id of [IDS.repair, IDS.desk]) {
-      const item = planItem(page, id)
+      const item = rowOf(page, id)
       const note = item.getByTestId('plan-note')
       await expect(note).toBeVisible()
       await expect(note).toHaveText(INCOMPLETE_NOTE)
@@ -233,51 +286,54 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     const urgent = panel(page).getByTestId('plan-urgent')
     await expect(urgent).toBeVisible()
     await expect(urgent.getByRole('heading', { name: 'Urgent needs' })).toBeVisible()
-    await expect(urgent.getByTestId(`plan-item-${IDS.repair}`)).toBeVisible()
-    await expect(urgent.getByTestId(`plan-item-${IDS.boiler}`)).toBeVisible()
-    await expect(urgent.getByTestId(`plan-item-${IDS.desk}`)).toHaveCount(0)
+    await expect(urgent.getByTestId(`wishlist-item-${IDS.repair}`)).toBeVisible()
+    await expect(urgent.getByTestId(`wishlist-item-${IDS.boiler}`)).toBeVisible()
+    await expect(urgent.getByTestId(`wishlist-item-${IDS.desk}`)).toHaveCount(0)
 
-    const repair = planItem(page, IDS.repair)
-    await expect(repair.getByTestId('plan-net-flow-after')).toBeVisible()
-    await expect(repair.getByTestId('plan-net-flow-after')).toHaveText('Net flow if you bought it this month: ₱36,000.00 instead of ₱60,000.00')
+    const repair = await openItem(page, IDS.repair)
+    await expect(repair.locator('[data-fact="Net flow if bought this month"]').getByTestId('plan-net-flow-after')).toHaveText('₱36,000.00 instead of ₱60,000.00')
     await expect(repair.getByTestId('plan-from-saving')).toBeVisible()
     await expect(repair.getByTestId('plan-from-saving')).toHaveText('About ₱6,000.00 of it comes out of saving')
     // The second need takes nothing out of saving.
-    const boiler = planItem(page, IDS.boiler)
-    await expect(boiler.getByTestId('plan-net-flow-after')).toHaveText('Net flow if you bought it this month: ₱42,000.00 instead of ₱60,000.00')
-    await expect(boiler.getByTestId('plan-from-saving')).toHaveText('None of it comes out of saving')
     await shot(page, 'urgent')
+    await closeItem(page)
+    const boiler = await openItem(page, IDS.boiler)
+    await expect(boiler.getByTestId('plan-net-flow-after')).toHaveText('₱42,000.00 instead of ₱60,000.00')
+    await expect(boiler.getByTestId('plan-from-saving')).toHaveText('None of it comes out of saving')
   })
 
   test('AC3: a negative net flow after the purchase reads red, and a positive one does not', async ({ page }) => {
     const plan: WishlistPlan = { ...PLAN_OK, items: [repairItem({ net_flow_after: -6000, from_saving: 24000 }), ...PLAN_OK.items.slice(1)] }
     await open(page, plan)
-    const amount = planItem(page, IDS.repair).getByTestId('plan-net-flow-after-amount')
+    const repair = await openItem(page, IDS.repair)
+    const amount = repair.getByTestId('plan-net-flow-after-amount')
     await expect(amount).toBeVisible()
     await expect(amount).toHaveText('₱-6,000.00')
     await expect(amount).toHaveClass(/amount-negative/)
-    await expect(planItem(page, IDS.repair).getByTestId('plan-from-saving')).toHaveClass(/text-warn/)
-    await expect(planItem(page, IDS.repair).getByTestId('plan-from-saving')).not.toHaveClass(/text-danger/)
+    await expect(repair.getByTestId('plan-from-saving')).toHaveClass(/text-warn/)
+    await expect(repair.getByTestId('plan-from-saving')).not.toHaveClass(/text-danger/)
   })
 
   test('AC3: a positive net flow after the purchase is not red, and nothing out of saving is muted', async ({ page }) => {
     await open(page, PLAN_TWO_URGENT)
-    await expect(planItem(page, IDS.repair).getByTestId('plan-net-flow-after-amount')).toBeVisible()
-    await expect(planItem(page, IDS.repair).getByTestId('plan-net-flow-after-amount')).not.toHaveClass(/amount-negative/)
-    await expect(planItem(page, IDS.boiler).getByTestId('plan-from-saving')).toHaveClass(/text-muted/)
+    const amount = (await openItem(page, IDS.repair)).getByTestId('plan-net-flow-after-amount')
+    await expect(amount).toBeVisible()
+    await expect(amount).not.toHaveClass(/amount-negative/)
+    await closeItem(page)
+    await expect((await openItem(page, IDS.boiler)).getByTestId('plan-from-saving')).toHaveClass(/text-muted/)
   })
 
   test('AC4: shortfall, status and no-date notes are warnings, and a paid-from-savings note is plain', async ({ page }) => {
     await open(page, PLAN_SHORT)
     await expect(panel(page).getByTestId('flow-shortfall')).toHaveClass(/text-warn/)
     await expect(panel(page).getByTestId('flow-shortfall')).not.toHaveClass(/text-danger/)
-    await expect(planItem(page, IDS.desk).getByTestId('plan-note')).toHaveClass(/text-warn/)
-    await expect(planItem(page, IDS.desk).getByTestId('plan-note')).not.toHaveClass(/text-danger/)
+    await expect(rowOf(page, IDS.desk).getByTestId('plan-note')).toHaveClass(/text-warn/)
+    await expect(rowOf(page, IDS.desk).getByTestId('plan-note')).not.toHaveClass(/text-danger/)
   })
 
   test('AC4: a paid-from-savings note is muted, not a warning', async ({ page }) => {
     await open(page, PLAN_OK)
-    await expect(planItem(page, IDS.vault).getByTestId('plan-note')).toHaveClass(/text-muted/)
+    await expect(rowOf(page, IDS.vault).getByTestId('plan-note')).toHaveClass(/text-muted/)
   })
 
   test('AC2: a status with no figures is a warning, not red', async ({ page }) => {
@@ -294,15 +350,17 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     const urgentBox = await urgent.boundingBox()
     const wantsBox = await wants.boundingBox()
     expect(urgentBox && wantsBox && urgentBox.y < wantsBox.y, 'Urgent needs sits above Wants').toBe(true)
-    await expect(wants.getByTestId(`plan-item-${IDS.repair}`)).toHaveCount(0)
-    const names = await wants.getByTestId('plan-queue').locator('li').evaluateAll((rows) => rows.map((r) => r.querySelector('.font-medium')?.textContent))
-    expect(names).toEqual(['Standing desk', 'Camera lens', 'Espresso machine', 'Piano'])
+    await expect(wants.getByTestId(`wishlist-item-${IDS.repair}`)).toHaveCount(0)
+    expect(await wants.getByTestId('wishlist-name').allTextContents()).toEqual(['Standing desk', 'Camera lens', 'Espresso machine', 'Piano', 'Reading chair'])
     // Each currency has its own queue and a paid-from-savings item is outside it, so no row carries a shared position.
-    for (const row of await wants.getByTestId('plan-queue').locator('li').all()) await expect(row).not.toHaveText(/^\d/)
+    for (const row of await wants.getByRole('listitem').all()) await expect(row).not.toHaveText(/^\d/)
   })
 
   test('AC3: with no critical item there is no Urgent needs section', async ({ page }) => {
-    await open(page, { ...PLAN_OK, items: PLAN_OK.items.filter((i) => i.priority !== 'critical') })
+    await mockHousehold(page, household)
+    const plan: WishlistPlan = { ...PLAN_OK, items: PLAN_OK.items.filter((i) => i.priority !== 'critical') }
+    await addRoutes(page, [...householdViewRoutes(household), ...wishlistRoutes(planRoute(plan), ITEMS.filter((i) => i.priority !== 'critical'))])
+    await page.goto('/allocations?tab=wishlist')
     await expect(panel(page).getByTestId('plan-wants')).toBeVisible()
     await expect(panel(page).getByTestId('plan-urgent')).toHaveCount(0)
     await expect(panel(page).getByRole('heading', { name: 'Urgent needs' })).toHaveCount(0)
@@ -310,11 +368,11 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
 
   test('AC4: a dated item shows its date, and an item the queue leaves undated shows the queue note in its place', async ({ page }) => {
     await open(page, PLAN_OK)
-    const desk = planItem(page, IDS.desk)
+    const desk = rowOf(page, IDS.desk)
     await expect(desk.getByTestId('plan-date')).toBeVisible()
     await expect(desk.getByTestId('plan-date')).toHaveText('~Jun 25, 2026 · 4 mo')
     await expect(desk.getByTestId('plan-note')).toHaveCount(0)
-    const espresso = planItem(page, IDS.espresso)
+    const espresso = rowOf(page, IDS.espresso)
     await expect(espresso.getByTestId('plan-note')).toBeVisible()
     await expect(espresso.getByTestId('plan-note')).toHaveText('More than 5 years away behind earlier items')
     await expect(espresso.getByTestId('plan-date')).toHaveCount(0)
@@ -323,7 +381,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
 
   test('AC4: a paid-from-savings item shows its note and no date', async ({ page }) => {
     await open(page, PLAN_OK)
-    const piano = planItem(page, IDS.vault)
+    const piano = rowOf(page, IDS.vault)
     await expect(piano.getByTestId('plan-note')).toBeVisible()
     await expect(piano.getByTestId('plan-note')).toHaveText(PAID_FROM_SAVINGS_NOTE)
     await expect(piano.getByTestId('plan-date')).toHaveCount(0)
@@ -331,8 +389,8 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
 
   test('AC4: an item with no estimate shows its projection note in place of a date', async ({ page }) => {
     await open(page, PLAN_NOT_ESTIMATED)
-    await expect(planItem(page, IDS.repair).getByTestId('plan-note')).toHaveText(NOT_ESTIMATED_NOTE)
-    await expect(planItem(page, IDS.desk).getByTestId('plan-note')).toHaveText(NOT_ESTIMATED_NOTE)
+    await expect(rowOf(page, IDS.repair).getByTestId('plan-note')).toHaveText(NOT_ESTIMATED_NOTE)
+    await expect(rowOf(page, IDS.desk).getByTestId('plan-note')).toHaveText(NOT_ESTIMATED_NOTE)
     await expect(panel(page).getByTestId('plan-date')).toHaveCount(0)
   })
 
@@ -347,8 +405,8 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
       ],
     }
     await open(page, bare)
-    await expect(planItem(page, IDS.desk).getByTestId('plan-note')).toHaveText('Nothing is left after your savings goals')
-    await expect(planItem(page, IDS.lens).getByTestId('plan-note')).toHaveText('More than 5 years away behind earlier items')
+    await expect(rowOf(page, IDS.desk).getByTestId('plan-note')).toHaveText('Nothing is left after your savings goals')
+    await expect(rowOf(page, IDS.lens).getByTestId('plan-note')).toHaveText('More than 5 years away behind earlier items')
   })
 
   test('AC5: readiness is never read, and a legacy placeholder date is never shown for an item that is not dated', async ({ page }) => {
@@ -362,8 +420,8 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
       ],
     }
     const api = await open(page, legacy)
-    await expect(planItem(page, IDS.vault).getByTestId('plan-note')).toBeVisible()
-    await expect(planItem(page, IDS.desk).getByTestId('plan-note')).toBeVisible()
+    await expect(rowOf(page, IDS.vault).getByTestId('plan-note')).toBeVisible()
+    await expect(rowOf(page, IDS.desk).getByTestId('plan-note')).toBeVisible()
     await expect(panel(page).getByTestId('plan-date')).toHaveCount(0)
     await expect(page.getByText(/2054/)).toHaveCount(0)
     expect(api.requests().filter((r) => r.includes('/readiness'))).toEqual([])
@@ -372,7 +430,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
   test('AC6: the outlook table\'s last column is the API\'s net difference for the month', async ({ page }) => {
     const phone = ITEM_BY_ID(IDS.phone)
     await open(page, PLAN_WITH_INSTALLMENT, [], [apiRoute<WishlistOutlook>('GET', outlookPath(phone.id), outlookOf(phone, 20000))])
-    await cardOf(page, phone.id).getByRole('button', { name: 'Show outlook' }).click()
+    await openItem(page, phone.id)
     const month = page.getByTestId('outlook-month-2026-04')
     await expect(month).toBeVisible()
     // STU-808: the month's net difference (20,000 disposable less the item's 4,000), never the recurring-entry figure
@@ -385,7 +443,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
   test('AC6: the net difference is a dash when the outlook has no figure for the month', async ({ page }) => {
     const phone = ITEM_BY_ID(IDS.phone)
     await open(page, PLAN_WITH_INSTALLMENT, [], [apiRoute<WishlistOutlook>('GET', outlookPath(phone.id), outlookOf(phone, null))])
-    await cardOf(page, phone.id).getByRole('button', { name: 'Show outlook' }).click()
+    await openItem(page, phone.id)
     const month = page.getByTestId('outlook-month-2026-04')
     await expect(month).toBeVisible()
     // The other columns still show; disposable income and the net difference are dashes (STU-808).
@@ -396,11 +454,11 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
 
   test("AC7: each amount reads in its item's own currency", async ({ page }) => {
     await open(page, PLAN_TWO_CURRENCIES)
-    await expect(planItem(page, IDS.desk).getByTestId('plan-cost')).toHaveText('₱27,000.00')
-    const chair = planItem(page, IDS.chair)
-    await expect(chair.getByTestId('plan-cost')).toBeVisible()
-    await expect(chair.getByTestId('plan-cost')).toHaveText('$800.00')
-    await expect(cardOf(page, IDS.chair)).toContainText('$800.00')
+    await expect(rowOf(page, IDS.desk).getByTestId('wishlist-cost')).toHaveText('₱27,000.00')
+    const chair = rowOf(page, IDS.chair)
+    await expect(chair.getByTestId('wishlist-cost')).toBeVisible()
+    await expect(chair.getByTestId('wishlist-cost')).toHaveText('$800.00')
+    await expect(rowOf(page, IDS.chair)).toContainText('$800.00')
     // An urgent need in a currency other than the default reads in it too.
     await shot(page, 'own-currency')
   })
@@ -409,10 +467,9 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     const dollarRepair = repairItem({ currency: 'USD', estimated_cost: 800, net_flow_after: 100, from_saving: 50 })
     const plan: WishlistPlan = { ...PLAN_TWO_CURRENCIES, items: [dollarRepair, ...PLAN_TWO_CURRENCIES.items] }
     await open(page, plan)
-    const line = planItem(page, IDS.repair).getByTestId('plan-net-flow-after')
-    await expect(line).toBeVisible()
-    await expect(line).toHaveText('Net flow if you bought it this month: $100.00 instead of $900.00')
-    await expect(planItem(page, IDS.repair).getByTestId('plan-from-saving')).toHaveText('About $50.00 of it comes out of saving')
+    const repair = await openItem(page, IDS.repair)
+    await expect(repair.getByTestId('plan-net-flow-after')).toHaveText('$100.00 instead of $900.00')
+    await expect(repair.getByTestId('plan-from-saving')).toHaveText('About $50.00 of it comes out of saving')
   })
 
   test('AC8: the form describes Critical as an urgent need that comes before saving, and the rest as wants', async ({ page }) => {
@@ -447,7 +504,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
 
   test('AC8: picking a level makes the item a want at that level, and an edit opens on the item\'s own level', async ({ page }) => {
     const api = await open(page, PLAN_OK)
-    await cardOf(page, IDS.desk).getByRole('button', { name: 'Edit', exact: true }).click()
+    await (await openItem(page, IDS.desk)).getByRole('button', { name: 'Edit', exact: true }).click()
     const form = page.locator('form').filter({ has: page.getByPlaceholder('What are you saving for?') })
     const priority = form.getByTestId('wishlist-priority')
     const levels = priority.getByRole('group', { name: 'How much you want it' })
@@ -461,7 +518,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     expect(api.bodies('PUT', `/wishlist/${IDS.desk}`)[0]).toHaveProperty('priority', 'low')
 
     // An urgent need opens with Critical chosen.
-    await cardOf(page, IDS.repair).getByRole('button', { name: 'Edit', exact: true }).click()
+    await (await openItem(page, IDS.repair)).getByRole('button', { name: 'Edit', exact: true }).click()
     await expect(page.getByTestId('wishlist-priority').getByRole('radio', { name: /^Critical/ })).toBeChecked()
   })
 
@@ -470,17 +527,190 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     const note = page.getByTestId('purchase-note')
     await expect(note).toBeVisible()
     await expect(note).toHaveText('Marking an item purchased does not record the payment. Its estimate moves only once you record the transaction.')
-    await cardOf(page, IDS.desk).getByRole('button', { name: 'Mark as purchased', exact: true }).click()
+    await rowOf(page, IDS.desk).getByRole('button', { name: /^Mark purchased/ }).click()
     await expect.poll(() => api.bodies('PUT', `/wishlist/${IDS.desk}`).length).toBe(1)
     expect(api.bodies('PUT', `/wishlist/${IDS.desk}`)[0]).toEqual({ is_purchased: true })
     await expect(note).toBeVisible()
     await shot(page, 'purchase-note')
   })
 
+  /** Holds the desk's purchase, and every read of the list after it, until each is let go. */
+  async function holdPurchase(page: Page, listAfter: 'bought' | 'failed'): Promise<{ answer: () => void; read: () => void; reads: () => number; sent: () => number }> {
+    let answer = (): void => undefined
+    let read = (): void => undefined
+    const answered = new Promise<void>((resolve) => { answer = resolve })
+    const listed = new Promise<void>((resolve) => { read = resolve })
+    let bought = false
+    let reads = 0
+    let sent = 0
+    await page.route(`**/api/v1/wishlist/${IDS.desk}`, async (route) => {
+      sent += 1
+      await answered
+      bought = true
+      return route.fallback()
+    })
+    await page.route((url) => url.pathname === '/api/v1/wishlist/', async (route) => {
+      if (!bought || route.request().method() !== 'GET') return route.fallback()
+      reads += 1
+      await listed
+      if (listAfter === 'failed') return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'boom' }) })
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ITEMS.filter((item) => item.id !== IDS.desk)) })
+    })
+    return { answer, read, reads: () => reads, sent: () => sent }
+  }
+
+  for (const from of ['its row', 'the opened item'] as const) {
+    test(`marking an item purchased says that it is working until the list is read, and sends once: from ${from}`, async ({ page }) => {
+      const api = await open(page, PLAN_OK)
+      const held = await holdPurchase(page, 'bought')
+      const row = purchase(rowOf(page, IDS.desk))
+      const button = from === 'its row' ? row : (await openItem(page, IDS.desk)).locator('.button-primary')
+      // Everything the row's action says from here on, however briefly.
+      await row.evaluate((el: HTMLElement) => {
+        const said: string[] = []
+        const note = (): void => { said.push(el.innerText.trim()) }
+        new MutationObserver(note).observe(el, { subtree: true, childList: true, characterData: true, attributes: true })
+        Object.assign(window, { said })
+      })
+      // Twice in the same instant, before anything is drawn, and again once it is.
+      await button.evaluate((el: HTMLButtonElement) => {
+        el.click()
+        el.click()
+      })
+      await expect(button).toHaveText('Saving…', { useInnerText: true })
+      await button.click({ force: true })
+      await button.press('Enter')
+      expect(held.sent()).toBe(1)
+
+      held.answer()
+      await expect.poll(held.reads).toBe(1)
+      await expect(details(page)).toHaveCount(0)
+      // Saved, and the list still has the old row.
+      await expect(row).toHaveText('Saving…', { useInnerText: true })
+      await row.click({ force: true })
+      await row.press('Enter')
+      held.read()
+      await expect(rowOf(page, IDS.desk)).toHaveCount(0)
+      const said = await page.evaluate(() => (window as unknown as { said: string[] }).said)
+      expect(new Set(said), 'it never offered the purchase again').toEqual(new Set(['Saving…']))
+      expect(api.bodies('PUT', `/wishlist/${IDS.desk}`)).toEqual([{ is_purchased: true }])
+      expect(held.sent()).toBe(1)
+    })
+  }
+
+  test('a second item marked during the read of the first waits for a read of its own', async ({ page }) => {
+    await open(page, PLAN_OK)
+    const gone = new Set<number>()
+    const reads: { gone: number[]; answer: () => void }[] = []
+    for (const id of [IDS.desk, IDS.lens]) await page.route(`**/api/v1/wishlist/${id}`, async (route) => { gone.add(id); return route.fallback() })
+    await page.route((url) => url.pathname === '/api/v1/wishlist/', async (route) => {
+      // What the server knew as the read reached it.
+      const without = [...gone]
+      await new Promise<void>((resolve) => reads.push({ gone: without, answer: resolve }))
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ITEMS.filter((item) => !without.includes(item.id))) })
+    })
+    await purchase(rowOf(page, IDS.desk)).click()
+    await expect.poll(() => reads.length).toBe(1)
+    const saved = page.waitForResponse((response) => response.url().endsWith(`/wishlist/${IDS.lens}`))
+    await purchase(rowOf(page, IDS.lens)).click()
+    await saved
+    reads[0].answer()
+    await expect(rowOf(page, IDS.desk)).toHaveCount(0)
+    await expect.poll(() => reads.length).toBe(2)
+    expect(reads.map((read) => read.gone)).toEqual([[IDS.desk], [IDS.desk, IDS.lens]])
+    await expect(purchase(rowOf(page, IDS.lens))).toHaveText('Saving…', { useInnerText: true })
+    reads[1].answer()
+    await expect(rowOf(page, IDS.lens)).toHaveCount(0)
+  })
+
+  test('marking an item purchased stops saying that it is working when the list could not be read', async ({ page }) => {
+    await open(page, PLAN_OK)
+    const held = await holdPurchase(page, 'failed')
+    const row = purchase(rowOf(page, IDS.desk))
+    const before = await row.innerText()
+    await row.click()
+    held.answer()
+    await expect.poll(held.reads).toBe(1)
+    await expect(row).toHaveText('Saving…', { useInnerText: true })
+    held.read()
+    await expect(row).toHaveText(before, { useInnerText: true })
+    await expect(row).toBeEnabled()
+  })
+
+  test('each item keeps its own reason for a refused purchase, until that item is tried again, bought or deleted', async ({ page }) => {
+    const refusals: Record<number, string> = { [IDS.desk]: 'No exchange rate for the desk.', [IDS.lens]: 'The card for the lens is closed.', [IDS.espresso]: 'The machine has no price.' }
+    const gone = new Set<number>()
+    const accepts = new Set<number>()
+    await open(page, PLAN_OK, [queryRoute<WishlistItem[]>('GET', '/wishlist/', () => ITEMS.filter((item) => !gone.has(item.id)))])
+    let hold: Promise<void> = Promise.resolve()
+    await page.route(/\/api\/v1\/wishlist\/\d+$/, async (route) => {
+      const id = Number(new URL(route.request().url()).pathname.split('/').pop())
+      const method = route.request().method()
+      await hold
+      if (method === 'PUT' && !accepts.has(id)) return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ detail: refusals[id] }) })
+      gone.add(id)
+      if (method === 'DELETE') return route.fulfill({ status: 204 })
+      return route.fallback()
+    })
+    const reason = (id: number): Locator => rowOf(page, id).getByTestId('purchase-error')
+    const ids = [IDS.desk, IDS.lens, IDS.espresso]
+    for (const id of ids) {
+      await purchase(rowOf(page, id)).click()
+      await expect(reason(id)).toHaveText(refusals[id])
+    }
+    for (const id of ids) await expect(reason(id)).toHaveText(refusals[id])
+
+    // A new try takes its own away and no other.
+    let release = (): void => undefined
+    hold = new Promise<void>((resolve) => { release = resolve })
+    accepts.add(IDS.desk)
+    await purchase(rowOf(page, IDS.desk)).click()
+    await expect(reason(IDS.desk)).toHaveCount(0)
+    await expect(purchase(rowOf(page, IDS.desk))).toHaveText('Saving…', { useInnerText: true })
+    for (const id of [IDS.lens, IDS.espresso]) await expect(reason(id)).toHaveText(refusals[id])
+    release()
+    await expect(rowOf(page, IDS.desk)).toHaveCount(0)
+    for (const id of [IDS.lens, IDS.espresso]) await expect(reason(id)).toHaveText(refusals[id])
+
+    // So does deleting one, which the opened item says too until then.
+    const lens = await openItem(page, IDS.lens)
+    await expect(lens.getByTestId('purchase-error')).toHaveText(refusals[IDS.lens])
+    await lens.getByRole('button', { name: 'Delete', exact: true }).click()
+    await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Delete item', exact: true }).click()
+    await expect(rowOf(page, IDS.lens)).toHaveCount(0)
+    await expect(reason(IDS.espresso)).toHaveText(refusals[IDS.espresso])
+    // Back on the list, it starts with no reason.
+    gone.clear()
+    await page.getByLabel('Show purchased').check()
+    await expect(rowOf(page, IDS.desk)).toBeVisible()
+    await expect(rowOf(page, IDS.lens)).toBeVisible()
+    for (const id of [IDS.desk, IDS.lens]) await expect(reason(id)).toHaveCount(0)
+    await expect(reason(IDS.espresso)).toHaveText(refusals[IDS.espresso])
+  })
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`a purchased item says so in full strength: ${theme}`, async ({ page }) => {
+      await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
+      const bought: WishlistItem = { ...ITEM_BY_ID(IDS.desk), id: 991, name: 'Office chair', is_purchased: true, purchased_at: '2026-03-02T09:00:00Z' }
+      await open(page, PLAN_OK, [queryRoute<WishlistItem[]>('GET', '/wishlist/', (q) => (q.get('is_purchased') === 'false' ? ITEMS : [...ITEMS, bought]))])
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await page.getByLabel('Show purchased').check()
+      const row = rowOf(page, bought.id)
+      await expect(row.getByTestId('wishlist-purchased')).toHaveText('Purchased Mar 2, 2026')
+      await expect(page.getByTestId('plan-purchased').locator('[data-testid^="wishlist-item-"]')).toHaveCount(1)
+      expect(await fadedOver(row), 'no part of it, and nothing around it, is see-through').toEqual([])
+      const texts = await colouredTexts(row)
+      expect(texts.map((t) => t.text), 'its name and its state among them').toEqual(expect.arrayContaining([bought.name, 'Purchased Mar 2, 2026']))
+      for (const { text, colour, behind } of texts) expect(contrast(colour, behind), `"${text}", ${colour} on ${behind}`).toBeGreaterThanOrEqual(4.5)
+      // The word is what tells it apart: one still wanted has none.
+      await expect(rowOf(page, IDS.desk).getByTestId('wishlist-purchased')).toHaveCount(0)
+    })
+  }
+
   test('AC10: an allocation write refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
     const created: Allocation = { ...household.allocations[0], id: 99, name: 'Standing desk' }
     const api = await openEverything(page, [apiRoute<Allocation>('POST', '/allocations/', created, 201)])
-    await cardOf(page, IDS.desk).getByRole('button', { name: 'Savings target' }).click()
+    await (await openItem(page, IDS.desk)).getByRole('button', { name: 'Create savings goal', exact: true }).click()
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: /^Create / }) })
     await chooseAccount(form, 'account_id', 'Metrobank Savings')
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
@@ -494,8 +724,8 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await visitWishlistTab(page)
     await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
-    await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
+    await deskSays(page, 'Over your monthly budget')
+    expect(api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
@@ -520,8 +750,8 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await visitWishlistTab(page)
     await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
-    await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
+    await deskSays(page, 'Over your monthly budget')
+    expect(api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
@@ -548,8 +778,8 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await visitWishlistTab(page)
     await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
-    await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
+    await deskSays(page, 'Over your monthly budget')
+    expect(api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
@@ -576,8 +806,8 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await visitWishlistTab(page)
     await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
-    await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
+    await deskSays(page, 'Over your monthly budget')
+    expect(api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
@@ -601,8 +831,8 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await visitWishlistTab(page)
     await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
-    await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
+    await deskSays(page, 'Over your monthly budget')
+    expect(api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
@@ -611,7 +841,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
 
   test('AC10: deleting a wishlist item refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
     const api = await openEverything(page, [apiRoute<Record<string, never>>('DELETE', `/wishlist/${IDS.desk}`, {})])
-    await cardOf(page, IDS.desk).getByRole('button', { name: 'Delete', exact: true }).click()
+    await (await openItem(page, IDS.desk)).getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByRole('button', { name: 'Delete item', exact: true }).click()
     await expect.poll(() => api.count('DELETE', `/wishlist/${IDS.desk}`)).toBe(1)
     // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
@@ -623,8 +853,8 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await visitWishlistTab(page)
     await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
-    await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
+    await deskSays(page, 'Over your monthly budget')
+    expect(api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
@@ -633,7 +863,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
 
   test('AC10: editing a wishlist item refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
     const api = await openEverything(page)
-    await cardOf(page, IDS.desk).getByRole('button', { name: 'Edit', exact: true }).click()
+    await (await openItem(page, IDS.desk)).getByRole('button', { name: 'Edit', exact: true }).click()
     const form = page.locator('form').filter({ has: page.getByPlaceholder('What are you saving for?') })
     await form.getByPlaceholder('What are you saving for?').fill('Standing desk, oak')
     await form.getByRole('button', { name: 'Update', exact: true }).click()
@@ -647,8 +877,8 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await visitWishlistTab(page)
     await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
-    await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
+    await deskSays(page, 'Over your monthly budget')
+    expect(api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
@@ -657,7 +887,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
 
   test('AC10: marking a wishlist item purchased refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
     const api = await openEverything(page)
-    await cardOf(page, IDS.desk).getByRole('button', { name: 'Mark as purchased', exact: true }).click()
+    await rowOf(page, IDS.desk).getByRole('button', { name: /^Mark purchased/ }).click()
     await expect.poll(() => api.bodies('PUT', `/wishlist/${IDS.desk}`).length).toBe(1)
     // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
     // answer is on screen. The web has no
@@ -668,8 +898,8 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await visitWishlistTab(page)
     await expect.poll(() => api.count('GET', PLAN_PATH)).toBeGreaterThanOrEqual(2)
     await expect(figureValue(page, 'net')).toHaveText('₱64,000.00')
-    await expect.poll(() => api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
-    await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Over your monthly budget')
+    await deskSays(page, 'Over your monthly budget')
+    expect(api.count('GET', outlookPath(IDS.desk))).toBeGreaterThanOrEqual(2)
     await page.getByRole('button', { name: 'Savings', exact: true }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal-underfunded')).toBeVisible()
@@ -726,7 +956,7 @@ async function openEverything(page: Page, extra: ApiRoute[] = []): Promise<ApiMo
   await expect(page.getByTestId('ranked-goal-pace').first()).toBeVisible()
   await page.getByRole('button', { name: 'Wishlist', exact: true }).click()
   await expect(figureValue(page, 'net')).toHaveText('₱60,000.00')
-  await expect(cardOf(page, IDS.desk).getByTestId('budget-badge')).toHaveText('Fits your monthly budget')
+  await deskSays(page, 'Fits your monthly budget')
   await page.waitForLoadState('networkidle')
   for (const path of [SNAPSHOT_PATH, PLAN_PATH, FLOW_PATH, outlookPath(IDS.desk)]) {
     expect(api.count('GET', path), `${path} is read once before the write`).toBe(1)

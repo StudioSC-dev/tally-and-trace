@@ -8,7 +8,7 @@ import type { AccountPermissions, BudgetEntry, FullBudgetEntry, RecordPermission
 import { household, householdDialogRoutes, householdWishlistRoutes, installmentReviewRoutes, mockHousehold, withDueRows } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
-import { offeredByAll, pressable, showDue } from './support/dueOffers'
+import { offeredByAll, offeredByEntries, pressable, showDue } from './support/dueOffers'
 import { DUE_URL, expandDue, onPhone } from './support/transactions'
 
 test.use({ locale: 'en-US' })
@@ -62,11 +62,9 @@ const openPlans = async (page: Page, data: HouseholdData): Promise<void> => {
   await page.goto(DUE_URL)
   await expandDue(page)
 }
-/** Moving around the list: its pages, and a scheduled row whose details open. */
-const WAYS_ROUND: readonly string[] = ['Previous', '1', '2', '3', 'Next', 'See everything scheduled']
 const without = (names: string[], left: readonly string[]): string[] => names.filter((name) => !left.includes(name))
-/** What a group of recurring entries offers whoever reads it: its order and its filters. */
-const GROUP_CONTROLS: readonly string[] = ['Ascending', 'Descending', 'All', 'Active', 'Paused', 'All accounts']
+/** What the list of recurring entries offers whoever reads it, beside its search, its order and its status. */
+const LIST_CONTROLS: readonly string[] = ['All accounts']
 
 const tabButton = (page: Page, name: string) => page.locator('main').getByRole('button', { name, exact: true })
 const TABS: readonly string[] = ['Recurring', 'Budgets', 'Savings', 'Wishlist']
@@ -88,9 +86,13 @@ test('view only', async ({ page }) => {
     'installments: Laptop, 12 months': reads('Laptop, 12 months'),
   })
 
-  await expect(page.getByText('Netflix Standard')).toBeVisible()
-  const below = async () => without(await pressable(page.locator('main')), [...await pressable(page.getByTestId('due-section')), ...WAYS_ROUND, ...GROUP_CONTROLS, ...TABS])
-  expect(await below(), 'the entries below, and no Add').toEqual([])
+  // An entry below that the reader can't edit opens nothing, and there is no Add.
+  const entries = await offeredByEntries(page)
+  expect(Object.keys(entries)).toHaveLength(16)
+  for (const [name, offered] of Object.entries(entries)) expect(offered, name).toEqual(plain)
+  expect(without(await pressable(page.getByTestId('recurring-list')), LIST_CONTROLS)).toEqual([])
+  await expect(page.getByTestId('recurring-list').getByTestId('due-notes').first()).toBeVisible()
+  await expect(tabButton(page, 'Add recurring entry')).toHaveCount(0)
 
   // Goals, budgets and wishes are the reader's own: what they add there is theirs.
   await tabButton(page, 'Budgets').click()
@@ -100,8 +102,8 @@ test('view only', async ({ page }) => {
   await expect(tabButton(page, 'Add savings goal')).toBeVisible()
   expect(without(await pressable(page.locator('main')), TABS)).toEqual(['Add savings goal'])
   await tabButton(page, 'Wishlist').click()
-  await expect(tabButton(page, 'Add your first item')).toBeVisible()
-  expect(without(await pressable(page.locator('main')), TABS)).toEqual(['Add wishlist item', 'Add your first item'])
+  await expect(tabButton(page, 'Add an item')).toBeVisible()
+  expect(without(await pressable(page.locator('main')), TABS)).toEqual(['Add wishlist item', 'Add an item'])
 })
 
 test('editor, not the owner', async ({ page }) => {
@@ -135,7 +137,23 @@ test('editor, not the owner', async ({ page }) => {
   await form.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(form).toHaveCount(0)
 
-  await expect(page.getByText('Netflix Standard')).toBeVisible()
-  const entries = without(await pressable(page.locator('main')), [...WAYS_ROUND, ...GROUP_CONTROLS, ...TABS])
-  expect(entries).toEqual(expect.arrayContaining(['Add recurring entry', 'Netflix Standard', 'Charged', 'Posted', 'Laptop, 12 months', 'Review', 'Phone, 6 months', 'Archive', 'Palengke run', 'Mark paid', 'Payroll', 'Mark received']))
+  // Each entry below has its one button at most, and the rest in its menu or its details.
+  await expect(tabButton(page, 'Add recurring entry')).toBeVisible()
+  /** One with nothing to record now. */
+  const kept = (name: string, more: string[] = []) => ({
+    row: wide ? [name, `More for ${name}`] : [name],
+    menu: wide ? ['Edit recurring entry'] : [],
+    inside: ['Close', 'Edit recurring entry', ...more, 'View account'],
+  })
+  const bills = ['Palengke run', 'Yaya salary', 'Globe Postpaid', 'HMO dependent add-on', 'Maynilad water', 'Rent', 'PLDT Fibr', 'Emergency fund top-up', 'Meralco']
+  expect(await offeredByEntries(page)).toEqual({
+    Payroll: entry('Payroll', 'Mark received'),
+    ...Object.fromEntries(bills.map((name) => [name, entry(name, 'Mark paid')])),
+    'Gym membership': kept('Gym membership'),
+    'Disney+ Premium': kept('Disney+ Premium'),
+    'Spotify Duo': entry('Spotify Duo', 'Charged', ['Posted']),
+    'Netflix Standard': entry('Netflix Standard', 'Charged', ['Posted']),
+    'Laptop, 12 months': laptop,
+    'Phone, 6 months': kept('Phone, 6 months', ['Archive']),
+  })
 })

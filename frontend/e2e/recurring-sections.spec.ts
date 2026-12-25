@@ -1,18 +1,18 @@
-// STU-799: the Allocations Recurring tab loads every entry (paged by the API's `after_id` cursor, only while the tab
-// is open) and gives each section (`KIND_ORDER` group) its own paging (5 a page), sort, status filter and account
-// filter. The API is faked in the browser: a stateful stand-in for `GET /budget-entries/` that answers as the API does
+// STU-799: Plans' Recurring tab loads every entry (paged by the API's `after_id` cursor, only while the tab is open).
+// STU-993: they are one list with one search, sort, status and account, in groups by kind (`KIND_ORDER`) of 10 a page. The API is faked in the browser: a stateful stand-in for `GET /budget-entries/` that answers as the API does
 // (a cursor request returns the ids above `after_id` in ascending id order; any other request keeps next-occurrence
 // order and offset paging), and for the delete and update of one entry. It can hold or fail a request so a test acts
 // while one is in flight. There is no backend.
 import { expect, test } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
-import type { Allocation, BudgetEntry, CardCredit, EntryOccurrences, FullBudgetEntry, LimitedBudgetEntry, PaginatedResponse, Payable, RecordPermissions, RecurringMissed, WishlistItem } from '@tally-trace/shared'
+import type { Locator, Page, Route } from '@playwright/test'
+import type { Account, Allocation, BudgetEntry, CardCredit, EntryOccurrences, FullBudgetEntry, LimitedBudgetEntry, PaginatedResponse, Payable, RecordPermissions, RecurringMissed, WishlistItem } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
-import { dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlist, householdWishlistRoutes, limitedRecurring, mockHousehold, rankedGoals, savedAllocation, withDueRows } from './support/fixtures/household'
+import { dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlist, householdWishlistRoutes, housingLoan, limitedRecurring, mockHousehold, rankedGoals, savedAllocation, withDueRows, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
-import { contrast } from './support/contrast'
-import { dueCount, expandDue, filterDue } from './support/transactions'
+import { colouredTexts, contrast, fadedOver } from './support/contrast'
+import { chooseFromRow, dueCount, expandDue, filterDue, onPhone, openDetails } from './support/transactions'
+import { purchase } from './support/wishlist'
 
 test.use({ locale: 'en-US' })
 
@@ -167,14 +167,28 @@ interface OpenOptions {
   query?: string
   hook?: Fake['hook']
   credit?: boolean
+  /** The household has the housing loan too. */
+  loan?: boolean
+  /** Holds every answer about the accounts until it settles. */
+  accounts?: Promise<void>
+  /** Answers a read of one account by its id. */
+  account?: (id: number, route: Route) => Promise<void>
 }
 
 async function open(page: Page, entries: BudgetEntry[], options: OpenOptions = {}): Promise<Fake> {
-  const data: HouseholdData = { ...household, entries }
+  const data: HouseholdData = { ...(options.loan ? withLoan(household) : household), entries }
   await mockHousehold(page, data)
-  await addRoutes(page, [...householdViewRoutes(household), ...householdWishlistRoutes()])
+  await addRoutes(page, [...householdViewRoutes(data), ...householdWishlistRoutes()])
   if (options.credit) await addRoutes(page, [apiRoute<{ items: CardCredit[] }>('GET', '/cards/credit', { items: [CARD_CREDIT] })])
   const fake = await installEntries(page, entries, options.hook)
+  if (options.accounts) {
+    await page.route(/\/api\/v1\/accounts\/\?/, async (route) => {
+      await options.accounts
+      return route.fallback()
+    })
+  }
+  const { account } = options
+  if (account) await page.route(/\/api\/v1\/accounts\/\d+$/, (route) => account(Number(new URL(route.request().url()).pathname.split('/').pop()), route))
   await page.goto(`/allocations${options.query ?? '?tab=recurring'}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
   // The Recurring tab shows its sections once the first load has settled.
@@ -183,55 +197,34 @@ async function open(page: Page, entries: BudgetEntry[], options: OpenOptions = {
 }
 
 const section = (page: Page, key: string): Locator => page.getByTestId(`kind-section-${key}`)
-const titles = (page: Page, key: string): Promise<string[]> => section(page, key).locator('[data-row-title]').allInnerTexts()
-const count = (page: Page, key: string): Locator => section(page, key).locator('header span')
+const titles = (page: Page, key: string): Promise<string[]> => section(page, key).getByTestId('due-name').allInnerTexts()
+const count = (page: Page, key: string): Locator => page.getByTestId(`${key}-count`)
 const pager = (page: Page, key: string): Locator => page.getByTestId(`${key}-pager`)
 const goToPage = (page: Page, key: string, n: number): Promise<void> =>
   pager(page, key).getByRole('button', { name: String(n), exact: true }).click()
-const pickStatus = (page: Page, key: string, label: 'All' | 'Active' | 'Paused'): Promise<void> =>
-  page.getByTestId(`${key}-status`).getByRole('button', { name: label, exact: true }).click()
-const pickDirection = (page: Page, key: string, label: 'Ascending' | 'Descending'): Promise<void> =>
-  page.getByTestId(`${key}-direction`).getByRole('button', { name: label, exact: true }).click()
+const pickStatus = async (page: Page, label: 'All statuses' | 'Active' | 'Paused'): Promise<void> => {
+  await page.getByTestId('recurring-status').selectOption({ label })
+}
+const pickSort = async (page: Page, label: 'Next due' | 'Largest first' | 'Name'): Promise<void> => {
+  await page.getByTestId('recurring-sort').selectOption({ label })
+}
 const searchBox = (page: Page): Locator => page.getByTestId('recurring-search')
-/** A section's Account filter (STU-820: the account dropdown), and picking `name` in it. */
-const accountFilter = (page: Page, key: string): Locator => accountTrigger(page.locator('main'), `${key}-account`)
-const pickAccount = (page: Page, key: string, name: string): Promise<void> => chooseAccount(page.locator('main'), `${key}-account`, name)
+/** The list's Account filter (STU-820: the account dropdown), and picking `name` in it. */
+const accountFilter = (page: Page): Locator => accountTrigger(page.locator('main'), 'recurring-account')
+const pickAccount = (page: Page, name: string): Promise<void> => chooseAccount(page.locator('main'), 'recurring-account', name)
 const rowOf = (page: Page, name: string): Locator =>
-  page.locator('article[data-testid="row"]').filter({ has: page.locator('[data-row-title]', { hasText: new RegExp(`^${name}$`) }) })
+  page.getByTestId('recurring-list').getByTestId('due-row').filter({ has: page.getByTestId('due-name').getByText(name, { exact: true }) })
+/** Every group shown, in order, with what its count says and the entries of its page. */
+const groupsShown = (page: Page): Promise<{ group: string; count: string; rows: string[] }[]> =>
+  page.locator('[data-testid^="kind-section-"]').evaluateAll((all) =>
+    all.map((el) => {
+      const [group, count] = [...el.querySelectorAll('h3 span')].map((span) => span.textContent ?? '')
+      return { group, count, rows: [...el.querySelectorAll('[data-testid="due-name"]')].map((name) => name.textContent ?? '') }
+    }),
+  )
 const DIALOG = '.fixed.inset-0.overflow-y-auto, [role="dialog"], [role="alertdialog"]'
 const top = (page: Page): Locator => page.locator(DIALOG).last()
 const tab = (page: Page, label: string): Locator => page.getByRole('button', { name: label, exact: true })
-
-/** What makes `row` see-through: its own parts and everything it lies in, but for an icon's own strokes. */
-const fadedOver = (row: Locator): Promise<string[]> =>
-  row.evaluate((el) => {
-    const around: Element[] = []
-    for (let up: Element | null = el; up; up = up.parentElement) around.push(up)
-    return [...around, ...el.querySelectorAll('*:not(svg *)')].filter((e) => getComputedStyle(e).opacity !== '1').map((e) => `${e.tagName} ${e.className}`)
-  })
-/** Each text of `row` that is drawn, with its colour and the one behind it, both as `rgb()`. */
-const colouredTexts = (row: Locator): Promise<{ text: string; colour: string; behind: string }[]> =>
-  row.evaluate((el) => {
-    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
-    // Fills are laid on each other as the page does, from the furthest one that lets nothing through.
-    const paint = (colours: string[]): string => {
-      ctx.clearRect(0, 0, 1, 1)
-      for (const colour of colours) {
-        ctx.fillStyle = colour
-        ctx.fillRect(0, 0, 1, 1)
-      }
-      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
-      return `rgb(${r}, ${g}, ${b})`
-    }
-    return [...el.querySelectorAll('*')]
-      .filter((e) => e.checkVisibility({ checkVisibilityCSS: true }) && [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()))
-      .map((e) => {
-        const fills: string[] = []
-        for (let up: Element | null = e; up; up = up.parentElement) fills.unshift(getComputedStyle(up).backgroundColor)
-        const behind = paint(fills)
-        return { text: (e.textContent ?? '').trim(), colour: paint([behind, getComputedStyle(e).color]), behind }
-      })
-  })
 
 /** A gate a hook can wait on until the test opens it. */
 function gate(): { wait: Promise<void>; open: () => void } {
@@ -378,12 +371,256 @@ test('the notice about a form that waits for the accounts is over the due list',
   await expect(notice).toHaveCount(0)
 })
 
+/** Every kind of entry, two or more of each, some of them set up as only one kind can be. */
+const everyKind = (): BudgetEntry[] => [
+  entry('Payroll', { entry_type: 'income', kind: null, amount: 41250, next_occurrence: day(3) }),
+  entry('Condo rental', { entry_type: 'income', kind: null, account_id: GCASH, amount: 9000, next_occurrence: day(1), is_active: false }),
+  entry('Water', { amount: 720, next_occurrence: day(5) }),
+  entry('Charged insurance', { kind: 'bill', account_id: CARD, amount: 1699, next_occurrence: day(4) }),
+  entry('To savings', { kind: null, transfer_to_account_id: SAVINGS, amount: 10000, next_occurrence: day(9) }),
+  entry('Netflix', { kind: 'subscription', account_id: CARD, amount: 549, next_occurrence: day(12) }),
+  // From a bank account, where a subscription is a bill with no end, charged as one.
+  entry('Gym from the bank', { billing_kind: 'subscription', amount: 2500, next_occurrence: day(2) }),
+  entry('Laptop, 12 months', { kind: 'installment', account_id: CARD, end_mode: 'after_occurrences', max_occurrences: 5, occurrences_paid: 7, amount: 2500, next_occurrence: day(8), auto_post_enabled: true }),
+  entry('Pay the card', { kind: null, transfer_to_account_id: CARD, amount: 12000, next_occurrence: day(1) }),
+  entry('Pay the housing loan', { kind: null, transfer_to_account_id: housingLoan.id, amount: 9850, next_occurrence: day(3) }),
+  entry('Phone, 6 months', { kind: 'installment', account_id: CARD, end_mode: 'after_occurrences', max_occurrences: 0, occurrences_paid: 6, is_active: false, archived: true, archive_state: 'archived', amount: 1200, next_occurrence: day(-40) }),
+  ...limitedRecurring,
+]
+
+test('one list: every entry is in one group, once, under one search, sort, status and account', async ({ page }) => {
+  await open(page, everyKind(), { credit: true, loan: true })
+  await expect(page.getByRole('heading', { level: 2, name: 'All recurring entries' })).toHaveCount(1)
+  for (const control of ['search', 'sort', 'status']) await expect(page.getByTestId(`recurring-${control}`)).toHaveCount(1)
+  await expect(accountFilter(page)).toHaveCount(1)
+  // Nothing sorts or filters a group alone, and there is no way to turn an order round.
+  await expect(page.locator('[data-testid^="kind-section-"] select, main [data-testid$="-direction"]')).toHaveCount(0)
+
+  const all = [
+    { group: 'Income', count: '2', rows: ['Condo rental', 'Payroll'] },
+    { group: 'Bills', count: '3', rows: ['Charged insurance', 'Water', 'To savings'] },
+    { group: 'Subscriptions', count: '2', rows: ['Gym from the bank', 'Netflix'] },
+    { group: 'Cards and loans', count: '3', rows: ['Pay the card', 'Pay the housing loan', 'Laptop, 12 months'] },
+    { group: 'Shared with you', count: '2', rows: ['Water refill service', 'Condo parking rental income'] },
+  ]
+  await expect.poll(() => groupsShown(page)).toEqual(all)
+  await page.getByTestId('cards-archived-toggle').click()
+  expect((await groupsShown(page))[3], 'the archive is under its group and not in its count').toEqual({ ...all[3], rows: [...all[3].rows, 'Phone, 6 months'] })
+  await page.getByTestId('cards-archived-toggle').click()
+
+  await pickSort(page, 'Largest first')
+  const largest = [
+    { ...all[0], rows: ['Payroll', 'Condo rental'] },
+    { ...all[1], rows: ['To savings', 'Charged insurance', 'Water'] },
+    { ...all[2], rows: ['Gym from the bank', 'Netflix'] },
+    { ...all[3], rows: ['Pay the card', 'Pay the housing loan', 'Laptop, 12 months'] },
+    { ...all[4], rows: ['Condo parking rental income', 'Water refill service'] },
+  ]
+  expect(await groupsShown(page)).toEqual(largest)
+  await pickSort(page, 'Next due')
+
+  await pickStatus(page, 'Paused')
+  expect(await groupsShown(page)).toEqual([{ ...all[0], count: '1', rows: ['Condo rental'] }, { group: 'Cards and loans', count: '0', rows: [] }])
+  await expect(page.getByTestId('cards-all-archived')).toHaveText('Every entry here is archived.')
+  await pickStatus(page, 'All statuses')
+
+  // Either end of a transfer.
+  await pickAccount(page, 'HSBC Red Mastercard')
+  expect(await groupsShown(page)).toEqual([
+    { group: 'Bills', count: '1', rows: ['Charged insurance'] },
+    { group: 'Subscriptions', count: '1', rows: ['Netflix'] },
+    { group: 'Cards and loans', count: '2', rows: ['Pay the card', 'Laptop, 12 months'] },
+  ])
+  await pickAccount(page, 'All accounts')
+
+  await searchBox(page).fill('water')
+  expect(await groupsShown(page)).toEqual([
+    { group: 'Bills', count: '1', rows: ['Water'] },
+    { group: 'Shared with you', count: '1', rows: ['Water refill service'] },
+  ])
+  await searchBox(page).fill('')
+  expect(await groupsShown(page)).toEqual(all)
+
+  // The card's credit stands under the two groups whose entries are charged to it, and under no other.
+  const credit = page.getByTestId('kind-credit-lines')
+  await expect(credit).toHaveCount(2)
+  for (const key of ['bills', 'subscriptions']) await expect(section(page, key).getByTestId('kind-credit-line')).toHaveText(/Available credit on HSBC Red Mastercard/)
+})
+
+test('one list: the groups wait for the accounts, which tell a payment of a card or loan from a bill', async ({ page }) => {
+  const accounts = gate()
+  const landed = page.waitForResponse((response) => response.url().includes('after_id='))
+  await open(page, everyKind(), { loan: true, query: '?tab=recurring', accounts: accounts.wait })
+  await landed
+  await settle(page)
+  await expect(page.getByTestId('recurring-pending')).toBeVisible()
+  await expect(page.locator('[data-testid^="kind-section-"]')).toHaveCount(0)
+  accounts.open()
+  await expect.poll(async () => (await groupsShown(page)).map((group) => group.count)).toEqual(['2', '3', '2', '3', '2'])
+})
+
+/** Opens the list with accounts it goes into missing from the page's own (inactive, or past its first 100): `answer` gives each by its id. */
+async function openWithMissing(page: Page, entries: BudgetEntry[], answer: (id: number, route: Route) => Promise<void>): Promise<{ asked: number[]; landed: Promise<unknown> }> {
+  const asked: number[] = []
+  // Before the page opens: the list's answer is what the groups would be drawn from.
+  const landed = page.waitForResponse((response) => response.url().includes('after_id='))
+  await open(page, entries, {
+    query: '?tab=recurring',
+    account: (id, route) => {
+      asked.push(id)
+      return answer(id, route)
+    },
+  })
+  return { asked, landed }
+}
+const CLOSED_LOAN: Account = { ...housingLoan, id: 71, name: 'Old car loan', is_active: false }
+const FAR_CARD: Account = { ...household.accounts.find((a) => a.id === CARD)!, id: 72, name: 'Travel card' }
+const intoMissing = (): FullBudgetEntry[] => [
+  entry('Car loan, paused', { kind: null, transfer_to_account_id: CLOSED_LOAN.id, is_active: false, next_occurrence: day(5) }),
+  entry('Pay the travel card', { kind: null, transfer_to_account_id: FAR_CARD.id, next_occurrence: day(6) }),
+  entry('To savings', { kind: null, transfer_to_account_id: SAVINGS, next_occurrence: day(7) }),
+]
+
+test('one list: a transfer into an inactive loan, or into a card past the first hundred accounts, is under Cards and loans', async ({ page }) => {
+  const held = gate()
+  const { asked, landed } = await openWithMissing(page, intoMissing(), async (id, route) => {
+    await held.wait
+    return route.fulfill(json(id === CLOSED_LOAN.id ? CLOSED_LOAN : FAR_CARD))
+  })
+  await landed
+  await expect.poll(() => [...asked].sort()).toEqual([CLOSED_LOAN.id, FAR_CARD.id])
+  await settle(page)
+  // No group is drawn from what isn't known yet.
+  await expect(page.getByTestId('recurring-pending')).toBeVisible()
+  await expect(page.locator('[data-testid^="kind-section-"]')).toHaveCount(0)
+  held.open()
+  await expect.poll(() => groupsShown(page)).toEqual([
+    { group: 'Bills', count: '1', rows: ['To savings'] },
+    { group: 'Cards and loans', count: '2', rows: ['Car loan, paused', 'Pay the travel card'] },
+  ])
+  // The search and the details know its name.
+  await searchBox(page).fill('old car')
+  expect((await groupsShown(page)).flatMap((group) => group.rows)).toEqual(['Car loan, paused'])
+  await expect((await openDetails(rowOf(page, 'Car loan, paused'))).locator('[data-fact="Account"]')).toContainText('BPI Payroll to Old car loan')
+  expect(asked, 'each is asked for once').toHaveLength(2)
+})
+
+for (const [what, status] of [['fails', 500], ['may not be seen', 404]] as const) {
+  test(`one list: a destination that ${what} holds nothing up`, async ({ page }) => {
+    await openWithMissing(page, intoMissing(), (id, route) => route.fulfill(id === FAR_CARD.id ? json(FAR_CARD) : json({ detail: 'no' }, status)))
+    await expect.poll(() => groupsShown(page)).toEqual([
+      { group: 'Bills', count: '2', rows: ['Car loan, paused', 'To savings'] },
+      { group: 'Cards and loans', count: '1', rows: ['Pay the travel card'] },
+    ])
+    await expect(page.getByTestId('recurring-pending')).toHaveCount(0)
+  })
+}
+
+test('one list: no account is asked for by itself when the list has every one', async ({ page }) => {
+  const { asked } = await openWithMissing(page, [entry('Pay the card', { kind: null, transfer_to_account_id: CARD }), entry('Water')], (_, route) => route.fulfill(json({ detail: 'no' }, 404)))
+  await expect.poll(async () => (await groupsShown(page)).map((group) => group.group)).toEqual(['Bills', 'Cards and loans'])
+  await settle(page)
+  expect(asked).toEqual([])
+})
+
+test('one list: an address with a filter for each kind opens with none, and the new one holds one of each', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const old = (value: unknown): string => encodeURIComponent(JSON.stringify(value))
+  await open(page, everyKind(), { query: `?status=${old({ cash: 'paused', other: 'active' })}&account=${old({ cash: 14, subscription: 15 })}`, loan: true })
+  await expect(page.getByTestId('kind-section-shared')).toBeVisible()
+  await expect(page.getByTestId('recurring-status')).toHaveValue('all')
+  await expect(accountFilter(page)).toHaveAccessibleName(/ All accounts$/)
+  expect((await groupsShown(page)).map((group) => group.count)).toEqual(['2', '3', '2', '3', '2'])
+  expect(errors).toEqual([])
+
+  await pickStatus(page, 'Active')
+  await pickAccount(page, 'BPI Payroll')
+  const kept = [
+    { group: 'Income', count: '1', rows: ['Payroll'] },
+    { group: 'Bills', count: '2', rows: ['Water', 'To savings'] },
+    { group: 'Subscriptions', count: '1', rows: ['Gym from the bank'] },
+    { group: 'Cards and loans', count: '2', rows: ['Pay the card', 'Pay the housing loan'] },
+  ]
+  expect(await groupsShown(page)).toEqual(kept)
+  const { searchParams } = new URL(page.url())
+  expect([searchParams.get('status'), searchParams.get('account')]).toEqual(['active', '11'])
+  await page.reload()
+  await expect.poll(() => groupsShown(page), 'the address opens it as it was').toEqual(kept)
+})
+
+test('one list: an entry opens the due row\'s details, and one this person cannot edit opens nothing', async ({ page }) => {
+  const readOnly = { can_edit: false, can_delete: false, can_post: false, can_revert: false, can_tag: false }
+  await open(page, [entry('Water', { next_occurrence: day(5), description: 'Two meters' }), entry('Internet', { next_occurrence: day(6), description: 'Fibre, second floor', permissions: readOnly }), ...limitedRecurring])
+  const details = await openDetails(rowOf(page, 'Water'))
+  await expect(details.locator('[data-fact="Account"]')).toContainText('BPI Payroll')
+  await expect(details.locator('[data-fact="Description"]')).toContainText('Two meters')
+  await expect(details.getByRole('button', { name: 'Edit recurring entry', exact: true })).toBeVisible()
+  await details.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(details).toHaveCount(0)
+  for (const name of ['Internet', 'Water refill service', 'Condo parking rental income']) {
+    const row = rowOf(page, name)
+    await expect(row.locator('button[data-row-title]'), name).toHaveCount(0)
+    await expect(row.getByTestId('due-more'), name).toHaveCount(0)
+    await row.getByTestId('due-name').click()
+    await expect(page.locator(DIALOG), name).toHaveCount(0)
+  }
+  // What the details would have said is under its name.
+  await expect(rowOf(page, 'Internet')).toContainText('Fibre, second floor')
+})
+
+test('form heading: "Edit recurring entry" when editing, "Add recurring entry" for a new one, from every place that opens it', async ({ page }) => {
+  const water = entry('Water', { amount: 720, next_occurrence: day(5) })
+  const data = withDueRows({ ...household, entries: [...household.entries, water] }, ['overduePayable'])
+  await mockHousehold(page, data)
+  await addRoutes(page, [...householdViewRoutes(data), ...householdDialogRoutes(data), ...dueRowRoutes(data), ...householdWishlistRoutes()])
+  await page.goto('/allocations?tab=recurring')
+  await expect(rowOf(page, 'Water')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  const heading = page.getByRole('dialog').getByRole('heading', { level: 2 })
+  const says = async (what: 'Add recurring entry' | 'Edit recurring entry'): Promise<void> => {
+    await expect(heading).toHaveText(what)
+    await expect(page.getByRole('dialog', { name: what, exact: true })).toHaveCount(1)
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await page.getByRole('button', { name: 'Add recurring entry', exact: true }).click()
+  await says('Add recurring entry')
+  // From a row of each list: its menu, and its details.
+  const due = page.getByTestId('due-section').getByTestId('due-row').first()
+  for (const row of [rowOf(page, 'Water'), due]) {
+    if (!onPhone(page)) {
+      await chooseFromRow(row, 'Edit recurring entry')
+      await says('Edit recurring entry')
+    }
+    await (await openDetails(row)).getByRole('button', { name: 'Edit recurring entry', exact: true }).click()
+    await says('Edit recurring entry')
+  }
+  // A new one after an edited one is a new one again.
+  await page.getByRole('button', { name: 'Add recurring entry', exact: true }).click()
+  await says('Add recurring entry')
+})
+
+test('form heading: from the empty list and from another page', async ({ page }) => {
+  await open(page, [])
+  const empty = page.getByTestId('recurring-empty')
+  await expect(empty).toContainText('No bills yet')
+  await expect(empty).toContainText("Add rent, pay and subscriptions to see what's coming.")
+  await empty.getByRole('button', { name: 'Add a recurring entry', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Add recurring entry', exact: true })).toBeVisible()
+  await page.goto('/settings')
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  // As Forecast's "Add your pay or a bill" asks for it.
+  await page.evaluate(() => window.history.pushState({ addRecurring: true }, '', '/allocations'))
+  await expect(page.getByRole('dialog', { name: 'Add recurring entry', exact: true })).toBeVisible()
+})
+
 test.describe('Recurring sections', () => {
   test('loads more than 200 entries across API pages while Recurring is open', async ({ page }) => {
     // Display order (next date) runs against id order, so only a cursor on the id returns every entry once.
     const many = Array.from({ length: 230 }, (_, i) => entry(`Bill ${String(i + 1).padStart(3, '0')}`, { next_occurrence: day(60 - (i % 28)) }))
     const fake = await open(page, many)
-    await expect(count(page, 'cash')).toHaveText('230')
+    await expect(count(page, 'bills')).toHaveText('230')
     expect(fake.gets).toHaveLength(2)
     const [first, second] = fake.gets
     expect(first.get('after_id'), 'the first request is a cursor request from the start').toBe('0')
@@ -391,9 +628,9 @@ test.describe('Recurring sections', () => {
     expect(first.has('offset'), 'no offset beside a cursor').toBe(false)
     expect(second.get('after_id'), "the next request sends the previous page's last id").toBe(String(many[199].id))
     expect(fake.served.flat()).toEqual(many.map((e) => e.id))
-    await expect(pager(page, 'cash')).toContainText('1–5 of 230')
-    await goToPage(page, 'cash', 46)
-    await expect(pager(page, 'cash')).toContainText('226–230 of 230')
+    await expect(pager(page, 'bills')).toContainText('1–10 of 230')
+    await goToPage(page, 'bills', 23)
+    await expect(pager(page, 'bills')).toContainText('221–230 of 230')
   })
 
   test('stops requesting pages when Recurring closes', async ({ page }) => {
@@ -405,10 +642,10 @@ test.describe('Recurring sections', () => {
     held.open()
     await settle(page)
     expect(fake.gets, 'no third page once the tab is closed').toHaveLength(2)
-    await expect(page.getByTestId('kind-section-cash')).toHaveCount(0)
+    await expect(page.getByTestId('kind-section-bills')).toHaveCount(0)
     // Opening the tab again loads the whole list again.
     await tab(page, 'Recurring').click()
-    await expect(count(page, 'cash')).toHaveText('430')
+    await expect(count(page, 'bills')).toHaveText('430')
     expect(fake.gets.length).toBe(5)
   })
 
@@ -425,12 +662,12 @@ test.describe('Recurring sections', () => {
 
   test('does not refetch Recurring when a Wishlist purchase invalidates entries after Recurring was visited', async ({ page }) => {
     const fake = await open(page, cashEntries(3))
-    await expect(count(page, 'cash')).toHaveText('3')
+    await expect(count(page, 'bills')).toHaveText('3')
     expect(fake.gets).toHaveLength(1)
     await tab(page, 'Wishlist').click()
-    await expect(page.getByRole('button', { name: 'Mark as purchased' }).first()).toBeVisible()
+    await expect(purchase(page).first()).toBeVisible()
     await settle(page)
-    await page.getByRole('button', { name: 'Mark as purchased' }).first().click()
+    await purchase(page).first().click()
     await settle(page)
     expect(fake.gets, 'a purchase invalidates budget entries but Recurring is closed').toHaveLength(1)
   })
@@ -466,7 +703,7 @@ test.describe('Recurring sections', () => {
       },
     })
     const fake = live
-    await expect(count(page, 'cash')).toHaveText('430')
+    await expect(count(page, 'bills')).toHaveText('430')
     const served = fake.served.flat()
     expect(new Set(served).size, 'no entry is returned twice').toBe(served.length)
     const surviving = fake.entries.map((e) => e.id)
@@ -482,41 +719,41 @@ test.describe('Recurring sections', () => {
     const fake = await open(page, [...household41, ...trip42], {
       hook: async (_n, query) => (query.get('tag') === '41' ? held.wait.then(() => undefined) : undefined),
     })
-    await expect(count(page, 'cash')).toHaveText('4')
+    await expect(count(page, 'bills')).toHaveText('4')
     await page.getByTestId('tag-filter').selectOption('41')
     await expect.poll(() => fake.gets.filter((q) => q.get('tag') === '41').length).toBe(1)
     await page.getByTestId('tag-filter').selectOption('42')
-    await expect.poll(async () => (await titles(page, 'cash')).sort()).toEqual(['Trip one', 'Trip two'])
+    await expect.poll(async () => (await titles(page, 'bills')).sort()).toEqual(['Trip one', 'Trip two'])
     held.open()
     await settle(page)
-    expect((await titles(page, 'cash')).sort(), 'the older load does not replace the current list').toEqual(['Trip one', 'Trip two'])
-    await expect(count(page, 'cash')).toHaveText('2')
+    expect((await titles(page, 'bills')).sort(), 'the older load does not replace the current list').toEqual(['Trip one', 'Trip two'])
+    await expect(count(page, 'bills')).toHaveText('2')
   })
 
   test('keeps the last complete list when a later page fails and reloads on Retry', async ({ page }) => {
     const many = cashEntries(430)
     const fake = await open(page, many, { hook: (n) => (n === 5 ? 'fail' : undefined) })
-    await expect(count(page, 'cash')).toHaveText('430')
+    await expect(count(page, 'bills')).toHaveText('430')
     // 430 entries are three requests. Leaving and coming back reloads: the first request of the reload (the 4th) lands,
     // its second page (the 5th) fails.
     await tab(page, 'Budgets').click()
     await tab(page, 'Recurring').click()
     await expect(page.getByTestId('recurring-load-error')).toBeVisible()
     expect(fake.gets).toHaveLength(5)
-    await expect(count(page, 'cash'), 'the last complete list stays').toHaveText('430')
-    await expect(pager(page, 'cash')).toContainText('1–5 of 430')
+    await expect(count(page, 'bills'), 'the last complete list stays').toHaveText('430')
+    await expect(pager(page, 'bills')).toContainText('1–10 of 430')
     // One entry is gone by the time the user retries.
     fake.entries = fake.entries.slice(0, 429)
     await page.getByTestId('recurring-retry').click()
     await expect(page.getByTestId('recurring-load-error')).toHaveCount(0)
-    await expect(count(page, 'cash')).toHaveText('429')
+    await expect(count(page, 'bills')).toHaveText('429')
     expect(fake.gets).toHaveLength(8)
   })
 
   test('treats a page that does not advance the cursor as a failed load and keeps the last complete list', async ({ page }) => {
     const many = cashEntries(430)
     const fake = await open(page, many)
-    await expect(count(page, 'cash')).toHaveText('430')
+    await expect(count(page, 'bills')).toHaveText('430')
     expect(fake.gets).toHaveLength(3)
     // The API now repeats the first page whatever the cursor, and says there is more.
     await page.unroute((url) => url.pathname === '/api/v1/budget-entries/')
@@ -534,41 +771,41 @@ test.describe('Recurring sections', () => {
     await expect(page.getByTestId('recurring-load-error')).toBeVisible()
     await settle(page)
     expect(repeats.length, 'it stops after the repeated page instead of looping').toBeLessThanOrEqual(3)
-    await expect(count(page, 'cash'), 'the last complete list stays').toHaveText('430')
+    await expect(count(page, 'bills'), 'the last complete list stays').toHaveText('430')
   })
 
   test('pages each section independently and clamps after deleting or pausing an entry', async ({ page }) => {
-    const fake = await open(page, [...cashEntries(11), ...subscriptions(6)])
-    await expect(pager(page, 'cash')).toContainText('1–5 of 11')
-    await expect(pager(page, 'subscription')).toContainText('1–5 of 6')
-    expect(await titles(page, 'cash')).toEqual(['Cash bill 01', 'Cash bill 02', 'Cash bill 03', 'Cash bill 04', 'Cash bill 05'])
-    await goToPage(page, 'cash', 3)
-    await expect(pager(page, 'cash')).toContainText('11–11 of 11')
-    await expect(pager(page, 'subscription'), 'the other section keeps its page').toContainText('1–5 of 6')
-    await goToPage(page, 'subscription', 2)
-    expect(await titles(page, 'subscription')).toEqual(['Sub bill 06'])
+    const fake = await open(page, [...cashEntries(21), ...subscriptions(11)])
+    await expect(pager(page, 'bills')).toContainText('1–10 of 21')
+    await expect(pager(page, 'subscriptions')).toContainText('1–10 of 11')
+    expect(await titles(page, 'bills')).toEqual(Array.from({ length: 10 }, (_, i) => `Cash bill ${two(i + 1)}`))
+    await goToPage(page, 'bills', 3)
+    await expect(pager(page, 'bills')).toContainText('21–21 of 21')
+    await expect(pager(page, 'subscriptions'), 'the other section keeps its page').toContainText('1–10 of 11')
+    await goToPage(page, 'subscriptions', 2)
+    expect(await titles(page, 'subscriptions')).toEqual(['Sub bill 11'])
 
-    // Delete the only entry on the cash section's last page: the page moves to the last one that exists.
-    await rowOf(page, 'Cash bill 11').getByTestId('row-open').click()
+    // Delete the only entry on the last page of the bills: the page moves to the last one that exists.
+    await chooseFromRow(rowOf(page, 'Cash bill 21'), 'Edit recurring entry')
     await top(page).getByRole('button', { name: 'Delete recurring entry', exact: true }).click()
     await top(page).getByRole('button', { name: 'Delete entry', exact: true }).click()
-    await expect(pager(page, 'cash')).toContainText('6–10 of 10')
-    expect(await titles(page, 'cash')).toEqual(['Cash bill 06', 'Cash bill 07', 'Cash bill 08', 'Cash bill 09', 'Cash bill 10'])
-    await expect(pager(page, 'subscription')).toContainText('6–6 of 6')
-    expect(fake.entries.some((e) => e.view === 'full' && e.name === 'Cash bill 11')).toBe(false)
+    await expect(pager(page, 'bills')).toContainText('11–20 of 20')
+    expect(await titles(page, 'bills')).toEqual(Array.from({ length: 10 }, (_, i) => `Cash bill ${i + 11}`))
+    await expect(pager(page, 'subscriptions')).toContainText('11–11 of 11')
+    expect(fake.entries.some((e) => e.view === 'full' && e.name === 'Cash bill 21')).toBe(false)
 
-    // Pause the last subscription while the Active filter is on: five remain, so there is one page.
-    await pickStatus(page, 'subscription', 'Active')
-    await expect(pager(page, 'subscription')).toContainText('1–5 of 6')
-    await goToPage(page, 'subscription', 2)
-    await rowOf(page, 'Sub bill 06').getByTestId('row-open').click()
+    // Pause the last subscription while Active is on: ten remain, so there is one page.
+    await pickStatus(page, 'Active')
+    await expect(pager(page, 'subscriptions')).toContainText('1–10 of 11')
+    await goToPage(page, 'subscriptions', 2)
+    await chooseFromRow(rowOf(page, 'Sub bill 11'), 'Edit recurring entry')
     await top(page).getByRole('button', { name: 'Active', exact: true }).click()
     await top(page).getByRole('button', { name: 'Update recurring entry', exact: true }).click()
-    await expect(pager(page, 'subscription')).toHaveCount(0)
-    expect(await titles(page, 'subscription')).toEqual(['Sub bill 01', 'Sub bill 02', 'Sub bill 03', 'Sub bill 04', 'Sub bill 05'])
+    await expect(pager(page, 'subscriptions')).toHaveCount(0)
+    expect(await titles(page, 'subscriptions')).toEqual(Array.from({ length: 10 }, (_, i) => `Sub bill ${two(i + 1)}`))
   })
 
-  test('sorts one section by due date, amount, or name in either direction', async ({ page }) => {
+  test('sorts every section by next due, largest first, or name', async ({ page }) => {
     const mixed = [
       entry('Delta', { amount: 300, next_occurrence: day(8) }),
       entry('alpha', { amount: 100, next_occurrence: day(13) }),
@@ -577,23 +814,21 @@ test.describe('Recurring sections', () => {
       entry('Echo', { amount: 400, next_occurrence: day(10) }),
     ]
     await open(page, [...mixed, ...subscriptions(2)])
-    const cash = (): Promise<string[]> => titles(page, 'cash')
-    expect(await cash(), 'next due, ascending, is the default').toEqual(['Charlie', 'bravo', 'Delta', 'Echo', 'alpha'])
-    await pickDirection(page, 'cash', 'Descending')
-    expect(await cash()).toEqual(['alpha', 'Echo', 'Delta', 'bravo', 'Charlie'])
-    await page.getByTestId('cash-sort').selectOption('amount')
-    expect(await cash()).toEqual(['Charlie', 'Echo', 'Delta', 'bravo', 'alpha'])
-    await pickDirection(page, 'cash', 'Ascending')
-    expect(await cash()).toEqual(['alpha', 'bravo', 'Delta', 'Echo', 'Charlie'])
-    await page.getByTestId('cash-sort').selectOption('name')
-    expect(await cash(), 'by name, ignoring case').toEqual(['alpha', 'bravo', 'Charlie', 'Delta', 'Echo'])
-    await pickDirection(page, 'cash', 'Descending')
-    expect(await cash()).toEqual(['Echo', 'Delta', 'Charlie', 'bravo', 'alpha'])
-    expect(await titles(page, 'subscription'), "another section's order is its own").toEqual(['Sub bill 01', 'Sub bill 02'])
-    await expect(page.getByTestId('subscription-sort')).toHaveValue('due')
+    const both = async (): Promise<string[][]> => [await titles(page, 'bills'), await titles(page, 'subscriptions')]
+    await expect(page.getByTestId('recurring-sort').locator('option')).toHaveText(['Next due', 'Largest first', 'Name'])
+    expect(await both(), 'next due is the default').toEqual([['Charlie', 'bravo', 'Delta', 'Echo', 'alpha'], ['Sub bill 01', 'Sub bill 02']])
+    await pickSort(page, 'Largest first')
+    expect(await both()).toEqual([['Charlie', 'Echo', 'Delta', 'bravo', 'alpha'], ['Sub bill 02', 'Sub bill 01']])
+    await pickSort(page, 'Name')
+    expect(await both(), 'by name, ignoring case').toEqual([['alpha', 'bravo', 'Charlie', 'Delta', 'Echo'], ['Sub bill 01', 'Sub bill 02']])
+    await tab(page, 'Budgets').click()
+    await tab(page, 'Recurring').click()
+    await expect(page.getByTestId('recurring-sort'), 'kept while the page is open').toHaveValue('name')
+    await page.reload()
+    await expect(page.getByTestId('recurring-sort'), 'and not after').toHaveValue('due')
   })
 
-  test('filters by status, shows limited entries only under All, and hides status in Shared with you', async ({ page }) => {
+  test('filters by status, and shows Shared with you only under All', async ({ page }) => {
     const mixed = [
       entry('Active one', { next_occurrence: day(10) }),
       entry('Active two', { next_occurrence: day(11) }),
@@ -601,17 +836,15 @@ test.describe('Recurring sections', () => {
       entry('Paused two', { next_occurrence: day(13), is_active: false }),
     ]
     await open(page, [...mixed, ...limitedRecurring])
-    await expect(page.getByTestId('shared-status'), 'the API withholds status from a limited entry').toHaveCount(0)
-    await expect(page.getByTestId('cash-status')).toBeVisible()
-    expect((await titles(page, 'shared')).sort()).toEqual(['Condo parking rental income', 'Water refill service'])
-    expect(await titles(page, 'cash')).toEqual(['Active one', 'Active two', 'Paused one', 'Paused two'])
-    await pickStatus(page, 'cash', 'Active')
-    expect(await titles(page, 'cash')).toEqual(['Active one', 'Active two'])
-    await pickStatus(page, 'cash', 'Paused')
-    expect(await titles(page, 'cash')).toEqual(['Paused one', 'Paused two'])
-    await pickStatus(page, 'cash', 'All')
-    expect(await titles(page, 'cash')).toHaveLength(4)
-    expect((await titles(page, 'shared')).sort(), 'the shared section is unchanged').toEqual(['Condo parking rental income', 'Water refill service'])
+    const shared = { group: 'Shared with you', count: '2', rows: ['Water refill service', 'Condo parking rental income'] }
+    const all = [{ group: 'Bills', count: '4', rows: ['Active one', 'Active two', 'Paused one', 'Paused two'] }, shared]
+    expect(await groupsShown(page)).toEqual(all)
+    await pickStatus(page, 'Active')
+    expect(await groupsShown(page), 'the API withholds status from a limited entry').toEqual([{ group: 'Bills', count: '2', rows: ['Active one', 'Active two'] }])
+    await pickStatus(page, 'Paused')
+    expect(await groupsShown(page)).toEqual([{ group: 'Bills', count: '2', rows: ['Paused one', 'Paused two'] }])
+    await pickStatus(page, 'All statuses')
+    expect(await groupsShown(page)).toEqual(all)
   })
 
   test('offers exposed accounts and matches transfers on either end', async ({ page }) => {
@@ -621,93 +854,101 @@ test.describe('Recurring sections', () => {
       entry('Wallet fill', { kind: null, account_id: GCASH, transfer_to_account_id: CASH, next_occurrence: day(12) }),
     ]
     await open(page, rows)
-    const list = await openAccountList(page.locator('main'), 'other-account')
+    const list = await openAccountList(page.locator('main'), 'recurring-account')
     await expect(list.getByRole('option', { name: 'All accounts' })).toBeVisible()
     expect((await list.locator('[data-account-option="option"] [data-account-option-name]').allInnerTexts()).sort()).toEqual(['BPI Payroll', 'Cash on hand', 'GCash', 'Metrobank Savings'])
-    await pickAccount(page, 'other', 'BPI Payroll')
-    expect(await titles(page, 'other'), 'an income on it and a transfer into it').toEqual(['Pay in', 'Top-up'])
-    await pickAccount(page, 'other', 'Metrobank Savings')
-    expect(await titles(page, 'other'), 'a transfer out of it').toEqual(['Top-up'])
-    await pickAccount(page, 'other', 'Cash on hand')
-    expect(await titles(page, 'other'), "a transfer's destination").toEqual(['Wallet fill'])
-    await pickAccount(page, 'other', 'All accounts')
-    expect(await titles(page, 'other')).toEqual(['Pay in', 'Top-up', 'Wallet fill'])
+    const names = async (): Promise<string[]> => (await groupsShown(page)).flatMap((group) => group.rows)
+    await pickAccount(page, 'BPI Payroll')
+    expect(await names(), 'an income on it and a transfer into it').toEqual(['Pay in', 'Top-up'])
+    await pickAccount(page, 'Metrobank Savings')
+    expect(await names(), 'a transfer out of it').toEqual(['Top-up'])
+    await pickAccount(page, 'Cash on hand')
+    expect(await names(), "a transfer's destination").toEqual(['Wallet fill'])
+    await pickAccount(page, 'All accounts')
+    expect(await names()).toEqual(['Pay in', 'Top-up', 'Wallet fill'])
   })
 
-  test('resets affected sections to page one when search, tag, or section filters change', async ({ page }) => {
-    const tagged = { tags: [HOUSEHOLD_TAG] }
-    await open(page, [...cashEntries(12, 'Bill cash', tagged), ...subscriptions(7, 'Bill sub', tagged)])
-    const bothOnPageTwo = async (): Promise<void> => {
-      await goToPage(page, 'cash', 2)
-      await goToPage(page, 'subscription', 2)
-      await expect(pager(page, 'cash')).toContainText('6–10 of 12')
-      await expect(pager(page, 'subscription')).toContainText('6–7 of 7')
+  test('searches by name, amount, category and either end of a transfer', async ({ page }) => {
+    const shared: LimitedBudgetEntry = { ...limitedRecurring[0], display_name: 'Pocket money', counterpart: { id: null, name: "Jun's wallet" } }
+    await open(page, [
+      entry('Wallet fill', { amount: 1234, kind: null, account_id: GCASH, transfer_to_account_id: CASH, next_occurrence: day(12) }),
+      entry('Market', { amount: 900, category_id: GROCERIES_CATEGORY, next_occurrence: day(13) }),
+      shared,
+    ])
+    for (const [typed, found] of [['wallet f', 'Wallet fill'], ['1234', 'Wallet fill'], ['gcash', 'Wallet fill'], ['cash on hand', 'Wallet fill'], ['groceries', 'Market'], ['utilities', 'Pocket money'], ['other account', 'Pocket money'], ["jun's wallet", 'Pocket money']]) {
+      await searchBox(page).fill(typed)
+      expect((await groupsShown(page)).flatMap((group) => group.rows), typed).toEqual([found])
     }
-    await bothOnPageTwo()
-    // A section's own filter resets that section only.
-    await pickStatus(page, 'cash', 'Active')
-    await expect(pager(page, 'cash')).toContainText('1–5 of 12')
-    await expect(pager(page, 'subscription')).toContainText('6–7 of 7')
-    await goToPage(page, 'cash', 2)
-    await pickAccount(page, 'cash', 'BPI Payroll')
-    await expect(pager(page, 'cash')).toContainText('1–5 of 12')
-    await expect(pager(page, 'subscription')).toContainText('6–7 of 7')
-    // The page search resets both.
-    await goToPage(page, 'cash', 2)
-    await searchBox(page).fill('Bill')
-    await expect(pager(page, 'cash')).toContainText('1–5 of 12')
-    await expect(pager(page, 'subscription')).toContainText('1–5 of 7')
-    // So does the tag filter.
-    await bothOnPageTwo()
-    await page.getByTestId('tag-filter').selectOption('41')
-    await expect(pager(page, 'cash')).toContainText('1–5 of 12')
-    await expect(pager(page, 'subscription')).toContainText('1–5 of 7')
   })
 
-  test('keeps the credit summary unchanged across section filters and pages', async ({ page }) => {
+  test('resets every section to page one when search, tag, status or account change', async ({ page }) => {
+    const tagged = { tags: [HOUSEHOLD_TAG] }
+    // Both on one account, so that each filter leaves every entry and only the page can change.
+    await open(page, [...cashEntries(12, 'Bill cash', tagged), ...subscriptions(13, 'Bill sub', { ...tagged, account_id: PAYROLL })])
+    const bothOnPageTwo = async (): Promise<void> => {
+      await goToPage(page, 'bills', 2)
+      await goToPage(page, 'subscriptions', 2)
+      await expect(pager(page, 'bills')).toContainText('11–12 of 12')
+      await expect(pager(page, 'subscriptions')).toContainText('11–13 of 13')
+    }
+    const changes: [string, () => Promise<unknown>][] = [
+      ['status', () => pickStatus(page, 'Active')],
+      ['account', () => pickAccount(page, 'BPI Payroll')],
+      ['search', () => searchBox(page).fill('Bill')],
+      ['tag', () => page.getByTestId('tag-filter').selectOption('41')],
+    ]
+    for (const [what, change] of changes) {
+      await bothOnPageTwo()
+      await change()
+      await expect(pager(page, 'bills'), what).toContainText('1–10 of 12')
+      await expect(pager(page, 'subscriptions'), what).toContainText('1–10 of 13')
+    }
+  })
+
+  test('keeps the credit summary unchanged across status, account and pages', async ({ page }) => {
     const rows = [
-      ...subscriptions(7),
+      ...subscriptions(12),
       entry('Joint sub', { kind: 'subscription', account_id: JOINT, next_occurrence: day(40) }),
       entry('Old sub', { kind: 'subscription', account_id: CARD, is_active: false, next_occurrence: day(41) }),
     ]
     await open(page, rows, { credit: true })
-    const lines = section(page, 'subscription').getByTestId('kind-credit-lines')
+    const lines = section(page, 'subscriptions').getByTestId('kind-credit-lines')
     await expect(lines).toContainText('Available credit on HSBC Red Mastercard')
     const before = await lines.innerText()
     const same = async (what: string): Promise<void> => expect(await lines.innerText(), what).toBe(before)
-    await goToPage(page, 'subscription', 2)
+    await goToPage(page, 'subscriptions', 2)
     await same('page two')
-    await pickStatus(page, 'subscription', 'Paused')
-    expect(await titles(page, 'subscription')).toEqual(['Old sub'])
+    await pickStatus(page, 'Paused')
+    expect(await titles(page, 'subscriptions')).toEqual(['Old sub'])
     await same('the Paused filter')
-    await pickStatus(page, 'subscription', 'All')
-    await pickAccount(page, 'subscription', 'BDO Joint household')
-    expect(await titles(page, 'subscription')).toEqual(['Joint sub'])
+    await pickStatus(page, 'All statuses')
+    await pickAccount(page, 'BDO Joint household')
+    expect(await titles(page, 'subscriptions')).toEqual(['Joint sub'])
     await same('an account filter that leaves one entry on another account')
-    // The page search is not a section filter: it does change what the summary is about.
-    await pickAccount(page, 'subscription', 'All accounts')
+    // The search does change what the summary is about.
+    await pickAccount(page, 'All accounts')
     await searchBox(page).fill('Joint')
-    await expect(section(page, 'subscription').getByTestId('kind-credit-lines')).toHaveCount(0)
+    await expect(section(page, 'subscriptions').getByTestId('kind-credit-lines')).toHaveCount(0)
   })
 
   test('computes the credit summary from every loaded entry, not the visible page', async ({ page }) => {
     // The only credit-bearing entry sits on page two; page one has none.
     const rows = [
-      ...subscriptions(6, 'Joint sub', { account_id: JOINT, tags: [HOUSEHOLD_TAG] }),
+      ...subscriptions(11, 'Joint sub', { account_id: JOINT, tags: [HOUSEHOLD_TAG] }),
       entry('Card sub', { kind: 'subscription', account_id: CARD, next_occurrence: day(60) }),
     ]
     await open(page, rows, { credit: true })
-    const lines = section(page, 'subscription').getByTestId('kind-credit-lines')
-    await expect(pager(page, 'subscription')).toContainText('1–5 of 7')
-    expect(await titles(page, 'subscription'), 'page one holds no card entry').not.toContain('Card sub')
+    const lines = section(page, 'subscriptions').getByTestId('kind-credit-lines')
+    await expect(pager(page, 'subscriptions')).toContainText('1–10 of 12')
+    expect(await titles(page, 'subscriptions'), 'page one holds no card entry').not.toContain('Card sub')
     await expect(lines, 'the summary shows on a page without the card entry').toContainText('Available credit on HSBC Red Mastercard')
-    await goToPage(page, 'subscription', 2)
-    expect(await titles(page, 'subscription')).toContain('Card sub')
+    await goToPage(page, 'subscriptions', 2)
+    expect(await titles(page, 'subscriptions')).toContain('Card sub')
     await expect(lines).toContainText('Available credit on HSBC Red Mastercard')
     // A tag that excludes the card entry removes the summary on every page.
     await page.getByTestId('tag-filter').selectOption('41')
-    await expect(pager(page, 'subscription')).toContainText('1–5 of 6')
-    await expect(section(page, 'subscription').getByTestId('kind-credit-lines')).toHaveCount(0)
+    await expect(pager(page, 'subscriptions')).toContainText('1–10 of 11')
+    await expect(section(page, 'subscriptions').getByTestId('kind-credit-lines')).toHaveCount(0)
   })
 
   for (const theme of ['light', 'dark'] as const) {
@@ -732,7 +973,50 @@ test.describe('Recurring sections', () => {
     })
   }
 
-  test('shows due-today, seven-day, and overdue indicators only for full active entries', async ({ page }) => {
+  test('turning auto-post off says that it is working, and sends once', async ({ page }) => {
+    const laptop = entry('Laptop, 12 months', { kind: 'installment', account_id: CARD, end_mode: 'after_occurrences', max_occurrences: 5, occurrences_paid: 7, next_occurrence: day(30), auto_post_enabled: true, installment_reviewed: true })
+    const { entries } = await open(page, [laptop])
+    let sent = 0
+    let answer = gate()
+    let refuse = true
+    await page.route(`**/api/v1/budget-entries/${laptop.id}/auto-post`, async (route) => {
+      sent += 1
+      expect(route.request().postDataJSON()).toEqual({ enabled: false })
+      await answer.wait
+      if (refuse) return route.fulfill({ status: 409, json: { detail: 'Refused by the test' } })
+      entries[0] = { ...laptop, auto_post_enabled: false }
+      return route.fulfill({ json: { entry_id: laptop.id, auto_post_enabled: false } })
+    })
+    const row = rowOf(page, 'Laptop, 12 months')
+    const button = page.getByTestId('due-details-auto-post-off')
+    await expect(row.getByTestId('installment-auto-post-state')).toHaveText('Auto-post on')
+
+    await openDetails(row)
+    await expect(button).toHaveText('Turn off auto-post', { useInnerText: true })
+    // Twice in the same instant, before anything is drawn, and again once it is.
+    await button.evaluate((el: HTMLButtonElement) => {
+      el.click()
+      el.click()
+    })
+    await expect(button).toHaveText('Saving…', { useInnerText: true })
+    await button.click({ force: true })
+    await button.press('Enter')
+    expect(sent).toBe(1)
+    answer.open()
+    await expect(page.getByTestId('toast-message')).toHaveText('Refused by the test')
+    await expect(row.getByTestId('installment-auto-post-state')).toHaveText('Auto-post on')
+
+    refuse = false
+    answer = gate()
+    answer.open()
+    await openDetails(row)
+    await button.click()
+    await expect(row.getByTestId('installment-auto-post-state')).toHaveText('Auto-post off')
+    await expect(page.getByTestId('due-details')).toHaveCount(0)
+    expect(sent).toBe(2)
+  })
+
+  test('says when an entry is due only for full active entries', async ({ page }) => {
     const rows = [
       entry('Late', { next_occurrence: day(-1) }),
       entry('Today', { next_occurrence: day(0) }),
@@ -745,81 +1029,69 @@ test.describe('Recurring sections', () => {
     ]
     const late: LimitedBudgetEntry = { ...limitedRecurring[0], display_name: 'Others late', next_occurrence: day(-2) }
     await open(page, [...rows, late])
-    const indicator = (name: string): Locator => rowOf(page, name).getByTestId('due-indicator')
-    await expect(indicator('Late')).toHaveText('Overdue')
-    await expect(indicator('Late')).toHaveAttribute('data-status', 'danger')
-    await expect(indicator('Today')).toHaveAttribute('data-status', 'warn')
-    await expect(indicator('Today')).toHaveText('Due today')
-    await expect(indicator('Tomorrow')).toHaveText('Due in 1 day')
-    await expect(indicator('Seventh day')).toHaveText('Due in 7 days')
-    await expect(indicator('Eighth day')).toHaveCount(0)
-    await expect(indicator('Paused late'), 'a paused entry has none').toHaveCount(0)
-    await expect(indicator('Paid off'), 'a fully paid entry has none').toHaveCount(0)
-    await expect(rowOf(page, 'Paid off').getByTestId('installment-paid')).toBeVisible()
-    await expect(indicator('Others late'), "someone else's limited entry has none").toHaveCount(0)
+    // A phone's row has the date and, for one that is late, the word under the name.
+    const phone = onPhone(page)
+    const says = async (name: string, when: string, tone: string, overdue = false): Promise<void> => {
+      const row = rowOf(page, name)
+      if (phone) await expect(row.getByTestId('due-when')).toHaveCount(0)
+      else {
+        await expect(row.getByTestId('due-when')).toHaveText(when)
+        if (when !== '') await expect(row.getByTestId('due-when').locator('[data-status]')).toHaveAttribute('data-status', tone)
+      }
+      await expect(row.getByText('Overdue', { exact: true })).toHaveCount(overdue ? 1 : 0)
+    }
+    await says('Late', '1 day overdue', 'danger', true)
+    await says('Today', 'Due today', 'warn')
+    await says('Tomorrow', 'Due tomorrow', 'warn')
+    await says('Seventh day', 'In 7 days', 'muted')
+    await says('Eighth day', 'In 8 days', 'muted')
+    // Paused, paid off, and someone else's.
+    await says('Paused late', '', '')
+    await says('Paid off', '', '')
+    await expect(rowOf(page, 'Paid off').getByTestId('installment-paid')).toHaveText('Fully paid')
+    await says('Others late', '', '')
   })
 
-  test('keeps the section header and restores matches when Clear filters is used', async ({ page }) => {
-    const rows = [
-      entry('Alpha active', { next_occurrence: day(10), amount: 900 }),
-      entry('Beta active', { next_occurrence: day(11), amount: 100 }),
+  test('says No match when nothing fits, and Clear filters clears the search, status and account, not the tag', async ({ page }) => {
+    await open(page, [
+      entry('Alpha active', { next_occurrence: day(10), amount: 900, tags: [TRIP_TAG] }),
+      entry('Beta active', { next_occurrence: day(11), amount: 100, tags: [TRIP_TAG] }),
       ...subscriptions(3),
-    ]
-    await open(page, rows)
-    await pickStatus(page, 'subscription', 'Paused')
-    await page.getByTestId('cash-sort').selectOption('amount')
-    await pickStatus(page, 'cash', 'Paused')
-    const cash = section(page, 'cash')
-    await expect(cash.getByRole('heading', { name: 'Cash expenses' })).toBeVisible()
-    await expect(page.getByTestId('cash-empty')).toContainText('No matching entries in this section')
-    await expect(page.getByTestId('cash-clear-filters')).toBeVisible()
-    await pickAccount(page, 'cash', 'BPI Payroll')
-    await page.getByTestId('cash-clear-filters').click()
-    expect(await titles(page, 'cash'), "back to every match, still sorted by the section's own sort").toEqual(['Beta active', 'Alpha active'])
-    await expect(page.getByTestId('cash-status').getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true')
-    await expect(accountFilter(page, 'cash')).toHaveAccessibleName(/ All accounts$/)
-    await expect(page.getByTestId('cash-sort')).toHaveValue('amount')
-    await expect(page.getByTestId('subscription-status').getByRole('button', { name: 'Paused', exact: true }), "another section's filter").toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByTestId('cash-clear-filters')).toHaveCount(0)
-  })
-
-  test('keeps the section empty when a page filter still excludes all entries after Clear filters', async ({ page }) => {
-    await open(page, [entry('Plain rent', { next_occurrence: day(10) }), entry('Old gym', { next_occurrence: day(11), is_active: false }), ...subscriptions(2, 'Netflix')])
-    await pickStatus(page, 'cash', 'Paused')
-    await searchBox(page).fill('Netflix')
-    // The search leaves the cash section nothing, but its filter keeps it on the page, with its header.
-    await expect(page.getByTestId('cash-empty')).toBeVisible()
-    await expect(section(page, 'cash').getByRole('heading', { name: 'Cash expenses' })).toBeVisible()
-    await page.getByTestId('cash-clear-filters').click()
-    await expect(section(page, 'cash').getByRole('heading', { name: 'Cash expenses' })).toBeVisible()
-    await expect(page.getByTestId('cash-empty')).toContainText('No matching entries in this section')
-    await expect(page.getByTestId('cash-clear-filters')).toHaveCount(0)
-    expect(await titles(page, 'subscription'), 'the search still applies').toEqual(['Netflix 01', 'Netflix 02'])
-    // A new search lets the section go when it has nothing and no filter.
-    await searchBox(page).fill('Plain')
-    await expect(section(page, 'cash')).toBeVisible()
-    await searchBox(page).fill('Netflix')
-    await expect(section(page, 'cash')).toHaveCount(0)
-  })
-
-  test('keeps a section with a filter, its message and Clear filters when a tag excludes all its entries', async ({ page }) => {
-    const rows = [entry('Plain rent', { next_occurrence: day(10) }), entry('Old gym', { next_occurrence: day(11), is_active: false }), ...subscriptions(2, 'Netflix', { tags: [TRIP_TAG] })]
-    await open(page, rows)
-    await pickStatus(page, 'cash', 'Paused')
+    ])
+    const empty = page.getByTestId('recurring-no-match')
     await page.getByTestId('tag-filter').selectOption('42')
+    await expect.poll(() => groupsShown(page)).toEqual([{ group: 'Bills', count: '2', rows: ['Alpha active', 'Beta active'] }])
+    await pickSort(page, 'Largest first')
+    await pickAccount(page, 'BPI Payroll')
+    await searchBox(page).fill('active')
+    await expect(empty).toHaveCount(0)
+    await pickStatus(page, 'Paused')
+    await expect(section(page, 'bills')).toHaveCount(0)
+    await expect(empty).toContainText('No match')
+    await expect(empty).toContainText('No recurring entry fits these filters.')
+    expect(new URL(page.url()).search).toMatch(/status=paused/)
+    await empty.getByRole('button', { name: 'Clear filters', exact: true }).click()
+    await expect(empty).toHaveCount(0)
+    expect(await groupsShown(page), 'every match again, sorted as it was').toEqual([{ group: 'Bills', count: '2', rows: ['Alpha active', 'Beta active'] }])
+    await expect(page.getByTestId('recurring-sort')).toHaveValue('amount')
+    await expect(page.getByTestId('recurring-status')).toHaveValue('all')
+    await expect(accountFilter(page)).toHaveAccessibleName(/ All accounts$/)
+    await expect(searchBox(page)).toHaveValue('')
     await expect(page.getByTestId('tag-filter')).toHaveValue('42')
-    await expect.poll(() => titles(page, 'subscription')).toEqual(['Netflix 01', 'Netflix 02'])
-    const cash = section(page, 'cash')
-    await expect(cash.getByRole('heading', { name: 'Cash expenses' })).toBeVisible()
-    await expect(page.getByTestId('cash-empty')).toContainText('No matching entries in this section')
-    await expect(page.getByTestId('cash-clear-filters')).toBeVisible()
-    await page.getByTestId('cash-clear-filters').click()
-    await expect(cash.getByRole('heading', { name: 'Cash expenses' })).toBeVisible()
-    await expect(page.getByTestId('cash-empty')).toBeVisible()
-    // With no filter left the tag alone lets the section go.
+    expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ tab: 'recurring', tag: '42' })
+  })
+
+  test('says so when a tag alone leaves nothing, with nothing to clear', async ({ page }) => {
+    await open(page, [entry('Plain rent', { next_occurrence: day(10) })])
+    await page.getByTestId('tag-filter').selectOption('42')
+    const empty = page.getByTestId('recurring-no-match')
+    await expect(empty).toContainText('No recurring entry has this tag.')
+    await expect(empty.getByRole('button')).toHaveCount(0)
+    await searchBox(page).fill('rent')
+    await empty.getByRole('button', { name: 'Clear filters', exact: true }).click()
+    await expect(empty).toContainText('No recurring entry has this tag.')
     await page.getByTestId('tag-filter').selectOption('')
-    await expect(page.getByTestId('cash-empty')).toHaveCount(0)
-    await expect.poll(() => titles(page, 'cash'), { message: 'the reload without the tag brings the Cash rows back' }).toEqual(['Plain rent', 'Old gym'])
+    await expect.poll(() => titles(page, 'bills')).toEqual(['Plain rent'])
   })
 
   test('preserves existing Recurring entry actions and behavior in the other Allocations tabs', async ({ page }) => {
@@ -830,12 +1102,12 @@ test.describe('Recurring sections', () => {
         entry_id: meralco.id, today: '2026-03-12', capped: false, kind: 'cash', due_unposted: 0, omitted: 0, occurrences: [],
       }),
     ])
-    // Recurring: Mark paid opens its dialog, a title opens the edit form, Add opens the empty form.
+    // Recurring: Mark paid opens its dialog, Edit the edit form, Add the empty form.
     await rowOf(page, 'Meralco').getByTestId('entry-mark-paid-button').click()
     await expect(page.getByTestId('mark-paid-dialog')).toContainText('Mark Meralco as paid')
     await page.getByTestId('mark-paid-dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(page.getByTestId('mark-paid-dialog')).toHaveCount(0)
-    await rowOf(page, 'Meralco').getByTestId('row-open').click()
+    await chooseFromRow(rowOf(page, 'Meralco'), 'Edit recurring entry')
     await expect(top(page).getByRole('button', { name: 'Update recurring entry', exact: true })).toBeVisible()
     await top(page).getByRole('button', { name: 'Cancel', exact: true }).click()
     await page.getByRole('button', { name: 'Add recurring entry', exact: true }).first().click()
@@ -945,14 +1217,14 @@ test.describe('Recurring sections', () => {
     // The purchase refreshes the wishlist list and its plan; both answers are awaited before the checks that follow.
     const refreshedList = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/wishlist/')
     const refreshedPlan = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/wishlist/plan')
-    await page.getByTestId('wishlist-item-801').getByRole('button', { name: 'Mark as purchased' }).click()
+    await purchase(page.getByTestId('wishlist-item-801')).click()
     await expect.poll(() => purchases.length, { message: 'one PUT for the purchase' }).toBe(1)
     expect(purchases[0], 'the purchase sends only the flag').toEqual({ is_purchased: true })
     await expect(page.getByTestId('wishlist-item-801')).toHaveCount(0)
     await Promise.all([refreshedList, refreshedPlan])
     await page.getByLabel('Show purchased').check()
-    await expect(page.getByTestId('wishlist-item-801')).toContainText('Bought')
-    await expect(page.getByTestId('wishlist-item-801').getByRole('button', { name: 'Mark as not purchased' })).toBeVisible()
+    await expect(page.getByTestId('wishlist-item-801')).toContainText('Purchased')
+    await expect(page.getByTestId('wishlist-item-801').getByRole('button', { name: 'Not purchased' })).toBeVisible()
     await settle(page)
     expect(writes, 'one write per tab and nothing else').toEqual(['POST /allocations/', 'POST /allocations/', 'PUT /wishlist/801'])
     expect(entryCalls, 'a purchase and the refresh it causes ask for no budget entries').toEqual([])
@@ -960,9 +1232,8 @@ test.describe('Recurring sections', () => {
   })
 })
 
-// STU-1003 (AC8): "Delete recurring entry" is 44px tall in a shorter line, so it reaches 12px into what is above and
-// below it. It is drawn in two places: under a limited row's facts, and on a row's action line when deleting is all
-// that is allowed.
+// STU-1003 (AC8): a row's buttons are 44px tall on a touch screen, and "Delete recurring entry" stands right under its
+// row's words.
 test('at 360 px no button covers a word of its entry', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   await open(page, [
@@ -970,11 +1241,11 @@ test('at 360 px no button covers a word of its entry', async ({ page }) => {
     entry('Condominium association dues', { amount: 112400.55, next_occurrence: day(2) }),
     entry('Laptop, 12 months', { kind: 'installment', amount: 12500, next_occurrence: day(9), max_occurrences: 12 }),
     entry('Gym membership', { amount: 1500, next_occurrence: day(20) }),
+    { ...limitedRecurring[0], permissions: { can_edit: false, can_delete: true, can_post: false, can_revert: false, can_tag: false } },
   ])
-  const rows = page.locator('[data-testid="row"]').filter({ has: page.getByTestId('row-actions').getByRole('button') })
-  await expect(rows).toHaveCount(4)
-  await expect(rows.filter({ hasText: 'Due in 3 days' }).getByRole('button', { name: 'Mark received' })).toBeVisible()
-  await expect(rows.filter({ hasText: 'Not reviewed' }).getByRole('button', { name: 'Charged' })).toBeVisible()
+  const rows = page.getByTestId('recurring-list').getByTestId('due-row')
+  await expect(rows).toHaveCount(5)
+  for (const name of ['Mark received: Payroll', 'Review: Laptop, 12 months', 'Delete recurring entry']) await expect(rows.getByRole('button', { name, exact: true })).toBeVisible()
   const covered = () => rows.evaluateAll((all) =>
     all.flatMap((row) => {
       const buttons = [...row.querySelectorAll('button:not([data-row-title])')].filter((b) => b.checkVisibility())
@@ -985,7 +1256,7 @@ test('at 360 px no button covers a word of its entry', async ({ page }) => {
         const parent = node.parentElement!
         if (!node.textContent!.trim() || !parent.checkVisibility() || buttons.some((b) => b.contains(parent))) continue
         // What a cut line shows of its words ends at that line's own edge, and a word's box is 2 px taller than its letters at both ends.
-        const line = parent.closest('.truncate')?.getBoundingClientRect()
+        const line = parent.closest('.truncate, .line-clamp-2')?.getBoundingClientRect()
         const range = document.createRange()
         range.selectNodeContents(node)
         for (const t of range.getClientRects()) {
@@ -997,14 +1268,9 @@ test('at 360 px no button covers a word of its entry', async ({ page }) => {
       return found
     }),
   )
-  // Turned to a wider phone and back, a row takes the extra line only while it needs it.
-  const height = async (name: string) => Math.round((await rows.filter({ has: page.locator('[data-row-title]', { hasText: name }) }).boundingBox())!.height)
-  for (const width of [360, 390, 430, 360]) {
+  for (const width of [360, 390, 430]) {
     await page.setViewportSize({ width, height: 800 })
     await expect.poll(covered, `${width} px`).toEqual([])
-    expect(await height('Gym membership'), `${width} px: one with nothing in the way keeps its height`).toBeLessThanOrEqual(65)
-    if (width === 430) expect(await height('Payroll'), 'where it fits').toBeLessThanOrEqual(65)
-    if (width === 360) expect(await height('Payroll'), 'where it does not').toBeGreaterThan(65)
   }
 })
 
@@ -1013,7 +1279,7 @@ test.describe('a list row’s neighbour is not covered (AC8)', () => {
 
   const deleteOnly = { can_edit: false, can_delete: true, can_post: false, can_revert: false, can_tag: false }
   const only = (name: string, next: number): BudgetEntry => entry(name, { next_occurrence: day(next), permissions: deleteOnly })
-  // More tags than a row's title line holds, so each limited row has a "+N" button of its own as a neighbour.
+  // Tags on more than one line, which a row that opens nothing shows in full above the button.
   const tags = Array.from({ length: 8 }, (_, n) => ({ ...TRIP_TAG, id: 500 + n, name: `Long holiday tag ${n}` }))
   const places: { place: string; entries: () => BudgetEntry[] }[] = [
     { place: 'under the facts of a limited row', entries: () => limitedRecurring.map((row) => ({ ...row, tags, permissions: deleteOnly })) },
@@ -1024,7 +1290,7 @@ test.describe('a list row’s neighbour is not covered (AC8)', () => {
       // The two rows, and two ordinary ones after them with their own controls.
       await open(page, [...entries(), entry('Active one', { next_occurrence: day(10) }), entry('Active two', { next_occurrence: day(11) })])
       await expect(page.getByRole('button', { name: 'Delete recurring entry', exact: true })).toHaveCount(2)
-      if (place.includes('limited')) await expect(page.locator('#main-content button', { hasText: /^\+\d+$/ })).toHaveCount(2)
+      if (place.includes('limited')) await expect(page.getByTestId('recurring-list').getByTestId('tag-chip')).toHaveCount(16)
       // Both buttons themselves, and every other control on the list: each still gets the press at its own edges.
       const controls = page.locator('#main-content :is(button, a[href], select, input, [role="button"], [role="tab"])').filter({ visible: true })
       expect(await controls.count()).toBeGreaterThan(8)

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useNavigate } from '@tanstack/react-router'
-import { canArchive, readDueChanged } from '@tally-trace/shared'
+import { canArchive, canUnarchive, readDueChanged } from '@tally-trace/shared'
 import type { BudgetEntry, EntryDue, Transaction } from '@tally-trace/shared'
 import type { AppDispatch, RootState } from '../../store'
 import { outboxActions } from '../../store/outbox'
@@ -21,7 +21,8 @@ import { paysItem } from './dueSaves'
 export interface DueEntryActions {
   edit: (entry: BudgetEntry) => void
   turnOffAutoPost: (entry: BudgetEntry) => Promise<void>
-  archive: (entry: BudgetEntry) => Promise<void>
+  /** Put it away, or bring it back. */
+  archive: (entry: BudgetEntry, away: boolean) => Promise<void>
   /** Which of these is under way for the entry. */
   busy: (entry: BudgetEntry) => 'auto-post' | 'archive' | null
 }
@@ -32,6 +33,11 @@ export interface DueHost {
   stateOf: (item: DueItem) => DueSaveState
   /** What the list shows for the entry or card as its form opens, which its payment confirms. */
   entryDueOf: (entryId: number) => EntryDue | undefined
+  /**
+   * The page shows entries and not what is due: the form is opened on the entry itself, reads what is owed, and stays
+   * open until the payment is recorded. Its own `entryDueOf` is not asked.
+   */
+  paysInForm?: boolean
   cardDueOf: (cardId: number) => CardDue
   /** What to call after a record changed. */
   onChanged: () => void
@@ -80,7 +86,7 @@ const fullEntry = (item: DueItem): OwnEntry | undefined => (item.entry !== undef
  * what the rows were read with and what to call afterwards; it reads no address, filter or list.
  */
 export function useDueActions(host: DueHost): DueActions {
-  const { waits, stateOf, entryDueOf, cardDueOf, onChanged, onPost, openTransaction, transactionOpens, postDue, entryActions } = host
+  const { waits, stateOf, entryDueOf, paysInForm = false, cardDueOf, onChanged, onPost, openTransaction, transactionOpens, postDue, entryActions } = host
   const dispatch = useDispatch<AppDispatch>()
   const navigate = useNavigate()
   const entries = useSelector((state: RootState) => state.outbox.entries)
@@ -95,15 +101,17 @@ export function useDueActions(host: DueHost): DueActions {
     state.outbox.editRequest === null ? undefined : state.outbox.entries.find((e) => e.clientId === state.outbox.editRequest),
   )
   useEffect(() => {
-    if (!editEntry || editEntry.form !== CARD_PAY_FORM || editEntry.draft === null) return
+    // A list that sends nothing in the background has no refused payment to open again.
+    if (paysInForm || !editEntry || editEntry.form !== CARD_PAY_FORM || editEntry.draft === null) return
     const draft = editEntry.draft as CardPayDraft
     const error = apiErrorMessage(editEntry.error?.raw) || editEntry.error?.message || 'Could not record the payment.'
     dispatch(outboxActions.editHandled(editEntry.clientId))
     setDetails(null)
     setPay({ cardId: draft.cardId, restore: { draft, error, changed: readDueChanged(editEntry.error?.raw) }, of: editEntry.clientId })
-  }, [editEntry, dispatch])
+  }, [paysInForm, editEntry, dispatch])
 
-  const paying = (item: DueItem) => stateOf(item).phase !== 'ready' || entries.some((entry) => paysItem(entry, item))
+  // A form that reads what is owed as it opens can open beside a payment that is on its way.
+  const paying = (item: DueItem) => stateOf(item).phase !== 'ready' || (!paysInForm && entries.some((entry) => paysItem(entry, item)))
   const offOf = (item: DueItem, action?: DueAction): boolean => {
     if (action?.does === 'review') return action.waits && waits(item)
     if (action?.does === 'post_due') return postDue.busy || waits(item)
@@ -119,7 +127,7 @@ export function useDueActions(host: DueHost): DueActions {
     setReviewed(null)
     switch (action.does) {
       case 'record':
-        return openRecord(action.entryId, item.name, action.occurrenceDate, action.action, entryDueOf(action.entryId), { focusAmount })
+        return openRecord(action.entryId, item.name, action.occurrenceDate, action.action, paysInForm ? 'read' : entryDueOf(action.entryId), { focusAmount, ...(paysInForm ? { entry: fullEntry(item) } : {}) })
       case 'review':
         return review(action.entryId, item.name, item)
       case 'post':
@@ -184,7 +192,9 @@ export function useDueActions(host: DueHost): DueActions {
         rest.push({ label: entry.installment_reviewed ? 'Turn on auto-post' : 'Review', run: () => { setDetails(null); review(entry.id, item.name, item) }, off: false, testId: 'auto-post-on' })
       }
     }
-    if (canArchive(entry)) rest.push({ label: 'Archive', run: () => staysFor(item, archive(entry)), off: busy, ...(isBusy(entry) === 'archive' ? { busy: 'Archiving…' } : {}), testId: 'archive' })
+    const moving = isBusy(entry) === 'archive'
+    if (canArchive(entry)) rest.push({ label: 'Archive', run: () => staysFor(item, archive(entry, true)), off: busy, ...(moving ? { busy: 'Archiving…' } : {}), testId: 'archive' })
+    if (canUnarchive(entry)) rest.push({ label: 'Unarchive', run: () => staysFor(item, archive(entry, false)), off: busy, ...(moving ? { busy: 'Unarchiving…' } : {}), testId: 'unarchive' })
     return rest
   }
 
@@ -193,7 +203,7 @@ export function useDueActions(host: DueHost): DueActions {
 
   const reviewAction = reviewed?.actions.find((action) => action.does === 'review')
   const { openRecord, openChangeDate, openReview, dialogs: forms } = useOccurrenceDialogs(onChanged, {
-    background: true,
+    background: !paysInForm,
     reviewExtras: reviewed && restOf(reviewed, reviewAction).map((choice) => ({ ...choice, testId: `due-review-${choice.testId}` })),
   })
   const review = useCallback(

@@ -1,7 +1,7 @@
 // STU-780: the wishlist plans a purchase by account and payment plan. The form has "Pay from", "Payment" (Full or
 // Installments) and, for Installments only, "Months" (2 to 60), and Installments limits "Pay from" to credit cards.
-// An installment item reads "₱X/mo × N months"; every item shows a budget badge and an item paid by card a card badge;
-// the detail shows the "Installment outlook"; the Purchase plan lists installments apart from the save-up queue.
+// An installment item reads "₱X/mo × N months" and is listed apart from the save-up queue. STU-993: the opened item says
+// whether it fits the budget and, paid by card, the card's limit, and shows the "Installment outlook".
 // Marking an installment item purchased shows the card installment was created, and a refusal (409, no exchange rate)
 // shows the API's message and leaves the item unpurchased; un-marking asks first and links to Recurring. STU-808: the
 // outlook's columns are Month, Existing installments, This item, Disposable income and Net difference, six months a
@@ -145,6 +145,19 @@ async function open(page: Page, puts: Record<number, ApiRoute> = {}): Promise<Ap
 }
 
 const cardOf = (page: Page, item: WishlistItem): Locator => page.getByTestId(`wishlist-item-${item.id}`)
+const details = (page: Page): Locator => page.getByTestId('wishlist-details')
+
+/** Presses the item's row and gives what opens. */
+async function openItem(page: Page, item: WishlistItem): Promise<Locator> {
+  await cardOf(page, item).locator('[data-row-title]').click()
+  await expect(details(page).getByRole('heading', { level: 2, name: item.name, exact: true })).toBeVisible()
+  return details(page)
+}
+
+async function closeItem(page: Page): Promise<void> {
+  await details(page).getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(details(page)).toHaveCount(0)
+}
 const formOf = (page: Page): Locator => page.locator('form').filter({ has: page.getByPlaceholder('What are you saving for?') })
 const toastText = (page: Page): Locator => page.getByTestId('toast-message')
 
@@ -232,32 +245,34 @@ test.describe('wishlist payment plan', () => {
     expect(mock.bodies('POST', '/wishlist/')).toEqual([expect.objectContaining({ account_id: editorCard.id, payment_plan: 'installment' })])
   })
 
-  test('the outlook is requested only where it is shown: unpurchased items, and a purchased one only once its detail opens', async ({ page }) => {
+  test('the outlook is requested once, as its item opens, and never for the list or for one bought in full', async ({ page }) => {
     const mock = await open(page)
-    const unpurchased = ALL.filter((i) => !i.is_purchased)
-    // Every unpurchased item's badges are drawn, so each asks once; the purchased phone asks for nothing.
-    await expect(cardOf(page, DESK).getByTestId('budget-badge')).toBeVisible()
-    await expect(cardOf(page, LAPTOP).getByTestId('budget-badge')).toBeVisible()
-    await expect(cardOf(page, CAMERA).getByTestId('budget-badge')).toBeVisible()
-    const outlookGets = (): string[] => mock.requests().filter((r) => /^GET \/wishlist\/\d+\/outlook$/.test(r))
-    expect(outlookGets().length, 'at most one outlook GET per unpurchased item').toBeLessThanOrEqual(unpurchased.length)
-    for (const i of unpurchased) expect(mock.count('GET', `/wishlist/${i.id}/outlook`), `outlook GETs for ${i.name}`).toBe(1)
-    expect(mock.count('GET', `/wishlist/${PHONE.id}/outlook`)).toBe(0)
-
-    // Listing purchased items too does not ask for theirs.
     await page.getByLabel('Show purchased').check()
     const phone = cardOf(page, PHONE)
-    await expect(phone).toBeVisible()
-    await expect(phone.getByTestId('installment-line')).toBeVisible()
-    // It still reads its monthly amount, worked out from the price and months, with no request.
-    await expect(phone.getByTestId('installment-line')).toContainText('₱3,000.00/mo × 10 months')
-    expect(mock.count('GET', `/wishlist/${PHONE.id}/outlook`)).toBe(0)
-    expect(outlookGets().length).toBeLessThanOrEqual(unpurchased.length)
+    // It reads its monthly amount, worked out from the price and months, with no request.
+    await expect(phone.getByTestId('installment-line')).toHaveText('₱3,000.00/mo × 10 months')
+    await page.waitForLoadState('networkidle')
+    const outlookGets = (): string[] => mock.requests().filter((r) => /^GET \/wishlist\/\d+\/outlook$/.test(r))
+    expect(outlookGets(), 'the list asks for none').toEqual([])
 
-    // Opening its detail asks once.
-    await phone.getByRole('button', { name: 'Show outlook' }).click()
-    await expect(phone.getByTestId('installment-outlook')).toBeVisible()
-    expect(mock.count('GET', `/wishlist/${PHONE.id}/outlook`)).toBe(1)
+    const asked: string[] = []
+    for (const item of [DESK, LAPTOP, CAMERA]) {
+      await expect((await openItem(page, item)).getByTestId('budget-badge')).toBeVisible()
+      asked.push(`GET /wishlist/${item.id}/outlook`)
+      expect(outlookGets(), `${item.name} asks for its own`).toEqual(asked)
+      await closeItem(page)
+    }
+    await expect((await openItem(page, PHONE)).getByTestId('installment-outlook')).toBeVisible()
+    asked.push(`GET /wishlist/${PHONE.id}/outlook`)
+    // A purchased item's checks compare nothing more, so it has none.
+    await expect(details(page).getByTestId('budget-badge')).toHaveCount(0)
+    await closeItem(page)
+    // Again, from what it has.
+    await expect((await openItem(page, DESK)).getByTestId('budget-badge')).toBeVisible()
+    await closeItem(page)
+    await openItem(page, BOOK)
+    await page.waitForLoadState('networkidle')
+    expect(outlookGets()).toEqual(asked)
   })
 
   test('an installment item reads the monthly amount and months in the item currency', async ({ page }) => {
@@ -267,19 +282,19 @@ test.describe('wishlist payment plan', () => {
     await expect(cardOf(page, DESK).getByTestId('installment-line')).toHaveCount(0)
   })
 
-  test('each item shows a budget badge, and an item paid by card a card badge', async ({ page }) => {
+  test('an opened item says whether it fits the budget, and one paid by card the card limit', async ({ page }) => {
     await open(page)
-    const desk = cardOf(page, DESK)
-    await expect(desk.getByTestId('budget-badge')).toHaveText('Fits your monthly budget')
-    await expect(desk.getByTestId('card-badge')).toHaveCount(0)
-
-    const laptop = cardOf(page, LAPTOP)
-    await expect(laptop.getByTestId('budget-badge')).toHaveText('Over your monthly budget')
-    await expect(laptop.getByTestId('card-badge')).toHaveText('Fits card limit')
-
-    const camera = cardOf(page, CAMERA)
-    await expect(camera.getByTestId('budget-badge')).toHaveText('Not enough data')
-    await expect(camera.getByTestId('card-badge')).toHaveText('Card limit unknown')
+    const says = async (item: WishlistItem, budget: string, card: string | null): Promise<void> => {
+      await expect(cardOf(page, item).getByTestId('budget-badge')).toHaveCount(0)
+      const opened = await openItem(page, item)
+      await expect(opened.locator('[data-fact="Budget"]').getByTestId('budget-badge')).toHaveText(budget)
+      if (card === null) await expect(opened.getByTestId('card-badge')).toHaveCount(0)
+      else await expect(opened.locator('[data-fact="Card limit"]').getByTestId('card-badge')).toHaveText(card)
+      await closeItem(page)
+    }
+    await says(DESK, 'Fits your monthly budget', null)
+    await says(LAPTOP, 'Over your monthly budget', 'Fits card limit')
+    await says(CAMERA, 'Not enough data', 'Card limit unknown')
   })
 
   test('the over-limit card badge', async ({ page }) => {
@@ -287,14 +302,13 @@ test.describe('wishlist payment plan', () => {
     await mockHousehold(page, household)
     await addRoutes(page, [...householdViewRoutes(household), ...wishlistRoutes(), apiRoute<WishlistOutlook>('GET', '/wishlist/902/outlook', over)])
     await page.goto('/allocations?tab=wishlist')
-    await expect(cardOf(page, LAPTOP).getByTestId('card-badge')).toHaveText('Over card limit')
+    await expect((await openItem(page, LAPTOP)).getByTestId('card-badge')).toHaveText('Over card limit')
   })
 
   test('the detail shows the Installment outlook month by month', async ({ page }) => {
     await open(page)
-    const laptop = cardOf(page, LAPTOP)
-    await expect(laptop.getByTestId('installment-outlook')).toHaveCount(0)
-    await laptop.getByRole('button', { name: 'Show outlook' }).click()
+    await expect(page.getByTestId('installment-outlook')).toHaveCount(0)
+    const laptop = await openItem(page, LAPTOP)
     const outlook = laptop.getByTestId('installment-outlook')
     await expect(outlook.getByRole('heading', { name: 'Installment outlook' })).toBeVisible()
     const headers = outlook.getByRole('columnheader')
@@ -318,8 +332,6 @@ test.describe('wishlist payment plan', () => {
     // Not linked to an installment entry: no note that it is already counted.
     await expect(outlook.getByTestId('outlook-linked-note')).toHaveCount(0)
     await expect(outlook).not.toContainText(LINKED_NOTE)
-    await laptop.getByRole('button', { name: 'Hide outlook' }).click()
-    await expect(laptop.getByTestId('installment-outlook')).toHaveCount(0)
   })
 
   test('a month with no figure shows a dash: this item and its net difference, or the disposable income', async ({ page }) => {
@@ -332,17 +344,16 @@ test.describe('wishlist payment plan', () => {
     await mockHousehold(page, household)
     await addRoutes(page, [...householdViewRoutes(household), ...wishlistRoutes(), apiRoute<WishlistOutlook>('GET', '/wishlist/902/outlook', gap)])
     await page.goto('/allocations?tab=wishlist')
-    const laptop = cardOf(page, LAPTOP)
-    await laptop.getByRole('button', { name: 'Show outlook' }).click()
+    const laptop = await openItem(page, LAPTOP)
     await expect(laptop.getByTestId('outlook-month-2026-04').getByRole('cell')).toHaveText(['₱1,500.00', '—', '₱4,000.00', '—'])
     await expect(laptop.getByTestId('outlook-month-2026-05').getByRole('cell')).toHaveText(['₱1,500.00', '₱5,416.67', '—', '—'])
     await expect(laptop.getByTestId('outlook-month-2026-06').getByRole('cell')).toHaveText(['₱1,500.00', '₱5,416.67', '₱4,000.00', '₱-1,416.67'])
   })
 
-  test('the Purchase plan lists installments apart from the save-up queue', async ({ page }) => {
+  test('installments are listed apart from the save-up queue', async ({ page }) => {
     await open(page)
-    const plan = page.getByTestId('purchase-plan')
-    const queue = plan.getByTestId('plan-queue')
+    const plan = page.getByTestId('wishlist-panel')
+    const queue = plan.getByTestId('plan-wants')
     await expect(queue.getByRole('listitem')).toHaveCount(1)
     await expect(queue).toContainText(DESK.name)
     await expect(queue).not.toContainText(LAPTOP.name)
@@ -359,7 +370,7 @@ test.describe('wishlist payment plan', () => {
     const mock = await open(page, {
       902: apiRoute<WishlistItem>('PUT', '/wishlist/902', { ...LAPTOP, is_purchased: true, purchased_at: '2026-03-12T09:00:00Z', installment_entry_id: 78, notice: CREATED_NOTICE }),
     })
-    await cardOf(page, LAPTOP).getByRole('button', { name: 'Mark as purchased' }).click()
+    await cardOf(page, LAPTOP).getByRole('button', { name: /^Mark purchased/ }).click()
     await expect(toastText(page)).toHaveText(CREATED_NOTICE)
     expect(mock.bodies('PUT', '/wishlist/902')).toEqual([{ is_purchased: true }])
   })
@@ -367,11 +378,11 @@ test.describe('wishlist payment plan', () => {
   test('a 409 on purchase shows the API message and the item stays unpurchased', async ({ page }) => {
     const mock = await open(page, { 903: errorRoute('PUT', '/wishlist/903', 409, NO_RATE) })
     const camera = cardOf(page, CAMERA)
-    await camera.getByRole('button', { name: 'Mark as purchased' }).click()
+    await camera.getByRole('button', { name: /^Mark purchased/ }).click()
     await expect(camera.getByRole('alert')).toHaveText(NO_RATE)
     expect(mock.count('PUT', '/wishlist/903')).toBe(1)
     // Unpurchased: still listed as to buy, not struck through, and it can be tried again.
-    await expect(camera.getByRole('button', { name: 'Mark as purchased' })).toBeVisible()
+    await expect(camera.getByRole('button', { name: /^Mark purchased/ })).toBeVisible()
     await expect(camera.getByText(CAMERA.name, { exact: true })).not.toHaveClass(/line-through/)
     await expect(page.getByTestId('toast')).toHaveCount(0)
   })
@@ -379,7 +390,7 @@ test.describe('wishlist payment plan', () => {
   test('a refused edit shows the API message in the form and keeps it open', async ({ page }) => {
     const message = 'This item\'s card installment was already created; change it in Recurring instead'
     await open(page, { 902: errorRoute('PUT', '/wishlist/902', 409, message) })
-    await cardOf(page, LAPTOP).getByRole('button', { name: 'Edit', exact: true }).click()
+    await (await openItem(page, LAPTOP)).getByRole('button', { name: 'Edit', exact: true }).click()
     const form = formOf(page)
     await form.getByRole('button', { name: 'Update', exact: true }).click()
     await expect(form.getByRole('alert')).toHaveText(message)
@@ -391,7 +402,7 @@ test.describe('wishlist payment plan', () => {
       906: apiRoute<WishlistItem>('PUT', '/wishlist/906', { ...BOOK, payment_plan: 'installment', installment_months: 12, account_id: CARD.id, installment_entry_id: 79, notice: CREATED_NOTICE }),
     })
     await page.getByLabel('Show purchased').check()
-    await cardOf(page, BOOK).getByRole('button', { name: 'Edit', exact: true }).click()
+    await (await openItem(page, BOOK)).getByRole('button', { name: 'Edit', exact: true }).click()
     const form = formOf(page)
     await form.getByRole('group', { name: 'Payment' }).getByRole('button', { name: 'Installments', exact: true }).click()
     await chooseAccount(form, 'wishlist-pay-from', CARD.name)
@@ -409,8 +420,7 @@ test.describe('wishlist payment plan', () => {
   test('a purchased item whose installment is linked: its net difference is the disposable income, with a note', async ({ page }) => {
     await open(page)
     await page.getByLabel('Show purchased').check()
-    const phone = cardOf(page, PHONE)
-    await phone.getByRole('button', { name: 'Show outlook' }).click()
+    const phone = await openItem(page, PHONE)
     const outlook = phone.getByTestId('installment-outlook')
     // STU-808: its card installment is already in the forecast, so the API does not take its payment off again; the
     // table shows the API's net difference, the disposable income itself, and says why.
@@ -426,8 +436,7 @@ test.describe('wishlist payment plan', () => {
 
     test('a 12-month outlook has two pages of six months', async ({ page }) => {
       await open(page)
-      const laptop = cardOf(page, LAPTOP)
-      await laptop.getByRole('button', { name: 'Show outlook' }).click()
+      const laptop = await openItem(page, LAPTOP)
       const outlook = laptop.getByTestId('installment-outlook')
       const pager = outlook.getByRole('navigation', { name: 'Outlook months' })
       await expect(outlook.getByTestId('outlook-pager')).toBeVisible()
@@ -455,9 +464,8 @@ test.describe('wishlist payment plan', () => {
         apiRoute<WishlistOutlook>('GET', `/wishlist/${SERVER.id}/outlook`, serverOutlook),
       ])
       await page.goto('/allocations?tab=wishlist')
-      const server = cardOf(page, SERVER)
-      await expect(server).toBeVisible({ timeout: 15_000 })
-      await server.getByRole('button', { name: 'Show outlook' }).click()
+      await expect(cardOf(page, SERVER)).toBeVisible({ timeout: 15_000 })
+      const server = await openItem(page, SERVER)
       const outlook = server.getByTestId('installment-outlook')
       const pager = outlook.getByRole('navigation', { name: 'Outlook months' })
       await expect(pager).toContainText('1–6 of 24')
@@ -476,18 +484,16 @@ test.describe('wishlist payment plan', () => {
       await expect(outlook.getByTestId(`outlook-month-${months[23]}`).getByRole('cell')).toHaveText(['₱0.00', '₱2,000.00', '₱5,500.00', '₱3,500.00'])
     })
 
-    test('hiding the outlook and showing it again opens it on page 1', async ({ page }) => {
+    test('closing the item and opening it again shows the outlook on page 1', async ({ page }) => {
       await open(page)
-      const laptop = cardOf(page, LAPTOP)
-      await laptop.getByRole('button', { name: 'Show outlook' }).click()
+      const laptop = await openItem(page, LAPTOP)
       const outlook = laptop.getByTestId('installment-outlook')
       const pager = outlook.getByRole('navigation', { name: 'Outlook months' })
       await pager.getByRole('button', { name: 'Next' }).click()
       await expect(pager).toContainText('7–12 of 12')
       await expect.poll(() => rowMonths(outlook)).toEqual(MONTHS.slice(6, 12))
-      await laptop.getByRole('button', { name: 'Hide outlook' }).click()
-      await expect(laptop.getByTestId('installment-outlook')).toHaveCount(0)
-      await laptop.getByRole('button', { name: 'Show outlook' }).click()
+      await closeItem(page)
+      await openItem(page, LAPTOP)
       await expect(pager).toContainText('1–6 of 12')
       await expect(pager.getByRole('button', { name: '1', exact: true })).toHaveAttribute('aria-current', 'page')
       await expect.poll(() => rowMonths(outlook)).toEqual(MONTHS.slice(0, 6))
@@ -497,7 +503,7 @@ test.describe('wishlist payment plan', () => {
   test('once the card installment exists, the price, currency and payment are locked', async ({ page }) => {
     await open(page)
     await page.getByLabel('Show purchased').check()
-    await cardOf(page, PHONE).getByRole('button', { name: 'Edit', exact: true }).click()
+    await (await openItem(page, PHONE)).getByRole('button', { name: 'Edit', exact: true }).click()
     const form = formOf(page)
     await expect(form.locator('input[type="number"]').first()).toBeDisabled()
     await expect(form.getByLabel('Currency')).toBeDisabled()
@@ -519,7 +525,7 @@ test.describe('wishlist payment plan', () => {
 
     test('asks first, says the installment keeps running in Recurring and links to it', async ({ page }) => {
       const { mock, phone } = await openPurchased(page)
-      await phone.getByRole('button', { name: 'Mark as not purchased' }).click()
+      await phone.getByRole('button', { name: 'Not purchased', exact: true }).click()
       await expect(dialog(page)).toBeVisible()
       await expect(page.getByTestId('confirm-dialog-title')).toHaveText('Mark as not purchased?')
       await expect(page.getByTestId('confirm-dialog-message')).toContainText('keeps running in Recurring')
@@ -533,7 +539,7 @@ test.describe('wishlist payment plan', () => {
       expect(mock.count('PUT', '/wishlist/904')).toBe(0)
 
       // The link goes to Recurring, closes the dialog and un-marks nothing.
-      await phone.getByRole('button', { name: 'Mark as not purchased' }).click()
+      await phone.getByRole('button', { name: 'Not purchased', exact: true }).click()
       await link.click()
       await expect(page).toHaveURL(/\/allocations\?tab=recurring/)
       await expect(dialog(page)).toHaveCount(0)
@@ -544,7 +550,7 @@ test.describe('wishlist payment plan', () => {
       const { mock, phone } = await openPurchased(page, {
         904: apiRoute<WishlistItem>('PUT', '/wishlist/904', { ...PHONE, is_purchased: false, purchased_at: undefined, notice: KEPT_NOTICE }),
       })
-      await phone.getByRole('button', { name: 'Mark as not purchased' }).click()
+      await phone.getByRole('button', { name: 'Not purchased', exact: true }).click()
       await page.getByTestId('confirm-dialog-confirm').click()
       await expect(dialog(page)).toHaveCount(0)
       expect(mock.bodies('PUT', '/wishlist/904')).toEqual([{ is_purchased: false }])

@@ -22,6 +22,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
 const d = require('./_dialogs.cjs')
+const { editEntry } = require('./_recurring.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -209,7 +210,7 @@ async function scenarioD(browser) {
   const cd = d.confirmDialog(page)
   let fail = null
   try {
-    await page.locator('article').filter({ has: page.getByText(entry.name, { exact: true }) }).click()
+    await editEntry(page, entry.name)
     await modalClose(page).waitFor()
     await h.waitQuiet(page)
     const form = editForm(page)

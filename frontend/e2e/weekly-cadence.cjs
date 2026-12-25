@@ -29,6 +29,7 @@ const d = require('./_dialogs.cjs')
 const { pick } = require('./_picker.cjs')
 const { expandDueCard, pressChangeDate, useDueCheck, showRow } = require('./_due_pages.cjs')
 const { addButton } = require('./_add.cjs')
+const { entryRow } = require('./_recurring.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -174,10 +175,11 @@ async function scenarioA(browser) {
     await h.check('a.stored-on-that-friday', 'B', async () =>
       (saved?.cadence === 'biweekly' && saved.next_occurrence.slice(0, 10) === friday) || `entry ${JSON.stringify(saved && [saved.cadence, saved.next_occurrence])}`)
     await h.check('a.allocations-reads-every-2-weeks-friday', 'B', async () => {
-      const card = page.locator('article').filter({ hasText: 'Cleaner' }).first()
-      await card.waitFor()
-      const text = (await card.innerText()).replace(/\s+/g, ' ')
-      return text.includes('Every 2 weeks · Friday') || `card ${JSON.stringify(text)}`
+      await entryRow(page, 'Cleaner').locator('[data-row-title]').click()
+      const details = page.getByTestId('due-details')
+      await details.waitFor()
+      const text = (await details.innerText()).replace(/\s+/g, ' ')
+      return text.includes('Every 2 weeks · Friday') || `details ${JSON.stringify(text)}`
     })
   } finally {
     await d.checkNoNativeDialogs(h, 'a', native)

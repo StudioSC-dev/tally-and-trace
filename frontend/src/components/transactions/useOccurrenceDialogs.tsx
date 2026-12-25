@@ -7,7 +7,7 @@ import { DUE_ENTRY_FORM } from '../../store/outboxForms'
 import type { MarkPaidDraft } from '../../store/outboxForms'
 import { apiErrorMessage } from '../../utils/apiError'
 import { readDueChanged } from '@tally-trace/shared'
-import type { EntryDue, RecurringAction } from '@tally-trace/shared'
+import type { EntryDue, FullBudgetEntry, RecurringAction, SharedFullBudgetEntry } from '@tally-trace/shared'
 import { ForceDateDialog } from '../ForceDateDialog'
 import type { ForceDateTarget } from '../ForceDateDialog'
 import { InstallmentReviewDialog } from '../InstallmentReviewDialog'
@@ -24,8 +24,10 @@ interface RecordTarget {
   restore?: MarkPaidRestore
   /** The refused save being edited: its form is a new one, whatever was open. */
   editOf?: string
-  /** What the due list showed for the entry (STU-993); `'read'` on Edit, which reads it again. */
+  /** What the due list showed for the entry (STU-993); `'read'` where none is shown and on Edit, which read it. */
   due?: EntryDue | 'read'
+  /** The entry, where the opener holds it. */
+  entry?: FullBudgetEntry | SharedFullBudgetEntry
   /** Opened to change the amount or the account. */
   focusAmount?: boolean
 }
@@ -37,7 +39,7 @@ interface ReviewTarget {
 
 export interface OccurrenceDialogs {
   /** Open Mark paid / Mark received / Charged / Posted for an occurrence, with what the due list showed for its entry if it is one of its rows. */
-  openRecord: (entryId: number, name: string, occurrenceDate: string, action: RecurringAction | undefined, due?: EntryDue, options?: { focusAmount?: boolean }) => void
+  openRecord: (entryId: number, name: string, occurrenceDate: string, action: RecurringAction | undefined, due?: EntryDue | 'read', options?: { focusAmount?: boolean; entry?: FullBudgetEntry | SharedFullBudgetEntry | undefined }) => void
   /** Open the Change date dialog for an occurrence. */
   openChangeDate: (entryId: number, name: string, occurrenceDate: string, effectiveDate?: string) => void
   /** Open the installment review dialog. */
@@ -76,7 +78,7 @@ export function useOccurrenceDialogs(onChanged: () => void, { background = false
 
   const openRecord = useCallback<OccurrenceDialogs['openRecord']>(
     (entryId, name, occurrenceDate, action, due, options) =>
-      setTarget({ entryId, name, occurrenceDate, action, ...(due ? { due } : {}), ...(options?.focusAmount ? { focusAmount: true } : {}) }),
+      setTarget({ entryId, name, occurrenceDate, action, ...(due ? { due } : {}), ...(options?.focusAmount ? { focusAmount: true } : {}), ...(options?.entry ? { entry: options.entry } : {}) }),
     [],
   )
   const openChangeDate = useCallback<OccurrenceDialogs['openChangeDate']>(
@@ -103,6 +105,7 @@ export function useOccurrenceDialogs(onChanged: () => void, { background = false
           background={background}
           {...(target.restore ? { restore: target.restore } : {})}
           {...(target.due ? { due: target.due } : {})}
+          {...(target.entry ? { entry: target.entry } : {})}
           {...(target.focusAmount ? { focusAmount: true } : {})}
         />
       )}

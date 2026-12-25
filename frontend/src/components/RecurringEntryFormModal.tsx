@@ -539,7 +539,7 @@ export function RecurringEntryFormModal({
         <div className="flex items-start justify-between mb-4">
           <div className="space-y-1">
             <h2 id={titleId} className="text-xl font-semibold text-ink">
-              Add recurring entry
+              {editingBudgetEntry ? 'Edit recurring entry' : 'Add recurring entry'}
             </h2>
             <p className="text-sm text-muted">
               Project upcoming income or expenses so they feed into your budgets automatically.

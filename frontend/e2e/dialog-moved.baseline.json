@@ -3697,6 +3697,132 @@
   ],
   "sent": []
  },
+ "desktop | wishlist item": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    249,
+    448,
+    403
+   ],
+   [
+    "Work laptop",
+    521,
+    274,
+    102,
+    26
+   ],
+   [
+    "Close",
+    849,
+    274,
+    70,
+    38
+   ],
+   [
+    "Mark purchased",
+    521,
+    543,
+    138,
+    38
+   ],
+   [
+    "Edit",
+    667,
+    543,
+    59,
+    38
+   ],
+   [
+    "Create savings goal",
+    734,
+    543,
+    155,
+    38
+   ],
+   [
+    "Create budget",
+    521,
+    589,
+    123,
+    38
+   ],
+   [
+    "Delete",
+    652,
+    589,
+    76,
+    38
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/wishlist/801 {\"is_purchased\":true}"
+  ]
+ },
+ "phone | wishlist item": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    193,
+    358,
+    459
+   ],
+   [
+    "Work laptop",
+    37,
+    214,
+    102,
+    26
+   ],
+   [
+    "Close",
+    283,
+    214,
+    70,
+    44
+   ],
+   [
+    "Mark purchased",
+    37,
+    483,
+    138,
+    44
+   ],
+   [
+    "Edit",
+    183,
+    483,
+    59,
+    44
+   ],
+   [
+    "Create savings goal",
+    37,
+    535,
+    155,
+    44
+   ],
+   [
+    "Create budget",
+    200,
+    535,
+    123,
+    44
+   ],
+   [
+    "Delete",
+    37,
+    587,
+    76,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/wishlist/801 {\"is_purchased\":true}"
+  ]
+ },
  "desktop | usual spending": {
   "boxes": [
    [

@@ -32,7 +32,7 @@
 //   (k) the review goes stale while its dialog is open (the entry is renamed through the
 //       API): submitting shows "This installment changed since you opened the review", the
 //       dialog refetches and shows the new name, and a second submit records the months
-//   (f) on Allocations a new installment reads "Auto-post on"; an editor's Turn off makes
+//   (f) on Allocations a new installment reads "Auto-post on"; an editor's Turn off auto-post makes
 //       it read "Auto-post off" with Review, and the job then posts nothing for it; a
 //       viewer sees no auto-post state, Review or Turn off
 //   (g) a reviewed installment with two months on closed cycles and no recorded statement:
@@ -74,6 +74,7 @@ const { expandDueCard, useDueCheck, dialogOpened, allDueRows, showRow, openDueTa
 const { gate, logRequests, readTexts, recordTexts, sleep, waitQuiet } = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
 const { statementsReady } = require('./_account_page.cjs')
+const { entryRow } = require('./_recurring.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -516,8 +517,10 @@ async function allocationsAutoPost(browser) {
   const entry = await installment(owner, card, 'Oven', 3300, today, 6)
   check('(f) a new installment is created reviewed and on', flags(await entryNow(owner, entry.id)), { reviewed: true, on: true })
 
-  const state = (page) => page.locator(`[data-testid="installment-auto-post"][data-source="budget_entry:${entry.id}"]`)
-  const stateText = (page) => state(page).locator('[data-testid="installment-auto-post-state"]')
+  const stateText = (page) => entryRow(page, 'Oven').locator('[data-testid="installment-auto-post-state"]')
+  const details = (page) => testId(page, 'due-details')
+  const openDetails = (page) => entryRow(page, 'Oven').locator('[data-row-title]').click()
+  const choices = async (page) => [await testId(page, 'due-details-auto-post-off').count(), await testId(page, 'due-details-auto-post-on').count()]
   const openAllocations = async (page) => {
     await page.goto(`${stack.webUrl}/allocations`)
     await testId(page, 'recurring-search').waitFor()
@@ -533,9 +536,9 @@ async function allocationsAutoPost(browser) {
     // without can_edit cannot show the state: the creator is the only Full viewer of an entry
     // they cannot edit, and demoting them to viewer deactivates their entries (shares.py
     // deactivate_entries), so the can_edit gate on Review and Turn off has no e2e view.
-    check('(f) viewer: the entry is listed, as a Limited card', await testId(page, 'kind-section-shared').locator('article', { hasText: 'Oven' }).count(), 1)
-    check('(f) viewer: no auto-post state, Review or Turn off',
-      [await testId(page, 'installment-auto-post').count(), await testId(page, 'installment-review').count(), await testId(page, 'installment-turn-off').count()], [0, 0, 0])
+    check('(f) viewer: the entry is listed, as a Limited card', await testId(page, 'kind-section-shared').locator('[data-testid="due-row"]', { hasText: 'Oven' }).count(), 1)
+    check('(f) viewer: no auto-post state, and nothing to open',
+      [await stateText(page).count(), await entryRow(page, 'Oven').getByRole('button').count()], [0, 0])
     await ctx.close()
   }
 
@@ -543,15 +546,16 @@ async function allocationsAutoPost(browser) {
   await uiLogin(page, editor)
   await openAllocations(page)
   check('(f) editor: the card reads "Auto-post on"', await waitText(stateText(page), 'Auto-post on'), 'Auto-post on')
-  check('(f) editor: Turn off, and no Review', [await state(page).locator('[data-testid="installment-turn-off"]').count(), await state(page).locator('[data-testid="installment-review"]').count()], [1, 0])
-  // Both buttons stopPropagation, so neither opens the card's own edit form (its close button is the probe).
+  await openDetails(page)
+  check('(f) editor: Turn off auto-post, and no way to turn it on', await choices(page), [1, 0])
   const editForm = page.getByRole('button', { name: 'Close allocation modal' })
-  await state(page).locator('[data-testid="installment-turn-off"]').click()
+  await testId(page, 'due-details-auto-post-off').click()
   await waitQuiet(page)
   check('(f) editor: the card reads "Auto-post off"', await waitText(stateText(page), 'Auto-post off'), 'Auto-post off')
-  check('(f) editor: Turn off did not open the edit form', await editForm.count(), 0)
-  check('(f) editor: Review replaces Turn off', [await state(page).locator('[data-testid="installment-turn-off"]').count(), await state(page).locator('[data-testid="installment-review"]').count()], [0, 1])
-  if (!(await openReview(page, state(page).locator('[data-testid="installment-review"]')))) return ctx.close()
+  check('(f) editor: Turn off closed the details and did not open the edit form', [await waitCount(page, details(page), 0), await editForm.count()], [0, 0])
+  await openDetails(page)
+  check('(f) editor: Turn on replaces Turn off', await choices(page), [0, 1])
+  if (!(await openReview(page, testId(page, 'due-details-auto-post-on')))) return ctx.close()
   await reviewDialog(page).getByRole('button', { name: 'Close' }).click()
   check('(f) editor: Review opened its dialog, and closing it leaves the edit form shut',
     [await waitCount(page, reviewDialog(page), 0), await editForm.count()], [0, 0])

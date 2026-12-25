@@ -7,12 +7,13 @@ import type { BudgetPeriod } from '@tally-trace/shared'
 import { actionsButton, openFromList } from './accountPage'
 import { chooseAccount } from './accountSelect'
 import { CARD_ID, DIALOGS, RIDE_ID, openCase, openPage } from './dialogs'
-import { HOUSEHOLD_NOW, household, housingLoan, limitedRecurring, withInstallmentReview, withLoan, withOnboarding } from './fixtures/household'
+import { HOUSEHOLD_NOW, household, householdWishlistRoutes, householdWishlistWithLink, housingLoan, limitedRecurring, reviewPlanEntry, withInstallmentReview, withLoan, withOnboarding } from './fixtures/household'
 import type { HouseholdData } from './fixtures/household'
 import type { DialogCase } from './dialogs'
 import { apiRoute, errorRoute, mockApi, queryRoute } from './mockApi'
 import { signedIn } from './signedIn'
-import { expandDue } from './transactions'
+import { expandDue, openDetails } from './transactions'
+import { openWish, purchase, wishRows } from './wishlist'
 import { temporaryTag } from './tagsFake'
 
 export interface Target {
@@ -78,6 +79,14 @@ const recurring = (entries: HouseholdData['entries']): HouseholdData => ({ ...ho
 const deleteOnly = (): HouseholdData['entries'][number] => {
   const bill = household.entries.find((e) => e.view === 'full' && e.name === 'Maynilad water')!
   return { ...bill, permissions: { ...bill.permissions, can_edit: false, can_delete: true } }
+}
+
+/** The wishlist, its first item with a link. */
+async function wishlist(page: Page): Promise<void> {
+  await openPage(page, '/allocations?tab=wishlist', 'Plans')
+  await mockApi(page, householdWishlistRoutes(householdWishlistWithLink))
+  await page.reload()
+  await wishRows(page).first().waitFor()
 }
 
 export const TARGETS: readonly Target[] = [
@@ -301,6 +310,43 @@ export const TARGETS: readonly Target[] = [
       await page.reload()
       await named(page, /not purchased/i).first().click()
       return page.getByTestId('confirm-dialog-link')
+    },
+  },
+  {
+    name: 'mark purchased: wishlist',
+    reach: async (page) => {
+      await wishlist(page)
+      return purchase(page)
+    },
+  },
+  {
+    name: "link: a wishlist item's own",
+    reach: async (page) => {
+      await wishlist(page)
+      return (await openWish(page, householdWishlistWithLink[0].name)).getByRole('link', { name: 'Link' })
+    },
+  },
+  {
+    name: 'what a wishlist item offers',
+    reach: async (page) => {
+      await wishlist(page)
+      return (await openWish(page, householdWishlistWithLink[0].name)).getByTestId('wishlist-details-actions').getByRole('button')
+    },
+  },
+  {
+    name: 'posted: recurring entry',
+    reach: async (page) => {
+      await openPage(page, '/allocations', 'Plans', recurring(household.entries.filter((e) => e.view === 'full' && e.name === 'Netflix Standard')))
+      await openDetails(page.getByTestId('recurring-list').getByTestId('due-row'))
+      return page.getByTestId('due-details-entry-posted-button')
+    },
+  },
+  {
+    name: 'auto-post: recurring entry',
+    reach: async (page) => {
+      await openPage(page, '/allocations', 'Plans', recurring([{ ...reviewPlanEntry, auto_post_enabled: true, installment_reviewed: true }]))
+      await openDetails(page.getByTestId('recurring-list').getByTestId('due-row'))
+      return page.getByTestId('due-details-auto-post-off')
     },
   },
   {

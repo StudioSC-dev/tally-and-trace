@@ -174,14 +174,14 @@ async function uiLogin(page, u) {
 }
 
 /** Setup: the page is open once its recurring groups render. */
-async function openAllocations(page, key = 'subscription') {
+async function openAllocations(page, key = 'subscriptions') {
   await page.goto(`${stack.webUrl}/allocations`)
   await page.locator(`[data-testid="kind-section-${key}"]`).waitFor()
 }
 
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500) }
 const section = (page, key) => page.locator(`[data-testid="kind-section-${key}"]`)
-const entryCard = (page, key, name) => section(page, key).locator('article').filter({ has: page.getByText(name, { exact: true }) })
+const entryCard = (page, key, name) => section(page, key).getByTestId('due-row').filter({ has: page.getByText(name, { exact: true }) })
 const cardLine = (page, key, cardId) => section(page, key).locator(`[data-testid="kind-credit-line"][data-card-id="${cardId}"]`)
 const lineCardIds = (page, key) =>
   section(page, key).locator('[data-testid="kind-credit-line"]').evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-card-id'))))
@@ -296,9 +296,9 @@ async function cardLines(browser) {
   await openAllocations(page)
   await checkVisible('(a) a card line shows', page.locator('[data-testid="kind-credit-line"]'))
   await settle(page)
-  check('(a) Subscriptions: lines for A, B and C in name order, none for N', await lineCardIds(page, 'subscription'), [w.A.id, w.B.id, w.C.id])
-  check('(a) Card-billed bills: lines for A and B only (C\'s bill is paused, N has none)', await lineCardIds(page, 'bill'), [w.A.id, w.B.id])
-  for (const [key, c] of [['subscription', w.A], ['subscription', w.B], ['subscription', w.C], ['bill', w.A], ['bill', w.B]]) {
+  check('(a) Subscriptions: lines for A, B and C in name order, none for N', await lineCardIds(page, 'subscriptions'), [w.A.id, w.B.id, w.C.id])
+  check('(a) Bills: lines for A and B only (C\'s bill is paused, N has none)', await lineCardIds(page, 'bills'), [w.A.id, w.B.id])
+  for (const [key, c] of [['subscriptions', w.A], ['subscriptions', w.B], ['subscriptions', w.C], ['bills', w.A], ['bills', w.B]]) {
     const credit = await cardCredit(w.owner, c.id)
     check(`(a) ${key}: ${c.name} reads the API's available_now`,
       await text(cardLine(page, key, c.id).locator('[data-testid="kind-credit-available"]')), availText(credit))
@@ -321,14 +321,14 @@ async function exceedBadge(browser) {
   await openAllocations(page)
   await checkVisible('(b) a warning row shows', page.locator('[data-testid="entry-credit-warning"]'))
   await settle(page)
-  const big = entryCard(page, 'subscription', 'Big Sub')
+  const big = entryCard(page, 'subscriptions', 'Big Sub')
   check('(b) Big Sub has one warning row', await big.locator('[data-testid="entry-credit-warning"]').count(), 1)
   const badge = big.locator('[data-testid="credit-check-badge"]')
   check('(b) it reads "Would exceed available credit"', [await text(badge), await attr(badge, 'data-status')], ['Would exceed available credit', 'at_risk'])
   const row = big.locator('[data-testid="entry-credit-warning"]')
   check('(b) it carries the API\'s occurrence date', await attr(row, 'data-occurrence'), flagged?.occurrence_date)
   check('(b) and says when', (await text(row.locator(':scope > span.text-muted')))?.startsWith(`on ${fmt(flagged?.occurrence_date ?? '')}`), true)
-  for (const [key, name] of [['subscription', 'Small Sub'], ['bill', 'Power'], ['subscription', 'No Limit Sub'], ['bill', 'Paused Bill']]) {
+  for (const [key, name] of [['subscriptions', 'Small Sub'], ['bills', 'Power'], ['subscriptions', 'No Limit Sub'], ['bills', 'Paused Bill']]) {
     check(`(b) ${name} has no warning row`, await entryCard(page, key, name).locator('[data-testid="entry-credit-warning"]').count(), 0)
   }
   await ctx.close()
@@ -342,9 +342,9 @@ async function plannedPayment(browser) {
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, w.owner)
   await openAllocations(page)
-  await checkVisible('(c) Medium Sub warns', entryCard(page, 'subscription', 'Medium Sub').locator('[data-testid="credit-check-badge"]'))
+  await checkVisible('(c) Medium Sub warns', entryCard(page, 'subscriptions', 'Medium Sub').locator('[data-testid="credit-check-badge"]'))
   check('(c) Medium Sub first reads "Would exceed available credit"',
-    await text(entryCard(page, 'subscription', 'Medium Sub').locator('[data-testid="credit-check-badge"]')), 'Would exceed available credit')
+    await text(entryCard(page, 'subscriptions', 'Medium Sub').locator('[data-testid="credit-check-badge"]')), 'Would exceed available credit')
 
   const before = await cardCredit(w.owner, w.C.id)
   const check0 = before.checks.find((c) => c.source === 'budget_entry' && c.source_id === w.e.mediumSub.id)
@@ -359,12 +359,12 @@ async function plannedPayment(browser) {
   const covered = after.checks.find((c) => c.source === 'budget_entry' && c.source_id === w.e.mediumSub.id)
   check('(c) the API says Medium Sub relies on the payment', [covered?.status, covered?.relies_on_planned], ['ok_with_planned', planned])
   await openAllocations(page)
-  await checkVisible('(c) the OK badge shows', entryCard(page, 'subscription', 'Medium Sub').locator('[data-status="ok_with_planned"]'))
-  const badge = entryCard(page, 'subscription', 'Medium Sub').locator('[data-testid="credit-check-badge"]')
+  await checkVisible('(c) the OK badge shows', entryCard(page, 'subscriptions', 'Medium Sub').locator('[data-status="ok_with_planned"]'))
+  const badge = entryCard(page, 'subscriptions', 'Medium Sub').locator('[data-testid="credit-check-badge"]')
   check('(c) the badge reads OK with planned payment by the date', [await text(badge), await attr(badge, 'data-status')],
     [`OK with planned payment by ${fmt(planned)}`, 'ok_with_planned'])
   check('(c) Card C\'s line carries the planned figure',
-    await text(section(page, 'subscription').locator(`[data-testid="kind-credit-with-planned"][data-card-id="${w.C.id}"]`)),
+    await text(section(page, 'subscriptions').locator(`[data-testid="kind-credit-with-planned"][data-card-id="${w.C.id}"]`)),
     `${peso(after.available_with_planned)} with planned payment by ${fmt(planned)}`)
   await ctx.close()
 }
@@ -382,9 +382,9 @@ async function parity(browser) {
   await checkVisible('(d) a warning row shows', page.locator('[data-testid="entry-credit-warning"]'))
   await settle(page)
   const entries = [
-    ['subscription', 'Small Sub', w.e.smallSub, w.A], ['subscription', 'Big Sub', w.e.bigSub, w.B],
-    ['subscription', 'Medium Sub', w.e.mediumSub, w.C], ['subscription', 'No Limit Sub', w.e.noLimit, w.N],
-    ['bill', 'Power', w.e.power, w.A], ['bill', 'Capped Bill', w.e.cappedBill, w.B], ['bill', 'Paused Bill', w.e.pausedBill, w.C],
+    ['subscriptions', 'Small Sub', w.e.smallSub, w.A], ['subscriptions', 'Big Sub', w.e.bigSub, w.B],
+    ['subscriptions', 'Medium Sub', w.e.mediumSub, w.C], ['subscriptions', 'No Limit Sub', w.e.noLimit, w.N],
+    ['bills', 'Power', w.e.power, w.A], ['bills', 'Capped Bill', w.e.cappedBill, w.B], ['bills', 'Paused Bill', w.e.pausedBill, w.C],
   ]
   for (const [key, name, entry, c] of entries) {
     check(`(d) ${name}: the badge matches the rule`, await renderedWarning(page, key, name), expectedWarning(checksOf(c.id), entry.id))
@@ -392,7 +392,7 @@ async function parity(browser) {
   const capped = checksOf(w.B.id).filter((c) => c.source === 'budget_entry' && c.source_id === w.e.cappedBill.id)
   check('(d) the API lists exactly two Capped Bill checks, both at_risk', capped.map((c) => c.status), ['at_risk', 'at_risk'])
   check('(d) Capped Bill reads its first date and one more warning',
-    (await renderedWarning(page, 'bill', 'Capped Bill'))?.note, `on ${fmt(addDays(w.today, 9))} · 1 more warning in the next 30 days`)
+    (await renderedWarning(page, 'bills', 'Capped Bill'))?.note, `on ${fmt(addDays(w.today, 9))} · 1 more warning in the next 30 days`)
   await ctx.close()
 }
 
@@ -449,11 +449,11 @@ async function whoSees(browser) {
     await page.goto(`${stack.webUrl}/allocations`)
     await Promise.all(responses)
     await page.waitForTimeout(800) // the held request keeps the network from idling
-    await checkVisible(`(e) ${who}: the Subscriptions section renders`, section(page, 'subscription'))
+    await checkVisible(`(e) ${who}: the Subscriptions section renders`, section(page, 'subscriptions'))
     if (who !== 'editor') {
-      const bigSub = (key) => section(page, key).locator('[data-row-kind="limited-entry"]').filter({ has: page.getByText('Big Sub', { exact: true }) })
+      const bigSub = (key) => section(page, key).locator('[data-testid="due-row"][data-view="limited"]').filter({ has: page.getByText('Big Sub', { exact: true }) })
       check(`(e) ${who}: exactly one Big Sub renders under Shared with you`, await bigSub('shared').count(), 1)
-      check(`(e) ${who}: and none under Subscriptions`, await bigSub('subscription').count(), 0)
+      check(`(e) ${who}: and none under Subscriptions`, await bigSub('subscriptions').count(), 0)
     }
     check(`(e) ${who}: during the hold, no credit element`, await countOf(page, CREDIT_IDS), [0, 0, 0, 0, 0, 0])
     const failed = creditResponse(page, 500)
@@ -472,14 +472,14 @@ async function whoSees(browser) {
   const hold = await holdCredit(page)
   await uiLogin(page, admin)
   await openAllocations(page)
-  await checkVisible('(e) admin: during the hold the placeholder shows', section(page, 'subscription').locator('[data-testid="kind-credit-loading"]'))
+  await checkVisible('(e) admin: during the hold the placeholder shows', section(page, 'subscriptions').locator('[data-testid="kind-credit-loading"]'))
   const passed = creditResponse(page, 200)
   hold.release('pass')
   await passed('(e) admin')
-  await checkVisible('(e) admin: Card B\'s line shows', cardLine(page, 'subscription', w.B.id))
+  await checkVisible('(e) admin: Card B\'s line shows', cardLine(page, 'subscriptions', w.B.id))
   const own = await cardCredit(admin, w.B.id)
   check('(e) admin: Card B\'s line equals the admin\'s own API figure',
-    await text(cardLine(page, 'subscription', w.B.id).locator('[data-testid="kind-credit-available"]')), own && availText(own))
+    await text(cardLine(page, 'subscriptions', w.B.id).locator('[data-testid="kind-credit-available"]')), own && availText(own))
   await ctx.close()
 }
 
@@ -499,13 +499,13 @@ async function loadingAndErrors(browser) {
     await checkVisible('(f1) during the hold the placeholder shows', page.locator('[data-testid="kind-credit-loading"]'))
     check('(f1) during the hold there is no line and no warning row',
       [await page.locator('[data-testid="kind-credit-line"]').count(), await page.locator('[data-testid="entry-credit-warning"]').count()], [0, 0])
-    check('(f1) and no zero figure', (await text(section(page, 'subscription')))?.includes('₱0.00'), false)
+    check('(f1) and no zero figure', (await text(section(page, 'subscriptions')))?.includes('₱0.00'), false)
     const passed = creditResponse(page, 200)
     hold.release('pass')
     await passed('(f1)')
-    await checkVisible('(f1) Card A\'s line shows', cardLine(page, 'subscription', w.A.id))
+    await checkVisible('(f1) Card A\'s line shows', cardLine(page, 'subscriptions', w.A.id))
     check('(f1) Card A\'s line equals the API figure',
-      await text(cardLine(page, 'subscription', w.A.id).locator('[data-testid="kind-credit-available"]')), availText(credit))
+      await text(cardLine(page, 'subscriptions', w.A.id).locator('[data-testid="kind-credit-available"]')), availText(credit))
     await ctx.close()
   }
 
@@ -527,10 +527,10 @@ async function loadingAndErrors(browser) {
     const retried = creditResponse(page, 200)
     await page.locator('[data-testid="kind-credit-error"]').first().getByRole('button', { name: 'Retry' }).click({ timeout: 3000 }).catch(() => {})
     await retried('(f2) Retry')
-    await checkVisible('(f2) after Retry Card A\'s line shows', cardLine(page, 'subscription', w.A.id))
+    await checkVisible('(f2) after Retry Card A\'s line shows', cardLine(page, 'subscriptions', w.A.id))
     check('(f2) and equals the API figure',
-      await text(cardLine(page, 'subscription', w.A.id).locator('[data-testid="kind-credit-available"]')), availText(credit))
-    check('(f2) and Big Sub\'s badge is there', await entryCard(page, 'subscription', 'Big Sub').locator('[data-status="at_risk"]').count(), 1)
+      await text(cardLine(page, 'subscriptions', w.A.id).locator('[data-testid="kind-credit-available"]')), availText(credit))
+    check('(f2) and Big Sub\'s badge is there', await entryCard(page, 'subscriptions', 'Big Sub').locator('[data-status="at_risk"]').count(), 1)
 
     // 3. The next fetch fails, with figures on screen.
     await page.route('**/cards/credit', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }))
@@ -543,8 +543,8 @@ async function loadingAndErrors(browser) {
     await stale('(f3)')
     await checkVisible('(f3) the stale-data error shows', page.locator('[data-testid="kind-credit-error"]'))
     check('(f3) Card A\'s line still shows the earlier figure',
-      await text(cardLine(page, 'subscription', w.A.id).locator('[data-testid="kind-credit-available"]')), availText(credit))
-    check('(f3) Big Sub\'s badge is still there', await entryCard(page, 'subscription', 'Big Sub').locator('[data-status="at_risk"]').count(), 1)
+      await text(cardLine(page, 'subscriptions', w.A.id).locator('[data-testid="kind-credit-available"]')), availText(credit))
+    check('(f3) Big Sub\'s badge is still there', await entryCard(page, 'subscriptions', 'Big Sub').locator('[data-status="at_risk"]').count(), 1)
     const err = page.locator('[data-testid="kind-credit-error"]').first()
     check('(f3) the error reads as a refresh failure', await text(err.locator('p')), "Couldn't refresh available credit. These figures may be out of date.")
     check('(f3) with a Retry button', await err.getByRole('button', { name: 'Retry' }).count(), 1)
@@ -557,7 +557,7 @@ async function loadingAndErrors(browser) {
     await retry2('(f3) Retry')
     await settle(page)
     check('(f3) after Retry the error is gone', await page.locator('[data-testid="kind-credit-error"]').count(), 0)
-    check('(f3) and the line stays', await cardLine(page, 'subscription', w.A.id).count(), 1)
+    check('(f3) and the line stays', await cardLine(page, 'subscriptions', w.A.id).count(), 1)
     await ctx.close()
   }
 }
@@ -581,17 +581,17 @@ async function freshFetch(browser) {
   await page.waitForURL((url) => url.pathname === '/allocations')
   await sent('(g) after the click')
   check('(g) one request was made after the click, with no reload', counter.n >= 1, true)
-  await checkVisible('(g) during the refetch Card A\'s line shows the cached figure', cardLine(page, 'subscription', w.A.id))
-  check('(g) it reads the cached figure', await text(cardLine(page, 'subscription', w.A.id).locator('[data-testid="kind-credit-available"]')), availText(credit))
+  await checkVisible('(g) during the refetch Card A\'s line shows the cached figure', cardLine(page, 'subscriptions', w.A.id))
+  check('(g) it reads the cached figure', await text(cardLine(page, 'subscriptions', w.A.id).locator('[data-testid="kind-credit-available"]')), availText(credit))
   check('(g) and there is no placeholder', await page.locator('[data-testid="kind-credit-loading"]').count(), 0)
   const passed = creditResponse(page, 200)
   hold.release('pass')
   await passed('(g)')
   // The response is in; wait for the line itself rather than for the network to idle.
-  await checkVisible('(g) the line is still shown after the response', cardLine(page, 'subscription', w.A.id))
+  await checkVisible('(g) the line is still shown after the response', cardLine(page, 'subscriptions', w.A.id))
   await page.waitForTimeout(500)
   check('(g) after the response the line equals the API figure',
-    await text(cardLine(page, 'subscription', w.A.id).locator('[data-testid="kind-credit-available"]')), availText(await cardCredit(w.owner, w.A.id)))
+    await text(cardLine(page, 'subscriptions', w.A.id).locator('[data-testid="kind-credit-available"]')), availText(await cardCredit(w.owner, w.A.id)))
   await ctx.close()
 }
 
@@ -638,12 +638,12 @@ async function mockedStatuses(browser) {
   })
   await uiLogin(page, w.owner)
   await openAllocations(page)
-  await checkVisible('(i) a card line shows', cardLine(page, 'subscription', w.A.id))
+  await checkVisible('(i) a card line shows', cardLine(page, 'subscriptions', w.A.id))
   await settle(page)
-  check('(i) Card A reads "at most"', await text(cardLine(page, 'subscription', w.A.id).locator('[data-testid="kind-credit-available"]')), `at most ${peso(real.available_now)}`)
-  const small = entryCard(page, 'subscription', 'Small Sub').locator('[data-testid="credit-check-badge"]')
+  check('(i) Card A reads "at most"', await text(cardLine(page, 'subscriptions', w.A.id).locator('[data-testid="kind-credit-available"]')), `at most ${peso(real.available_now)}`)
+  const small = entryCard(page, 'subscriptions', 'Small Sub').locator('[data-testid="credit-check-badge"]')
   check('(i) Small Sub reads "No exchange rate: not checked"', [await text(small), await attr(small, 'data-status')], ['No exchange rate: not checked', 'unchecked'])
-  const power = entryCard(page, 'bill', 'Power').locator('[data-testid="credit-check-badge"]')
+  const power = entryCard(page, 'bills', 'Power').locator('[data-testid="credit-check-badge"]')
   check('(i) Power reads "Credit check incomplete"', [await text(power), await attr(power, 'data-status')], ['Credit check incomplete', 'incomplete'])
   await ctx.close()
 }

@@ -318,6 +318,9 @@ const cornersOf = (page: Page): Promise<Corners> =>
         const sheet = el.parentElement
         const [top, bottom] = [sheet?.firstElementChild === el ? '11px' : '0px', sheet?.lastElementChild === el ? '11px' : '0px']
         check('row', el, got, `${top} ${top} ${bottom} ${bottom}`)
+      } else if (is('[data-testid="due-row"]')) {
+        // Plans' rows are divided by rules inside their panel and have no fill, so they have no corner.
+        check('row', el, got, all('0px'))
       } else if (is('.swatch, .rounded-full')) {
         check('round', el, got, all('9999px'))
         // A circle, a thin bar, or a switch: nothing else is round.
@@ -397,8 +400,8 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
     })
   })
 
-/** How many panels each page shows on its background, at the least, so a check that finds too few fails. */
-const PANELS: Record<string, number> = { home: 6, accounts: 5, 'one account': 9, transactions: 2, allocations: 4, budgets: 5, forecast: 3, settings: 5, household: 3 }
+/** How many panels each page shows on its background, at the least, so a check that finds too few fails. Recurring has two: what is due, and every entry. */
+const PANELS: Record<string, number> = { home: 6, accounts: 5, 'one account': 9, transactions: 2, allocations: 2, budgets: 5, forecast: 3, settings: 5, household: 3 }
 
 for (const p of [...PAGES, { name: 'household', url: '/household', title: 'Accounts' }]) {
   test(`shadows only where named: ${p.name}`, async ({ page }) => {

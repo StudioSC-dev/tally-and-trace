@@ -8,6 +8,7 @@ import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
 import { signedIn } from './support/signedIn'
+import { openWish } from './support/wishlist'
 
 // STU-778 in the browser: the savings form leads with its tracking mode, shows only the account field that mode
 // needs, has no "Current amount" input, and says what a savings figure leaves out. The API is faked, so no stack is
@@ -402,7 +403,7 @@ test.describe('savings form tracking mode (STU-778)', () => {
     }
     await mockApi(page, householdWishlistRoutes([euroItem]))
     await page.getByRole('button', { name: 'Wishlist', exact: true }).click()
-    await page.getByRole('button', { name: 'Savings target' }).click()
+    await (await openWish(page, 'Euro bike')).getByRole('button', { name: 'Create savings goal', exact: true }).click()
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: /^Create / }) })
     const currency = form.getByLabel('Currency', { exact: true })
     await expect(currency).toHaveValue('EUR')

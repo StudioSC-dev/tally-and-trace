@@ -25,7 +25,7 @@ import { addRoutes, apiRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import type { CardStatements } from '@tally-trace/shared'
 import { shot } from './support/shot'
-import { expandDue, filterDue } from './support/transactions'
+import { expandDue, filterDue, entryRows } from './support/transactions'
 import { switchTheme } from './support/avatarMenu'
 
 /** The one negative format: a minus sign, the peso sign, grouped digits and two decimals. */
@@ -87,7 +87,7 @@ const SURFACES: readonly {
   { name: 'dashboard', url: '/', ready: (page) => page.getByTestId('period-net-flow') },
   { name: 'dashboard in dollars', url: '/', ready: (page) => page.getByTestId('period-net-flow'), dollars: true },
   { name: 'transactions', url: '/transactions', ready: (page) => page.locator('article[data-transaction-id]').first() },
-  { name: 'allocations recurring', url: '/allocations', ready: (page) => page.locator('main article').first() },
+  { name: 'allocations recurring', url: '/allocations', ready: (page) => entryRows(page).first() },
   { name: 'allocations budgets', url: '/allocations?tab=budgets', ready: (page) => page.locator('main').getByText('Transport', { exact: true }).first() },
   { name: 'accounts', url: '/accounts', ready: (page) => page.locator('main').getByText('HSBC Red Mastercard').first() },
   {
