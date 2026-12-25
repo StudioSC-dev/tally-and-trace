@@ -52,8 +52,8 @@ export interface Motion {
   /** `transition:<property>`, `animation:<name>` or `move` (an `element.animate` call). */
   what: string
   ms: number
-  /** The part it is on, of those that may move: a fill, a switch's knob, the account box and the page that comes with it, a button that says "Saved", a toast's check, a toast, the entry form, an icon that changes or Forecast's chart. */
-  piece: 'fill' | 'knob' | 'account' | 'button' | 'check' | 'toast' | 'form' | 'icon' | 'chart' | null
+  /** The part it is on, of those that may move: a fill, a switch's knob and track, the account box and the page that comes with it, a button that says "Saved", a toast's check, a toast, the entry form, an icon that changes or Forecast's chart. */
+  piece: 'fill' | 'knob' | 'track' | 'account' | 'button' | 'check' | 'toast' | 'form' | 'icon' | 'chart' | null
   /** Whether it is inside what the action says must stay still. */
   still: boolean
 }
@@ -66,6 +66,7 @@ export async function recordMotion(page: Page): Promise<void> {
     const parts: Record<NonNullable<Motion['piece']>, string> = {
       fill: '.seg-pill',
       knob: '.switch-track > *',
+      track: '.switch-track',
       account: '[data-account-move] *, [data-route-root], [data-route-root] :is([data-part], [data-account-mark], [data-card-network])',
       // Before the form, which has two such buttons in it.
       button: '.button[data-saved]',
@@ -126,6 +127,8 @@ function approved({ what, ms, piece }: Motion): boolean {
   if (piece === 'fill' && what === 'transition:translate') return ms === FILL
   if (what === 'move') return piece !== null && MOVES[piece]?.includes(ms) === true
   if (piece === 'fill' || piece === 'knob') return ms <= DUR_BASE
+  // The line inside a switch that is on.
+  if (piece === 'track' && what === 'transition:box-shadow') return ms <= DUR_BASE
   return what === 'animation:spin'
 }
 
