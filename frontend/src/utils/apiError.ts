@@ -1,5 +1,9 @@
-/** The API's reason for a refused request (a string or a validation list), or ''. */
+import { readDueChanged } from '@tally-trace/shared'
+
+/** The API's reason for a refused request (a string, a validation list, or what is owed having changed), or ''. */
 export const apiErrorMessage = (error: unknown): string => {
+  const changed = readDueChanged(error)
+  if (changed) return changed.message
   const detail = (error as { data?: { detail?: unknown } } | undefined)?.data?.detail
   return typeof detail === 'string'
     ? detail

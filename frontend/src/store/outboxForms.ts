@@ -94,6 +94,8 @@ export interface MarkPaidDraft {
   make_entry_account?: boolean
   /** The currency the typed amount was in, so a restore never carries it to another currency. */
   charge_currency?: CurrencyCode
+  /** Whether it was sent with what the form showed (STU-993): then it is never sent again without. */
+  checked?: boolean
 }
 
 /** What a card payment was sent with: Edit on a refusal reopens Pay with it. */
@@ -104,12 +106,17 @@ export interface CardPayDraft {
   paymentDate: string
   /** The amount sent, in the payer's currency, when it differs from the card's (`amount` is then the card's). */
   sent?: string
+  /** Whether the amount was the full one: it then follows what is owed (STU-993). */
+  full?: boolean
+  /** Whether it was sent with its row's marker (STU-993): then it is never sent again without. */
+  checked?: boolean
 }
 
 /**
  * Queues a Due-card POST (Mark paid, Post all due, Pay card): sent with its own client id as the
  * idempotency key, so Retry after an unknown outcome cannot record it twice. `draft` is the
- * dialog's input, for Edit after a refusal.
+ * dialog's input, for Edit after a refusal. `onlyAdvances`: the form said the occurrence is already
+ * recorded, so an answer that says the same is no news.
  */
 export function dueAction(
   form: typeof DUE_ENTRY_FORM | typeof CARD_PAY_FORM,
@@ -119,6 +126,7 @@ export function dueAction(
   url: string,
   draft: MarkPaidDraft | CardPayDraft,
   body?: unknown,
+  { onlyAdvances = false }: Pick<OutboxEntry, 'onlyAdvances'> = {},
 ): NewOutboxEntry {
   const clientId = newOutboxId()
   return {
@@ -132,6 +140,7 @@ export function dueAction(
     request: body === undefined ? { method: 'POST', url } : { method: 'POST', url, body },
     idempotencyKey: clientId,
     tags: DUE_TAGS,
+    ...(onlyAdvances ? { onlyAdvances } : {}),
   }
 }
 

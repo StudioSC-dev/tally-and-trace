@@ -3,12 +3,18 @@
 // keys as `backend/app/core/idempotency.py` does and refuses as `backend/app/services/due_confirmation.py` does. Every
 // figure is made up.
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import type { DashboardDue, PostDueInstallmentsResult } from '@tally-trace/shared'
-import { household, householdDialogRoutes, householdSaveRoutes, mockHousehold, withInstallmentReview, withNothingDue } from './support/fixtures/household'
+import { household, housingLoan, householdDialogRoutes, householdSaveRoutes, mockHousehold, withInstallmentReview, withNothingDue } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
+import { endMoves } from './support/add'
 import { addRoutes, apiRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
+import { moved, recordMotion } from './support/pageRules'
+import { DUE_CHANGED, entryOf, heldOf, payServer, TODAY } from './support/payments'
+import type { Debt, PayServer } from './support/payments'
+import { REFUSED, saveToast } from './support/saves'
+import type { Try } from './support/saves'
 import { DUE_URL, expandDue } from './support/transactions'
 
 test.use({ locale: 'en-US' })
@@ -76,4 +82,844 @@ test('due installments', async ({ page }) => {
   await expect.poll(posts).toBe(3)
   await quiet()
   expect(posts()).toBe(3)
+})
+
+// ─── The forms ──────────────────────────────────────────────────────────────────────────────────
+
+const CARD = 15
+const CARD_NAME = 'HSBC Red Mastercard'
+const LOAN = housingLoan.id
+type DueTabName = 'due' | 'not-posted' | 'upcoming' | 'subscriptions' | 'installments'
+
+const markPaid = (page: Page): Locator => page.getByTestId('mark-paid-dialog')
+const cardPay = (page: Page): Locator => page.getByTestId('card-pay-dialog')
+const confirmed = (page: Page): Locator => page.getByTestId('mark-paid-confirms')
+const owedNow = (page: Page): Locator => page.getByTestId('owed-now')
+const owedItems = (page: Page): Locator => page.getByTestId('owed-now-item')
+const submit = (page: Page): Locator => page.getByTestId('mark-paid-submit')
+const dueRow = (page: Page, tab: DueTabName, name: string): Locator => page.getByTestId(`due-panel-${tab}`).getByTestId('due-row').filter({ hasText: name })
+
+/** Opens Plans with the due list on `tab`, once its reads are in. */
+async function openDue(page: Page, tab: DueTabName = 'due'): Promise<void> {
+  await page.goto(DUE_URL)
+  await expandDue(page)
+  await page.getByTestId(`due-tab-${tab}`).click()
+  await expect(page.getByTestId(`due-panel-${tab}`)).toBeVisible()
+  await page.waitForLoadState('networkidle')
+}
+/** Presses a row's record button; its form is there and read. */
+async function openRecord(page: Page, tab: DueTabName, name: string, button = 'due-mark-paid'): Promise<void> {
+  await dueRow(page, tab, name).getByTestId(button).click()
+  await expect(page.getByTestId('mark-paid-date')).toBeVisible()
+}
+async function openPay(page: Page): Promise<void> {
+  await dueRow(page, 'due', CARD_NAME).getByTestId('due-pay').click()
+  await expect(page.getByTestId('card-pay-amount')).toBeVisible()
+}
+const failed = (page: Page): Locator => saveToast(page).filter({ hasText: 'Not saved' })
+/** Presses Edit in the failed payment's message. */
+const editFailed = (page: Page): Promise<void> => failed(page).getByTestId('save-toast-edit').click()
+
+/** Every try's body, and that its key is there and new. */
+const bodies = (server: PayServer): Record<string, unknown>[] => server.tries.map((t: Try) => t.body as Record<string, unknown>)
+const keys = (server: PayServer): (string | undefined)[] => server.tries.map((t) => t.key)
+
+const statement = (over: Partial<Debt> = {}): Debt => ({
+  accountId: CARD,
+  name: CARD_NAME,
+  source: 'statement',
+  marker: 'card-1',
+  items: [{ due_date: '2026-03-13', amount: 4200 }],
+  ...over,
+})
+const loan = (over: Partial<Debt> = {}): Debt => ({
+  accountId: LOAN,
+  name: housingLoan.name,
+  source: 'loan',
+  marker: 'loan-1',
+  items: [{ due_date: '2026-03-15', amount: 9850 }],
+  ...over,
+})
+// ─── AC4 ────────────────────────────────────────────────────────────────────────────────────────
+
+const BILL = { name: 'Internet', amount: 1500, day: '2026-03-10' }
+const SHOWN = 'Due Mar 10, ₱1,500.00'
+const bill = (over = {}) => entryOf(BILL.name, BILL.amount, BILL.day, { kind: 'bill', account_id: CARD, ...over })
+const wire = (day: string): string => `${day}T00:00:00Z`
+
+/** One payment: how its form is opened, what it shows, and the exact body it sends. */
+interface Payment {
+  name: string
+  books: () => Parameters<typeof payServer>[1]
+  open: (page: Page) => Promise<void>
+  /** The line the form shows for what it confirms; null when it shows none. */
+  line: string | null
+  press: (page: Page) => Promise<void>
+  body: Record<string, unknown>
+  recorded: { what: string; amount: number }[]
+  /** The form waits for its answer instead of closing at once. */
+  stays?: boolean
+}
+
+const pressSubmit = (page: Page): Promise<void> => submit(page).click()
+const loanEntry = (day = BILL.day) => entryOf('Home loan payment', 9850, day, { transfer_to_account_id: LOAN, kind: null })
+const cardEntry = () => entryOf('Card autopay', 2000, BILL.day, { transfer_to_account_id: CARD, kind: null })
+const loanBooks = (debt = loan()) => () => ({ accounts: [housingLoan], held: [], debts: [debt], entries: [{ entry: loanEntry(), days: [{ day: BILL.day }, { day: '2026-04-10' }] }] })
+const billBooks = (over = {}) => () => ({ held: [], debts: [], entries: [{ entry: bill(over), days: [{ day: BILL.day }, { day: '2026-04-10' }] }] })
+/** Opens the entry's own row under "All recurring entries". */
+const openEntry = async (page: Page, name: string, button = 'entry-mark-paid-button'): Promise<void> => {
+  await page.goto(DUE_URL)
+  const row = page.locator('article[data-testid="row"]').filter({ hasText: name })
+  await row.getByTestId(button).click()
+  await expect(page.getByTestId('mark-paid-date')).toBeVisible()
+}
+const openScheduled = async (page: Page, name: string, button = 'Mark paid'): Promise<void> => {
+  await page.goto('/transactions?view=scheduled')
+  await page.getByTestId('due-row').filter({ hasText: name }).getByRole('button', { name: button, exact: true }).click()
+  await expect(page.getByTestId('mark-paid-date')).toBeVisible()
+}
+const later = (e: ReturnType<typeof entryOf>, day = '2026-03-20') => ({ entry: { ...e, next_occurrence: `${day}T00:00:00` }, days: [{ day }] })
+
+const PAYMENTS: Payment[] = [
+  {
+    name: 'a bill',
+    books: billBooks(),
+    open: async (page) => (await openDue(page), await openRecord(page, 'due', BILL.name, 'due-posted')),
+    line: SHOWN,
+    press: pressSubmit,
+    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), amount: 1500, confirmed_due_date: BILL.day, confirmed_amount: 1500 },
+    recorded: [{ what: BILL.name, amount: 1500 }],
+  },
+  {
+    name: 'a bill typed at another amount',
+    books: billBooks(),
+    open: async (page) => (await openDue(page), await openRecord(page, 'due', BILL.name, 'due-posted'), await page.getByTestId('mark-paid-amount').fill('1622.40')),
+    line: SHOWN,
+    press: pressSubmit,
+    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), amount: 1622.4, confirmed_due_date: BILL.day, confirmed_amount: 1500 },
+    recorded: [{ what: BILL.name, amount: 1622.4 }],
+  },
+  {
+    name: 'a bill in another currency',
+    books: billBooks({ currency: 'USD', amount: 25 }),
+    open: async (page) => (await openDue(page), await openRecord(page, 'due', BILL.name, 'due-posted'), await page.getByTestId('mark-paid-amount').fill('1450')),
+    line: 'Due Mar 10, $25.00',
+    press: pressSubmit,
+    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), amount: 1450, confirmed_due_date: BILL.day, confirmed_amount: 25 },
+    recorded: [{ what: BILL.name, amount: 1450 }],
+  },
+  {
+    name: 'an occurrence with a moved date',
+    books: () => ({ held: [], debts: [], entries: [{ entry: entryOf('Gym', 800, '2026-03-20'), days: [{ day: '2026-03-20', due: '2026-03-25' }] }] }),
+    open: async (page) => (await openDue(page, 'upcoming'), await openRecord(page, 'upcoming', 'Gym', 'upcoming-mark-paid')),
+    line: 'Due Mar 25, ₱800.00',
+    press: pressSubmit,
+    body: { occurrence_date: wire('2026-03-20'), transaction_date: wire('2026-03-25'), confirmed_due_date: '2026-03-25', confirmed_amount: 800 },
+    recorded: [{ what: 'Gym', amount: 800 }],
+  },
+  {
+    name: 'income',
+    books: () => ({ held: [], debts: [], entries: [later(entryOf('Side gig', 5000, '2026-03-20', { entry_type: 'income', kind: null }))] }),
+    open: async (page) => (await openDue(page, 'upcoming'), await openRecord(page, 'upcoming', 'Side gig', 'upcoming-mark-received')),
+    line: 'Due Mar 20, ₱5,000.00',
+    press: pressSubmit,
+    body: { occurrence_date: wire('2026-03-20'), transaction_date: wire(TODAY), amount: 5000, confirmed_due_date: '2026-03-20', confirmed_amount: 5000 },
+    recorded: [{ what: 'Side gig', amount: 5000 }],
+  },
+  {
+    name: 'Posted on a card',
+    books: () => ({ held: [], debts: [], entries: [later(entryOf('Music', 239, '2026-03-20', { account_id: CARD, kind: 'subscription' }))] }),
+    open: async (page) => (await openDue(page, 'subscriptions'), await openRecord(page, 'subscriptions', 'Music', 'upcoming-posted')),
+    line: 'Due Mar 20, ₱239.00',
+    press: pressSubmit,
+    body: { occurrence_date: wire('2026-03-20'), transaction_date: wire(TODAY), confirmed_due_date: '2026-03-20', confirmed_amount: 239 },
+    recorded: [{ what: 'Music', amount: 239 }],
+  },
+  {
+    name: 'Charged on a card, nothing new',
+    books: () => ({ held: [], debts: [], entries: [later(entryOf('Music', 239, '2026-03-20', { account_id: CARD, kind: 'subscription' }))] }),
+    open: async (page) => (await openDue(page, 'subscriptions'), await openRecord(page, 'subscriptions', 'Music', 'upcoming-charged')),
+    line: 'Due Mar 20, ₱239.00',
+    press: (page) => page.getByTestId('mark-paid-charged').click(),
+    body: { occurrence_date: wire('2026-03-20'), transaction_date: wire(TODAY), is_posted: false },
+    recorded: [{ what: 'Music, charged', amount: 239 }],
+  },
+  {
+    name: 'an entry that pays a loan',
+    books: loanBooks(),
+    open: async (page) => (await openDue(page), await openRecord(page, 'due', 'Home loan payment')),
+    line: 'Due Mar 10, ₱9,850.00',
+    press: pressSubmit,
+    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), confirmed_due_date: BILL.day, confirmed_amount: 9850, due_marker: 'loan-1' },
+    recorded: [{ what: 'Home loan payment', amount: 9850 }],
+  },
+  {
+    name: 'an entry that pays a card',
+    books: () => ({ held: [], debts: [statement()], entries: [{ entry: cardEntry(), days: [{ day: BILL.day }] }] }),
+    open: async (page) => (await openDue(page), await openRecord(page, 'due', 'Card autopay')),
+    line: 'Due Mar 10, ₱2,000.00',
+    press: pressSubmit,
+    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), confirmed_due_date: BILL.day, confirmed_amount: 2000, due_marker: 'card-1' },
+    recorded: [{ what: 'Card autopay', amount: 2000 }],
+  },
+  {
+    name: 'an entry that pays a loan the list has no marker for',
+    books: loanBooks(loan({ marker: null })),
+    open: async (page) => (await openDue(page), await openRecord(page, 'due', 'Home loan payment')),
+    line: null,
+    press: pressSubmit,
+    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day) },
+    recorded: [{ what: 'Home loan payment', amount: 9850 }],
+  },
+  {
+    name: 'an occurrence recorded already',
+    books: () => ({ held: [], debts: [], entries: [{ entry: entryOf('Gym', 800, BILL.day), days: [{ day: BILL.day, paid: true }, { day: '2026-04-10' }] }] }),
+    open: (page) => openEntry(page, 'Gym'),
+    line: null,
+    press: pressSubmit,
+    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day) },
+    recorded: [],
+    stays: true,
+  },
+  {
+    name: 'a card statement',
+    books: () => ({ entries: [], held: [], debts: [statement()] }),
+    open: async (page) => (await openDue(page), await openPay(page)),
+    line: null,
+    press: (page) => page.getByTestId('card-pay-submit').click(),
+    body: { amount: 4200, from_account_id: 11, payment_date: TODAY, due_marker: 'card-1' },
+    recorded: [{ what: CARD_NAME, amount: 4200 }],
+  },
+  {
+    name: 'a card from its account page, nothing new',
+    books: () => ({ entries: [], held: [], debts: [statement()] }),
+    open: async (page) => {
+      await page.goto(`/accounts/${CARD}`)
+      await page.getByTestId('card-pay-open').click()
+      await expect(page.getByTestId('card-pay-amount')).toBeVisible()
+    },
+    line: null,
+    press: (page) => page.getByTestId('card-pay-submit').click(),
+    body: { amount: 4200, from_account_id: 11, payment_date: TODAY },
+    recorded: [{ what: CARD_NAME, amount: 4200 }],
+    stays: true,
+  },
+  {
+    name: 'a bill from All recurring entries',
+    books: billBooks(),
+    open: (page) => openEntry(page, BILL.name, 'entry-posted-button'),
+    line: SHOWN,
+    press: pressSubmit,
+    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), amount: 1500, confirmed_due_date: BILL.day, confirmed_amount: 1500 },
+    recorded: [{ what: BILL.name, amount: 1500 }],
+    stays: true,
+  },
+  {
+    name: 'an entry that pays a loan from All recurring entries',
+    books: loanBooks(),
+    open: (page) => openEntry(page, 'Home loan payment'),
+    line: 'Due Mar 10, ₱9,850.00',
+    press: pressSubmit,
+    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), confirmed_due_date: BILL.day, confirmed_amount: 9850, due_marker: 'loan-1' },
+    recorded: [{ what: 'Home loan payment', amount: 9850 }],
+    stays: true,
+  },
+  {
+    name: 'a bill from the Scheduled view',
+    books: () => ({ held: [], debts: [], entries: [later(bill())] }),
+    open: (page) => openScheduled(page, BILL.name, 'Posted'),
+    line: 'Due Mar 20, ₱1,500.00',
+    press: pressSubmit,
+    body: { occurrence_date: wire('2026-03-20'), transaction_date: wire(TODAY), amount: 1500, confirmed_due_date: '2026-03-20', confirmed_amount: 1500 },
+    recorded: [{ what: BILL.name, amount: 1500 }],
+    stays: true,
+  },
+  {
+    name: 'an entry that pays a loan from the Scheduled view, neither field',
+    books: () => ({ accounts: [housingLoan], held: [], debts: [loan()], entries: [later(loanEntry())] }),
+    open: (page) => openScheduled(page, 'Home loan payment'),
+    line: null,
+    press: pressSubmit,
+    body: { occurrence_date: wire('2026-03-20'), transaction_date: wire(TODAY) },
+    recorded: [{ what: 'Home loan payment', amount: 9850 }],
+    stays: true,
+  },
+]
+
+for (const payment of PAYMENTS) {
+  test(`sends what was shown: ${payment.name}`, async ({ page }) => {
+    const server = await payServer(page, payment.books())
+    await payment.open(page)
+    if (payment.line === null) await expect(confirmed(page)).toHaveCount(0)
+    else await expect(confirmed(page)).toHaveText(payment.line)
+    await payment.press(page)
+    await expect.poll(() => bodies(server)).toEqual([payment.body])
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    if (!payment.stays) await expect(saveToast(page)).toContainText('Saved')
+    expect(server.recorded, 'one payment').toEqual(payment.recorded)
+    // The queue's saves carry a key, and the forms that wait for their answer none, as before.
+    expect(typeof keys(server)[0]).toBe(payment.stays ? 'undefined' : 'string')
+  })
+}
+
+test('sends what was shown: the list refreshed under the open form', async ({ page }) => {
+  const debt = statement()
+  const owed = loan()
+  const server = await payServer(page, { ...loanBooks(owed)(), debts: [owed, debt] })
+  /** Someone else pays part of it, and the page reads the list again. */
+  const refreshed = async (change: () => void): Promise<void> => {
+    const reads = server.dueReads()
+    change()
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('blur'))
+      window.dispatchEvent(new Event('focus'))
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await expect.poll(server.dueReads, 'the list was read again').toBeGreaterThan(reads)
+    await page.waitForLoadState('networkidle')
+  }
+  await openDue(page)
+  await openRecord(page, 'due', 'Home loan payment')
+  await refreshed(() => (owed.marker = 'loan-2'))
+  await submit(page).click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  expect(bodies(server)[0]).toMatchObject({ due_marker: 'loan-1' })
+
+  await openPay(page)
+  await refreshed(() => (debt.marker = 'card-2'))
+  await page.getByTestId('card-pay-submit').click()
+  await expect(failed(page)).toHaveCount(2)
+  expect(bodies(server)[1]).toMatchObject({ due_marker: 'card-1' })
+  expect(server.recorded).toEqual([])
+})
+
+// ─── AC5 ────────────────────────────────────────────────────────────────────────────────────────
+
+test('part payment: a card', async ({ page }) => {
+  const server = await payServer(page, { entries: [], held: [], debts: [statement()] })
+  await openDue(page)
+  const row = dueRow(page, 'due', CARD_NAME)
+  await expect(row.getByTestId('due-amount')).toHaveText('₱4,200.00')
+  await openPay(page)
+  await page.getByTestId('card-pay-amount').fill('1200')
+  await page.getByTestId('card-pay-submit').click()
+  await expect(saveToast(page)).toContainText('Saved')
+  await expect(row.getByTestId('due-amount'), 'the list shows what is left').toHaveText('₱3,000.00')
+  expect(server.recorded).toEqual([{ what: CARD_NAME, amount: 1200 }])
+  expect(bodies(server)).toEqual([{ amount: 1200, from_account_id: 11, payment_date: TODAY, due_marker: 'card-1' }])
+
+  // The rest is another payment, with the marker its row has now.
+  await openPay(page)
+  await expect(page.getByTestId('card-pay-amount')).toHaveValue('3000.00')
+  await page.getByTestId('card-pay-submit').click()
+  await expect(row).toHaveCount(0)
+  expect(server.recorded).toHaveLength(2)
+  expect(bodies(server)[1]).toMatchObject({ amount: 3000, due_marker: 'card-1+' })
+})
+
+test('part payment: the marker follows installments posted from the form', async ({ page }) => {
+  const server = await payServer(page, { entries: [], held: [], debts: [statement({ postable: 800 })] })
+  await openDue(page)
+  await openPay(page)
+  await expect(page.getByTestId('card-pay-amount')).toHaveValue('4200.00')
+  await page.getByTestId('card-pay-unposted-post').click()
+  await expect(page.getByTestId('card-pay-amount')).toHaveValue('5000.00')
+  await page.getByTestId('card-pay-submit').click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(bodies(server).at(-1)).toMatchObject({ amount: 5000, due_marker: 'card-1p' })
+  expect(server.recorded).toEqual([{ what: CARD_NAME, amount: 5000 }])
+})
+
+// ─── AC6 ────────────────────────────────────────────────────────────────────────────────────────
+
+/** The refusal's list: each date and amount, and the total. */
+async function expectOwed(page: Page, items: string[], total: string): Promise<void> {
+  await expect(owedNow(page).getByRole('heading', { name: 'What is owed now' })).toBeVisible()
+  await expect.poll(() => owedItems(page).evaluateAll((rows) => rows.map((r) => [...r.children].map((c) => c.textContent).join(' ')))).toEqual(items)
+  await expect(page.getByTestId('owed-now-total')).toHaveText(`Total${total}`)
+}
+/** Only Close is left, and it closes the form with nothing sent. */
+async function expectOnlyClose(page: Page, form: Locator, server: PayServer): Promise<void> {
+  const tries = server.tries.length
+  await expect(form.getByRole('button')).toHaveText(['Close'])
+  await expect(form.locator('input, select')).toHaveCount(0)
+  await form.getByRole('button', { name: 'Close' }).click()
+  await expect(form).toHaveCount(0)
+  await page.waitForLoadState('networkidle')
+  expect(server.tries).toHaveLength(tries)
+}
+/** The two tries of one payment had different keys. */
+const expectNewKeys = (server: PayServer): void => {
+  expect(new Set(keys(server)).size, 'each press has a key of its own').toBe(server.tries.length)
+}
+
+test('changed since: a bill', async ({ page }) => {
+  const server = await payServer(page, billBooks()())
+  const [row] = server.books.entries
+  await openDue(page)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  row.entry.amount = 1650
+  await page.getByTestId('mark-paid-amount').fill('1622.40')
+  await page.getByTestId('mark-paid-date').fill('2026-03-11')
+  await submit(page).click()
+  await expect(markPaid(page)).toHaveCount(0)
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  expect(server.recorded).toEqual([])
+
+  await editFailed(page)
+  await expectOwed(page, ['Mar 10 ₱1,650.00', 'Apr 10 ₱1,650.00'], '₱3,300.00')
+  await expect(confirmed(page)).toHaveText('Due Mar 10, ₱1,650.00')
+  await expect(page.getByTestId('mark-paid-amount'), 'what was typed stays').toHaveValue('1622.40')
+  await expect(page.getByTestId('mark-paid-date')).toHaveValue('2026-03-11')
+  await expect(page.getByTestId('mark-paid-error')).toHaveText(DUE_CHANGED)
+
+  // It changes once more: the second press is refused like the first.
+  row.days[0].due = '2026-03-12'
+  await submit(page).click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  await editFailed(page)
+  await expectOwed(page, ['Mar 12 ₱1,650.00', 'Apr 10 ₱1,650.00'], '₱3,300.00')
+  await expect(confirmed(page)).toHaveText('Due Mar 12, ₱1,650.00')
+  await submit(page).click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(server.recorded).toEqual([{ what: BILL.name, amount: 1622.4 }])
+  expect(bodies(server).map((b) => [b.confirmed_due_date, b.confirmed_amount, b.amount])).toEqual([
+    ['2026-03-10', 1500, 1622.4],
+    ['2026-03-10', 1650, 1622.4],
+    ['2026-03-12', 1650, 1622.4],
+  ])
+  expectNewKeys(server)
+})
+
+test('changed since: a bill whose schedule moved', async ({ page }) => {
+  const server = await payServer(page, billBooks()())
+  await openDue(page)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  server.books.entries[0].days = [{ day: '2026-03-11' }, { day: '2026-04-11' }]
+  await page.getByTestId('mark-paid-amount').fill('1622.40')
+  await submit(page).click()
+  await editFailed(page)
+  await expectOwed(page, ['Mar 11 ₱1,500.00', 'Apr 11 ₱1,500.00'], '₱3,000.00')
+  await expect(confirmed(page)).toHaveText('Due Mar 11, ₱1,500.00')
+  await expect(page.getByTestId('mark-paid-amount')).toHaveValue('1622.40')
+  await submit(page).click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(server.recorded).toEqual([{ what: BILL.name, amount: 1622.4 }])
+})
+
+test('changed since: a card', async ({ page }) => {
+  const debt = statement()
+  const server = await payServer(page, { entries: [], held: [], debts: [debt] })
+  const change = (marker: string, amounts: [string, number][]): void => {
+    debt.marker = marker
+    debt.items = amounts.map(([due_date, amount]) => ({ due_date, amount }))
+  }
+  await openDue(page)
+  await openPay(page)
+  change('card-2', [['2026-02-13', 700], ['2026-03-13', 4200]])
+  await page.getByTestId('card-pay-date').fill('2026-03-11')
+  await page.getByTestId('card-pay-submit').click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  expect(server.recorded).toEqual([])
+
+  await editFailed(page)
+  await expectOwed(page, ['Feb 13 ₱700.00', 'Mar 13 ₱4,200.00'], '₱4,900.00')
+  await expect(page.getByTestId('card-pay-amount'), 'Full follows what is owed').toHaveValue('4900.00')
+  await expect(page.getByTestId('card-pay-date')).toHaveValue('2026-03-11')
+
+  // A typed amount stays through the next change.
+  await page.getByTestId('card-pay-amount').fill('2500')
+  change('card-3', [['2026-03-13', 4300]])
+  await page.getByTestId('card-pay-submit').click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  await editFailed(page)
+  await expectOwed(page, ['Mar 13 ₱4,300.00'], '₱4,300.00')
+  await expect(page.getByTestId('card-pay-amount')).toHaveValue('2500')
+  await page.getByTestId('card-pay-submit').click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(server.recorded).toEqual([{ what: CARD_NAME, amount: 2500 }])
+  expect(bodies(server).map((b) => [b.amount, b.due_marker])).toEqual([[4200, 'card-1'], [2500, 'card-2'], [2500, 'card-3']])
+  expectNewKeys(server)
+})
+
+test('changed since: Full pressed by hand follows what is owed', async ({ page }) => {
+  const debt = statement()
+  const server = await payServer(page, { entries: [], held: [], debts: [debt] })
+  await openDue(page)
+  await openPay(page)
+  await page.getByTestId('card-pay-minimum').click()
+  await page.getByTestId('card-pay-full').click()
+  debt.marker = 'card-2'
+  debt.items = [{ due_date: '2026-03-13', amount: 3100 }]
+  await page.getByTestId('card-pay-submit').click()
+  await editFailed(page)
+  await expect(page.getByTestId('card-pay-amount')).toHaveValue('3100.00')
+  await page.getByTestId('card-pay-submit').click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(server.recorded).toEqual([{ what: CARD_NAME, amount: 3100 }])
+})
+
+test('changed since: an entry that pays a loan', async ({ page }) => {
+  const debt = loan()
+  const server = await payServer(page, loanBooks(debt)())
+  await openDue(page)
+  await openRecord(page, 'due', 'Home loan payment')
+  debt.marker = 'loan-2'
+  debt.items = [{ due_date: null, amount: 12000 }]
+  await submit(page).click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  await editFailed(page)
+  await expectOwed(page, ['No due date ₱12,000.00'], '₱12,000.00')
+  await expect(confirmed(page), "the entry's own day and amount").toHaveText('Due Mar 10, ₱9,850.00')
+  await submit(page).click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(bodies(server).map((b) => b.due_marker)).toEqual(['loan-1', 'loan-2'])
+  expect(server.recorded).toEqual([{ what: 'Home loan payment', amount: 9850 }])
+  expectNewKeys(server)
+})
+
+test('changed since: a later occurrence whose held payment has another amount', async ({ page }) => {
+  const held = heldOf(9101, '2026-04-20', 'Gym, April', 950, { budget_entry_id: 1 })
+  const server = await payServer(page, { held: [held], debts: [], entries: [{ entry: entryOf('Gym', 800, '2026-03-20'), days: [{ day: '2026-03-20' }, { day: '2026-04-20', held: 9101 }] }] })
+  await openDue(page, 'upcoming')
+  await openRecord(page, 'upcoming', 'Gym', 'upcoming-mark-paid')
+  await page.getByTestId('mark-paid-occurrence').selectOption('2026-04-20')
+  await expect(confirmed(page), 'the list has no such payment').toHaveText('Due Apr 20, ₱800.00')
+  await submit(page).click()
+  await editFailed(page)
+  await expectOwed(page, ['Mar 20 ₱800.00', 'Apr 20 ₱950.00'], '₱1,750.00')
+  await expect(confirmed(page)).toHaveText('Due Apr 20, ₱950.00')
+  await submit(page).click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(bodies(server).at(-1)).toMatchObject({ confirmed_due_date: '2026-04-20', confirmed_amount: 950 })
+  expect(server.recorded).toEqual([{ what: 'Gym, April', amount: 950 }])
+})
+
+for (const [pick, day, what] of [
+  ['₱950.00', '2026-04-20', 'Gym, April'],
+  ['₱800.00', '2026-03-20', 'Gym'],
+] as const) {
+  test(`changed since: two on one date, the one of ${pick}`, async ({ page }) => {
+    const held = heldOf(9101, '2026-04-20', 'Gym, April', 950, { budget_entry_id: 1 })
+    const server = await payServer(page, { held: [held], debts: [], entries: [{ entry: entryOf('Gym', 780, '2026-03-20'), days: [{ day: '2026-03-20' }, { day: '2026-04-20', due: '2026-03-20', held: 9101 }] }] })
+    await openDue(page, 'upcoming')
+    await dueRow(page, 'upcoming', 'Gym').first().getByTestId('upcoming-mark-paid').click()
+    await expect(page.getByTestId('mark-paid-date')).toBeVisible()
+    server.books.entries[0].entry.amount = 800
+    await submit(page).click()
+    await editFailed(page)
+    await expectOwed(page, ['Mar 20 ₱800.00', 'Mar 20 ₱950.00'], '₱1,750.00')
+    await expect(confirmed(page), 'nothing is confirmed until one is picked').toHaveCount(0)
+    const choices = page.getByTestId('owed-amount')
+    await expect(choices).toHaveText(['₱800.00', '₱950.00'])
+    for (const choice of await choices.all()) await expect(choice).toHaveAttribute('aria-pressed', 'false')
+    await submit(page).click()
+    await expect(page.getByTestId('mark-paid-error')).toHaveText('Choose the amount you are paying')
+    expect(server.tries).toHaveLength(1)
+    await choices.filter({ hasText: pick }).click()
+    await expect(confirmed(page)).toHaveText(`Due Mar 20, ${pick}`)
+    await submit(page).click()
+    await expect(saveToast(page)).toContainText('Saved')
+    expect(bodies(server)[1]).toMatchObject({ occurrence_date: wire(day), confirmed_due_date: '2026-03-20' })
+    expect(server.recorded).toEqual([{ what, amount: Number(pick.slice(1)) }])
+  })
+}
+
+test('changed since: nothing is owed any more', async ({ page }) => {
+  const debt = statement()
+  const server = await payServer(page, { ...billBooks()(), debts: [debt] })
+  await openDue(page)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  server.books.entries[0].entry.is_active = false
+  await submit(page).click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  await editFailed(page)
+  await expect(page.getByTestId('owed-nothing')).toHaveText('Nothing is owed here any more')
+  await expectOnlyClose(page, markPaid(page), server)
+
+  await openPay(page)
+  debt.items = []
+  debt.marker = null
+  await page.getByTestId('card-pay-submit').click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  await editFailed(page)
+  await expect(page.getByTestId('owed-nothing')).toBeVisible()
+  await expectOnlyClose(page, cardPay(page), server)
+  expect(server.recorded).toEqual([])
+})
+
+test('changed since: no row has a marker any more', async ({ page }) => {
+  const debt = statement()
+  const owed = loan()
+  const server = await payServer(page, { ...loanBooks(owed)(), debts: [owed, debt] })
+  await openDue(page)
+  await openRecord(page, 'due', 'Home loan payment')
+  // The marker the server would take now, on no row of the list.
+  owed.marker = null
+  await submit(page).click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  await editFailed(page)
+  await expectOwed(page, ['Mar 15 ₱9,850.00'], '₱9,850.00')
+  await expectOnlyClose(page, markPaid(page), server)
+
+  await openPay(page)
+  debt.marker = null
+  await page.getByTestId('card-pay-submit').click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  await editFailed(page)
+  await expectOwed(page, ['Mar 13 ₱4,200.00'], '₱4,200.00')
+  await expectOnlyClose(page, cardPay(page), server)
+  expect(server.recorded).toEqual([])
+})
+
+test('changed since: the list could not be read again', async ({ page }) => {
+  const debt = statement()
+  const server = await payServer(page, { entries: [], held: [], debts: [debt] })
+  await openDue(page)
+  await openPay(page)
+  debt.marker = 'card-2'
+  await page.getByTestId('card-pay-submit').click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  server.dueDown(true)
+  await editFailed(page)
+  await expect(page.getByTestId('card-pay-load-error')).toBeVisible()
+  await expect(page.getByTestId('card-pay-submit'), 'nothing is sent without the check').toBeDisabled()
+})
+
+test('changed since: another refusal keeps its sentence', async ({ page }) => {
+  const server = await payServer(page, billBooks()())
+  await openDue(page)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  server.reply = 'refused'
+  await submit(page).click()
+  await expect(failed(page)).toContainText(REFUSED)
+  await editFailed(page)
+  await expect(page.getByTestId('mark-paid-error')).toHaveText(REFUSED)
+  await expect(owedNow(page)).toHaveCount(0)
+  await expect(page.getByTestId('owed-nothing')).toHaveCount(0)
+  server.reply = 'saved'
+  await submit(page).click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(bodies(server)[1]).toEqual(bodies(server)[0])
+})
+
+for (const [where, open] of [
+  ['All recurring entries', (page: Page) => openEntry(page, BILL.name, 'entry-posted-button')],
+  ['the Scheduled view', (page: Page) => openScheduled(page, BILL.name, 'Posted')],
+] as const) {
+  test(`changed since: in the open form, from ${where}`, async ({ page }) => {
+    const server = await payServer(page, { held: [], debts: [], entries: [later(bill())] })
+    const [row] = server.books.entries
+    await open(page)
+    await page.getByTestId('mark-paid-amount').fill('1622.40')
+    row.entry.amount = 1650
+    await submit(page).click()
+    await expectOwed(page, ['Mar 20 ₱1,650.00'], '₱1,650.00')
+    await expect(markPaid(page)).toHaveCount(1)
+    await expect(page.getByTestId('mark-paid-error')).toHaveText(DUE_CHANGED)
+    await expect(owedNow(page).getByRole('heading')).toBeFocused()
+    await expect(confirmed(page)).toHaveText('Due Mar 20, ₱1,650.00')
+    await expect(page.getByTestId('mark-paid-amount')).toHaveValue('1622.40')
+    await expect(saveToast(page)).toHaveCount(0)
+
+    row.entry.amount = 1700
+    await submit(page).click()
+    await expectOwed(page, ['Mar 20 ₱1,700.00'], '₱1,700.00')
+    await expect(confirmed(page)).toHaveText('Due Mar 20, ₱1,700.00')
+    await submit(page).click()
+    await expect(markPaid(page)).toHaveCount(0)
+    expect(bodies(server).map((b) => [b.confirmed_amount, b.amount])).toEqual([[1500, 1622.4], [1650, 1622.4], [1700, 1622.4]])
+    expect(server.recorded).toEqual([{ what: BILL.name, amount: 1622.4 }])
+  })
+}
+
+test('changed since: nothing is owed, in the open form', async ({ page }) => {
+  const server = await payServer(page, { held: [], debts: [], entries: [later(bill())] })
+  await openEntry(page, BILL.name, 'entry-posted-button')
+  server.books.entries[0].entry.is_active = false
+  await submit(page).click()
+  await expect(page.getByTestId('owed-nothing')).toBeVisible()
+  await expectOnlyClose(page, markPaid(page), server)
+  expect(server.recorded).toEqual([])
+})
+
+test('already paid', async ({ page }) => {
+  await recordMotion(page)
+  const server = await payServer(page, { ...billBooks()(), debts: [statement()] })
+  const [row] = server.books.entries
+  const pulses = async (): Promise<string[]> => (await moved(page)).flatMap((m) => (m.what === 'move' && (m.piece === 'check' || m.piece === 'button') ? [m.piece] : []))
+  await openDue(page)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  await page.getByTestId('mark-paid-amount').fill('1622.40')
+  row.days[0].paid = true
+  await pulses()
+  await submit(page).click()
+  await expect(saveToast(page).getByTestId('save-toast-state')).toHaveText('Already paid')
+  await endMoves(page)
+  expect(await pulses(), 'nothing pulses').toEqual([])
+  expect(server.recorded).toEqual([])
+
+  // A payment that was recorded does.
+  await openPay(page)
+  await page.getByTestId('card-pay-submit').click()
+  await expect(saveToast(page).filter({ hasText: 'Saved' })).toHaveCount(1)
+  await endMoves(page)
+  expect(await pulses()).toEqual(['check'])
+})
+
+test('already paid: found on the second press', async ({ page }) => {
+  const server = await payServer(page, billBooks()())
+  const [row] = server.books.entries
+  await openDue(page)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  row.entry.amount = 1650
+  await submit(page).click()
+  await expect(failed(page)).toContainText(DUE_CHANGED)
+  row.days[0].paid = true
+  await editFailed(page)
+  await expect(page.getByTestId('mark-paid-date')).toBeVisible()
+  await submit(page).click()
+  await expect(saveToast(page).getByTestId('save-toast-state')).toHaveText('Already paid')
+  expect(bodies(server)[1], 'the check goes with it').toMatchObject({ confirmed_due_date: BILL.day })
+  expect(server.recorded).toEqual([])
+})
+
+test('already paid: in the open form', async ({ page }) => {
+  const server = await payServer(page, { held: [], debts: [], entries: [later(bill())] })
+  await openEntry(page, BILL.name, 'entry-posted-button')
+  server.books.entries[0].days[0].paid = true
+  await submit(page).click()
+  await expect(page.getByTestId('mark-paid-already')).toHaveText('Already paid')
+  await expect(markPaid(page).getByRole('button', { name: 'Close' })).toBeFocused()
+  await expectOnlyClose(page, markPaid(page), server)
+  expect(server.recorded).toEqual([])
+})
+
+// ─── AC7 ────────────────────────────────────────────────────────────────────────────────────────
+
+test('failed payment', async ({ page }) => {
+  const server = await payServer(page, { ...billBooks()(), debts: [statement()] })
+  await openDue(page)
+  const row = dueRow(page, 'due', BILL.name)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  await page.getByTestId('mark-paid-amount').fill('1622.40')
+  server.reply = 'refused'
+  const release = server.hold()
+  await submit(page).click()
+  await expect(markPaid(page)).toHaveCount(0)
+  await expect(row.getByTestId('due-posted'), 'no press while it is on its way').toBeDisabled()
+  await release()
+  await expect(failed(page)).toContainText(REFUSED)
+  await expect(row.getByTestId('due-posted'), 'the row is back').toBeEnabled()
+  expect(await page.getByTestId('due-panel-due').getByTestId('due-row').first().textContent()).toContain(BILL.name)
+  await editFailed(page)
+  await expect(page.getByTestId('mark-paid-amount')).toHaveValue('1622.40')
+  await markPaid(page).getByRole('button', { name: 'Cancel' }).click()
+  await expect(saveToast(page)).toHaveCount(0)
+
+  // No answer: Retry sends the same body with the same key, and one payment is written down.
+  await openPay(page)
+  server.reply = 'dropped'
+  await page.getByTestId('card-pay-submit').click()
+  await expect(saveToast(page)).toContainText('Not confirmed')
+  server.reply = 'saved'
+  await saveToast(page).getByTestId('save-toast-retry').click()
+  await expect(saveToast(page)).toContainText('Saved')
+  const [first, second] = server.tries.slice(-2)
+  expect(second.key).toBe(first.key)
+  expect(second.body).toEqual(first.body)
+  expect(server.recorded).toEqual([{ what: CARD_NAME, amount: 4200 }])
+})
+
+test('failed payment: the first did arrive', async ({ page }) => {
+  const server = await payServer(page, billBooks()())
+  await openDue(page)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  server.reply = 'lost'
+  await submit(page).click()
+  await expect(saveToast(page)).toContainText('Not confirmed')
+  server.reply = 'saved'
+  await saveToast(page).getByTestId('save-toast-retry').click()
+  await expect(saveToast(page).getByTestId('save-toast-state'), 'not Already paid').toHaveText('Saved')
+  expect(server.recorded).toHaveLength(1)
+  expect(server.tries[1].key).toBe(server.tries[0].key)
+})
+
+// ─── AC8 ────────────────────────────────────────────────────────────────────────────────────────
+
+const PLACES: Record<string, string> = { Home: '/', Activity: '/transactions', 'an account page': '/accounts/11', Settings: '/settings', Plans: DUE_URL }
+
+for (const [place, address] of Object.entries(PLACES)) {
+  test(`edit from another page: Mark paid and Pay, from ${place}`, async ({ page }) => {
+    const debt = statement()
+    const server = await payServer(page, { ...billBooks()(), debts: [debt] })
+    await openDue(page)
+    await openRecord(page, 'due', BILL.name, 'due-posted')
+    await page.getByTestId('mark-paid-amount').fill('1622.40')
+    server.reply = 'refused'
+    await submit(page).click()
+    await expect(failed(page)).toHaveCount(1)
+    await openPay(page)
+    await page.getByTestId('card-pay-amount').fill('2500')
+    await page.getByTestId('card-pay-submit').click()
+    await expect(failed(page)).toHaveCount(2)
+
+    for (const [name, form, field, typed] of [
+      [BILL.name, markPaid(page), 'mark-paid-amount', '1622.40'],
+      [CARD_NAME, cardPay(page), 'card-pay-amount', '2500'],
+    ] as const) {
+      await page.goto(address)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await page.waitForLoadState('networkidle')
+      await failed(page).filter({ hasText: name }).getByTestId('save-toast-edit').click()
+      await expect(form.getByTestId(field)).toHaveValue(typed)
+      expect(new URL(page.url()).pathname).toBe('/allocations')
+      await form.getByRole('button', { name: 'Cancel' }).click()
+      await expect(form).toHaveCount(0)
+    }
+    expect(server.recorded).toEqual([])
+  })
+}
+
+test('edit from another page: Plans on another tab goes to Recurring', async ({ page }) => {
+  const server = await payServer(page, billBooks()())
+  await openDue(page)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  server.reply = 'refused'
+  await submit(page).click()
+  await expect(failed(page)).toHaveCount(1)
+  await tabButton(page, 'Budgets').click()
+  await editFailed(page)
+  await expect(markPaid(page)).toHaveCount(1)
+  await expect(tabButton(page, 'Recurring')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('edit from another page: one saved by the version before', async ({ page }) => {
+  const server = await payServer(page, { ...billBooks()(), debts: [statement()] })
+  await openDue(page)
+  await openRecord(page, 'due', BILL.name, 'due-posted')
+  await page.getByTestId('mark-paid-amount').fill('1622.40')
+  server.reply = 'refused'
+  await submit(page).click()
+  await expect(failed(page)).toHaveCount(1)
+  // As that version wrote it: no confirmation in the request or the draft.
+  await page.evaluate(() => {
+    const key = 'tt.outbox.v1.1'
+    const kept = JSON.parse(window.localStorage.getItem(key) ?? '{}') as { entries: { request: { body: Record<string, unknown> }; draft: Record<string, unknown> }[] }
+    for (const entry of kept.entries) {
+      delete entry.request.body.confirmed_due_date
+      delete entry.request.body.confirmed_amount
+      delete entry.draft.checked
+    }
+    window.localStorage.setItem(key, JSON.stringify(kept))
+  })
+  await page.goto('/')
+  await editFailed(page)
+  await expect(page.getByTestId('mark-paid-amount')).toHaveValue('1622.40')
+  await expect(confirmed(page)).toHaveText(SHOWN)
+  server.reply = 'saved'
+  await submit(page).click()
+  await expect(saveToast(page)).toContainText('Saved')
+  expect(bodies(server).at(-1)).toMatchObject({ confirmed_due_date: BILL.day, confirmed_amount: 1500, amount: 1622.4 })
+  expect(server.recorded).toHaveLength(1)
 })

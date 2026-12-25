@@ -1,17 +1,25 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { RefObject } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
+  amountsOwedOn,
   canPostAllDue,
+  confirmationFields,
+  confirmedOccurrence,
+  confirmLine,
   defaultMarkPaidDay,
   effectiveDay,
+  entryDue,
   formatEntryDate,
   isForced,
   isDetailed,
+  manilaToday,
   markPaidAmountEdited,
   markPaidAmountShown,
   markPaidRequestedOccurrence,
   markPaidSendsAmount,
   noOccurrenceReason,
+  occurrenceForAmount,
   PENDING_AMOUNT_HINT,
   markPaidWireDate,
   accountPickerGroups,
@@ -19,6 +27,7 @@ import {
   payFromRequestFields,
   payFromShown,
   postAllDueRange,
+  readDueChanged,
   restoreMarkPaidDraft,
   RECORD_DATE_MIN,
   recordDateError,
@@ -35,6 +44,9 @@ import {
 } from '@tally-trace/shared'
 import type {
   BudgetEntryMaterializeInput,
+  DashboardDue,
+  DueChanged,
+  EntryDue,
   EntryOccurrence,
   FullBudgetEntry,
   RecurringAction,
@@ -56,26 +68,22 @@ import type { AppDispatch } from '../store'
 import { outboxActions } from '../store/outbox'
 import { DUE_ENTRY_FORM, dueAction } from '../store/outboxForms'
 import type { MarkPaidDraft } from '../store/outboxForms'
+import { useDueAtOpen } from '../hooks/useDueAtOpen'
+import { useFreshAnswer } from '../hooks/useFreshAnswer'
+import { ALREADY_PAID } from '../utils/paymentWords'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { OwedAmountPick, OwedNow } from './OwedNow'
 import { AccountSelect } from './AccountSelect'
 import { buildMarkPaidDraft } from './markPaidDraft'
 
 type EditableEntry = FullBudgetEntry | SharedFullBudgetEntry
 
-/**
- * True once a query's answer for its current arguments comes from a request seen in flight while the dialog was open,
- * and it succeeded (or the query is skipped). A cached answer, such as the plain listing read after a refused
- * `include`, does not count until its own refetch lands. A reopened refused draft waits for this on every query it
- * reads, so it never judges the draft against cached data.
- */
-function useFreshAnswer(query: { isFetching: boolean; isSuccess: boolean; requestId?: string | undefined }, skip: boolean): boolean {
-  const { isFetching, isSuccess, requestId } = query
-  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set())
-  useEffect(() => {
-    if (isFetching && requestId !== undefined) setSeen((known) => (known.has(requestId) ? known : new Set(known).add(requestId)))
-  }, [isFetching, requestId])
-  return skip || (!isFetching && isSuccess && requestId !== undefined && seen.has(requestId))
+/** A refused save its form starts again from: what was typed, why, and what is owed when that had changed. */
+export interface MarkPaidRestore {
+  draft: MarkPaidDraft
+  error: string
+  changed?: DueChanged | null
 }
 
 interface Props {
@@ -100,8 +108,15 @@ interface Props {
    */
   background?: boolean
   /** Edit on a refused background save: the input it was sent with and the server's reason. */
-  restore?: { draft: MarkPaidDraft; error: string }
+  restore?: MarkPaidRestore
+  /**
+   * What the due list showed for the entry as the dialog opened, or `'read'` to read the list here (Plans' own list of
+   * entries). Absent where no due list is shown: an entry that pays a card or a loan is then recorded unchecked.
+   */
+  due?: EntryDue | 'read'
 }
+
+const NO_DUE_ROW: EntryDue = { dueMarker: null, held: [] }
 
 /** One line of the occurrence select: an occurrence, or a run of walked ones the API left out. */
 type SelectItem = { type: 'occurrence'; occurrence: EntryOccurrence } | { type: 'gap'; key: string; count: number }
@@ -149,11 +164,55 @@ const occurrenceLabel = (occurrence: EntryOccurrence, today: string): string => 
  * unrecorded month. "Post all N due" posts every due occurrence at once, for a
  * non-capped subscription or cash expense in its account's currency.
  * `transfer_fee` is never sent: a loan payment's split is the server's.
+ *
+ * What is recorded is confirmed (STU-993): the line under the occurrence says the day and the amount being paid, and the
+ * request carries them, so the server refuses a payment of something that changed meanwhile. A refusal here starts the
+ * form again from what was typed, with what is owed now above it, as Edit does after one in the background.
  */
-export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, onClose, onPaid, background = false, restore }: Props) {
-  const dispatch = useDispatch<AppDispatch>()
+export function MarkPaidDialog(props: Props) {
   const titleId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
+  // Each refusal in the open form starts another attempt, which reads everything afresh.
+  const [refused, setRefused] = useState<{ attempt: number; restore: MarkPaidRestore } | null>(null)
+  const { entry, restore, ...rest } = props
+  const from = refused?.restore ?? restore
+  return (
+    <Dialog
+      onClose={props.onClose}
+      closesOutside
+      initialFocus={closeRef}
+      aria-labelledby={titleId}
+      overlayTestId="mark-paid-overlay"
+      data-testid="mark-paid-dialog"
+    >
+      <MarkPaidForm
+        key={refused?.attempt ?? 0}
+        {...rest}
+        {...(entry && !refused ? { entry } : {})}
+        {...(from ? { restore: from } : {})}
+        titleId={titleId}
+        closeRef={closeRef}
+        inPlace={refused !== null}
+        onRefused={(next) => setRefused((last) => ({ attempt: (last?.attempt ?? 0) + 1, restore: next }))}
+      />
+    </Dialog>
+  )
+}
+
+interface FormProps extends Props {
+  titleId: string
+  closeRef: RefObject<HTMLButtonElement | null>
+  /** Started again in the open dialog: the focus goes to what is owed now. */
+  inPlace: boolean
+  /** What is owed had changed: the form starts again from what it held. */
+  onRefused: (restore: MarkPaidRestore) => void
+}
+
+function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, onPaid, background = false, restore, due: givenDue, titleId, closeRef, inPlace, onRefused }: FormProps) {
+  const dispatch = useDispatch<AppDispatch>()
+  const changed = restore?.changed ?? null
+  // A payment that was checked once is never sent again without the check.
+  const wasChecked = restore?.draft.checked === true
 
   // The clicked occurrence is asked for explicitly; one the schedule no longer has (a 422) falls back to the plain list.
   // Opened on the entry's own next date, the first walked occurrence is asked for (an off-day semi-monthly date is not one).
@@ -206,6 +265,19 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
   const [makeEntryInput, setMakeEntryInput] = useState(false)
   const [received, setReceived] = useState(restore?.draft.received ?? '')
   const [error, setError] = useState<string | null>(restore?.error ?? null)
+  // Which amount is being paid, when what is owed now has several on the occurrence's date.
+  const [pickedOwed, setPickedOwed] = useState<number | null>(null)
+  // The server had it recorded already, so it recorded nothing.
+  const [alreadyPaid, setAlreadyPaid] = useState(false)
+
+  const pickDue = useCallback((data: DashboardDue) => entryDue(data, entryId), [entryId])
+  // After a refusal the list is read again, whatever the opener held.
+  const { due, error: dueError } = useDueAtOpen({
+    given: givenDue !== undefined && restore !== undefined ? 'read' : givenDue,
+    afresh: restore !== undefined,
+    pick: pickDue,
+    none: NO_DUE_ROW,
+  })
 
   const occurrences = useMemo(() => listing?.occurrences ?? [], [listing])
   const items = useMemo(() => selectItems(occurrences, listing?.omitted ?? 0), [occurrences, listing])
@@ -297,6 +369,23 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
       due_unposted: listing.due_unposted,
     })
 
+  // What the payment confirms: the occurrence's day and amount, and for one into a card or a loan the due list's marker.
+  // Two are sent unchecked, as before: a payment into a debt the list has no marker for, and an occurrence that is
+  // recorded already, which only moves the schedule on.
+  const paysDebt = destination?.account_type === 'credit' || destination?.account_type === 'loan'
+  const dueMarker = paysDebt ? due?.dueMarker ?? null : null
+  const uncheckable = paysDebt && due !== null && dueMarker === null
+  const onlyAdvances = selected?.linked === 'posted' && !wasChecked
+  const shownOccurrence =
+    selected !== null && detailed !== undefined && due !== null && !onlyAdvances && !uncheckable
+      ? confirmedOccurrence({ entry: detailed, occurrence: selected, occurrences, held: due.held })
+      : null
+  // After a refusal over the entry itself the amount is the server's, not worked out here again.
+  const owedAmounts = shownOccurrence !== null && changed?.source === 'budget_entry' ? amountsOwedOn(changed, shownOccurrence.dueDate) : []
+  const mustPick = owedAmounts.length > 1 && pickedOwed === null
+  const confirmed =
+    shownOccurrence === null || mustPick ? null : { ...shownOccurrence, amount: pickedOwed ?? owedAmounts[0] ?? shownOccurrence.amount }
+
   const ambiguous = selected?.linked === 'ambiguous'
   const loadError = occurrencesError && !(include && 'status' in occurrencesError && occurrencesError.status === 422)
     ? apiErrorMessage(occurrencesError) || "Couldn't load this entry's occurrences."
@@ -304,24 +393,29 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
       ? apiErrorMessage(entryLookup.error) || "Couldn't load this entry."
       : sourceLookup.error || destinationLookup.error
         ? apiErrorMessage(sourceLookup.error ?? destinationLookup.error) || "Couldn't load this entry's accounts."
-        : null
+        : paysDebt
+          ? dueError
+          : null
   const entryRefetched = useFreshAnswer(entryLookup, entry !== undefined || restore === undefined)
   const occurrencesRefetched = useFreshAnswer(occurrencesQuery, restore === undefined)
   const accountsRefetched = useFreshAnswer(accountsQuery, restore === undefined)
   const restoreReady =
-    listing !== undefined && detailed !== undefined && !accountsLoading && !accountsPending && entryRefetched && occurrencesRefetched && accountsRefetched
+    listing !== undefined && detailed !== undefined && !accountsLoading && !accountsPending && entryRefetched && occurrencesRefetched && accountsRefetched && due !== null
   const loading =
     (occurrencesQuery.isFetching && !listing) ||
     (detailed === undefined && !entryLookup.error) ||
     accountsLoading ||
     accountsPending ||
+    due === null ||
     (!restored && !loadError)
   useEffect(() => {
     if (restored || !restore || !restoreReady) return
     const currencies = new Map<number, CurrencyCode>(payAccounts.map((a) => [a.id, a.currency]))
     if (source) currencies.set(source.id, source.currency)
+    // What is owed changed, and with it the day the occurrence is on: what was typed goes to the one the form opens on.
+    const moved = changed !== null && !occurrences.some((o) => o.occurrence_date === restore.draft.occurrenceDate)
     const result = restoreMarkPaidDraft({
-      draft: restore.draft,
+      draft: moved ? { ...restore.draft, occurrenceDate: occurrences[0]?.occurrence_date ?? null } : restore.draft,
       occurrences,
       offeredAccountIds: payAccounts.map((a) => a.id),
       entryAccountId: sourceId,
@@ -336,7 +430,14 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
     // No occurrence of the draft survived: the normal default occurrence applies.
     if (result.occurrenceDate === null) setRequested(null)
     setRestored(true)
-  }, [restored, restore, restoreReady, payAccounts, occurrences, source, sourceId, chargedCurrency])
+  }, [restored, restore, changed, restoreReady, payAccounts, occurrences, source, sourceId, chargedCurrency])
+
+  // Nothing more can be sent: it is paid, nothing is owed, or what was checked can't be checked any more.
+  const nothingOwed = changed !== null && changed.items.length === 0
+  const onlyClose = alreadyPaid || nothingOwed || (wasChecked && uncheckable && !loading)
+  useEffect(() => {
+    if (alreadyPaid) closeRef.current?.focus()
+  }, [alreadyPaid, closeRef])
 
   const canSubmit = !loading && !loadError && selected !== null && !ambiguous && !busy
 
@@ -375,7 +476,15 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
       transaction_date: markPaidWireDate(day),
       ...payFromRequestFields(payFrom),
     }
+    const checks = submitted !== 'charged' && shownOccurrence !== null
     if (submitted === 'charged') data.is_posted = false
+    if (checks) {
+      if (confirmed === null) {
+        setError('Choose the amount you are paying')
+        return
+      }
+      Object.assign(data, confirmationFields(confirmed, dueMarker))
+    }
     if (sendsAmount) {
       const amount = parseFloat(amountShown)
       if (!(amount > 0)) {
@@ -393,20 +502,26 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
       data.received_amount = amount
     }
     setError(null)
+    const draft: MarkPaidDraft = buildMarkPaidDraft({
+      entryId, name, occurrenceDate: selected.occurrence_date, action: submitted, day: dayInput, amount: amountInput, received, chargeCurrency: chargedCurrency, payFrom, checked: checks,
+    })
     if (background) {
-      const draft: MarkPaidDraft = buildMarkPaidDraft({
-        entryId, name, occurrenceDate: selected.occurrence_date, action: submitted, day: dayInput, amount: amountInput, received, chargeCurrency: chargedCurrency, payFrom,
-      })
-      dispatch(outboxActions.enqueued(dueAction(DUE_ENTRY_FORM, entryId, `Recording "${name}"…`, name, `budget-entries/${entryId}/materialize`, draft, data)))
+      dispatch(outboxActions.enqueued(dueAction(DUE_ENTRY_FORM, entryId, `Recording "${name}"…`, name, `budget-entries/${entryId}/materialize`, draft, data, { onlyAdvances })))
       onClose()
       return
     }
     setSubmittingAction(submitted)
     try {
-      await materialize({ id: entryId, data }).unwrap()
+      const { outcome } = await materialize({ id: entryId, data }).unwrap()
       onPaid?.()
-      onClose()
+      if (outcome === 'already_posted' && !onlyAdvances) setAlreadyPaid(true)
+      else onClose()
     } catch (caught) {
+      const owed = readDueChanged(caught)
+      if (owed) {
+        onRefused({ draft, error: owed.message, changed: owed })
+        return
+      }
       // The API's reason ("Record the oldest unrecorded month first", ...) stays in the dialog.
       setError(apiErrorMessage(caught) || 'Could not record the entry. Please try again.')
     }
@@ -433,14 +548,7 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
   }
 
   return (
-    <Dialog
-      onClose={onClose}
-      closesOutside
-      initialFocus={closeRef}
-      aria-labelledby={titleId}
-      overlayTestId="mark-paid-overlay"
-      data-testid="mark-paid-dialog"
-    >
+    <>
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 id={titleId} className="text-lg font-semibold text-ink">{recurringDialogTitle(name, actionRow)}</h2>
@@ -450,14 +558,19 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
         </Button>
       </div>
 
-      {loading && !loadError && (
+      {alreadyPaid && (
+        <p className="text-sm font-semibold text-ink" role="status" data-testid="mark-paid-already">{ALREADY_PAID}</p>
+      )}
+      {changed && !alreadyPaid && <OwedNow changed={changed} today={manilaToday()} takesFocus={inPlace} />}
+
+      {loading && !loadError && !onlyClose && (
         <p className="text-sm text-muted" role="status" data-testid="mark-paid-loading">Loading occurrences…</p>
       )}
-      {loadError && (
+      {loadError && !onlyClose && (
         <p className="text-sm text-warn" role="alert" data-testid="mark-paid-load-error">{loadError}</p>
       )}
 
-      {!loading && !loadError && listing && (
+      {!loading && !loadError && !onlyClose && listing && (
         <>
           {occurrences.length === 0 ? (
             <p className="text-sm text-muted" data-testid="mark-paid-none">{noOccurrenceReason(detailed)}</p>
@@ -478,6 +591,7 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
                   // A figure typed for one occurrence is not another's: each starts from its own default.
                   setTypedAmount(null)
                   setReceived('')
+                  setPickedOwed(null)
                   setError(null)
                 }}
                 disabled={listing.capped && occurrences.length === 1}
@@ -508,7 +622,12 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
               )}
               {selected?.linked === 'posted' && (
                 <p className="mt-1 text-xs text-muted" data-testid="mark-paid-linked">
-                  This occurrence is already recorded; marking it paid moves the schedule on.
+                  This occurrence is already recorded{onlyAdvances ? '; marking it paid moves the schedule on' : ''}.
+                </p>
+              )}
+              {confirmed && detailed && actions.some((a) => a !== 'charged') && (
+                <p className="mt-1 text-sm text-ink tabular-nums" data-testid="mark-paid-confirms">
+                  {confirmLine(confirmed, detailed.currency, today)}
                 </p>
               )}
               {ambiguous && (
@@ -518,6 +637,19 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
                 </p>
               )}
             </div>
+          )}
+
+          {selected && detailed && owedAmounts.length > 1 && (
+            <OwedAmountPick
+              amounts={owedAmounts}
+              value={pickedOwed}
+              currency={detailed.currency}
+              onChange={(amount) => {
+                setPickedOwed(amount)
+                setSelectedInput(occurrenceForAmount({ entry: detailed, occurrences, chosen: selected, amount }).occurrence_date)
+                setError(null)
+              }}
+            />
           )}
 
           {skipped && (
@@ -651,34 +783,38 @@ export function MarkPaidDialog({ entryId, name, occurrenceDate, entry, action, o
         </>
       )}
 
-      {error && <p className="text-sm text-danger" role="alert" data-testid="mark-paid-error">{error}</p>}
+      {error && !(onlyClose && (alreadyPaid || changed)) && (
+        <p className="text-sm text-danger" role="alert" data-testid="mark-paid-error">{error}</p>
+      )}
 
-      <div className="flex flex-wrap gap-2">
-        {actions.map((a, index) => (
-          <Button
-            key={a}
-            variant={index === 0 ? 'primary' : 'secondary'}
-            onClick={() => void handleSubmit(a)}
-            disabled={!canSubmit}
-            data-testid={a === 'charged' ? 'mark-paid-charged' : 'mark-paid-submit'}
-          >
-            {submitting && submittingAction === a ? 'Posting…' : RECURRING_ACTION_LABELS[a]}
-          </Button>
-        ))}
-        {showPostAll && dueRange && (
-          <Button
-            variant="secondary"
-            onClick={() => void handlePostAll()}
-            disabled={busy}
-            data-testid="mark-paid-post-all"
-          >
-            {postingAll
-              ? 'Posting…'
-              : `Post all ${listing.due_unposted} due (${formatEntryDate(dueRange.oldest)} – ${formatEntryDate(dueRange.latest)})`}
-          </Button>
-        )}
-        <Button variant="quiet" onClick={onClose}>Cancel</Button>
-      </div>
-    </Dialog>
+      {!onlyClose && (
+        <div className="flex flex-wrap gap-2">
+          {actions.map((a, index) => (
+            <Button
+              key={a}
+              variant={index === 0 ? 'primary' : 'secondary'}
+              onClick={() => void handleSubmit(a)}
+              disabled={!canSubmit}
+              data-testid={a === 'charged' ? 'mark-paid-charged' : 'mark-paid-submit'}
+            >
+              {submitting && submittingAction === a ? 'Posting…' : RECURRING_ACTION_LABELS[a]}
+            </Button>
+          ))}
+          {showPostAll && dueRange && !changed && (
+            <Button
+              variant="secondary"
+              onClick={() => void handlePostAll()}
+              disabled={busy}
+              data-testid="mark-paid-post-all"
+            >
+              {postingAll
+                ? 'Posting…'
+                : `Post all ${listing.due_unposted} due (${formatEntryDate(dueRange.oldest)} – ${formatEntryDate(dueRange.latest)})`}
+            </Button>
+          )}
+          <Button variant="quiet" onClick={onClose}>Cancel</Button>
+        </div>
+      )}
+    </>
   )
 }

@@ -11,6 +11,7 @@ import { OUTBOX_FORMS, accountTarget, entryOpenerAccountId, isNewEntry } from '.
 import type { OutboxEditTarget, OutboxFormHandlers } from '../store/outboxForms'
 import { formIsOpen } from '../store/pageMoves'
 import { MOTION, mayMove, move, pulse } from '../utils/motion'
+import { ALREADY_PAID } from '../utils/paymentWords'
 import { ownChangePending, readLatestToOpen, readLatestTransaction } from '../utils/latestRead'
 import { Spinner } from './Loading'
 import { Button } from './Button'
@@ -173,8 +174,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     if (pulsed.current.has(clientId)) return
     pulsed.current.add(clientId)
     const { completions: done, answered } = store.getState().outbox
-    // A delete is no success to cheer, and a save that its form pulsed for has had its one.
-    if (answered.includes(clientId) || done.some((c) => c.clientId === clientId && c.kind === 'delete')) return
+    // A delete is no success to cheer, nor is a bill someone else paid, and a save that its form pulsed for has had its one.
+    if (answered.includes(clientId) || done.some((c) => c.clientId === clientId && (c.kind === 'delete' || c.alreadyPaid))) return
     pulse(check, MOTION.pulse.check)
   }
   // Room the page keeps under its content while the stack is up (STU-629): the distance from the
@@ -409,7 +410,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       key: completion.clientId,
       seq: seqOf(completion.clientId),
       variant: 'success',
-      state: completion.kind === 'delete' ? 'Deleted' : handlers?.savedState ?? 'Saved',
+      state: completion.kind === 'delete' ? 'Deleted' : completion.alreadyPaid ? ALREADY_PAID : handlers?.savedState ?? 'Saved',
       message: savedOf(completion),
       actions,
       onDismiss: () => hideSaved(completion.clientId),

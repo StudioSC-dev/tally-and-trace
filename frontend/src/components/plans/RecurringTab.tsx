@@ -1102,6 +1102,7 @@ export function RecurringTab({
           occurrenceDate={markPaidFor.entry.next_occurrence.slice(0, 10)}
           entry={markPaidFor.entry}
           action={markPaidFor.action}
+          due="read"
           onClose={() => setMarkPaidFor(null)}
           onPaid={() => void loadBudgetEntriesRef.current()}
         />

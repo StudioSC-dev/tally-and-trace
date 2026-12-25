@@ -1,6 +1,7 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import {
   addDays,
+  cardDueMarker,
   cardPayers,
   cardPaymentBody,
   formatEntryDate,
@@ -14,10 +15,12 @@ import {
   unpostedCounts,
   unpostedNote,
 } from '@tally-trace/shared'
-import type { PayChoices } from '@tally-trace/shared'
+import type { DashboardDue, DueChanged, PayChoices } from '@tally-trace/shared'
 import { accountPickerGroups, manilaToday } from '@tally-trace/shared'
 import { AccountSelect } from './AccountSelect'
-import { useGetAccountsQuery, useGetCardCreditQuery, usePayCardMutation, usePostDueInstallmentsMutation } from '../store/api'
+import { accountingApi, useGetAccountsQuery, useGetCardCreditQuery, usePayCardMutation, usePostDueInstallmentsMutation } from '../store/api'
+import { useDueAtOpen } from '../hooks/useDueAtOpen'
+import { useFreshAnswer } from '../hooks/useFreshAnswer'
 import { useManilaDay } from '../hooks/useManilaDay'
 import { useDispatch } from 'react-redux'
 import type { AppDispatch } from '../store'
@@ -28,6 +31,7 @@ import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { formatCurrency, getCurrencySymbol } from '../utils/currency'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { OwedNow } from './OwedNow'
 
 /** The credit check looks 30 days ahead, today included: a later payment isn't counted. */
 const CREDIT_WINDOW_DAYS = 31
@@ -43,6 +47,20 @@ const MINIMUM_REASONS: Record<NonNullable<PayChoices['minimumReason']>, string> 
   unavailable: 'The minimum is not available',
 }
 
+/** What the due list showed for the card: its statement row's marker, or null without one. */
+export interface CardDue {
+  marker: string | null
+}
+
+const NO_DUE_ROW: CardDue = { marker: null }
+
+/** A refused payment the form reopens with: what was typed, why, and what is owed when that had changed. */
+export interface CardPayRestore {
+  draft: CardPayDraft
+  error: string
+  changed?: DueChanged | null
+}
+
 interface Props {
   cardId: number
   onClose: () => void
@@ -54,7 +72,12 @@ interface Props {
    */
   background?: boolean
   /** Edit on a refused background payment: the input it was sent with and the server's reason. */
-  restore?: { draft: CardPayDraft; error: string }
+  restore?: CardPayRestore
+  /**
+   * What the due list showed for the card as the form opened (STU-993): the payment carries its marker, so the server
+   * refuses it when what is owed has changed. Absent on the account's page, whose payments say nothing of the list.
+   */
+  due?: CardDue
 }
 
 /**
@@ -70,7 +93,7 @@ interface Props {
  * Plan B): the dialog says how many, offers Post now for those it can post (the refetch
  * then moves Full), and says how many need Review or Mark paid in Installments.
  */
-export function CardPayDialog({ cardId, onClose, onPaid, background = false, restore }: Props) {
+export function CardPayDialog({ cardId, onClose, onPaid, background = false, restore, due: givenDue }: Props) {
   const dispatch = useDispatch<AppDispatch>()
   const titleId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -88,11 +111,22 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
   const [postDue, { isLoading: posting }] = usePostDueInstallmentsMutation()
   const [posted, setPosted] = useState<number | null>(null)
 
-  const [amountInput, setAmountInput] = useState<string | null>(restore?.draft.amount ?? null)
+  const [amountInput, setAmountInput] = useState<string | null>(restore && !restore.draft.full ? restore.draft.amount : null)
   const [payerInput, setPayerInput] = useState<number | null>(restore?.draft.payerId ?? null)
   const [sentInput, setSentInput] = useState<string>(restore?.draft.sent ?? '')
   const [dateInput, setDateInput] = useState<string | null>(restore?.draft.paymentDate ?? null)
+  // Whether the amount is the full one, untouched or pressed: a refused payment of all of it is reopened at the new full.
+  const [full, setFull] = useState(restore === undefined || restore.draft.full === true)
   const [error, setError] = useState<string | null>(restore?.error ?? null)
+
+  const pickDue = useCallback((data: DashboardDue): CardDue => ({ marker: cardDueMarker(data, cardId) }), [cardId])
+  const { due: openedDue, error: dueError } = useDueAtOpen({ given: restore ? 'read' : givenDue, afresh: restore !== undefined, pick: pickDue, none: NO_DUE_ROW })
+  // Posting installment months from this form changes what is owed, which the form then shows: the marker follows it.
+  const [postedDue, setPostedDue] = useState<CardDue | null>(null)
+  const due = postedDue ?? openedDue
+  const [rereading, setRereading] = useState(false)
+  const changed = restore?.changed ?? null
+  const detailRefetched = useFreshAnswer(detailQuery, restore === undefined)
 
   const accounts = useMemo(() => accountsData?.items ?? [], [accountsData])
   const payers = useMemo(
@@ -129,10 +163,12 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
       ? apiErrorMessage(detailQuery.error) || "Couldn't load this card."
       : accountsError
         ? apiErrorMessage(accountsError) || "Couldn't load your accounts."
-        : null
-  const loading = !notFound && !loadError && (!detail || !accountsData)
+        : dueError
+  const loading = !notFound && !loadError && (!detail || !accountsData || due === null || !detailRefetched)
   const currency = detail?.currency ?? 'PHP'
-  const canSubmit = !loading && !loadError && !notFound && choices !== null && payerId !== null && !submitting && !posting
+  const canSubmit = !loading && !loadError && !notFound && choices !== null && payerId !== null && !submitting && !posting && !rereading
+  // Nothing more can be sent: nothing is owed, or the statement that was checked is no longer on the due list.
+  const onlyClose = (changed !== null && changed.items.length === 0) || (restore?.draft.checked === true && !loading && !loadError && !notFound && due?.marker == null)
   const unposted = detail ? unpostedCounts(detail) : { count: 0, postable: 0 }
   const note = unpostedNote(unposted.count, unposted.postable)
 
@@ -145,6 +181,19 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
       setPosted(result.posted)
     } catch (caught) {
       setError(apiErrorMessage(caught) || 'Could not post the installment months. Please try again.')
+      return
+    }
+    if (due?.marker == null) return
+    // The marker first and the figures after it, so the form never shows less than the marker stands for. An unread
+    // list leaves the marker as it was: the server then refuses, and says what is owed.
+    setRereading(true)
+    try {
+      const list = await dispatch(accountingApi.endpoints.getDashboardDue.initiate(undefined, { subscribe: false, forceRefetch: true }))
+      const marker = list.data && !list.isError ? cardDueMarker(list.data, cardId) : null
+      if (marker !== null) setPostedDue({ marker })
+      await refetch()
+    } finally {
+      setRereading(false)
     }
   }
 
@@ -176,14 +225,15 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
     }
     setError(null)
     // Across currencies `amount` is what is sent and `received_amount` what the card gets.
+    const dueMarker = due?.marker ?? null
     const paymentBody = (sentFigure: number) =>
       crossCurrency
-        ? cardPaymentBody({ amount: sentFigure, fromAccountId: payerId, paymentDate, receivedAmount: amount })
-        : cardPaymentBody({ amount, fromAccountId: payerId, paymentDate })
+        ? cardPaymentBody({ amount: sentFigure, fromAccountId: payerId, paymentDate, receivedAmount: amount, dueMarker })
+        : cardPaymentBody({ amount, fromAccountId: payerId, paymentDate, dueMarker })
     if (background) {
       const cardName = detail?.name ?? 'card'
       const body = paymentBody(sent)
-      const draft: CardPayDraft = { cardId, amount: amountShown, payerId, paymentDate, ...(crossCurrency ? { sent: sentInput } : {}) }
+      const draft: CardPayDraft = { cardId, amount: amountShown, payerId, paymentDate, ...(crossCurrency ? { sent: sentInput } : {}), ...(full ? { full } : {}), ...(dueMarker !== null ? { checked: true } : {}) }
       dispatch(outboxActions.enqueued(dueAction(CARD_PAY_FORM, cardId, `Paying ${formatCurrency(amount, currency)} to ${cardName}…`, `Pay ${cardName}`, `cards/${cardId}/payments`, draft, body)))
       onClose()
       return
@@ -216,21 +266,23 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
         </Button>
       </div>
 
+      {changed && <OwedNow changed={changed} today={today} />}
+
       {notFound && (
         <p className="text-sm text-warn" role="alert" data-testid="card-pay-not-found">You can&apos;t pay this card.</p>
       )}
-      {loadError && (
+      {loadError && !onlyClose && (
         <p className="text-sm text-warn" role="alert" data-testid="card-pay-load-error">{loadError}</p>
       )}
-      {loading && (
+      {loading && !onlyClose && (
         <p className="text-sm text-muted" role="status" data-testid="card-pay-loading">Loading…</p>
       )}
 
-      {!loading && !loadError && !notFound && detail && choices === null && (
+      {!loading && !loadError && !notFound && !onlyClose && detail && choices === null && (
         <p className="text-sm text-muted" data-testid="card-pay-no-statement">No closed statement yet.</p>
       )}
 
-      {!loading && !loadError && !notFound && detail && choices && (
+      {!loading && !loadError && !notFound && !onlyClose && detail && choices && (
         <>
           <div>
             <label className="label" htmlFor={`${titleId}-amount`} data-testid="card-pay-amount-label">
@@ -246,6 +298,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
                 value={amountShown}
                 onChange={(e) => {
                   setAmountInput(e.target.value)
+                  setFull(false)
                   setError(null)
                 }}
                 className="input-field pl-7 focus-ring"
@@ -269,6 +322,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
               variant="secondary"
               onClick={() => {
                 setAmountInput(choices.full.toFixed(2))
+                setFull(true)
                 setError(null)
               }}
               disabled={choices.cleared}
@@ -282,6 +336,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
               onClick={() => {
                 if (!choices.minimum) return
                 setAmountInput(choices.minimum.amount.toFixed(2))
+                setFull(false)
                 setError(null)
               }}
               disabled={choices.minimum === null}
@@ -380,7 +435,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
         </>
       )}
 
-      {!loading && !loadError && !notFound && detail && (note !== null || posted !== null) && (
+      {!loading && !loadError && !notFound && !onlyClose && detail && (note !== null || posted !== null) && (
         <div className="rounded border border-line p-3 space-y-2 text-sm" data-testid="card-pay-unposted">
           {note !== null && <p className="text-warn" data-testid="card-pay-unposted-note">{note.text}</p>}
           {note?.review && <p className="text-xs text-muted" data-testid="card-pay-unposted-review">{note.review}</p>}
@@ -388,7 +443,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
             <Button
               variant="secondary"
               onClick={() => void postNow()}
-              disabled={posting || submitting}
+              disabled={posting || submitting || rereading}
               data-testid="card-pay-unposted-post"
             >
               {posting ? 'Posting…' : 'Post due installments now'}
@@ -400,21 +455,23 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
         </div>
       )}
 
-      {error && <p className="text-sm text-danger" role="alert" data-testid="card-pay-error">{error}</p>}
+      {error && !(onlyClose && changed) && <p className="text-sm text-danger" role="alert" data-testid="card-pay-error">{error}</p>}
 
-      <div className="flex flex-wrap gap-2">
-        {!notFound && (
-          <Button
-            variant="primary"
-            onClick={() => void handleSubmit()}
-            disabled={!canSubmit}
-            data-testid="card-pay-submit"
-          >
-            {submitting ? 'Paying…' : 'Pay'}
-          </Button>
-        )}
-        <Button variant="quiet" onClick={onClose}>Cancel</Button>
-      </div>
+      {!onlyClose && (
+        <div className="flex flex-wrap gap-2">
+          {!notFound && (
+            <Button
+              variant="primary"
+              onClick={() => void handleSubmit()}
+              disabled={!canSubmit}
+              data-testid="card-pay-submit"
+            >
+              {submitting ? 'Paying…' : 'Pay'}
+            </Button>
+          )}
+          <Button variant="quiet" onClick={onClose}>Cancel</Button>
+        </div>
+      )}
     </Dialog>
   )
 }

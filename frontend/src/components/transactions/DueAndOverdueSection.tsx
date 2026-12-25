@@ -15,6 +15,7 @@ import {
   LIMITED_ROWS,
   RECURRING_ACTION_LABELS,
   PENDING_POST_LABELS,
+  cardDueMarker,
   dayEndWire,
   dueRecurringRows,
   dueReviewNotice,
@@ -24,6 +25,7 @@ import {
   formatEntryDate,
   movedText,
   dueTabBadge,
+  entryDue,
   freshFor,
   installmentPlanView,
   isOverdueRow,
@@ -39,6 +41,7 @@ import {
   postedResultText,
   postNowCount,
   postNowText,
+  readDueChanged,
   reviewBatchItems,
   reviewSelectedText,
   rowAmount,
@@ -100,6 +103,7 @@ import { useKept } from '../../hooks/useKept'
 import { viewKey } from '../../store/visitCache'
 import { estimateText, estimateTitle } from '../../utils/fx'
 import { CardPayDialog } from '../CardPayDialog'
+import type { CardDue, CardPayRestore } from '../CardPayDialog'
 import { CreditCheckBadge } from '../CreditSummary'
 import { SlowReload } from '../Loading'
 import { Pager } from '../Pager'
@@ -420,7 +424,9 @@ export function DueAndOverdueSection({
   // The card whose statement is being paid.
   const [payCardId, setPayCardId] = useState<number | null>(null)
   // Edit on a refused background payment: Pay reopens with its input and the server's reason.
-  const [payRestore, setPayRestore] = useState<{ draft: CardPayDraft; error: string } | null>(null)
+  const [payRestore, setPayRestore] = useState<(CardPayRestore & { of: string }) | null>(null)
+  // The marker its row had as Pay opened (STU-993): what the payment is checked against.
+  const [payDue, setPayDue] = useState<CardDue | null>(null)
   const payEditEntry = useSelector((state: RootState) =>
     state.outbox.editRequest === null ? undefined : state.outbox.entries.find((e) => e.clientId === state.outbox.editRequest),
   )
@@ -430,7 +436,7 @@ export function DueAndOverdueSection({
     const draft = payEditEntry.draft as CardPayDraft
     const error = apiErrorMessage(payEditEntry.error?.raw) || payEditEntry.error?.message || 'Could not record the payment.'
     payDispatch(outboxActions.editHandled(payEditEntry.clientId))
-    setPayRestore({ draft, error })
+    setPayRestore({ draft, error, changed: readDueChanged(payEditEntry.error?.raw), of: payEditEntry.clientId })
     setPayCardId(draft.cardId)
   }, [payEditEntry, payDispatch])
   // Whether the review notice is expanded.
@@ -896,8 +902,31 @@ export function DueAndOverdueSection({
   // Upcoming and Subscriptions occurrences come from the Due read (or, on an older API, their own queries).
   const occurrenceActionsOff = listsFetching || upcomingOccFetching || subscriptionOccFetching
 
+  // The form confirms what the list shows as it opens: the marker of the entry's row and its held payments (STU-993).
+  const recordEntry = (entryId: number, name: string, occurrenceDate: string, action: RecurringAction | undefined) =>
+    openRecord(
+      entryId,
+      name,
+      occurrenceDate,
+      action,
+      snapshot &&
+        entryDue(
+          {
+            ...snapshot,
+            linked_pending: [...linkedTxns],
+            unposted: { items: windowTxns },
+            ...(upcomingOccs ? { upcoming_occurrences: upcomingOccs } : {}),
+            ...(subscriptionOccs ? { subscription_occurrences: subscriptionOccs } : {}),
+          },
+          entryId,
+        ),
+    )
+  const payCard = (cardId: number) => {
+    setPayDue({ marker: snapshot ? cardDueMarker(snapshot, cardId) : null })
+    setPayCardId(cardId)
+  }
   const record = (row: DueEntryRow | DueMissedRow, action: RecurringAction | undefined) =>
-    openRecord(row.entryId, row.name, row.kind === 'missed' ? row.oldest : row.occurrenceDate, action)
+    recordEntry(row.entryId, row.name, row.kind === 'missed' ? row.oldest : row.occurrenceDate, action)
 
   // Row openers (STU-811): each row's title opens the record behind it, through the same gate and handler as the
   // row's own control for it; a row with no usable target keeps a plain title.
@@ -1190,7 +1219,7 @@ export function DueAndOverdueSection({
           <div className="flex flex-wrap justify-end gap-2">
             {postButton}
             {shown.pay && (
-              <Button variant="secondary" onClick={() => setPayCardId(row.cardId)} disabled={listsFetching || pendingCards.has(row.cardId)} className={WAS_FILLED_ROW_ACTION} data-testid="due-pay">
+              <Button variant="secondary" onClick={() => payCard(row.cardId)} disabled={listsFetching || pendingCards.has(row.cardId)} className={WAS_FILLED_ROW_ACTION} data-testid="due-pay">
                 Pay
               </Button>
             )}
@@ -1214,7 +1243,7 @@ export function DueAndOverdueSection({
       credit={credit}
       disabled={occurrenceActionsOff}
       opens
-      onRecord={(action) => openRecord(occurrence.entry_id, occurrence.name, occurrence.occurrence_date, action)}
+      onRecord={(action) => recordEntry(occurrence.entry_id, occurrence.name, occurrence.occurrence_date, action)}
       onReview={() => review(occurrence.entry_id, occurrence.name)}
       onChangeDate={() =>
         openChangeDate(occurrence.entry_id, occurrence.name, occurrence.occurrence_date, occurrence.effective_date ?? undefined)
@@ -1285,7 +1314,7 @@ export function DueAndOverdueSection({
                 <Button
                   variant="secondary"
                   key={action}
-                  onClick={() => openRecord(plan.entry_id, plan.name, next, action)}
+                  onClick={() => recordEntry(plan.entry_id, plan.name, next, action)}
                   disabled={entryActionsOff(plan.entry_id)}
                   className={index === 0 ? WAS_FILLED_ROW_ACTION : ROW_ACTION}
                   data-testid={ACTION_TEST_IDS[action]}
@@ -1663,15 +1692,17 @@ export function DueAndOverdueSection({
 
   const payDialog = payCardId !== null && (
     <CardPayDialog
-      key={payCardId}
+      key={payRestore?.of ?? payCardId}
       cardId={payCardId}
       onClose={() => {
         setPayCardId(null)
         setPayRestore(null)
+        setPayDue(null)
       }}
       onPaid={onChanged}
       background
       {...(payRestore ? { restore: payRestore } : {})}
+      {...(payDue ? { due: payDue } : {})}
     />
   )
 
