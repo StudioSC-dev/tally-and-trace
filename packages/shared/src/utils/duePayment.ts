@@ -24,7 +24,8 @@ import { wallDay } from './transactionList'
  * "Payments from the due list", has the server's side.
  */
 
-type DueRows = DueLists & Partial<Pick<DashboardDue, 'linked_pending' | 'unposted' | 'upcoming_occurrences' | 'subscription_occurrences'>>
+type DueRows = DueLists &
+  Partial<Pick<DashboardDue, 'linked_pending' | 'upcoming_occurrences' | 'subscription_occurrences'>> & { unposted?: { items: readonly Transaction[] } }
 type FullRow = FullTransaction | SharedFullTransaction
 
 /** To the cent, as the server compares amounts. */
