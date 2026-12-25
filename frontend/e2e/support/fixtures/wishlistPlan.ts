@@ -271,7 +271,7 @@ export const outlookOf = (item: WishlistItem, available: number | null, over: Pa
     // The recurring-entry figure the old table read; it must no longer be used.
     monthly_disposable: 90000,
     available,
-    basis: 'free_flow',
+    basis: item.priority === 'critical' ? 'net_flow' : 'free_flow',
     reason: available == null ? 'Needs one full month of history' : null,
   },
   credit_check: null,

@@ -1,5 +1,5 @@
 import { centavosToAmount, trySplitInstallment } from '@tally-trace/shared'
-import type { WishlistCheckStatus, WishlistFreeFlowRow, WishlistPlanItem } from '@tally-trace/shared'
+import type { WishlistCheckStatus, WishlistFreeFlowRow, WishlistOutlook, WishlistPlanItem } from '@tally-trace/shared'
 import type { WishlistItem, WishlistItemPriority } from '../../store/api'
 import { formatCurrency } from '../../utils/currency'
 import type { CurrencyCode } from '../../utils/currency'
@@ -48,6 +48,25 @@ export const monthlyAmountOf = (item: WishlistItem): number | null => {
   if (item.installment_months == null) return null
   const split = trySplitInstallment(Math.round(item.estimated_cost * 100), item.installment_months)
   return split === null ? null : centavosToAmount(split.monthly)
+}
+
+const centavos = (amount: number) => Math.round(amount * 100)
+
+/**
+ * Whether an outlook is about the item on screen: every term of the item that it repeats is the same. Its price is
+ * rounded to the centavo and it says null where an item may leave a field out. It doesn't name the account.
+ */
+export const isOutlookOf = (outlook: WishlistOutlook, item: WishlistItem): boolean => {
+  const { basis } = outlook.disposable_check
+  return (
+    outlook.item_id === item.id &&
+    centavos(outlook.estimated_cost) === centavos(item.estimated_cost) &&
+    outlook.currency === item.currency &&
+    outlook.payment_plan === item.payment_plan &&
+    (outlook.installment_months ?? null) === (item.installment_months ?? null) &&
+    // An urgent need is judged by net flow, a want by free flow.
+    (basis == null || (basis === 'net_flow') === (item.priority === 'critical'))
+  )
 }
 
 /** "₱5,416.67/mo × 12 months", in the item's currency. */

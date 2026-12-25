@@ -4,6 +4,7 @@ import { useGetWishlistOutlookQuery } from '../../store/api'
 import type { WishlistItem } from '../../store/api'
 import { useFirstRead } from '../../hooks/useFirstRead'
 import { useKept } from '../../hooks/useKept'
+import type { Kept } from '../../hooks/useKept'
 import { viewKey } from '../../store/visitCache'
 import { formatCurrency } from '../../utils/currency'
 import type { CurrencyCode } from '../../utils/currency'
@@ -16,10 +17,12 @@ import type { StatusTone } from '../StatusText'
 import { Fact } from './Fact'
 import { InstallmentOutlook } from './InstallmentOutlook'
 import { Payment, PlanWhen, Priority } from './WishlistRow'
-import { BUDGET_BADGE, CARD_BADGE, longDate, netFlowAfter } from './wishlistText'
+import { BUDGET_BADGE, CARD_BADGE, isOutlookOf, longDate, netFlowAfter } from './wishlistText'
 
 interface Props {
   item: WishlistItem
+  /** The list the item is read from. */
+  list: Kept<WishlistItem[]>
   account: Account | undefined
   planned: WishlistPlanItem | undefined
   /** The month's figures in the item's currency, when the plan has them. */
@@ -47,8 +50,10 @@ function Check({ check, badges, testId }: { check: { status: WishlistCheckStatus
 /**
  * One wishlist item in full (STU-993), with everything that can be done to it. Its outlook
  * (`GET /wishlist/:id/outlook`) is asked for here, as it opens, and nowhere else. One bought in full has none.
+ * An edit makes it another question (the item's `updated_at`), so the checks of the item as it was never stand beside
+ * the new terms. An answer about other terms than those on screen is ahead of the list: it waits for the list too.
  */
-export function WishlistDetails({ item, account, planned, flow, saving, error, onClose, onTogglePurchased, onEdit, onDelete, onCreateAllocation }: Props) {
+export function WishlistDetails({ item, list, account, planned, flow, saving, error, onClose, onTogglePurchased, onEdit, onDelete, onCreateAllocation }: Props) {
   const titleId = useId()
   const outlookId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -56,9 +61,16 @@ export function WishlistDetails({ item, account, planned, flow, saving, error, o
   const currency = item.currency as CurrencyCode
   const asks = !item.is_purchased || isInstallment
   const firstRead = useFirstRead(`wishlist/outlook:${item.id}`)
-  const view = useKept(viewKey('wishlist/outlook', item.id), useGetWishlistOutlookQuery(item.id, { skip: !asks, refetchOnMountOrArgChange: firstRead }))
-  const outlook = view.data
-  const failed = asks && !outlook && (view.failed || view.refused)
+  const args = { id: item.id, updatedAt: item.updated_at ?? null }
+  const view = useKept(viewKey('wishlist/outlook', args), useGetWishlistOutlookQuery(args, { skip: !asks, refetchOnMountOrArgChange: firstRead }))
+  const outlook = view.data && isOutlookOf(view.data, item) ? view.data : undefined
+  const listBehind = view.data !== undefined && !outlook
+  const reading = view.retrying || (listBehind && list.retrying)
+  const failed = asks && !outlook && (view.failed || view.refused || (listBehind && !reading))
+  const retry = () => {
+    view.retry()
+    if (listBehind) list.retry()
+  }
   const waiting = <span className="text-muted">{failed ? 'Not loaded' : 'Checking…'}</span>
   // A purchased item's checks compare nothing more: its installment already counts.
   const checked = !item.is_purchased
@@ -115,8 +127,8 @@ export function WishlistDetails({ item, account, planned, flow, saving, error, o
         </p>
       )}
 
-      <RefreshNotice of={[view]} />
-      {failed && <LoadFailed message="Couldn't load what fits" onRetry={view.retry} retrying={view.retrying} stays testId="wishlist-outlook-failed" />}
+      <RefreshNotice of={[{ ...view, data: outlook }]} />
+      {failed && <LoadFailed message="Couldn't load what fits" onRetry={retry} retrying={reading} stays testId="wishlist-outlook-failed" />}
       {isInstallment && (outlook ? <InstallmentOutlook id={outlookId} outlook={outlook} linked={item.installment_entry_id != null} /> : !failed && <Outline label="Loading the outlook" />)}
 
       {error && <p role="alert" className="text-sm text-danger" data-testid="purchase-error">{error}</p>}

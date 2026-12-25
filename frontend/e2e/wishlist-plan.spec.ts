@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import type { Allocation, DashboardComparison, DashboardSnapshot, WishlistFreeFlow, WishlistItem, WishlistOutlook, WishlistPlan } from '@tally-trace/shared'
 import { addButton } from './support/add'
 import {
@@ -915,6 +915,108 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
       await expect(outlookIn(opened)).toHaveCount(0)
     })
   }
+
+  const accountId = (name: string): number | undefined => household.accounts.find((a) => a.name === name)?.id
+  /** What only an outlook says: whether the item fits, and its months. */
+  const checksIn = (opened: Locator): Locator =>
+    opened.locator('[data-testid="budget-badge"], [data-testid="card-badge"], [data-testid="installment-outlook"]')
+
+  /** Opens the item, then its form, and saves it. The faked answer is the edited item, with `updated_at` moved as the server does. */
+  async function saveEdit(page: Page, id: number): Promise<void> {
+    await (await openItem(page, id)).getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.locator('form').getByRole('button', { name: 'Update', exact: true }).click()
+    await expect(page.locator('form')).toHaveCount(0)
+  }
+
+  const bought = { is_purchased: true, purchased_at: '2026-03-01T09:00:00Z' }
+  for (const { what, id, was = {}, change, says } of [
+    { what: 'its price', id: IDS.desk, change: { estimated_cost: 61000 }, says: /₱61,000\.00/ },
+    { what: 'its currency', id: IDS.desk, change: { currency: 'USD' }, says: /\$27,000\.00/ },
+    { what: 'how it is paid', id: IDS.phone, change: { payment_plan: 'full', installment_months: null }, says: /In full/ },
+    { what: 'its months', id: IDS.phone, change: { installment_months: 12 }, says: /× 12 months/ },
+    { what: 'its priority', id: IDS.desk, change: { priority: 'critical' }, says: /critical/i },
+    { what: 'its account, which the outlook does not name', id: IDS.desk, change: { account_id: accountId('BPI Payroll') }, says: /BPI Payroll/ },
+    { what: 'the months of one already bought', id: IDS.phone, was: bought, change: { installment_months: 12 }, says: /× 12 months/ },
+  ] as { what: string; id: number; was?: Partial<WishlistItem>; change: Partial<WishlistItem>; says: RegExp }[]) {
+    test(`an edit of ${what} takes away the item's checks, until they come for it as it is now`, async ({ page }) => {
+      const before: WishlistItem = { ...ITEM_BY_ID(id), ...was }
+      const edited: WishlistItem = { ...before, ...change, updated_at: '2026-03-12T09:00:00Z' }
+      let now = before
+      const card = { status: 'fits' as const, currency: 'PHP' as const, amount: 24000, available: 80000, limit: 120000, reason: null }
+      const itsCard = (item: WishlistItem) => (item.account_id === accountId('HSBC Red Mastercard') ? card : null)
+      const list = (): WishlistItem[] => ITEMS.map((item) => (item.id === id ? now : item))
+      await open(page, PLAN_WITH_INSTALLMENT, [queryRoute<WishlistItem[]>('GET', '/wishlist/', list)], [
+        apiRoute<WishlistOutlook>('GET', outlookPath(id), outlookOf(before, 18000, { credit_check: itsCard(before) })),
+      ])
+      if (before.is_purchased) await page.getByLabel('Show purchased').check()
+      const checks = checksIn(await openItem(page, id))
+      const shown = before.is_purchased ? 1 : before.payment_plan === 'installment' ? 3 : 1
+      await expect(checks).toHaveCount(shown)
+      await closeItem(page)
+
+      // From here each outlook waits for the test, which then answers it.
+      const waiting: Route[] = []
+      await page.route(`**/api/v1${outlookPath(id)}`, (route) => { waiting.push(route) })
+      const next = async (): Promise<Route> => {
+        await expect.poll(() => waiting.length).toBeGreaterThan(0)
+        return waiting.shift() as Route
+      }
+      await page.route(`**/api/v1/wishlist/${id}`, (route) => {
+        now = edited
+        return route.fulfill({ json: edited })
+      })
+      await saveEdit(page, id)
+      await expect(rowOf(page, id)).toContainText(what === 'its priority' ? 'Standing desk' : says)
+      const opened = await openItem(page, id)
+      await expect(opened).toContainText(says)
+      const held = await next()
+      await expect(checks, 'while its outlook is out').toHaveCount(0)
+      if (!before.is_purchased) await expect(opened.locator('[data-fact="Budget"] dd')).toHaveText('Checking…')
+
+      await held.fulfill({ status: 500, json: { detail: 'boom' } })
+      const failed = opened.getByTestId('wishlist-outlook-failed')
+      await expect(failed).toContainText("Couldn't load what fits")
+      await expect(checks, 'once it was refused').toHaveCount(0)
+
+      await failed.getByRole('button', { name: 'Try again' }).click()
+      const answer = outlookOf(edited, 18000, { credit_check: itsCard(edited) })
+      await (await next()).fulfill({ json: { ...answer, disposable_check: { ...answer.disposable_check, status: 'over' } } })
+      await expect(failed).toHaveCount(0)
+      if (edited.payment_plan === 'installment') await expect(opened.getByTestId('installment-outlook')).toBeVisible()
+      if (!edited.is_purchased) await expect(opened.getByTestId('budget-badge')).toHaveText('Over your monthly budget')
+    })
+  }
+
+  test('checks of a new price wait for the list to say it too, and Try again reads both', async ({ page }) => {
+    const desk = ITEM_BY_ID(IDS.desk)
+    const edited: WishlistItem = { ...desk, estimated_cost: 61000, updated_at: '2026-03-12T09:00:00Z' }
+    const api = await open(page, PLAN_OK)
+    await openItem(page, IDS.desk)
+    await closeItem(page)
+    const lists: Route[] = []
+    await page.route(/\/api\/v1\/wishlist\/\?/, (route) => { lists.push(route) })
+    await addRoutes(page, [apiRoute<WishlistItem>('PUT', `/wishlist/${IDS.desk}`, edited), apiRoute<WishlistOutlook>('GET', outlookPath(IDS.desk), outlookOf(edited, 18000))])
+    const asked = api.count('GET', outlookPath(IDS.desk))
+    const answered = page.waitForResponse((r) => r.url().endsWith(outlookPath(IDS.desk)))
+    await saveEdit(page, IDS.desk)
+    const opened = await openItem(page, IDS.desk)
+    await answered
+    expect(api.count('GET', outlookPath(IDS.desk))).toBeGreaterThan(asked)
+    const cost = opened.locator('[data-fact="Cost"] dd')
+    await expect(cost).toHaveText('₱27,000.00')
+    await expect(opened.locator('[data-fact="Budget"] dd')).toHaveText('Checking…')
+    await expect.poll(() => lists.length).toBe(1)
+    await lists[0].fulfill({ status: 500, json: { detail: 'boom' } })
+    const failed = opened.getByTestId('wishlist-outlook-failed')
+    await expect(failed).toBeVisible()
+    await expect(checksIn(opened)).toHaveCount(0)
+    await failed.getByRole('button', { name: 'Try again' }).click()
+    await expect.poll(() => lists.length).toBe(2)
+    await lists[1].fulfill({ json: ITEMS.map((item) => (item.id === IDS.desk ? edited : item)) })
+    await expect(cost).toHaveText('₱61,000.00')
+    await expect(opened.getByTestId('budget-badge')).toBeVisible()
+    await expect(failed).toHaveCount(0)
+  })
 
   test('AC10: marking a wishlist item purchased refreshes the plan, outlook, free flow and dashboard reads', async ({ page }) => {
     const api = await openEverything(page)
