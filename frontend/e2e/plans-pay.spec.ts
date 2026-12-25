@@ -2031,6 +2031,17 @@ async function saidBy(page: Page, until: string): Promise<Record<string, string[
 /** Opens the list on `tab` with a clock to stop, and everything said and moved on record. */
 async function openToPay(page: Page, books: Parameters<typeof payServer>[1], tab: DueTabName = 'due'): Promise<PayServer> {
   await recordDue(page)
+  // How many answers with the due list the page has read to their end.
+  await page.addInitScript(() => {
+    const counted = window as unknown as { __dueRead: number }
+    counted.__dueRead = 0
+    const { fetch } = window
+    window.fetch = async (...asked) => {
+      const answer = await fetch(...asked)
+      if (new URL(answer.url).pathname.endsWith('/dashboard/due')) void answer.clone().text().then(() => (counted.__dueRead += 1))
+      return answer
+    }
+  })
   const server = await payServer(page, books)
   await page.clock.install({ time: HOUSEHOLD_NOW })
   await openDue(page, tab)
@@ -2056,7 +2067,8 @@ const FRAME = 20
 /** Waits until the list has been read again and is on the page, but for what waits longer than that frame. */
 async function listRead(page: Page, server: PayServer, before: number): Promise<void> {
   await expect.poll(server.dueReads).toBeGreaterThan(before)
-  await page.waitForLoadState('networkidle')
+  // The page has it, not only the server's side: an answer on its way when the frame is drawn would wait for ever.
+  await expect.poll(async () => server.dueReads() - (await page.evaluate(() => (window as unknown as { __dueRead: number }).__dueRead))).toBe(0)
   await page.clock.runFor(FRAME)
 }
 /** Up to a millisecond before the pulse's 480 are over, after `listRead`. */
