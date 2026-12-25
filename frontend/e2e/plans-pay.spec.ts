@@ -2030,6 +2030,17 @@ async function saidBy(page: Page, until: string): Promise<Record<string, string[
 /** Opens the list on `tab` with a clock to stop, and everything said and moved on record. */
 async function openToPay(page: Page, books: Parameters<typeof payServer>[1], tab: DueTabName = 'due'): Promise<PayServer> {
   await recordDue(page)
+  // How many answers with the due list the page has read to their end.
+  await page.addInitScript(() => {
+    const counted = window as unknown as { __dueRead: number }
+    counted.__dueRead = 0
+    const { fetch } = window
+    window.fetch = async (...asked) => {
+      const answer = await fetch(...asked)
+      if (new URL(answer.url).pathname.endsWith('/dashboard/due')) void answer.clone().text().then(() => (counted.__dueRead += 1))
+      return answer
+    }
+  })
   const server = await payServer(page, books)
   await page.clock.install({ time: HOUSEHOLD_NOW })
   await openDue(page, tab)
@@ -2055,7 +2066,8 @@ const FRAME = 20
 /** Waits until the list has been read again and is on the page, but for what waits longer than that frame. */
 async function listRead(page: Page, server: PayServer, before: number): Promise<void> {
   await expect.poll(server.dueReads).toBeGreaterThan(before)
-  await page.waitForLoadState('networkidle')
+  // The page has it, not only the server's side: an answer on its way when the frame is drawn would wait for ever.
+  await expect.poll(async () => server.dueReads() - (await page.evaluate(() => (window as unknown as { __dueRead: number }).__dueRead))).toBe(0)
   await page.clock.runFor(FRAME)
 }
 /** Up to a millisecond before the pulse's 480 are over, after `listRead`. */
@@ -2183,6 +2195,106 @@ test('paid pulse: one of two missed dates leaves the other', async ({ page }) =>
   await expect(button).toHaveAccessibleName(onPhone(page) ? 'Mark paid: Rent' : 'Mark paid')
   await expect(button).toBeEnabled()
   expect(await pulses(page)).toEqual(['button 480ms'])
+})
+
+/** Rent with missed dates; with `last`, the row's data has each of them. */
+const missedRent = (days: string[], last?: number) => ({ ...rent([...days, '2026-04-10'].map((day) => ({ day }))), missed: true, ...(last === undefined ? {} : { last }) })
+
+for (const [which, days, picked, left] of [
+  ['a later date while an older one is missed', ['2026-02-10'], '2026-04-10', '1 missed since Feb 10th, 2026'],
+  ['the newer of two missed dates', ['2026-02-10', BILL.day], BILL.day, '1 missed since Feb 10th, 2026'],
+] as const) {
+  test(`paid pulse: ${which} is said on the message, never on the row still owed`, async ({ page }) => {
+    const server = await openToPay(page, { held: [], debts: [], entries: [missedRent([...days])] })
+    const row = dueRow(page, 'due', RENT.name)
+    await openRecord(page, 'due', RENT.name)
+    await occurrenceList(page).selectOption(picked)
+    const answer = await pressHeld(page, server, submit(page))
+    await expect(saveToast(page).getByTestId('save-toast-state')).toHaveText('Saving…')
+    const reads = server.dueReads()
+    await answer()
+    await expect(saveToast(page).getByTestId('save-toast-state')).toHaveText('Saved')
+    await listRead(page, server, reads)
+    // Nothing waits for a word on the row: the new list is there with the next frame.
+    await expect(row.getByTestId('due-missed-text')).toHaveText(left)
+    const said = await saidBy(page, 'toast: Saved')
+    expect((said.row ?? []).filter((what) => !/^Mark paid/.test(what)), 'the row says nothing of it').toEqual([])
+    expect(await pulses(page)).toEqual(['check 480ms'])
+    expect(server.recorded).toEqual([{ what: RENT.name, amount: RENT.amount }])
+  })
+}
+
+test('paid pulse: the newer of two missed dates is on the row that is known to have it', async ({ page }) => {
+  const server = await openToPay(page, { held: [], debts: [], entries: [missedRent(['2026-02-10', BILL.day], 480)] })
+  const row = dueRow(page, 'due', RENT.name)
+  await openRecord(page, 'due', RENT.name)
+  await occurrenceList(page).selectOption(BILL.day)
+  const answer = await pressHeld(page, server, submit(page))
+  const reads = server.dueReads()
+  await answer()
+  await expect(row.locator('[data-due-main]')).toHaveAccessibleName('Paid')
+  await listRead(page, server, reads)
+  await almost(page)
+  await page.clock.runFor(1)
+  await expect(row.getByTestId('due-missed-text')).toHaveText('1 missed since Feb 10th, 2026')
+  expect(await pulses(page)).toEqual(['button 480ms'])
+})
+
+test('paid pulse: two answers 400 ms apart, each with its word and one pulse', async ({ page }) => {
+  const water = { entry: entryOf('Water', 700, BILL.day), days: [{ day: BILL.day }] }
+  const server = await openToPay(page, { held: [], debts: [], entries: [rent(), water] })
+  const button = (name: string) => dueRow(page, 'due', name).locator('[data-due-main]')
+  await openRecord(page, 'due', RENT.name)
+  const first = server.hold()
+  await submit(page).click()
+  await expect.poll(() => server.tries.length).toBe(1)
+  await openRecord(page, 'due', 'Water')
+  await stopClock(page)
+  await endMoves(page)
+  await words(page)
+  await pulses(page)
+  const second = server.hold()
+  await submit(page).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button('Water')).toHaveAccessibleName('Saving…')
+  const reads = server.dueReads()
+  await first()
+  await expect(button(RENT.name)).toHaveAccessibleName('Paid')
+  await expect.poll(() => server.tries.length).toBe(2)
+  await page.clock.runFor(400)
+  await expect(button('Water')).toHaveAccessibleName('Saving…')
+  await second()
+  await expect(button('Water')).toHaveAccessibleName('Paid')
+  await listRead(page, server, reads)
+  // 480 ms after the first answer, and up to the last millisecond of the second one's.
+  await almost(page)
+  await expect(button(RENT.name)).toHaveAccessibleName('Paid')
+  await expect(button('Water')).toHaveAccessibleName('Paid')
+  await page.clock.runFor(1)
+  await expect(button(RENT.name)).toHaveCount(0)
+  await expect(button('Water')).toHaveCount(0)
+  await page.clock.runFor(5_000)
+  expect(await pulses(page), 'one for each').toEqual(['button 480ms', 'button 480ms'])
+})
+
+test('row and details: what each missed date costs', async ({ page }) => {
+  const books = { held: [], debts: [], entries: [missedRent(['2026-02-10', BILL.day])] }
+  const course = { ...rent([{ day: '2026-02-05' }, { day: '2026-03-05' }]), entry: entryOf('Course', 500, '2026-02-05', { end_mode: 'after_occurrences', max_occurrences: 2, final_amount: 480 }), missed: true, last: 480 }
+  await payServer(page, { ...books, entries: [...books.entries, course] })
+  await openDue(page, 'due')
+  const amount = async (name: string): Promise<string> => {
+    await dueRow(page, 'due', name).locator('button[data-row-title]').click()
+    const dialog = page.getByTestId('due-details')
+    const text = await dialog.locator('[data-fact="Amount"] dd').innerText()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    return text
+  }
+  expect(await amount('Course')).toBe('₱500.00 for Feb 5, ₱480.00 for Mar 5')
+  // The server doesn't list the missed dates of an entry with no last payment: the entry's own amount.
+  expect(await amount(RENT.name)).toBe('₱1,500.00 for each date')
+  // 500 + 480 + 2 x 1,500.
+  await expect(page.getByTestId('to-pay-total')).toHaveText('₱3,980.00')
 })
 
 test('paid pulse: from another tab it is on the message', async ({ page }) => {
