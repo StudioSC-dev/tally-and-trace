@@ -1,4 +1,5 @@
 import type {
+  Account,
   BudgetEntry,
   DashboardSnapshot,
   DueLists,
@@ -8,6 +9,8 @@ import type {
   InstallmentBlockReason,
   InstallmentPlan,
   LimitedEvent,
+  Payable,
+  PayableOrEvent,
   PlanKind,
   SharedFullTransaction,
   Transaction,
@@ -347,6 +350,11 @@ function sortDay(row: DueRecurringRow): string {
 
 function urgent(row: DueRecurringRow): boolean {
   return row.kind === 'missed' || row.overdue
+}
+
+/** The payables of a recurring entry's overdue dates. The server lists each one, but only for an entry with a last payment. */
+function overduePayables(due: Pick<DueLists, 'payables'>, entryId: number): Payable[] {
+  return due.payables.filter((p): p is Payable => !isLimitedEvent(p) && p.source === 'budget_entry' && p.source_id === entryId && p.overdue === true)
 }
 
 /**
@@ -1064,26 +1072,37 @@ export interface ToPay {
  * is a payable itself), in place of its overdue payables. Those are kept where they are all there, because they have the
  * last payment's own amount. A missed transfer into a card or loan adds nothing: what it pays is a payable.
  *
- * `entries` are the recurring entries the caller can see. Currencies are never added up.
+ * Someone else's payable counts as the caller's own does: by the cash that leaves, a transfer's fee with it. The server
+ * sends that as `cash_delta`, in the currency of the account it leaves, while `currency` is the one of `face_amount`.
+ *
+ * `entries` are the recurring entries the caller can see, `accountOf` the accounts. Currencies are never added up.
  */
-export function toPayBy(due: Pick<DueLists, 'payables' | 'missed'>, entries: readonly BudgetEntry[], today: string, mainCurrency: CurrencyCode): ToPay {
+export function toPayBy(
+  due: Pick<DueLists, 'payables' | 'missed'>,
+  entries: readonly BudgetEntry[],
+  accountOf: (id: number) => Pick<Account, 'currency'> | undefined,
+  today: string,
+  mainCurrency: CurrencyCode,
+): ToPay {
   const by = addDays(today, TO_PAY_DAYS)
   const cents = new Map<CurrencyCode, number>()
   const add = (currency: CurrencyCode, amount: number, times = 1) =>
     cents.set(currency, (cents.get(currency) ?? 0) + Math.round(amount * 100) * times)
 
-  const overdueOf = (entryId: number) =>
-    due.payables.filter((p) => !isLimitedEvent(p) && p.source === 'budget_entry' && p.source_id === entryId && p.overdue === true)
   // A card's missed charges are in `card_charges`, but for an installment's, which `missed` has with its kind.
   const missed = due.missed.filter(
-    (m) => m.entry_type === 'expense' && !m.is_transfer && m.kind === 'cash' && m.unlinked_count > 0 && overdueOf(m.entry_id).length !== m.unlinked_count,
+    (m) => m.entry_type === 'expense' && !m.is_transfer && m.kind === 'cash' && m.unlinked_count > 0 && overduePayables(due, m.entry_id).length !== m.unlinked_count,
   )
-  const replaced = new Set(missed.flatMap((m) => overdueOf(m.entry_id)))
+  const replaced = new Set<PayableOrEvent>(missed.flatMap((m) => overduePayables(due, m.entry_id)))
 
   for (const payable of due.payables) {
     if (replaced.has(payable)) continue
     if (isLimitedEvent(payable)) {
-      if (day(payable.date) <= by) add(payable.currency, payable.face_amount)
+      if (day(payable.date) > by) continue
+      const from = payable.account === null || payable.account.id === null ? undefined : accountOf(payable.account.id)
+      // Without the account there is no telling what currency `cash_delta` is in.
+      if (from && payable.cash_delta < 0) add(from.currency, -payable.cash_delta)
+      else add(payable.currency, payable.face_amount)
     } else if (day(payable.due_date) <= by) add(payable.currency ?? mainCurrency, payable.amount)
   }
   let withoutAmount = 0

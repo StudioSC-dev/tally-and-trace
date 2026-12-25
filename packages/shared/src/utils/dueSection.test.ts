@@ -21,6 +21,7 @@ import type {
   UpcomingItem,
   UpcomingOccurrence,
 } from '../index'
+import type { CurrencyCode } from './currency'
 import {
   LIMITED_ROWS,
   type DueEntryRow,
@@ -1624,6 +1625,8 @@ describe('to pay by', () => {
   })
   const overdue = (day: string) => ({ due_date: TODAY, original_date: day, occurrence_date: day, overdue: true })
   const php = (amount: number) => [{ currency: 'PHP', amount }]
+  const currencies: Record<number, CurrencyCode> = { 1: 'PHP', 2: 'USD' }
+  const accountOf = (id: number) => (currencies[id] ? { currency: currencies[id] } : undefined)
 
   // One of each kind the ticket names, as the server lists them (`payables_by_currency` and `recurring_missed`).
   const due = snap({
@@ -1658,7 +1661,7 @@ describe('to pay by', () => {
 
   it('adds up what leaves cash by the third day, once each', () => {
     // 1,500 Rent + 549 + 2,000 + 1,200 + 3,800 + 4,100 + 350 + 950 held + 2 x 900 Internet + 1,000 + 100 shared.
-    expect(toPayBy(due, entries, TODAY, 'PHP')).toEqual({
+    expect(toPayBy(due, entries, accountOf, TODAY, 'PHP')).toEqual({
       by: '2026-10-23',
       totals: [{ currency: 'PHP', amount: 17349 }, { currency: 'USD', amount: 35.5 }],
       withoutAmount: 1,
@@ -1666,12 +1669,12 @@ describe('to pay by', () => {
   })
 
   it('leads with the main currency, or with the first there is', () => {
-    expect(toPayBy(due, entries, TODAY, 'USD').totals.map((t) => t.currency)).toEqual(['USD', 'PHP'])
-    expect(toPayBy(due, entries, TODAY, 'EUR').totals.map((t) => t.currency)).toEqual(['PHP', 'USD'])
+    expect(toPayBy(due, entries, accountOf, TODAY, 'USD').totals.map((t) => t.currency)).toEqual(['USD', 'PHP'])
+    expect(toPayBy(due, entries, accountOf, TODAY, 'EUR').totals.map((t) => t.currency)).toEqual(['PHP', 'USD'])
   })
 
   it('is nothing in the main currency for an empty list', () => {
-    expect(toPayBy(snap({}), entries, TODAY, 'PHP')).toEqual({ by: '2026-10-23', totals: php(0), withoutAmount: 0 })
+    expect(toPayBy(snap({}), entries, accountOf, TODAY, 'PHP')).toEqual({ by: '2026-10-23', totals: php(0), withoutAmount: 0 })
   })
 
   it("counts an entry with a last payment once: by its overdue rows, the last payment's own amount among them", () => {
@@ -1681,18 +1684,47 @@ describe('to pay by', () => {
     ]
     const missedRow = missed({ entry_id: 20, name: 'Course', capped: true, unlinked_count: 2 })
     const course = [entry(20, 500, { end_mode: 'after_occurrences', max_occurrences: 2, final_amount: 480 })]
-    expect(toPayBy(snap({ payables: rows, missed: [missedRow] }), course, TODAY, 'PHP').totals).toEqual(php(980))
+    expect(toPayBy(snap({ payables: rows, missed: [missedRow] }), course, accountOf, TODAY, 'PHP').totals).toEqual(php(980))
     // One of the rows is not there: the entry's own amount for each date takes the place of the other.
-    expect(toPayBy(snap({ payables: rows.slice(0, 1), missed: [missedRow] }), course, TODAY, 'PHP').totals).toEqual(php(1000))
+    expect(toPayBy(snap({ payables: rows.slice(0, 1), missed: [missedRow] }), course, accountOf, TODAY, 'PHP').totals).toEqual(php(1000))
   })
 
   it("leaves today's date of an entry with missed ones where it is", () => {
     const list = snap({ payables: [payable({ name: 'Gym', source_id: 21, amount: 700 })], missed: [missed({ entry_id: 21, name: 'Gym', unlinked_count: 2 })] })
-    expect(toPayBy(list, [entry(21, 700)], TODAY, 'PHP').totals).toEqual(php(2100))
+    expect(toPayBy(list, [entry(21, 700)], accountOf, TODAY, 'PHP').totals).toEqual(php(2100))
+  })
+
+  // As `limited_event` sends them: `cash_delta` is what leaves the account, in the account's currency.
+  describe("someone else's payable", () => {
+    const shared = (over: Partial<LimitedEvent>): LimitedEvent => ({ ...limitedEvent('s1'), account: { id: 1, name: 'Joint' }, ...over })
+    const totals = (...events: LimitedEvent[]) => toPayBy(snap({ payables: events }), [], accountOf, TODAY, 'PHP').totals
+
+    it("counts a top-up with its fee, as the caller's own does", () => {
+      expect(totals(shared({ kind: 'transfer', display_name: 'Top up', face_amount: 1000, cash_delta: -1025 }))).toEqual(php(1025))
+      expect(toPayBy(snap({ payables: [payable({ name: 'Top up', source: 'transaction', source_id: 74, amount: 1025 })] }), [], accountOf, TODAY, 'PHP').totals).toEqual(php(1025))
+    })
+
+    it.each([
+      ['a bill', { kind: 'expense', face_amount: 300, cash_delta: -300 }, 300],
+      ['a card statement', { kind: 'card_payment', face_amount: 2900, cash_delta: -2900 }, 2900],
+      ['a loan date', { kind: 'loan_payment', face_amount: 4100, cash_delta: -4100 }, 4100],
+      ['a bill from no account', { kind: 'expense', face_amount: 80, cash_delta: -80, account: null }, 80],
+      ['one from an account that is not shown', { kind: 'expense', face_amount: 120, cash_delta: -2.07, account: { id: null, name: 'Other account' } }, 120],
+      ['one from an account that is not there', { kind: 'expense', face_amount: 130, cash_delta: -2.24, account: { id: 3, name: 'Closed' } }, 130],
+      ['one that moves no cash', { kind: 'expense', face_amount: 140, cash_delta: 0 }, 140],
+    ] as const)('counts %s', (_, over, amount) => {
+      expect(totals(shared(over))).toEqual(php(amount))
+    })
+
+    it('counts one in another currency in that of the account it leaves', () => {
+      const hosting = shared({ kind: 'expense', face_amount: 450, currency: 'PHP', cash_delta: -7.76, account: { id: 2, name: 'Dollars' } })
+      expect(totals(hosting)).toEqual([{ currency: 'USD', amount: 7.76 }])
+      expect(totals(hosting, shared({ public_id: 's2' }))).toEqual([{ currency: 'PHP', amount: 100 }, { currency: 'USD', amount: 7.76 }])
+    })
   })
 
   it('adds to the cent', () => {
     const list = snap({ payables: [0.1, 0.2, 1.1].map((amount, i) => payable({ name: `P${i}`, source_id: 30 + i, amount })) })
-    expect(toPayBy(list, [], TODAY, 'PHP').totals).toEqual(php(1.4))
+    expect(toPayBy(list, [], accountOf, TODAY, 'PHP').totals).toEqual(php(1.4))
   })
 })
