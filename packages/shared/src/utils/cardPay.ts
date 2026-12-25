@@ -106,6 +106,8 @@ export function cardPaymentBody(input: {
   description?: string
   /** The card's currency; only for a payer in another currency. */
   receivedAmount?: number
+  /** From the due list: the marker of the row it was paid from. */
+  dueMarker?: string | null
 }): CardPaymentInput {
   const description = input.description?.trim()
   return {
@@ -114,6 +116,7 @@ export function cardPaymentBody(input: {
     payment_date: input.paymentDate.slice(0, 10),
     ...(description ? { description } : {}),
     ...(input.receivedAmount !== undefined ? { received_amount: cents(input.receivedAmount) } : {}),
+    ...(input.dueMarker != null ? { due_marker: input.dueMarker } : {}),
   }
 }
 

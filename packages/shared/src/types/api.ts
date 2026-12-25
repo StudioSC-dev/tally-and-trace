@@ -823,6 +823,11 @@ interface TransactionDetail {
   permissions: RecordPermissions
   /** Who created the transaction ("First L."). */
   created_by: string | null
+  /**
+   * On a due-list row that pays a card or loan: what that account owed when the list was read, sent back
+   * unchanged with the payment (`docs/idempotency.md`, "Payments from the due list").
+   */
+  due_marker?: string
 }
 
 /** `view` "full": the creator's own transaction. */
@@ -888,7 +893,7 @@ export type BudgetTransaction = FullBudgetTransaction | SharedFullTransaction | 
  * `budget_entry_id`, `receipt_url` or `invoice_url`.
  */
 export type TransactionInput = Partial<
-  Omit<FullTransaction, 'id' | 'view' | 'tags' | 'permissions' | 'created_by' | 'created_at' | 'updated_at'>
+  Omit<FullTransaction, 'id' | 'view' | 'tags' | 'permissions' | 'created_by' | 'created_at' | 'updated_at' | 'due_marker'>
 > &
   TagIdsInput & {
     /**
@@ -896,6 +901,11 @@ export type TransactionInput = Partial<
      * server refuses with 409 `stale_copy` when the row has changed since; only an absent field skips the check.
      */
     expected_updated_at?: string | null
+    /**
+     * PUT only, posting a held transfer into a card or loan: the marker of the due-list row it was posted from. The
+     * server refuses with 409 `due_changed` when what the account owes has changed since.
+     */
+    due_marker?: string
   }
 
 /**
@@ -982,6 +992,35 @@ export interface BudgetEntryMaterializeInput {
    * Required when the destination's currency differs from the source's.
    */
   received_amount?: number
+  /**
+   * What the person saw when they confirmed: the occurrence's effective date (`YYYY-MM-DD`) and its amount, in the
+   * entry's own currency. Sent together, with `occurrence_date`; the server refuses with 409 `due_changed` when either
+   * is no longer so.
+   */
+  confirmed_due_date?: string
+  confirmed_amount?: number
+  /** With the confirmed fields, for an entry that pays a card or loan: the marker of its due-list row. */
+  due_marker?: string
+}
+
+/** 409 on a payment that was confirmed against something that has changed since: nothing was recorded. */
+export interface DueChanged {
+  code: 'due_changed'
+  message: string
+  /** What `items` lists: a card's statements, a loan's payments, or the recurring entry's own occurrences. */
+  source: 'statement' | 'loan' | 'budget_entry'
+  source_id: number
+  name: string
+  currency: CurrencyCode
+  /** What is owed now, by date; empty when nothing is. */
+  items: DueChangedItem[]
+  total: number
+}
+
+export interface DueChangedItem {
+  /** `YYYY-MM-DD`; null for a statement with no due day. */
+  due_date: string | null
+  amount: number
 }
 
 /** `X-Occurrence-Outcome`: a new row, an existing pending row posted, or a row that was already posted. */
@@ -1558,6 +1597,8 @@ export interface UpcomingItem extends Partial<Estimate> {
   settlement?: Settlement | null
   /** Snapshot budget-entry items only: the caller can record this occurrence. */
   can_mark_paid?: boolean
+  /** What the card or loan it pays owed when the list was read, sent back unchanged with the payment. */
+  due_marker?: string
 }
 
 /** GET /forecast/upcoming. No `by_currency`: the list has no totals. */
@@ -1600,6 +1641,8 @@ export interface Payable extends Partial<Estimate> {
   can_mark_paid?: boolean
   /** Statement rows: the statement's close day (`YYYY-MM-DD`). */
   statement_close?: string
+  /** What the card or loan it pays owed when the list was read, sent back unchanged with the payment. */
+  due_marker?: string
 }
 
 export type PayableOrEvent = Payable | LimitedEvent
@@ -1879,6 +1922,8 @@ export interface FullCharge extends Partial<Estimate> {
   can_mark_paid: boolean
   /** A pending debit linked to a recurring entry (it names no entry id). False on entry and advance charges. */
   recurring: boolean
+  /** What the card or loan it pays owed when the list was read, sent back unchanged with the payment. */
+  due_marker?: string
 }
 
 /** A card charge the caller sees Limited: no amount, no source. */
@@ -2115,6 +2160,8 @@ export interface AutopayDueRow {
    * `planned_payment` and the caller can see that row; null otherwise.
    */
   blocking_payment?: AutopayBlockingPayment | null
+  /** What the card or loan it pays owed when the list was read, sent back unchanged with the payment. */
+  due_marker?: string
 }
 
 /** The pending transfer into a loan that holds its autopay back (`AutopayDueRow.blocking_payment`). */
@@ -2191,6 +2238,8 @@ export interface RecurringMissed {
   block_reason: InstallmentBlockReason | null
   /** The caller can review the installment (can edit it, and it is not yet on). */
   can_review: boolean
+  /** What the card or loan it pays owed when the list was read, sent back unchanged with the payment. */
+  due_marker?: string
 }
 
 /**
@@ -2227,6 +2276,8 @@ export interface UpcomingOccurrence {
   auto_post: InstallmentAutoPostState | null
   block_reason: InstallmentBlockReason | null
   can_review: boolean
+  /** What the card or loan it pays owed when the list was read, sent back unchanged with the payment. */
+  due_marker?: string
 }
 
 /** `GET /budget-entries/upcoming-occurrences`: sorted by `occurrence_date`, `name`, `entry_id`. */
@@ -2377,6 +2428,8 @@ export interface CardStatementDue {
   unposted_installments: number
   /** Of `unposted_installments`, the months the caller's Post now would record. */
   unposted_postable: number
+  /** What the card or loan it pays owed when the list was read, sent back unchanged with the payment. */
+  due_marker?: string
 }
 
 /** One card's upcoming charges in `DashboardSnapshot.card_charges`. */
@@ -2654,6 +2707,8 @@ export interface CardPaymentInput {
   description?: string | null
   /** What the card receives, in its currency, when the payer is in another one. */
   received_amount?: number | null
+  /** Paid from the due list: the row's marker. The server refuses with 409 `due_changed` when what is owed has changed since. */
+  due_marker?: string
 }
 
 /** PUT /cards/{id}/statements/{close_date}/minimum-due. */
