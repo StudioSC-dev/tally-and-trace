@@ -7,9 +7,9 @@
 //
 // Suite: allocations_card. Scenarios:
 //   savings_null_monthly_target              API monthly_target null: the Savings tab renders the
-//       card, shows no "Monthly" figure (card and modal), no page error, the rest of the card is there
+//       goal's row and its dialog, with no "Monthly target", no page error, the rest of the row is there
 //   savings_monthly_target_existing_behavior  numeric (1,250.50), zero and undefined (field removed
-//       from the API reply) targets: the card text is what it was before the fix (captured on main)
+//       from the API reply) targets: the rows read the same, and the dialog has the target when there is one (STU-993)
 //
 // Usage: node frontend/e2e/allocations-card.cjs [savings_null_monthly_target|savings_monthly_target_existing_behavior]
 const { startLocalStack } = require('./_local_stack.cjs')
@@ -72,7 +72,7 @@ async function uiLogin(page, u) {
 
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(400) }
 const cardNamed = (page, name) =>
-  page.locator('article[role="button"]').filter({ has: page.getByText(name, { exact: true }) })
+  page.locator('[data-testid="ranked-goal"], [data-testid="other-goal"]').filter({ has: page.getByText(name, { exact: true }) })
 
 async function seed(tag, targets) {
   const user = await makeUser(tag)
@@ -116,13 +116,20 @@ async function openSavings(browser, user, { mutate } = {}) {
 }
 
 const cardText = async (page, name) => (await cardNamed(page, name).innerText()).replace(/\s+/g, ' ').trim()
-
-// Card text as captured on main (2d8eb26) before the fix, the card's name replaced by N.
-const BASELINE = {
-  numeric: 'N Savings SKeep Checking Monthly ₱1,250.50 Current ₱1,000.00 Target ₱5,000.00 20.0% funded Active',
-  zero: 'N Savings SKeep Checking Monthly ₱0.00 Current ₱1,000.00 Target ₱5,000.00 20.0% funded Active',
-  undef: 'N Savings SKeep Checking Current ₱1,000.00 Target ₱5,000.00 20.0% funded Active',
+/** Opens a goal's dialog and reads its "Monthly target", or null when it has none. */
+async function monthlyTarget(page, name) {
+  await cardNamed(page, name).getByTestId('goal-name').click()
+  const dialog = page.getByTestId('goal-actions')
+  await dialog.waitFor()
+  const line = dialog.locator('[data-fact="Monthly target"] dd')
+  const text = (await line.count()) ? (await line.innerText()).trim() : null
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  return text
 }
+
+/** What every seeded goal's row says after its name. */
+const SAVED = '₱1,000.00 of ₱5,000.00'
 
 async function savingsNullMonthlyTarget(browser) {
   console.log('\n== savings_null_monthly_target')
@@ -138,11 +145,8 @@ async function savingsNullMonthlyTarget(browser) {
     return
   }
   const text = await cardText(page, names.none)
-  check('card shows no Monthly figure', /Monthly/.test(text), false)
-  check('rest of the card: name, current and target', [text.includes(names.none), text.includes('Current'), text.includes('Target')], [true, true, true])
-  await cardNamed(page, names.none).click()
-  await settle(page)
-  check('modal opens with no monthly target line', [await page.getByText('Monthly target').count(), await page.getByText('Details').count()], [0, 1])
+  check('the row: name, saved, target and percent', [text.includes(names.none), text.includes(SAVED), text.includes('20%')], [true, true, true])
+  check('the dialog opens with no monthly target', await monthlyTarget(page, names.none), null)
   check('no page error', errors, [])
   await ctx.close()
 }
@@ -154,15 +158,12 @@ async function savingsMonthlyTargetExistingBehavior(browser) {
     // A reply with the field missing altogether (undefined), which the API itself never sends.
     mutate: (a) => { if (a.name === names.undef) delete a.monthly_target },
   })
-  const texts = {}
-  for (const key of ['numeric', 'zero', 'undef']) texts[key] = await cardText(page, names[key])
-  if (dump) console.log('DUMP', JSON.stringify(texts))
-  check('numeric target card text', texts.numeric.replace(names.numeric, 'N'), BASELINE.numeric)
-  check('zero target card text', texts.zero.replace(names.zero, 'N'), BASELINE.zero)
-  check('undefined target card text', texts.undef.replace(names.undef, 'N'), BASELINE.undef)
-  check('numeric shows a Monthly figure', /Monthly ₱1,250\.50/.test(texts.numeric), true)
-  check('zero shows a Monthly figure', /Monthly ₱0\.00/.test(texts.zero), true)
-  check('undefined shows no Monthly figure', /Monthly/.test(texts.undef), false)
+  for (const [key, expected] of [['numeric', '₱1,250.50'], ['zero', '₱0.00'], ['undef', null]]) {
+    const text = await cardText(page, names[key])
+    if (dump) console.log('DUMP', JSON.stringify(text))
+    check(`${key}: the row says what is saved`, [text.includes(SAVED), text.includes('20%')], [true, true])
+    check(`${key}: the dialog's monthly target`, await monthlyTarget(page, names[key]), expected)
+  }
   check('no page error', errors, [])
   await ctx.close()
 }
