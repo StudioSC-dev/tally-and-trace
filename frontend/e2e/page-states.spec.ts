@@ -378,4 +378,12 @@ test('the documents hold the rules', () => {
   expect(design).toContain('"Up ₱84,507 (32%) since Mar 12, 2025"')
   expect(design).toMatch(/`on-spine-ok`, `on-spine-danger`/)
   expect(design).toMatch(/a text button, an icon button, a menu item/)
+  // Forecast's chart (STU-991).
+  expect(row(5).split('|').at(-3)).toContain("Forecast's chart is wiped in, once for each visit")
+  expect(row(5).split('|').at(-2)).not.toContain('Forecast')
+  expect(times.split('\n').find((line) => line.includes('| Content wiped in |'))).toContain("Forecast's chart, once for each visit")
+  expect(design).toContain('**Forecast chart (`BalanceChart`')
+  expect(design).toContain('**The fixed line (`DayLine`')
+  expect(design).toContain('the charts (`BalanceChart`, `RunningBalanceChart` and')
+  expect(design.split('\n').find((line) => line.startsWith('| `--shadow-overlay`'))).not.toContain('chart')
 })

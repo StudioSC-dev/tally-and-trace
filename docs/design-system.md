@@ -251,7 +251,7 @@ chips, panels, sheets, notes, menus, popups, dialogs and tooltips.
 | Token | Light | Dark | Used on |
 |---|---|---|---|
 | `--shadow-panel` (`shadow-panel`) | `0 1px 2px rgb(12 19 15 / .14)` | `0 1px 2px rgb(0 0 0 / .4)` | every panel that sits directly on the page background: `.card`, `.stat-card`, `ListSheet`, and Forecast's shortfall banner |
-| `--shadow-overlay` (`shadow-overlay`) | `0 12px 40px rgb(12 19 15 / .28)` | `0 12px 40px rgb(0 0 0 / .6)` | what floats over the page: dialogs, menus, popups, toasts and the chart's tooltip |
+| `--shadow-overlay` (`shadow-overlay`) | `0 12px 40px rgb(12 19 15 / .28)` | `0 12px 40px rgb(0 0 0 / .6)` | what floats over the page: dialogs, menus, popups and toasts |
 | `--shadow-glow` (`shadow-glow`) | `0 0 18px -4px` in `add` | the same | the Add button in the bar, and nothing else |
 
 A panel is a `surface` box with the radius. New ones use `.card`. A box inside a panel or a
@@ -277,7 +277,7 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   "to".
 - **Navigation:** the bar uses the same icon for a page at the top and at the bottom. The current
   page's icon differs by colour only, never by a different weight or shape. Add's icon is `add`, a plus.
-- **Exempt:** the charts (`RunningBalanceChart` and the spending breakdown's donut), which
+- **Exempt:** the charts (`BalanceChart`, `RunningBalanceChart` and the spending breakdown's donut), which
   draw their own SVG, and the favicon.
 - **Card network logos:** the one other exemption. `CardNetworkMark`
   (`frontend/src/components/cardNetwork/`) draws the Visa, Mastercard, American Express,
@@ -320,7 +320,7 @@ approved motion: anything not on it is instant.
   | The other rows moving aside while one is dragged | 360ms | standard | Later |
   | A sheet opening | 480ms | standard | Later |
   | A sheet closing | 400ms | standard | Later |
-  | Content wiped in | 400ms | standard | Later |
+  | Content wiped in | 400ms | standard | Forecast's chart, once for each visit |
   | An account opening into its page | 520ms | standard | Later: today it is a plain box, 260ms |
 
 - **Easings:** standard is `--ease`, `cubic-bezier(.3,0,.2,1)` (`ease-standard`). Spring is
@@ -336,6 +336,9 @@ approved motion: anything not on it is instant.
   closing it is gone at once, with the focus back and the page free, and a still picture of it sinks and fades. The
   picture takes no press and nothing but the eye finds it. A form the page loads with is just there, and leaving by a
   link, Back or sign-out shows no picture. Every other dialog appears and goes at once.
+- **Forecast's chart** is wiped in from left to right when it first takes the place of its loading picture. Only the
+  chart is: the figures, the line above it and the table are there at once, and the chart can be read meanwhile. A change
+  of period, currency, account or tag, a refresh, and coming back to the kept page show it at once.
 - **How a move is built:** the state changes first, and nothing waits for a move to end. Another press midway goes on
   from what is on screen. Moves from code go through `move` and ask `mayMove` first, both in `utils/motion.ts`.
 - **The Animations setting,** a switch on Settings, turns every move off on this device. It is on until it is switched
@@ -510,6 +513,23 @@ list, `NAV_TABS`, and only one shows at a time.
     line (`status`) outside the text that is cut, so the facts after it are cut instead.
   - An action on a state (Mark paid, Charged, Posted) stays a secondary `Button`.
   - "Overdue" and negative balances are the only red text.
+- **Forecast chart (`BalanceChart`, `frontend/src/components/forecast/`):**
+  - The balance at the end of each day as a line in steps, and under it money in (up) and money out (down) by day, week or
+    month. It is the one file that imports Recharts, whose animations, tooltip and keyboard are off, and it loads on
+    demand. `ChartSpace` keeps its place meanwhile, or offers Try again. The bars, the reading of days and the height
+    are the caller's to give.
+  - Colours: the line, the dot and its label are `ink`, zero is `line-strong`, other steps are `line`, below zero is
+    `danger` at 8%, and a dot below zero is `danger`. In is `ok` and Out is `line-strong`. The key names all three, and
+    direction and shading say the same as the colours.
+  - Dates and amounts are 13px `muted`, and there are fewer of them when they don't fit. Steps are 1, 2, 2.5 or 5 times a power of ten.
+  - The low point's label goes above, below, left or right of its dot, the first place clear of the line, the dot and
+    the edge, and is left out when there is none.
+  - 248px high on a phone and 304px from 768px, with 144px of bars. It fills its panel.
+  - One Tab stop: Left, Right, Home and End read the days, Escape clears, and Up, Down and the Page keys scroll the page. A
+    mouse reads the day under it, a tap keeps its day, and a finger reads days sideways and scrolls up and down.
+- **The fixed line (`DayLine`, the same folder)** stands above the chart in place of a tooltip: the day, its balance
+  and up to three of its items, then "and 4 more". It keeps one height for every day. A screen reader hears it on a key
+  or a tap, not as a mouse moves.
 - **Account dropdown (`AccountSelect`, `frontend/src/components/AccountSelect.tsx`):**
   - Picks one account. The closed trigger is a field: an underline and no box, showing the
     chosen account as a row shows it (logo, name, bank line, currency), then a Phosphor
