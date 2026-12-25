@@ -12,6 +12,7 @@ import type { ActionRule, RuleCase } from './pageRules'
 import type { PageCase, PageState } from './pageStates'
 import { chooseCurrency } from './forecastChart'
 import { labelOf } from './switch'
+import { adjustButton, CHOSEN, FULL, openUsualWindow, saveButton, SETTINGS, settingsWith, slider, total, usualServer, usualWindow } from './usualWindow'
 
 const day = (n: number): string => dayAfter(HOUSEHOLD_TODAY, n)
 const MONTHS = Array.from({ length: 14 }, (_, i) => planned(day(i * 2 + 1), i % 7 === 6 ? 'Salary' : `Bill ${i + 1}`, i % 7 === 6 ? 42_500 : -(1_200.5 + i * 400)))
@@ -32,6 +33,11 @@ async function show(page: Page, data: HouseholdData, path: string, state: PageSt
   await page.goto(address)
   await expect(page.getByRole('heading', { level: 1, name: 'Forecast' })).toBeVisible({ timeout: 15_000 })
 }
+
+/** What the window has a line of every kind for. */
+const full: typeof usual = (timeline) => ({ ...usual(timeline), by_currency: [FULL()] })
+const everyList = (page: Page): Record<string, Locator> =>
+  Object.fromEntries(['usual-categories', 'usual-one-offs', 'usual-repeats', 'usual-choices', 'usual-reasons'].map((list) => [list, page.getByTestId(list)]))
 
 const outline = (page: Page): Locator => page.getByTestId('forecast-outline')
 const words = (page: Page): Locator => page.getByText('Not enough to forecast yet')
@@ -92,6 +98,34 @@ export const FORECAST_CASES: readonly PageCase[] = [
     }),
   },
   {
+    // The window over the page, before and after its choices are read. Empty: nothing was bought.
+    name: 'usual spending window',
+    open: async (page, state) => {
+      const bare: typeof usual = (timeline) => estimateOf([spends('PHP', { everyday_level: 0, one_off_share: 0 })], [balanceWith(timeline, 'PHP', () => 0)])
+      await show(page, withPesos([], 9_000), SETTINGS, state, state === 'empty' ? bare : full)
+      if (state === 'empty') await usualServer(page)
+      await page.getByTestId('chart-balance').waitFor()
+      await adjustButton(page).click()
+    },
+    proof: {
+      empty: (page) => ({ 'the total': total(page), 'the slider': page.locator('.slider-knob'), 'how it is counted': page.getByTestId('usual-how'), 'Use this': saveButton(page) }),
+      loading: (page) => ({ 'the outline': page.getByTestId('usual-window-outline'), 'Use this': saveButton(page) }),
+      error: (page) => ({ 'the message': usualWindow(page).getByText("Couldn't load your choices"), 'Try again': usualWindow(page).getByRole('button', { name: 'Try again' }) }),
+    },
+    figures: null,
+  },
+  {
+    name: 'usual spending window with every list',
+    open: async (page) => {
+      await show(page, withPesos([], 9_000), SETTINGS, 'empty', full)
+      await usualServer(page, settingsWith({ entries: CHOSEN, categories_left_out: [{ category_id: 109, name: 'Hobbies' }] }))
+      await page.getByTestId('chart-balance').waitFor()
+      await openUsualWindow(page)
+    },
+    proof: { empty: everyList, loading: everyList, error: everyList },
+    figures: (page) => ({ leading: total(page), others: page.locator('[data-testid="usual-category-amount"], [data-testid="usual-percent"]') }),
+  },
+  {
     // Its button waits for the accounts, and goes without them.
     name: 'forecast, no account counts',
     open: (page, state) => show(page, UNCOUNTED, '/accounts/', state),
@@ -131,7 +165,19 @@ const tagPicker = (page: Page): Locator => page.getByTestId('tag-filter')
 export const FORECAST_RULES: RuleCase = {
   name: 'forecast',
   open: openForecast,
-  dialogs: [],
+  dialogs: [
+    {
+      name: 'usual spending window',
+      open: async (page) => {
+        await openForecast(page)
+        await usualServer(page)
+      },
+      show: openUsualWindow,
+      panel: usualWindow,
+      close: (page) => usualWindow(page).getByRole('button', { name: 'Close', exact: true }).click(),
+      form: { last: (page) => page.getByTestId('usual-how'), main: saveButton },
+    },
+  ],
   menus: [{ name: 'User menu', button: avatarButton }],
   actions: [
     press('period', 1, (page) => page.getByRole('button', { name: '30 days', exact: true })),
@@ -141,6 +187,18 @@ export const FORECAST_RULES: RuleCase = {
     }),
     press('currency', 0, (page) => page.getByTestId('currency-control').getByRole('button', { name: 'USD', exact: true }).or(page.getByTestId('currency-select')).filter({ visible: true }), (page) => chooseCurrency(page, 'USD')),
     press('an item', 0, (page) => page.getByTestId('timeline-date').nth(2)),
+    {
+      name: 'use this',
+      method: 'PATCH',
+      path: /\/forecast\/estimate-settings$/,
+      open: async (page) => {
+        await openForecast(page)
+        await usualServer(page)
+        await openUsualWindow(page)
+        await slider(page).press('ArrowLeft')
+        return saveButton(page)
+      },
+    },
     {
       name: 'usual spending',
       method: 'PATCH',

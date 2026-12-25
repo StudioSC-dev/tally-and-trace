@@ -129,6 +129,14 @@ async function pickAccount(page: Page, name: string): Promise<void> {
 
 const ROW_TRANSACTION = 'Grab to Makati'
 const transactionRow = (page: Page, description: string): Locator => page.locator('article[data-transaction-id]').filter({ hasText: description }).first()
+
+/** Presses an account on the list, and waits for its page and the entries on it: `settle` doesn't wait for what a press reads. */
+async function openAccount(page: Page, name: string): Promise<void> {
+  await openPage(page, '/accounts', 'Accounts')
+  await openFromList(page, name)
+  await expect(page.getByTestId('account-transactions').locator('[data-transaction-id]').first()).toBeVisible()
+}
+
 const BUDGET = household.allocations.find((a) => a.allocation_type === 'budget')?.name ?? ''
 const SAVINGS_ACCOUNT = household.accounts.find((a) => a.account_type === 'savings')?.name ?? ''
 const QUICK_BALANCES = household.quickBalances.tiles.map((t) => t.name)
@@ -224,6 +232,9 @@ const SURFACES: Surface[] = [
       await p.getByRole('group', { name: 'Entered by' }).getByRole('button', { name: 'Only mine' }).click()
       await p.getByRole('button', { name: /^All \d+ categories/ }).click()
       await expect(p.getByRole('button', { name: 'Remove the Only mine filter' })).toBeVisible()
+      await expect(p.locator('option', { hasText: 'Japan trip' }), 'the tags are read').toBeAttached()
+      await expect(p.getByTestId('transactions-outline')).toHaveCount(0)
+      await expect(transactionRow(p, ROW_TRANSACTION)).toBeVisible()
       await settle(p)
     },
     target: (p) => p.getByRole('button', { name: 'Remove the Only mine filter' }).locator('svg').or(p.locator('[data-picker-toggle] svg')),
@@ -239,6 +250,7 @@ const SURFACES: Surface[] = [
     page: false,
     open: async (p) => {
       await openDialog(p, '/transactions', 'Activity', (q) => addButton(q), 'Add transaction')
+      await expect(dialogOf(p).getByTestId('tag-picker').getByRole('button', { name: 'Japan trip' }), 'the tags are read').toBeVisible()
       await pickAccount(p, SAVINGS_ACCOUNT)
       // Open the picked field again: its list marks the current value (STU-818: the account dropdown).
       const list = await openAccountList(dialogOf(p), 'account_id')
@@ -258,6 +270,9 @@ const SURFACES: Surface[] = [
       await addRoutes(p, householdRoutes(SAVED))
       await dialogOf(p).getByRole('button', { name: 'Add transaction', exact: true }).click()
       await expect(p.getByTestId('save-toast-dismiss')).toBeVisible()
+      // The list is read again with the new row, which says "Saving…" until then.
+      await expect(transactionRow(p, 'Icon check')).toContainText('Posted')
+      await expect(p.getByText('Updating...')).toHaveCount(0)
       await settle(p)
     },
     target: (p) => p.getByTestId('save-toast-dismiss').locator('svg'),
@@ -286,8 +301,7 @@ const SURFACES: Surface[] = [
     key: 'account page',
     page: true,
     open: async (p) => {
-      await openPage(p, '/accounts', 'Accounts')
-      await openFromList(p, 'BPI Payroll')
+      await openAccount(p, 'BPI Payroll')
       await settle(p)
     },
     target: (p) => p.getByTestId('account-detail').locator('svg'),
@@ -296,8 +310,7 @@ const SURFACES: Surface[] = [
     key: 'share account',
     page: false,
     open: async (p) => {
-      await openPage(p, '/accounts', 'Accounts')
-      await openFromList(p, 'BPI Payroll')
+      await openAccount(p, 'BPI Payroll')
       await chooseAction(p, 'Share account')
       await expect(p.getByTestId('share-email')).toBeVisible()
       await settle(p)
@@ -319,7 +332,10 @@ const SURFACES: Surface[] = [
   {
     key: 'allocation actions',
     page: false,
-    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.locator('main article.card').filter({ has: q.getByText(BUDGET, { exact: true }) }), BUDGET),
+    open: async (p) => {
+      await openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.locator('main article.card').filter({ has: q.getByText(BUDGET, { exact: true }) }), BUDGET)
+      await expect(dialogOf(p).getByText('Spending limit')).toBeVisible()
+    },
     target: (p) => dialogOf(p).locator('svg'),
   },
   {

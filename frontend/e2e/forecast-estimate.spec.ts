@@ -13,6 +13,8 @@ import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { labelOf } from './support/switch'
+import { adjustButton, CATEGORIES, categorySwitch, CHOSEN, FULL, openUsualWindow, pressCategory, SETTINGS, settingsWith, slider, total, usualServer, usualWindow, saveButton } from './support/usualWindow'
+import type { UsualServer } from './support/usualWindow'
 
 const TODAY = household.timeline.window_start
 /** The made-up day `n`: 0 is today. */
@@ -497,7 +499,6 @@ async function hold(page: Page, method: string, path: string): Promise<{ sent: (
     },
   }
 }
-const SETTINGS = '/forecast/estimate-settings'
 
 test.describe('switch answers at once', () => {
   test('and is saved behind', async ({ page }) => {
@@ -945,11 +946,29 @@ test.describe('long periods', () => {
       expect(await page.evaluate(() => new Date().getFullYear()), 'in the browser').toBe(2026)
       await expect(period(page, 'End of 2026')).toHaveAttribute('aria-pressed', 'true')
       await expect(page.getByTestId('forecast-ends-today')).toBeVisible()
-      // The page is open as the year begins in Manila.
+      // The page is open as the year begins in Manila: the server answers about the new year from then on.
+      const january = asOf('2027-01-01', 20_000, within('2027-01-01', '2027-12-31'))
+      await addRoutes(page, [timelineRoute(january.timeline)])
+      // With the tags still on their way at midnight, all of it would be read twice.
+      await page.waitForLoadState('networkidle')
+      const timelines = await hold(page, 'GET', '/forecast/timeline')
       await page.clock.setFixedTime(new Date('2027-01-01T00:30:00+08:00'))
       await page.evaluate(() => window.dispatchEvent(new Event('focus')))
       await expect(period(page, 'End of 2027')).toHaveAttribute('aria-pressed', 'true')
       await expect(strip(page).getByRole('button')).toHaveCount(5)
+      // Its figures are read again, once, with nothing pressed. The old ones stay until then.
+      await expect.poll(() => timelines.sent().length, 'the figures are read again').toBe(1)
+      await expect(page.getByTestId('chart-balance')).toBeVisible()
+      await timelines.release()
+      await expect(page.getByTestId('forecast-ends-today')).toHaveCount(0)
+      await expect(page.getByTestId('forecast-figures')).toContainText(`On ${shortDate('2027-12-31')}`)
+      await chart(page).focus()
+      await page.keyboard.press('End')
+      await expect(readDate(page)).toHaveText('Dec 31, 2027')
+      // The day is the same from here on, so it isn't read once more.
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(readDate(page)).toHaveText('Dec 31, 2027')
+      expect(timelines.sent()).toHaveLength(1)
 
       // Opened then, the browser is still in the old year.
       await openOn(page, '2027-01-01T00:30:00+08:00', 'eoy', asOf('2027-01-01', 20_000, within('2027-01-01', '2027-12-31')))
@@ -1341,4 +1360,786 @@ test('long lists', async ({ page }) => {
     await expect(more).toHaveCount(0)
     await expect(heading).toHaveText(named)
   }
+})
+
+// The "Usual spending" window.
+
+/** `FINE`, with a line of every kind in the window. */
+const windowed = (more: Parameters<typeof FULL>[0] = {}, others: SpendingEstimate['by_currency'] = []): Estimate => (timeline) =>
+  estimateOf([FULL(more), ...others], [balanceWith(timeline, 'PHP', (i) => 200 * (i + 1) + 0.37, spread)])
+/** Opens Forecast with a server that keeps the choices, and the window. */
+async function openWindow(page: Page, { estimate = windowed(), settings = settingsWith(), data = DATA }: { estimate?: Estimate; settings?: EstimateSettings; data?: HouseholdData } = {}): Promise<UsualServer> {
+  await openChart(page, data, estimate)
+  const server = await usualServer(page, settings)
+  await openUsualWindow(page)
+  return server
+}
+const changed = (server: UsualServer): string[] => server.sent().filter((s) => !s.startsWith('GET'))
+const closeWindow = async (page: Page): Promise<void> => {
+  await usualWindow(page).getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(usualWindow(page)).toHaveCount(0)
+}
+const EXACT = 'The exact total shows after you press Use this.'
+const unsure = (page: Page): Locator => page.getByTestId('usual-unsure')
+const categoryRows = (page: Page): Locator => page.getByTestId('usual-category')
+const amounts = (page: Page): Promise<string[]> => page.getByTestId('usual-category-amount').allTextContents()
+const amountOf = (c: (typeof CATEGORIES)[number], adjust = 0): string => `about ${whole((c.everyday + c.one_offs) * (1 + adjust / 100))}`
+/** The purchases of one list: the name, the line under it with single spaces, and the button. */
+const purchases = (page: Page, list: string): Promise<string[]> =>
+  page.getByTestId(list).getByTestId('row').evaluateAll((rows) => rows.map((r) => [r.querySelector('[data-row-title]'), r.querySelector('[data-testid="row-meta"]'), r.querySelector('button')].map((e) => ((e as HTMLElement | null)?.innerText ?? '').replace(/\s+/g, ' ').trim()).join(' | ')))
+const pressOn = (page: Page, name: string): Promise<void> => usualWindow(page).getByRole('button', { name, exact: true }).click()
+
+test.describe('adjust and reset', () => {
+  test('the slider moves by keys, by a tap and by a drag', async ({ page }) => {
+    const server = await openWindow(page)
+    const behind = await page.getByTestId('forecast-figures').textContent()
+    const says = async (words: string, adjust: number): Promise<void> => {
+      await expect(page.getByTestId('usual-percent')).toHaveText(words)
+      await expect(slider(page)).toHaveAttribute('aria-valuetext', words)
+      await expect(slider(page)).toHaveValue(String(adjust))
+      await expect(total(page)).toHaveText(whole(12_100 * (1 + adjust / 100)))
+      expect(await amounts(page)).toEqual(CATEGORIES.map((c) => amountOf(c, adjust)))
+      // One-offs are as sent, and the slider alone needs no word about the exact total.
+      await expect(page.getByTestId('usual-one-offs').getByTestId('usual-note')).toHaveText('Spread over your months, about ₱900 a month')
+      await expect(unsure(page)).toBeEmpty()
+    }
+    await says('As usual', 0)
+    await slider(page).press('ArrowLeft')
+    await says('5% less', -5)
+    await slider(page).press('ArrowRight')
+    await slider(page).press('ArrowUp')
+    await says('5% more', 5)
+    await slider(page).press('Home')
+    await says('30% less', -30)
+    await slider(page).press('ArrowLeft')
+    await says('30% less', -30)
+    await slider(page).press('End')
+    await says('30% more', 30)
+
+    const line = await boxOf(page.locator('.slider-track'))
+    const at = (adjust: number): number => line.x + (line.width * (adjust + 30)) / 60
+    const middle = line.y + line.height / 2
+    // Not quite on a step: it goes to the nearest.
+    if (test.info().project.name === 'phone') await page.touchscreen.tap(at(-19), middle)
+    else await page.mouse.click(at(-19), middle)
+    await says('20% less', -20)
+    await page.mouse.move(at(-20), middle)
+    await page.mouse.down()
+    await page.mouse.move(at(3), middle, { steps: 4 })
+    await says('5% more', 5)
+    await page.mouse.move(at(14), middle, { steps: 4 })
+    await page.mouse.up()
+    await says('15% more', 15)
+    const thumb = await boxOf(page.locator('.slider-thumb'))
+    expect([thumb.width, thumb.height].every((side) => side >= 44), 'the thumb takes 44px').toBe(true)
+
+    expect(server.sent()).toEqual(['GET'])
+    expect(await page.getByTestId('forecast-figures').textContent(), 'the page behind').toBe(behind)
+  })
+
+  test('a saved value between two steps stays until the slider moves', async ({ page }) => {
+    await openWindow(page, { settings: settingsWith({ adjust: 12 }) })
+    const percent = page.getByTestId('usual-percent')
+    for (const [key, next] of [['ArrowRight', '15% more'], ['ArrowLeft', '10% more'], ['End', '30% more']]) {
+      await expect(percent).toHaveText('12% more')
+      await expect(slider(page)).toHaveValue('12')
+      await expect(total(page)).toHaveText(whole(12_100 * 1.12))
+      await pressCategory(page, 'Groceries')
+      await expect(percent).toHaveText('12% more')
+      await slider(page).press(key)
+      await expect(percent).toHaveText(next)
+      await closeWindow(page)
+      await openUsualWindow(page)
+    }
+    // From a step on, it goes in fives.
+    await slider(page).press('ArrowRight')
+    await slider(page).press('ArrowRight')
+    await expect(percent).toHaveText('20% more')
+  })
+
+  test('the switches change the total, Reset puts them back, and closing drops it all', async ({ page }) => {
+    const server = await openWindow(page)
+    await pressCategory(page, 'Dining out')
+    await expect(categorySwitch(page, 'Dining out')).not.toBeChecked()
+    await expect(categoryRows(page).nth(2)).toContainText('Not counted')
+    await expect(total(page)).toHaveText(whole(12_100 - 1_900.3))
+    await expect(unsure(page)).toHaveText(EXACT)
+    await slider(page).press('ArrowLeft')
+    await expect(total(page)).toHaveText(whole((12_100 - 1_900.3) * 0.95))
+    // Back on as it was opened, only the slider is moved.
+    await pressCategory(page, 'Dining out')
+    await expect(unsure(page)).toBeEmpty()
+    await pressCategory(page, 'Travel')
+    await pressOn(page, `Leave out Household supplies, ${on(-24)}`)
+    await expect(total(page), 'the total does not guess what a purchase changes').toHaveText(whole((12_100 - 600) * 0.95))
+
+    await expect(page.getByTestId('usual-reset-note')).toHaveText('Reset keeps the purchases you chose.')
+    await pressOn(page, 'Reset')
+    await expect(page.getByTestId('usual-percent')).toHaveText('As usual')
+    await expect(categorySwitch(page, 'Travel')).toBeChecked()
+    await expect(total(page)).toHaveText('₱12,100')
+    expect((await purchases(page, 'usual-one-offs'))[0]).toContain('Left out')
+    await expect(unsure(page), 'the purchase is still chosen').toHaveText(EXACT)
+
+    await slider(page).press('ArrowLeft')
+    await pressCategory(page, 'Travel')
+    await closeWindow(page)
+    await expect(words(page).first()).toContainText('About ₱12,100 a month')
+    await openUsualWindow(page)
+    await expect(page.getByTestId('usual-percent')).toHaveText('As usual')
+    await expect(total(page)).toHaveText('₱12,100')
+    await expect(categorySwitch(page, 'Travel')).toBeChecked()
+    expect((await purchases(page, 'usual-one-offs'))[0]).not.toContain('Left out')
+    expect(server.sent(), 'its choices are read at each opening, and nothing is saved').toEqual(['GET', 'GET'])
+  })
+
+  test('Reset turns on what was left out before', async ({ page }) => {
+    const server = await openWindow(page, { settings: settingsWith({ adjust: -10, categories_left_out: [{ category_id: 109, name: 'Hobbies' }] }) })
+    await expect(categorySwitch(page, 'Hobbies')).not.toBeChecked()
+    await pressOn(page, 'Reset')
+    await expect(categorySwitch(page, 'Hobbies')).toBeChecked()
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server)).toEqual(['DELETE categories/109', 'PATCH {"adjust":0}'])
+  })
+
+  test('with everything off the total is zero', async ({ page }) => {
+    const own = CATEGORIES.filter((c) => c.category_id !== null)
+    await openWindow(page, { estimate: windowed({ categories: own }) })
+    for (const { name } of own) await pressCategory(page, name)
+    await expect(total(page)).toHaveText('₱0')
+    await slider(page).press('End')
+    await expect(total(page)).toHaveText('₱0')
+  })
+})
+
+test('category switches', async ({ page }) => {
+  // Transportation was left out in another tab after these figures were made: it is there once.
+  const before = [{ category_id: 109, name: 'Hobbies' }, { category_id: 102, name: 'Transportation' }]
+  await openWindow(page, { settings: settingsWith({ categories_left_out: before }) })
+  const listed = CATEGORIES.filter((c) => c.category_id !== 102)
+  await expect(page.getByTestId('usual-category-name')).toHaveText([...listed.map((c) => c.name), 'Hobbies', 'Transportation'])
+  expect(await amounts(page)).toEqual([...listed.map((c) => amountOf(c)), 'Not counted', 'Not counted'])
+  // Only the person's own categories have a switch.
+  await expect(usualWindow(page).getByRole('switch')).toHaveCount(5)
+  for (const c of listed) await expect(categorySwitch(page, c.name)).toHaveCount(c.category_id === null ? 0 : 1)
+  await expect(categorySwitch(page, 'Hobbies')).not.toBeChecked()
+  await expect(unsure(page)).toBeEmpty()
+  const was = await total(page).textContent()
+  // One put back has no amount until it is saved, and the total doesn't guess it.
+  await pressCategory(page, 'Hobbies')
+  await expect(categorySwitch(page, 'Hobbies')).toBeChecked()
+  expect((await amounts(page)).slice(-2)).toEqual(['', 'Not counted'])
+  await expect(total(page)).toHaveText(was!)
+  await expect(unsure(page)).toHaveText(EXACT)
+})
+
+test.describe('leave a purchase out', () => {
+  test('a one-off, and put back in a new visit', async ({ page }) => {
+    const server = await openWindow(page)
+    const all = [
+      'Household supplies | Feb 16 BPI Payroll ₱2,999.00 | Leave out',
+      'Transportation | Jan 8 BPI Payroll ₱6,300.00 | Leave out',
+      'Travel | Dec 19, 2025 HSBC Red Mastercard ₱4,100.00 | Leave out',
+      // Accounts whose names aren't known leave nothing behind.
+      'Dining out | Nov 21, 2025 ₱5,200.00 | Leave out',
+      'Transportation | Oct 3, 2025 ₱1,750.00 | Leave out',
+      'Household supplies | Sep 14, 2025 HSBC Red Mastercard ₱3,899.50 | Leave out',
+      'Travel | Jul 2, 2025 BPI Payroll ₱2,450.00 | Leave out',
+    ]
+    expect(await purchases(page, 'usual-one-offs')).toEqual(all.slice(0, 5))
+    await page.getByTestId('usual-one-offs-more').click()
+    expect(await purchases(page, 'usual-one-offs')).toEqual(all)
+    await expect(page.getByTestId('usual-one-offs-more')).toHaveCount(0)
+
+    await pressOn(page, 'Leave out Travel, Dec 19, 2025')
+    const pressed = 'Travel | Left out Dec 19, 2025 HSBC Red Mastercard ₱4,100.00 | Undo'
+    expect(await purchases(page, 'usual-one-offs'), 'it stays in its place').toEqual([...all.slice(0, 2), pressed, ...all.slice(3)])
+    await expect(unsure(page)).toHaveText(EXACT)
+    await pressOn(page, 'Undo Travel, Dec 19, 2025')
+    expect(await purchases(page, 'usual-one-offs')).toEqual(all)
+    await expect(unsure(page)).toBeEmpty()
+    await pressOn(page, 'Leave out Travel, Dec 19, 2025')
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server)).toEqual(['PUT entries/505 {"choice":"leave_out"}'])
+
+    await page.reload()
+    await drawn(page)
+    await openUsualWindow(page)
+    expect(await purchases(page, 'usual-choices')).toEqual(['Travel | Dec 19, 2025 HSBC Red Mastercard ₱4,100.00 | Put back'])
+    expect(await purchases(page, 'usual-one-offs'), 'not in two lists').toEqual([...all.slice(0, 2), ...all.slice(3, 6)])
+    await pressOn(page, 'Put back Travel, Dec 19, 2025')
+    expect(await purchases(page, 'usual-choices')).toEqual(['Travel | Counted Dec 19, 2025 HSBC Red Mastercard ₱4,100.00 | Undo'])
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server).slice(1)).toEqual(['DELETE entries/505'])
+    await openUsualWindow(page)
+    await expect(page.getByTestId('usual-choices')).toHaveCount(0)
+  })
+
+  test('a repeat is counted, and taken back in a new visit', async ({ page }) => {
+    const server = await openWindow(page)
+    await expect(page.getByTestId('usual-repeats').getByTestId('usual-note')).toHaveText('Not counted, because they look like bills you schedule.')
+    expect(await purchases(page, 'usual-repeats')).toHaveLength(5)
+    await page.getByTestId('usual-repeats-more').click()
+    expect(await purchases(page, 'usual-repeats')).toHaveLength(6)
+    await pressOn(page, 'Count it Streaming, Feb 5')
+    expect((await purchases(page, 'usual-repeats'))[0]).toBe('Streaming | Counted Feb 5 HSBC Red Mastercard ₱549.00 | Undo')
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    await page.reload()
+    await drawn(page)
+    await openUsualWindow(page)
+    await pressOn(page, "Don't count Streaming, Feb 5")
+    expect((await purchases(page, 'usual-choices'))[0]).toMatch(/^Streaming \| Left out Feb 5 .* \| Undo$/)
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server)).toEqual(['PUT entries/606 {"choice":"keep"}', 'DELETE entries/606'])
+  })
+
+  test('the choices made before show five, then the rest, in their own currency', async ({ page }) => {
+    const older = Array.from({ length: 5 }, (_, i): (typeof CHOSEN)[number] => ({ ...CHOSEN[0], transaction_id: 710 + i, date: `2025-04-0${i + 1}`, description: `Repair ${i + 1}` }))
+    const dollars = { ...CHOSEN[0], transaction_id: 720, date: '2026-01-15', amount: 45, currency: 'USD' as const, description: null, category: null, account_name: null, account_id: null }
+    await openWindow(page, { settings: settingsWith({ entries: [...older, ...CHOSEN, dollars] }) })
+    const all = [
+      'No category | Jan 15 $45.00 | Put back',
+      "Gym | Nov 11, 2025 ₱320.25 | Don't count",
+      'New phone | Aug 30, 2025 Shopping BPI Payroll ₱8,500.00 | Put back',
+      ...[5, 4, 3, 2, 1].map((n) => `Repair ${n} | Apr ${n}, 2025 Shopping BPI Payroll ₱8,500.00 | Put back`),
+    ]
+    expect(await purchases(page, 'usual-choices')).toEqual(all.slice(0, 5))
+    await page.getByTestId('usual-choices-more').click()
+    expect(await purchases(page, 'usual-choices')).toEqual(all)
+    await expect(usualWindow(page)).not.toContainText(/null|undefined|NaN/)
+  })
+
+  test('a rough guess says when one-off buys come in, and an empty list has no heading', async ({ page }) => {
+    await openChart(page, DATA, windowed({ status: 'rough_guess', months_used: 1, one_offs: [], monthly_repeats: [], one_off_share: 0, left_out: [], categories: CATEGORIES.slice(0, 1) }))
+    await usualServer(page)
+    // A rough guess doesn't count until it is turned on.
+    await expect(adjustButton(page)).toBeDisabled()
+    await press(page)
+    await openUsualWindow(page)
+    await expect(page.getByTestId('usual-one-offs-later')).toHaveText('One-off buys are spread in from 3 months of history.')
+    await expect(usualWindow(page).getByRole('heading', { level: 3 })).toHaveText(['A month, about', 'Categories', 'How it is counted'])
+    await expect(page.getByTestId('usual-how')).toContainText('From 1 full month of history.')
+  })
+})
+
+test.describe("what isn't counted", () => {
+  const how = (page: Page): Locator => page.getByTestId('usual-how').locator('p')
+  test('has a line for each reason, and a note only when it applies', async ({ page }) => {
+    await openWindow(page)
+    await expect(page.getByTestId('usual-reason')).toHaveText([
+      'Income, card payments and loan payments 42 entries',
+      'Linked to a recurring entry or a loan 18 entries',
+      'Matches a scheduled bill 7 entries',
+      'The same amount every month 6 entries',
+      'Moves between your accounts, and what a wallet paid for 11 entries',
+      'Left out by you 1 entry',
+    ])
+    await expect(how(page)).toHaveText(["From 9 full months of history. Trips count. Budgets don't."])
+    await expect(page.getByTestId('usual-one-offs-later')).toHaveCount(0)
+  })
+
+  test('says each note, one main account and more than one currency', async ({ page }) => {
+    const data = withMainAccount(withDollars(DATA, 100, []))
+    await mockHousehold(page, data)
+    const notes = [
+      { kind: 'card_on_purchase_day' as const, account_id: 15, account_name: 'BDO Visa' },
+      { kind: 'card_on_purchase_day' as const, account_id: 18, account_name: '' },
+      { kind: 'no_planned_balance' as const, currency: 'USD' as const },
+    ]
+    await addRoutes(page, [timelineRoute((q) => ({ ...data.timeline, ...(q.has('account_id') ? { account: { account_id: 11, account_name: 'BPI Payroll', currency: 'PHP' as const } } : {}) }), windowed({ notes, left_out: [{ reason: 'linked', entries: 0, amount: 0 }] }, [spends('USD')]))])
+    await usualServer(page)
+    await page.goto('/forecast?days=30')
+    await drawn(page)
+    await openUsualWindow(page)
+    await expect(how(page)).toHaveText([
+      "From 9 full months of history. Trips count. Budgets don't.",
+      'Only what is spent from BPI Payroll and the cards paid from it.',
+      'The percentage applies to every currency.',
+      'BDO Visa has no statement dates, so its purchases count on the day they are made.',
+      'One of your cards has no statement dates, so its purchases count on the day they are made.',
+      "Spending paid in US dollars isn't in the forecast, because no account in it holds US dollars.",
+    ])
+    await expect(page.getByTestId('usual-reasons')).toHaveCount(0)
+  })
+})
+
+/** Changes one of each kind, in another order than they are saved in. */
+async function changeThree(page: Page): Promise<void> {
+  await slider(page).press('ArrowLeft')
+  await pressCategory(page, 'Dining out')
+  await pressOn(page, 'Leave out Travel, Dec 19, 2025')
+}
+const THREE = ['PUT entries/505 {"choice":"leave_out"}', 'PUT categories/103', 'PATCH {"adjust":-5}']
+
+test.describe('use this', () => {
+  test('saves what changed in order, and reads the timeline once after it', async ({ page }) => {
+    const server = await openWindow(page)
+    await changeThree(page)
+    const timelines = await hold(page, 'GET', '/forecast/timeline')
+    const release = server.hold()
+    const button = saveButton(page)
+    await button.click()
+    await expect(button).toHaveAccessibleName('Saving…')
+    // Neither a second press nor a change does anything, and only the first is on its way.
+    await button.click({ force: true })
+    await button.press('Enter')
+    await expect(page.getByTestId('usual-window-body')).toHaveJSProperty('inert', true)
+    await page.keyboard.press('Escape')
+    await expect(usualWindow(page)).toBeVisible()
+    // Each waits for the answer to the one before it, and the timeline for the last.
+    for (const sent of [1, 2, 3]) {
+      await expect.poll(() => changed(server)).toEqual(THREE.slice(0, sent))
+      await page.waitForTimeout(300)
+      expect(changed(server), `nothing goes out before answer ${sent}`).toEqual(THREE.slice(0, sent))
+      expect(timelines.sent(), `the timeline waits for answer ${sent}`).toEqual([])
+      release()
+    }
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server)).toEqual(THREE)
+    await expect(adjustButton(page)).toBeFocused()
+    // The old figures stay while the new ones are on their way.
+    await expect.poll(() => timelines.sent().length).toBe(1)
+    await expect(words(page).first()).toContainText('About ₱12,100 a month')
+    await expect(page.getByTestId('chart-balance')).toBeVisible()
+    await addRoutes(page, [timelineRoute(DATA.timeline, windowed({ everyday_level: 8_000 }))])
+    await timelines.release()
+    await expect(words(page).first()).toContainText('About ₱8,900 a month')
+    expect(timelines.sent()).toHaveLength(1)
+    // Its choices are read again only when it opens again.
+    expect(server.sent().filter((s) => s === 'GET')).toHaveLength(1)
+  })
+
+  test('sends nothing when nothing changed', async ({ page }) => {
+    const server = await openWindow(page)
+    const timelines = await hold(page, 'GET', '/forecast/timeline')
+    // There and back again is no change either.
+    await changeThree(page)
+    await slider(page).press('ArrowRight')
+    await pressCategory(page, 'Dining out')
+    await pressOn(page, 'Undo Travel, Dec 19, 2025')
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    await expect(adjustButton(page)).toBeFocused()
+    await openUsualWindow(page)
+    expect(server.sent()).toEqual(['GET', 'GET'])
+    expect(timelines.sent()).toEqual([])
+  })
+
+  test('sends the slider alone, up to its ends', async ({ page }) => {
+    const server = await openWindow(page)
+    for (const [key, adjust] of [['Home', -30], ['End', 30]] as const) {
+      await slider(page).press(key)
+      await saveButton(page).click()
+      await expect(usualWindow(page)).toHaveCount(0)
+      expect(changed(server).at(-1)).toBe(`PATCH {"adjust":${adjust}}`)
+      await openUsualWindow(page)
+      await expect(slider(page)).toHaveValue(String(adjust))
+    }
+    expect(changed(server)).toHaveLength(2)
+  })
+
+  test('waits for a timeline asked for before the save, and then reads it once more', async ({ page }) => {
+    await openChart(page, DATA, windowed())
+    await usualServer(page)
+    await period(page, '60 days').click()
+    await expect(words(page).last()).toContainText(`On ${on(59)}`)
+    // The first period again: its figures are kept, and read once more behind them.
+    const timelines = await hold(page, 'GET', '/forecast/timeline')
+    await period(page, '30 days').click()
+    await expect(words(page).last()).toContainText(`On ${on(29)}`)
+    await expect.poll(() => timelines.sent().length).toBe(1)
+    await openUsualWindow(page)
+    await slider(page).press('ArrowLeft')
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(timelines.sent()).toHaveLength(1)
+    await timelines.release()
+    await expect.poll(() => timelines.sent().length).toBe(2)
+    await expect(words(page).first()).toContainText('About ₱12,100 a month')
+    expect(timelines.sent()).toHaveLength(2)
+  })
+})
+
+test.describe('opened again before the forecast is read', () => {
+  const LEFT_OUT = settingsWith({ categories_left_out: [{ category_id: 109, name: 'Hobbies' }] })
+  const HOBBIES = { kind: 'category' as const, category_id: 109, name: 'Hobbies', everyday: 900, one_offs: 0 }
+  const outline = (page: Page): Locator => page.getByTestId('usual-window-outline')
+
+  /** Puts Hobbies back, which the forecast has no amount for before it is read again, and opens the window once more. */
+  async function putBackAndOpen(page: Page): Promise<Awaited<ReturnType<typeof hold>>> {
+    let reads = (): number => 0
+    await openWindow(page, { settings: LEFT_OUT, estimate: (t, q) => windowed(reads() > 0 ? { categories: [...CATEGORIES, HOBBIES], everyday_level: 12_100 } : {})(t, q) })
+    const timelines = await hold(page, 'GET', '/forecast/timeline')
+    reads = () => timelines.sent().length
+    await pressCategory(page, 'Hobbies')
+    await expect(unsure(page)).toHaveText(EXACT)
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    await expect.poll(reads).toBe(1)
+    await adjustButton(page).click()
+    await expect(outline(page)).toBeVisible()
+    // Its choices are read by now, and it still waits.
+    await page.waitForTimeout(300)
+    await expect(outline(page)).toBeVisible()
+    await expect(total(page)).toHaveCount(0)
+    for (const button of ['Reset', 'Use this']) await expect(usualWindow(page).getByRole('button', { name: button })).toBeDisabled()
+    return timelines
+  }
+
+  test('it waits for the new figures', async ({ page }) => {
+    const timelines = await putBackAndOpen(page)
+    await timelines.release()
+    await expect(total(page)).toHaveText('₱13,000')
+    await expect(outline(page)).toHaveCount(0)
+    await expect(categoryRows(page).filter({ hasText: 'Hobbies' }).getByTestId('usual-category-amount')).toHaveText('about ₱900')
+    await expect(unsure(page)).toHaveText('')
+    await expect(saveButton(page)).toBeEnabled()
+    expect(timelines.sent()).toHaveLength(1)
+  })
+
+  test('it has the old ones when that read fails, and says so', async ({ page }) => {
+    const timelines = await putBackAndOpen(page)
+    await addRoutes(page, [errorRoute('GET', '/forecast/timeline', 500, 'made up')])
+    await timelines.release()
+    await expect(total(page)).toHaveText('₱12,100')
+    await expect(unsure(page)).toHaveText(EXACT)
+    await expect(saveButton(page)).toBeEnabled()
+    // As the line says, the forecast is read once more, with nothing to save.
+    await addRoutes(page, [timelineRoute(DATA.timeline, windowed({ everyday_level: 9_000 }))])
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    await expect(words(page).first()).toContainText('About ₱9,900 a month')
+    await openUsualWindow(page)
+    await expect(total(page)).toHaveText('₱9,900')
+    await expect(unsure(page)).toHaveText('')
+  })
+
+  test('it does not take the figures of a read from before the save', async ({ page }) => {
+    let reads = (): number => 0
+    await openChart(page, DATA, (t, q) => windowed(reads() > 1 ? { everyday_level: 8_000 } : {})(t, q))
+    await usualServer(page)
+    await period(page, '60 days').click()
+    await expect(words(page).last()).toContainText(`On ${on(59)}`)
+    const timelines = await hold(page, 'GET', '/forecast/timeline')
+    reads = () => timelines.sent().length
+    await period(page, '30 days').click()
+    await expect.poll(reads).toBe(1)
+    await openUsualWindow(page)
+    await slider(page).press('ArrowLeft')
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    await adjustButton(page).click()
+    await expect(outline(page)).toBeVisible()
+    await timelines.release()
+    // 5% less than the 8,900 of the second read.
+    await expect(total(page)).toHaveText('₱8,455')
+    expect(reads()).toBe(2)
+  })
+
+  test('once they are in, it opens with the figures there are, though they are being read', async ({ page }) => {
+    await openWindow(page)
+    await slider(page).press('ArrowLeft')
+    const after = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/forecast/timeline'))
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    await after
+    await period(page, '60 days').click()
+    await expect(words(page).last()).toContainText(`On ${on(59)}`)
+    const timelines = await hold(page, 'GET', '/forecast/timeline')
+    await period(page, '30 days').click()
+    await expect.poll(() => timelines.sent().length).toBe(1)
+    await openUsualWindow(page)
+    await expect(total(page)).toHaveText('₱11,495')
+    await expect(unsure(page)).toHaveText('')
+    await timelines.release()
+  })
+})
+
+test.describe('left while it saves, and back before that ends', () => {
+  const WORDS = { old: 'About ₱12,100 a month', new: 'About ₱8,900 a month' }
+  for (const [what, readFirst, answers] of [['the forecast is read once more', true, []], ['a forecast still being read is read again', false, []], ['a save that failed counts too', true, [500]]] as const)
+    test(what, async ({ page }) => {
+      let reads = (): number => 0
+      // The second read after leaving is the first to have it.
+      await openChart(page, DATA, (t, q) => windowed(reads() > 1 ? { everyday_level: 8_000 } : {})(t, q))
+      await expect(words(page).first()).toContainText(WORDS.old)
+      const server = await usualServer(page)
+      // Another page is one step ahead.
+      await page.locator('a[href="/transactions"]').filter({ visible: true }).first().click()
+      await expect(page).toHaveURL(/\/transactions/)
+      await page.goBack()
+      await drawn(page)
+      await openUsualWindow(page)
+      await slider(page).press('ArrowLeft')
+      server.answerWith(...answers)
+      const answer = server.hold()
+      await saveButton(page).click()
+      await expect.poll(() => changed(server)).toHaveLength(1)
+      await page.goForward()
+      await expect(page.getByRole('heading', { level: 1, name: 'Forecast' })).toHaveCount(0)
+
+      const timelines = await hold(page, 'GET', '/forecast/timeline')
+      reads = () => timelines.sent().length
+      await page.goBack()
+      await expect.poll(reads).toBe(1)
+      if (readFirst) await timelines.release()
+      await drawn(page)
+      await expect(words(page).first()).toContainText(WORDS.old)
+      await expect(usualWindow(page)).toHaveCount(0)
+      if (readFirst) await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
+      const ended = page.waitForResponse((r) => r.request().method() === 'PATCH')
+      answer()
+      await ended
+      // It was asked for before the save, so its answer is without it.
+      if (!readFirst) await timelines.release()
+      await expect.poll(reads).toBe(2)
+      await expect(words(page).first()).toContainText(WORDS.new)
+      expect(reads()).toBe(2)
+    })
+})
+
+test.describe('partly saved', () => {
+  const failed = (page: Page): Locator => usualWindow(page).getByRole('alert')
+  const NOT_SAVED = "Some of this wasn't saved. Try again."
+
+  test('trying again sends only the rest', async ({ page }) => {
+    const server = await openWindow(page)
+    const timelines = await hold(page, 'GET', '/forecast/timeline')
+    await changeThree(page)
+    server.answerWith(null, 500)
+    await saveButton(page).click()
+    await expect(failed(page)).toHaveText(NOT_SAVED)
+    expect(changed(server), 'the third is not tried').toEqual(THREE.slice(0, 2))
+    expect(timelines.sent()).toEqual([])
+    // The draft is as it was, and can be changed again.
+    await expect(page.getByTestId('usual-percent')).toHaveText('5% less')
+    await expect(categorySwitch(page, 'Dining out')).not.toBeChecked()
+    await expect(page.getByTestId('usual-window-body')).toHaveJSProperty('inert', false)
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server).slice(2)).toEqual(THREE.slice(1))
+    await expect.poll(() => timelines.sent().length).toBe(1)
+    await timelines.release()
+    await expect(adjustButton(page)).toBeFocused()
+    expect(timelines.sent()).toHaveLength(1)
+  })
+
+  test('what went in can be taken back before trying again', async ({ page }) => {
+    const server = await openWindow(page)
+    await changeThree(page)
+    server.answerWith(null, 500)
+    await saveButton(page).click()
+    await expect(failed(page)).toBeVisible()
+    await pressOn(page, 'Undo Travel, Dec 19, 2025')
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server).slice(2)).toEqual(['DELETE entries/505', ...THREE.slice(1)])
+  })
+
+  // The first may have gone in all the same: a failure doesn't say.
+  for (const [what, ...answers] of [['one went in', null, 500], ['the first failed', 500], ['the first answer was lost', 'lost']] as const)
+    test(`closing instead reads the timeline once, ${what}`, async ({ page }) => {
+      const server = await openWindow(page)
+      const timelines = await hold(page, 'GET', '/forecast/timeline')
+      await changeThree(page)
+      server.answerWith(...answers)
+      await saveButton(page).click()
+      await expect(failed(page)).toHaveText(NOT_SAVED)
+      await closeWindow(page)
+      await expect.poll(() => timelines.sent().length).toBe(1)
+      await timelines.release()
+      await expect(words(page).first()).toContainText('About ₱12,100 a month')
+      expect(timelines.sent()).toHaveLength(1)
+    })
+
+  test('what was saved with its answer lost is sent again as it is wanted by then', async ({ page }) => {
+    const server = await openWindow(page)
+    const timelines = await hold(page, 'GET', '/forecast/timeline')
+    await pressOn(page, 'Leave out Travel, Dec 19, 2025')
+    server.answerWith('lost')
+    await saveButton(page).click()
+    await expect(failed(page)).toHaveText(NOT_SAVED)
+    expect(server.settings().entries).toHaveLength(1)
+    // Back to how it was when the window opened, which is not how the server has it.
+    await pressOn(page, 'Undo Travel, Dec 19, 2025')
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server)).toEqual([THREE[0], 'DELETE entries/505'])
+    expect(server.settings().entries).toEqual([])
+    await expect.poll(() => timelines.sent().length).toBe(1)
+    await timelines.release()
+  })
+
+  test('a category and the percentage are sent again too, once each', async ({ page }) => {
+    const server = await openWindow(page)
+    await pressCategory(page, 'Dining out')
+    await slider(page).press('ArrowLeft')
+    server.answerWith('lost')
+    await saveButton(page).click()
+    await expect(failed(page)).toHaveText(NOT_SAVED)
+    await usualWindow(page).getByRole('button', { name: 'Reset' }).click()
+    // The percentage was never sent, so only the category goes.
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server)).toEqual(['PUT categories/103', 'DELETE categories/103'])
+
+    await openUsualWindow(page)
+    server.answerWith('lost')
+    await slider(page).press('ArrowLeft')
+    await saveButton(page).click()
+    await expect(failed(page)).toHaveText(NOT_SAVED)
+    await slider(page).press('ArrowRight')
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server).slice(2)).toEqual(['PATCH {"adjust":-5}', 'PATCH {"adjust":0}'])
+    expect(server.settings()).toMatchObject({ adjust: 0, categories_left_out: [] })
+  })
+
+  test('what is gone is passed over', async ({ page }) => {
+    const server = await openWindow(page)
+    await changeThree(page)
+    server.answerWith(404, 404)
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    expect(changed(server)).toEqual(THREE)
+  })
+})
+
+test.describe('window states', () => {
+  test('while its choices load, when they fail, and Try again', async ({ page }) => {
+    await openChart(page, DATA, windowed())
+    await usualServer(page)
+    let answerIt: 'wait' | 'fail' | 'pass' = 'wait'
+    const waiting: Route[] = []
+    await page.route((url) => url.pathname === `/api/v1${SETTINGS}`, async (route) => {
+      if (answerIt === 'wait') waiting.push(route)
+      else if (answerIt === 'fail') await route.fulfill({ status: 500, json: { detail: 'made up' } })
+      else await route.fallback()
+    })
+    expect(waiting, 'not read before it opens').toEqual([])
+    await adjustButton(page).click()
+    await expect(page.getByTestId('usual-window-outline')).toBeVisible()
+    await expect(saveButton(page)).toBeDisabled()
+    await expect(usualWindow(page).getByRole('button', { name: 'Reset' })).toBeDisabled()
+    await expect.poll(() => waiting.length).toBe(1)
+    answerIt = 'fail'
+    await waiting[0].fulfill({ status: 500, json: { detail: 'made up' } })
+    await expect(usualWindow(page)).toContainText("Couldn't load your choices", { timeout: READY_MS })
+    await expect(saveButton(page)).toHaveCount(0)
+    answerIt = 'pass'
+    await usualWindow(page).getByRole('button', { name: 'Try again' }).click()
+    await expect(total(page)).toHaveText('₱12,100')
+    await expect(saveButton(page)).toBeEnabled()
+  })
+
+  for (const height of [740, 380])
+    test(`its buttons stay in view at 360 px at any scroll, ${height} px high`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height })
+      // The longest it gets: every list opened, and the words about a failed save.
+      const server = await openWindow(page, { settings: settingsWith({ entries: CHOSEN, categories_left_out: [{ category_id: 109, name: 'Hobbies' }] }) })
+      for (const list of ['usual-one-offs', 'usual-repeats']) await page.getByTestId(`${list}-more`).click()
+      await slider(page).press('ArrowLeft')
+      server.answerWith(500)
+      await saveButton(page).click()
+      await expect(usualWindow(page).getByRole('alert')).toBeVisible()
+      const body = page.getByTestId('usual-window-body')
+      const inView = (): Promise<string[]> =>
+        page.getByTestId('usual-window-foot').getByRole('button').evaluateAll((all) =>
+          all.filter((b) => {
+            const { left, right, top, bottom } = b.getBoundingClientRect()
+            const on = (x: number, y: number) => b.contains(document.elementFromPoint(x, y))
+            return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight && on(left + right >> 1, top + 3) && on(left + right >> 1, bottom - 3)
+          }).map((b) => b.textContent!),
+        )
+      const far = await body.evaluate((e) => e.scrollHeight - e.clientHeight)
+      expect(far, 'there is something to scroll').toBeGreaterThan(300)
+      for (const part of [0, 0.25, 0.5, 0.75, 1]) {
+        await body.evaluate((e, top) => (e.scrollTop = top), far * part)
+        expect(await inView(), `scrolled ${part}`).toEqual(['Reset', 'Use this'])
+      }
+      // The end of it can be read above them, and nothing is wider than the screen.
+      const last = await boxOf(page.getByTestId('usual-how').locator('p').last())
+      expect(last.y + last.height).toBeLessThanOrEqual((await boxOf(page.getByTestId('usual-window-foot'))).y)
+      expect(await body.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0)
+      // The dark area around the window has nowhere to go.
+      expect(await page.locator('.modal-backdrop').evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0)
+      // By keys, what has the focus is never under them.
+      await body.evaluate((e) => (e.scrollTop = 0))
+      await slider(page).focus()
+      for (let i = 0; i < 12; i++) {
+        await page.keyboard.press('Tab')
+        const hidden = await page.evaluate(() => {
+          const box = document.activeElement!.getBoundingClientRect()
+          const foot = document.querySelector('[data-testid="usual-window-foot"]')!
+          return !foot.contains(document.activeElement) && box.bottom > foot.getBoundingClientRect().top + 1
+        })
+        expect(hidden, `stop ${i}`).toBe(false)
+      }
+    })
+
+  test('an amount or a date is never broken over two lines at 360 px', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    await openWindow(page, { settings: settingsWith({ entries: CHOSEN }) })
+    for (const list of ['usual-one-offs', 'usual-repeats']) await page.getByTestId(`${list}-more`).click()
+    for (const name of [/^Leave out/, /^Count it/, /^Put back/]) await usualWindow(page).getByRole('button', { name }).first().click()
+    const broken = await usualWindow(page).locator('[data-testid="row-meta"] span, [data-testid="usual-category-amount"]').evaluateAll((all) =>
+      all.filter((e) => e.childElementCount === 0 && /^(about )?₱|^[A-Z][a-z]{2} \d/.test(e.textContent ?? '')).map((e) => {
+        const text = document.createRange()
+        text.selectNodeContents(e)
+        return [e.textContent, new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size] as const
+      }))
+    expect(broken.length).toBeGreaterThan(30)
+    expect(broken.filter(([, lines]) => lines !== 1)).toEqual([])
+  })
+
+  test('nothing moves under what is pressed at 360 px', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    await openWindow(page)
+    const places = async (): Promise<number[]> => [(await boxOf(page.locator('.slider-track'))).y, (await boxOf(categoryRows(page).nth(2))).y]
+    const was = await places()
+    await pressCategory(page, 'Dining out')
+    await expect(unsure(page)).toHaveText(EXACT)
+    expect(await places()).toEqual(was)
+    await slider(page).press('Home')
+    expect(await places()).toEqual(was)
+  })
+
+  test('Adjust is there with the switch, disabled while that is off, and gets the focus back', async ({ page }) => {
+    await openChart(page, DATA, windowed())
+    const server = await usualServer(page)
+    await adjustButton(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(total(page)).toBeVisible()
+    await expect(usualWindow(page)).toContainText('What you tend to spend on top of anything scheduled.')
+    await page.keyboard.press('Escape')
+    await expect(usualWindow(page)).toHaveCount(0)
+    await expect(adjustButton(page)).toBeFocused()
+    await press(page)
+    await expect(control(page)).not.toBeChecked()
+    await expect(adjustButton(page)).toBeDisabled()
+    await press(page)
+    await expect(adjustButton(page)).toBeEnabled()
+    expect(server.sent()).toEqual(['GET', 'PATCH {"mode":"off"}', 'PATCH {"mode":"default"}'])
+    // Without figures there is neither.
+    await addRoutes(page, [timelineRoute(DATA.timeline)])
+    await page.reload()
+    await drawn(page)
+    await expect(control(page)).toHaveCount(0)
+    await expect(adjustButton(page)).toHaveCount(0)
+  })
+
+  test('it is about the chosen currency', async ({ page }) => {
+    const data = withDollars(DATA, 100, [])
+    await openChart(page, data, (t) => estimateOf([FULL(), spends('USD', { everyday_level: 40, one_off_share: 5, categories: [{ kind: 'category', category_id: 101, name: 'Groceries', everyday: 40, one_offs: 5 }] })], [balanceWith(t, 'PHP', (i) => i), balanceWith(t, 'USD', (i) => i / 10)]))
+    await usualServer(page)
+    await chooseCurrency(page, 'USD')
+    await openUsualWindow(page)
+    await expect(total(page)).toHaveText('$45')
+    await expect(page.getByTestId('usual-category-amount')).toHaveText(['about $45'])
+  })
 })
