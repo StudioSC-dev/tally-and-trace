@@ -420,6 +420,43 @@ def test_post_all_due_elsewhere_replays(home, who):
     assert PRIVATE not in json.dumps([list(stored)])
 
 
+@pytest.mark.parametrize("share", ["kept", "taken_away"])
+@pytest.mark.parametrize("press", ["post_all", "mark_paid", "confirmed"])
+def test_a_repeat_needs_the_payment_to_be_readable_still(home, press, share):
+    """The editor may look at the account that paid September, so the first answer has a
+    limited view of the payment. The bill's own account stays shared with them."""
+    from app.models.account_share import AccountShare
+
+    db = home["db"]
+    viewer = sw_share(db, home["a_private"], home["b"]["id"], "viewer", home["a"]["id"])
+    water = _water(home)
+    payment = _pay(home, water)
+    path, body = {
+        "post_all": ("materialize-due", None),
+        "mark_paid": ("materialize", {"occurrence_date": "2026-09-05T00:00:00"}),
+        "confirmed": ("materialize", {"occurrence_date": "2026-09-05T00:00:00",
+                                      "confirmed_due_date": "2026-09-05",
+                                      "confirmed_amount": 1_000})}[press]
+    key = str(uuid.uuid4())
+
+    first = _press(home, "b", f"{water}/{path}", body, key)
+    assert first.status_code == 200, first.text
+    shown = first.json()["results"][0]["transaction"] if press == "post_all" else first.json()
+    assert (shown["view"], shown["amount"]) == ("limited", 1_000)
+    if share == "taken_away":
+        db.query(AccountShare).filter(AccountShare.id == viewer).delete()
+        db.commit()
+    after = _everything(home, water)
+    again = _press(home, "b", f"{water}/{path}", body, key)
+
+    assert _everything(home, water) == after
+    if share == "kept":
+        assert (again.status_code, again.content) == (200, first.content)
+        return
+    assert (again.status_code, again.json()) == (404, {"detail": "Budget entry not found"})
+    _hidden(home, payment, dict(again.headers))
+
+
 def test_two_people_post_all_due_at_once(home, monkeypatch):
     """Both have read the bill before either takes the owner's lock, each on a session of
     their own: the second finds nothing due."""

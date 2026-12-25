@@ -88,6 +88,8 @@ changed since the list was read.
     entry's.
   - Charged is a 409 "This occurrence is already recorded".
   - When the caller can't read the payment, Mark paid and Charged are the `due_changed` above, without that date.
+- **The same key again**, for Mark paid and Post all due, is a 404 once the caller can no longer read a payment in the
+  answer, however little of it the answer showed.
 - **The web app** (STU-993) sends what the person was looking at when the form opened, and never a newer marker than the
   form showed. Mark paid, Mark received and Posted send the chosen occurrence's date and amount, and the marker of the
   entry's row when it pays a card or loan. Pay on a card's row, and posting a held payment into a card or loan in Plans,

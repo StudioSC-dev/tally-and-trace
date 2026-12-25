@@ -1524,12 +1524,15 @@ def _recheck_mark_paid_replay(db: Session, current_user: User, entry_id: int,
       and the row's creator (409), ``already_posted`` the entry's write rule on the
       entry's accounts as the request found them and no narrower view of the
       transaction than the answer gave (a full or shared view the caller would now get
-      as limited: a first request would answer with that) (404);
+      as limited: a first request would answer with that) (404); and whatever its
+      outcome and view, the caller can still read it (404): a payment on another account
+      (``posting.payments_by_day``) needs none of the entry's accounts;
     - last, Pay from's entry-update checks when it made the funding account the entry's
       (each account the entry then touched, for the caller and the entry's creator).
     """
     entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
-    if not RecordAccess(db, current_user).permissions(entry)["can_edit"]:
+    access = RecordAccess(db, current_user)
+    if not access.permissions(entry)["can_edit"]:
         raise HTTPException(status_code=404, detail="Budget entry not found")
     if idem.legacy:
         raise HTTPException(status_code=409, detail=LEGACY_KEY_MESSAGE)
@@ -1557,6 +1560,8 @@ def _recheck_mark_paid_replay(db: Session, current_user: User, entry_id: int,
         elif not (_editable(db, current_user, original_entry["accounts"])
                   and _editable(db, original_entry["creator"], original_entry["accounts"])
                   and not _view_narrowed(db, current_user, txn, item)):
+            raise HTTPException(status_code=404, detail="Budget entry not found")
+        if not access.readable(txn):
             raise HTTPException(status_code=404, detail="Budget entry not found")
     for account_id, detail in meta.get("entry_update", []):
         require_account(db, current_user, account_id, detail, owner=original_entry["creator"])
