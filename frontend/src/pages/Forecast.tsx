@@ -24,7 +24,7 @@ import { ChartSpace } from '../components/forecast/ChartSpace'
 import { DayLine } from '../components/forecast/DayLine'
 import { ForecastFigures } from '../components/forecast/ForecastFigures'
 import { PanelOutline, SentenceOutline } from '../components/forecast/ForecastOutline'
-import { ForecastSentence, OtherShortfalls } from '../components/forecast/ForecastSentence'
+import { EndsToday, ForecastSentence, OtherShortfalls } from '../components/forecast/ForecastSentence'
 import { FundingShortfalls } from '../components/forecast/FundingShortfalls'
 import { OverflowPulls } from '../components/forecast/OverflowPulls'
 import { ScheduledItems } from '../components/forecast/ScheduledItems'
@@ -290,6 +290,7 @@ export function ForecastPage() {
             message="Not enough to forecast yet"
             action={canAdd ? { label: 'Add your pay or a bill', onClick: () => void navigate({ to: '/allocations', state: { addRecurring: true } }) } : undefined}
           />
+          {data.ends_today && <p className="text-sm text-muted"><EndsToday /></p>}
           <NotIncluded className="text-sm text-muted" />
           <FxNotice fx={data.fx} />
           <FundingShortfalls key={`short/${figures}`} shortfalls={fundingShortfalls} accounts={accounts} date={longDate} long={long} />

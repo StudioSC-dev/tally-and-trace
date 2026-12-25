@@ -131,6 +131,9 @@ export function OtherShortfalls({ rows, currency, usual }: Pick<Props, 'rows' | 
   })
 }
 
+/** Said when the period is the last day of the year alone. */
+export const EndsToday = () => <span data-testid="forecast-ends-today">The year ends today, so this shows one day.</span>
+
 /** The room the sentence takes on a page: enough for a shortfall with three bills, so it is as tall while it loads. */
 export function SentenceSpace({ account = false, children, ...rest }: { account?: boolean; children: ReactNode; 'data-testid'?: string; role?: 'status' }) {
   return (
@@ -153,7 +156,7 @@ export function ForecastSentence({ rows, currency, account, endsToday = false, u
       </h2>
       <p className="text-sm text-body wrap-anywhere" data-testid="forecast-sentence-text">
         {text}
-        {endsToday && <span data-testid="forecast-ends-today"> The year ends today, so this shows one day.</span>}
+        {endsToday && <> <EndsToday /></>}
       </p>
       {account !== undefined && <p className="text-sm text-muted wrap-anywhere" data-testid="forecast-sentence-account">This is {account} alone, before overflow.</p>}
       <OtherShortfalls rows={rows} currency={currency} usual={usual} />

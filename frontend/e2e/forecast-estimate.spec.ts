@@ -1073,7 +1073,22 @@ test('year ends soon', async ({ page }) => {
     await expect(page.getByTestId('forecast-figures')).toContainText('On Dec 31')
     expect((await boxOf(sentence(page))).height, 'the line has room in the sentence').toBe(room)
   }
+  // With no account and nothing scheduled there is no forecast, and it is still one day.
+  const none = asOf('2026-12-31', 0, [])
+  const bare = { ...none, timeline: { ...none.timeline, by_currency: none.timeline.by_currency.map((r) => ({ ...r, by_account: [], events: [] })) } }
+  await mockHousehold(page, bare)
+  await addRoutes(page, [timelineRoute(bare.timeline), settingsRoute])
+  await page.clock.setFixedTime(new Date('2026-12-31T10:00:00+08:00'))
+  await page.goto('/forecast?days=eoy')
+  await expect(page.getByText('Not enough to forecast yet')).toBeVisible({ timeout: READY_MS })
+  await expect(line).toHaveText('The year ends today, so this shows one day.')
+  await period(page, 30).click()
+  await expect(line).toHaveCount(0)
+  await expect(page.getByText('Not enough to forecast yet')).toBeVisible()
+
   // Another period that day has more than one.
+  await openOn(page, '2026-12-31', 'eoy', asOf('2026-12-31', 20_000, []), FINE)
+  await expect(line).toHaveCount(1)
   await period(page, 30).click()
   await expect(line).toHaveCount(0)
   await expect(page.getByTestId('forecast-figures')).toContainText('On Jan 29, 2027')
