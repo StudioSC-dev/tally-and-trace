@@ -1,4 +1,4 @@
-// The Accounts list (STU-812, rows since STU-995): the groups, what each row says, and the credit cards
+// The Accounts list (STU-812, rows since STU-995): net worth above the groups, what each row says, and the credit cards
 // that share one limit, together in an outlined group under the shared figures. The API is faked in the
 // browser with the shared household fixture plus the cards each scenario needs; there is no backend.
 import AxeBuilder from '@axe-core/playwright'
@@ -9,7 +9,7 @@ import { a11y } from './support/a11y'
 import { actionsButton, backToList, choicesIn, chooseAction, openFromList, pagesOf } from './support/accountPage'
 import * as kinds from './support/fixtures/accountPage'
 import { limitedLoanSchedule, loanSchedule, seenAs } from './support/fixtures/accountPage'
-import { acct, editorPerms, household, housingLoan, loanScheduleRoute, mockHousehold, ownerPerms, tripTag } from './support/fixtures/household'
+import { acct, editorPerms, household, housingLoan, householdRoutes, loanScheduleRoute, mockHousehold, noHistoryComparison, ownerPerms, tripTag } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
@@ -222,6 +222,158 @@ const COUNTED: Account[] = [
   kinds.savings({ id: 908, name: 'Closed savings', balance: 999999.99, is_active: false }),
   ...DOLLARS,
 ]
+const PESOS = { net: '−₱1,086,245.50', have: '₱99,516.15', owe: '₱1,185,761.65' }
+const USD = { net: '$1,230.20', have: '$1,250.30', owe: '$20.10' }
+
+const worth = (page: Page): Locator => page.getByTestId('net-worth-panel')
+async function expectWorth(page: Page, { net, have, owe }: typeof PESOS): Promise<void> {
+  await expect(page.getByTestId('accounts-net-worth')).toHaveText(net)
+  await expect(page.getByTestId('accounts-have')).toHaveText(have)
+  await expect(page.getByTestId('accounts-owe')).toHaveText(owe)
+}
+const pickCurrency = (page: Page, currency: string): Promise<void> => page.getByTestId('currency-control').getByText(currency, { exact: true }).click()
+const lists = (mock: ApiMock): number => mock.count('GET', '/accounts/')
+
+/** Answers the list without a tag as the test says; the filtered one is as served. */
+async function wholeList(page: Page, how: 'hold' | 'fail'): Promise<{ answer: () => void; asked: () => number }> {
+  let mode: 'hold' | 'fail' | 'serve' = how
+  let asked = 0
+  let open: () => void = () => undefined
+  const gate = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  await page.route(/\/api\/v1\/accounts\/\?/, async (route) => {
+    if (new URL(route.request().url()).searchParams.has('tag')) return route.fallback()
+    asked += 1
+    if (mode === 'fail') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"The list failed"}' })
+    if (mode === 'hold') await gate
+    return route.fallback()
+  })
+  return {
+    answer: () => {
+      mode = 'serve'
+      open()
+    },
+    asked: () => asked,
+  }
+}
+
+test.describe('net worth, have and owe', () => {
+  test('net worth, have and owe are the sums of the accounts', async ({ page }) => {
+    const mock = await openAccounts(page, { accounts: COUNTED })
+    await expect(worth(page).getByRole('heading', { level: 2, name: 'Net worth' })).toBeVisible()
+    await expectWorth(page, PESOS)
+    await expect(worth(page).locator('dt')).toHaveText(['Have', 'Owe'])
+    await expect(page.getByTestId('net-worth-whatever-tag')).toHaveCount(0)
+    expect(lists(mock), 'the sums ask for nothing of their own').toBe(1)
+    // Each currency has its own, and the choice changes only these three.
+    await expect(page.getByTestId('loan-next-due'), 'every row has its figures').toHaveCount(1)
+    const rows = await page.getByTestId('accounts-region').innerText()
+    await pickCurrency(page, 'USD')
+    await expectWorth(page, USD)
+    expect(await page.getByTestId('accounts-region').innerText()).toBe(rows)
+    await pickCurrency(page, 'PHP')
+    // A tag narrows the rows, not these.
+    await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+    await expect(page.getByTestId('account-card')).toHaveCount(1)
+    await expect(page.getByTestId('net-worth-whatever-tag')).toHaveText('All your accounts, whatever the tag.')
+    await expectWorth(page, PESOS)
+    await expect.poll(() => lists(mock), 'the filtered list and the whole one, as before').toBe(3)
+    await shot(page, 'net-worth')
+  })
+
+  test('net worth, have and owe are the figures Home shows', async ({ page }) => {
+    // Home's figures as the server adds them up: every balance, and every balance but cards and loans.
+    const sums = [
+      { currency: 'PHP' as const, total: -1086245.5, liquidity: 99516.15, available_cash: 0 },
+      { currency: 'USD' as const, total: 1230.2, liquidity: 1250.3, available_cash: 0 },
+    ]
+    const { snapshot } = household
+    await openAccounts(page, { accounts: COUNTED })
+    const served = { ...snapshot, currencies: sums.map((row) => row.currency), balances: { ...snapshot.balances, by_currency: sums } }
+    await addRoutes(page, [...householdRoutes(household), apiRoute('GET', '/dashboard/snapshot', served), apiRoute('GET', '/dashboard/comparison', noHistoryComparison(served))])
+    const read = async (ids: { net: string; have: string }) => ({ net: await page.getByTestId(ids.net).innerText(), have: await page.getByTestId(ids.have).innerText() })
+    const here: unknown[] = []
+    for (const [currency, sum] of [['PHP', PESOS], ['USD', USD]] as const) {
+      await pickCurrency(page, currency)
+      await expectWorth(page, sum)
+      here.push(await read({ net: 'accounts-net-worth', have: 'accounts-have' }))
+    }
+    await page.goto('/')
+    for (const [i, currency] of (['PHP', 'USD'] as const).entries()) {
+      await pickCurrency(page, currency)
+      await expect.poll(() => read({ net: 'net-worth', have: 'leading-figure-amount' }), `Home in ${currency}`).toEqual(here[i])
+    }
+  })
+
+  test('net worth, have and owe wait for the whole list', async ({ page }) => {
+    await openAccounts(page, { accounts: COUNTED })
+    const whole = await wholeList(page, 'hold')
+    await page.goto(`/accounts?tag=${tripTag.id}`)
+    await expect(page.getByTestId('account-card')).toHaveCount(1)
+    await expect(page.getByTestId('accounts-net-worth-pending')).toBeVisible()
+    await expect(worth(page).locator('[data-fit]'), 'no figure').toHaveCount(0)
+    await expect(worth(page)).not.toContainText('₱')
+    const held = await worth(page).boundingBox()
+    whole.answer()
+    await expectWorth(page, PESOS)
+    // The currencies come with the list, so the panel grows only by their control.
+    const control = await page.getByTestId('currency-control').boundingBox()
+    expect((await worth(page).boundingBox())!.height).toBeCloseTo(held!.height + control!.height + 16, 0)
+  })
+
+  test('net worth, have and owe say when the whole list failed', async ({ page }) => {
+    const mock = await openAccounts(page, { accounts: COUNTED })
+    const whole = await wholeList(page, 'fail')
+    await page.goto(`/accounts?tag=${tripTag.id}`)
+    await expect(worth(page).getByText('Could not load accounts.')).toBeVisible()
+    await expect(page.getByText('Could not load accounts.')).toHaveCount(1)
+    await expect(page.getByTestId('account-card'), 'the filtered rows show').toHaveCount(1)
+    await expect(worth(page).locator('[data-fit]'), 'no figure').toHaveCount(0)
+    const others = mock.requests().length
+    const asked = whole.asked()
+    whole.answer()
+    await worth(page).getByRole('button', { name: 'Try again' }).click()
+    await expectWorth(page, PESOS)
+    expect(whole.asked(), 'the whole list is asked for once more').toBe(asked + 1)
+    expect(mock.requests().slice(others), 'and nothing else').toEqual(['GET /accounts/'])
+  })
+
+  test('net worth, have and owe are left out for more accounts than were read', async ({ page }) => {
+    const wallets = Array.from({ length: 1001 }, (_, i) => acct({ id: 2000 + i, name: `Wallet ${i + 1}`, account_type: 'cash', balance: 1, tags: i === 0 ? [tripTag] : [] }))
+    await openAccounts(page, { accounts: wallets })
+    await expect(page.getByText('Showing 1000 of 1001 accounts')).toBeVisible()
+    await expect(worth(page)).toHaveCount(0)
+    await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+    await expect(page.getByTestId('account-card')).toHaveCount(1)
+    await expect(worth(page)).toHaveCount(0)
+  })
+
+  test('net worth, have and owe with no accounts, and with none for the tag', async ({ page }) => {
+    let accounts: Account[] = [kinds.card({ id: 904, balance: 500.1 })]
+    await openAccounts(page, { accounts, listed: () => accounts })
+    // Only a card paid ahead: nothing is owed.
+    await expectWorth(page, { net: '₱500.10', have: '₱0.00', owe: '₱500.10' })
+    await expect(worth(page).locator('dt')).toHaveText(['Have', 'Paid ahead'])
+    await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+    await expect(page.getByText('No accounts have this tag.')).toBeVisible()
+    await expectWorth(page, { net: '₱500.10', have: '₱0.00', owe: '₱500.10' })
+    accounts = []
+    await page.goto('/accounts')
+    await expect(page.getByText('No accounts yet. Start by adding your first account.')).toBeVisible()
+    await expectWorth(page, { net: '₱0.00', have: '₱0.00', owe: '₱0.00' })
+    await expect(page.getByTestId('currency-control')).toHaveCount(0)
+    // The page's own list failed: it says so once, and no figure shows.
+    const whole = await wholeList(page, 'fail')
+    await page.reload()
+    await expect(page.getByTestId('accounts-load-error')).toContainText('Could not load accounts.')
+    await expect(page.getByText('Could not load accounts.')).toHaveCount(1)
+    await expect(worth(page)).toHaveCount(0)
+    whole.answer()
+    await page.getByTestId('accounts-load-error').getByRole('button', { name: 'Try again' }).click()
+    await expectWorth(page, { net: '₱0.00', have: '₱0.00', owe: '₱0.00' })
+  })
+})
 
 test('groups and sums', async ({ page }) => {
   await openAccounts(page, { accounts: COUNTED, routes: [apiRoute<HouseholdView[]>('GET', '/household/', [{ sharer_id: 1, sharer_name: 'Mara S.', is_self: true }])] })
@@ -270,8 +422,8 @@ test('around the groups', async ({ page }) => {
       { method: 'DELETE', path: '/shares/received/501', body: {}, respond: () => ((left = true), {}) },
     ],
   })
-  // In this order: the groups, the closed list of inactive accounts, the count, what others share.
-  const parts = ['accounts-group-bank', 'accounts-group-owed', 'accounts-group-cash', 'accounts-group-shared', 'accounts-inactive', 'shared-with-me']
+  // In this order: net worth, the groups, the closed list of inactive accounts, the count, what others share.
+  const parts = ['net-worth-panel', 'accounts-group-bank', 'accounts-group-owed', 'accounts-group-cash', 'accounts-group-shared', 'accounts-inactive', 'shared-with-me']
   await expect(page.getByTestId('shared-with-me')).toBeVisible()
   const order = () => page.evaluate((ids) => [...document.querySelectorAll('main [data-testid]')].map((el) => el.getAttribute('data-testid') ?? '').filter((id) => ids.includes(id)), parts)
   await expect.poll(order).toEqual(parts)
@@ -285,6 +437,7 @@ test('around the groups', async ({ page }) => {
   await expect(cardOf(page, 'Joint savings')).toHaveCount(0)
   await expect(page.getByTestId('shared-with-me')).toHaveCount(0)
   expect(mock.count('DELETE', '/shares/received/501')).toBe(1)
+  await expectWorth(page, { net: '−₱1,096,245.55', have: '₱89,516.10', owe: PESOS.owe })
 })
 
 const ROLES: Record<AccountRole, string | null> = { owner: null, admin: 'Admin', editor: 'Editor', viewer: 'Viewer', tag_viewer: 'Household' }

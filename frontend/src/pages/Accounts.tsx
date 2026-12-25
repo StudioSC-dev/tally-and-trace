@@ -11,6 +11,7 @@ import type { AccountListGroup, CardCredit } from '@tally-trace/shared'
 import { AccountRow } from '../components/account/AccountRow'
 import { CreditLine } from '../components/account/CreditLine'
 import type { CreditFallback } from '../components/account/CreditLine'
+import { NetWorthPanel } from '../components/account/NetWorthPanel'
 import { WhoseAccounts } from '../components/WhoseAccounts'
 import { AccountForm } from '../components/accountForm/AccountForm'
 import { useLatestRef, useRequestGeneration } from '../hooks/useRequestGeneration'
@@ -255,6 +256,20 @@ export function AccountsPage() {
   const routingTruncated =
     selectedTag === undefined ? totalAccounts > accounts.length : allAccountsData !== undefined && allAccountsData.total > allAccountsData.items.length
 
+  // What net worth adds up: the list without a tag. With one that is the second read, or the page's own list from before
+  // the tag was chosen when that is newer.
+  const wholeList = (() => {
+    if (selectedTag === undefined) return listPending ? undefined : list
+    if (allAccountsView.refused) return undefined
+    const before = recall<AccountList>(viewKey('accounts/page', { limit, tag: null, day: today }))
+    return before && before.at > (allAccountsQuery.fulfilledTimeStamp ?? 0) ? before : allAccountsData
+  })()
+  const wholeActive = useMemo(() => wholeList?.items.filter(isAccountActive), [wholeList])
+  // Without a tag the page's own message says it, once.
+  const wholeFailed = selectedTag !== undefined && !wholeList && (allAccountsView.failed || allAccountsView.refused)
+  // An account past what the page reads would be missing from the sums. A list that failed has none.
+  const showNetWorth = wholeList ? wholeList.total <= wholeList.items.length : selectedTag !== undefined || listPending
+
   // The name of the card whose limit `account` uses: from the account list, else the API's credit data for the
   // card. Null when it uses none (or its link is not shown to the caller) or neither names it.
   const limitHolderName = (account: Account): string | null => {
@@ -401,13 +416,25 @@ export function AccountsPage() {
 
       <TagFilter value={selectedTag} onChange={setSelectedTag} />
 
+      {showNetWorth && (
+        <NetWorthPanel
+          accounts={wholeActive}
+          tagged={selectedTag !== undefined}
+          failure={
+            wholeFailed && (
+              <LoadFailed message="Could not load accounts." onRetry={allAccountsView.retry} retrying={allAccountsView.retrying} stays testId="net-worth-failed" />
+            )
+          }
+        />
+      )}
+
       {/* Accounts List: stays mounted while a reload runs. */}
       <div className="space-y-6" data-testid="accounts-region" aria-busy={isReloading || listPending}>
       {listPending ? (
         <Outline label="Loading accounts" rows={5} testId="accounts-outline" />
       ) : (
       <>
-      <RefreshNotice of={[creditsView, householdViewsView]} />
+      <RefreshNotice of={[creditsView, householdViewsView, ...(selectedTag === undefined ? [] : [{ ...allAccountsView, data: wholeList }])]} />
       {householdViewsView.failed && householdViews === undefined && (
         <LoadFailed
           message="Could not load your Households."
