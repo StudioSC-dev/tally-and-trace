@@ -13,6 +13,7 @@ import { addButton } from './support/add'
 import { budgetEntriesFor, colouredHousehold, entryOccurrencesRoute, household, limitedRecurring, mockHousehold } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
+import { slowReplies } from './support/saves'
 import { shot } from './support/shot'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -437,6 +438,8 @@ test('rows keep an even pitch: many tags while saving', async ({ page }, testInf
 /** Adds an expense from the Add transaction dialog; the API refuses it, so it stays on the list as a pending row, which is returned. */
 async function addRefusedTransaction(page: Page, description: string): Promise<Locator> {
   await addRoutes(page, [errorRoute('POST', '/transactions/', 422, 'The amount is over this account’s limit')])
+  // The refusal comes after the form has closed, so it leaves a failed row (STU-1004).
+  const stop = await slowReplies(page)
   await addButton(page).click()
   const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
   await expect(form).toBeVisible()
@@ -449,6 +452,7 @@ async function addRefusedTransaction(page: Page, description: string): Promise<L
   // By its save state, so the AC6 cases run on the PR base too; the pitch case checks the row kind itself.
   const row = page.locator('article[data-state]').filter({ hasText: description })
   await expect(row).toHaveAttribute('data-state', 'failed')
+  await stop()
   return row
 }
 

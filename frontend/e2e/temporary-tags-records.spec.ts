@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import type { Account, BudgetEntry, DescriptionSuggestion, FullBudgetEntry, FullTransaction, PaginatedResponse, Tag, TagRef, Transaction } from '@tally-trace/shared'
+import { chooseAction, openFromList } from './support/accountPage'
 import { chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
 import { budgetEntriesFor, household, householdViewRoutes, householdWishlistRoutes, mockHousehold, transactionsFor } from './support/fixtures/household'
@@ -12,6 +13,7 @@ import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { fakeTags, temporaryTag } from './support/tagsFake'
 import type { TagsFake } from './support/tagsFake'
 import { avatarButton } from './support/avatarMenu'
+import { slowReplies } from './support/saves'
 
 test.use({ locale: 'en-US' })
 
@@ -98,6 +100,8 @@ async function openWorld(page: Page, path: string, seed: Seed = {}): Promise<Wor
       const items = data().accounts.filter((a) => tag === null || a.tags.some((t) => String(t.id) === tag))
       return page_(items)
     }),
+    // One account's own page.
+    queryRoute<Account>('GET', `/accounts/${PAYROLL.id}`, () => data().accounts.find((a) => a.id === PAYROLL.id)!),
     apiRoute<{ items: [] }>('GET', '/cards/credit', { items: [] }),
     ...householdViewRoutes(household),
     ...householdWishlistRoutes(),
@@ -373,8 +377,8 @@ test.describe('Archived tags on records', () => {
     // Account: the same on its edit form.
     await navLink(page, 'Accounts').click()
     await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible({ timeout: READY_MS })
-    await page.locator('[data-testid="account-card"]').filter({ has: page.getByTestId('account-name').filter({ hasText: PAYROLL.name }) }).getByTestId('account-name').click()
-    await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit account', exact: true }).click()
+    await openFromList(page, PAYROLL.name)
+    await chooseAction(page, 'Edit account')
     const accountForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update account', exact: true }) })
     await expect(accountForm).toBeVisible()
     await expect(option(accountForm, 'Taiwan Trip', true)).toHaveAttribute('aria-pressed', 'true')
@@ -387,8 +391,7 @@ test.describe('Archived tags on records', () => {
     await expect.poll(() => world.writes.length).toBe(2)
     expect(world.writes[1]).toMatchObject({ method: 'PUT', path: `/accounts/${PAYROLL.id}`, body: { tag_ids: [] } })
     await expect(accountForm).toBeHidden()
-    await page.locator('[data-testid="account-card"]').filter({ has: page.getByTestId('account-name').filter({ hasText: PAYROLL.name }) }).getByTestId('account-name').click()
-    await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit account', exact: true }).click()
+    await chooseAction(page, 'Edit account')
     await expect(accountForm).toBeVisible()
     await expect(option(accountForm, 'Taiwan Trip', true), 'absent after its removal was saved').toHaveCount(0)
     await expect(option(accountForm, 'Taiwan Trip'), 'and not offered as active either').toHaveCount(0)
@@ -563,6 +566,7 @@ test.describe('Archived tags on records', () => {
 
   test('recovers a queued transaction save refused for an archived tag', async ({ page }) => {
     const world = await openWorld(page, '/transactions')
+    await slowReplies(page)
     await transactionsReady(page)
     const form = await openAddTransaction(page)
     await form.getByPlaceholder('Add notes about this transaction').fill('Night market')

@@ -1,5 +1,5 @@
 import { useGetAccountsQuery, useGetCategoriesQuery, useGetBudgetEntriesQuery, useUpdateTransactionMutation, useFetchReceiptMutation, useUploadReceiptMutation, useGetTagsQuery, accountingApi } from '../../store/api'
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react'
 import { useDispatch, useSelector, useStore } from 'react-redux'
 import type {
   Account,
@@ -14,9 +14,11 @@ import { AUTOFILL_FIELDS, accountPickerGroups, autofillForm, cleanFormForType } 
 import { cappedPaymentDays, centavosToAmount, deferredCloses, firstChargeLabel, installmentInput, installmentScheduleDraft, statementCloseDay, statementCycleClose, toWireWallTime } from '@tally-trace/shared'
 import { STALE_COPY, isStaleCopy, withOpenedVersion } from '@tally-trace/shared'
 import type { AutofillField, DescriptionSuggestion, TypeFits } from '@tally-trace/shared'
-import type { BudgetEntryInput, FieldErrors, NewOutboxEntry, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings, TransactionStatus } from '@tally-trace/shared'
+import type { BudgetEntryInput, FieldErrors, NewOutboxEntry, OutboxEntry, OutboxKind, OutboxRequest, RepeatingTransactionInput, ScheduleContext, ScheduleDraft, StatementCycleSettings, TransactionStatus } from '@tally-trace/shared'
 import { apiErrorMessage, apiErrorStatus } from '../../utils/apiError'
 import { onlyReceiptChanged, readLatestToOpen, readLatestTransaction } from '../../utils/latestRead'
+import { outcomeOf, useEntrySave } from './useEntrySave'
+import type { SaveButton } from './useEntrySave'
 import { useConfirm } from '../../hooks/useConfirm'
 import { useLatestRef } from '../../hooks/useRequestGeneration'
 import { useAuth } from '../../contexts/AuthContext'
@@ -312,6 +314,32 @@ export type TransactionDialogsOptions = {
 
 type RecentPicks = ReturnType<typeof useRecentPicks>
 
+/** What the form held when it was sent. */
+interface SentForm {
+  formData: TransactionFormState
+  repeatOn: boolean
+  repeatDraft: RepeatDraft
+  installment: InstallmentDraft
+}
+
+/** Whether two values of the form, all plain data, hold the same. */
+const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b)
+
+/** A typed total as a number, or undefined while it is blank or not one. */
+function toFigure(typed: string): number | undefined {
+  const plain = typed.trim().replace(/,/g, '')
+  const figure = Number(plain)
+  return plain === '' || Number.isNaN(figure) ? undefined : figure
+}
+
+/** What the form needs of a refused save to show why. */
+const refusalOf = (entry: OutboxEntry) => ({
+  error: entry.error?.raw,
+  repeat: entry.kind === 'repeat',
+  plan: entry.form === INSTALLMENT_PLAN_FORM,
+  superseded: entry.error?.superseded === true,
+})
+
 /** Puts away what each opener on screen has open. What a toast reopens in one takes the place of what another shows. */
 const openers = new Set<() => void>()
 
@@ -440,18 +468,39 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const [installment, setInstallment] = useState<InstallmentDraft>(createInstallmentDraft)
   const [installmentErrors, setInstallmentErrors] = useState<Partial<Record<InstallmentField, string>>>({})
   const [installmentError, setInstallmentError] = useState<string | null>(null)
-  // A save is queued in the save outbox (STU-605) and runs in the background: the dialog closes
-  // at once, or clears for the next entry. The ref guards a second submit in the same tick.
-  const saveInFlight = useRef(false)
   // True while the future-date confirmation (STU-836) is open: the form is frozen at what was submitted, so a late
-  // description autofill is dropped instead of changing it behind the dialog.
+  // description autofill is dropped instead of changing it behind the dialog, and nothing else submits.
   const confirmingDate = useRef(false)
+  // Names the form's current opening: an answer to that question which comes after the form has gone is not this form's.
+  const opening = useRef(0)
+  useEffect(() => () => void (opening.current += 1), [])
+  // A save is queued in the save outbox (STU-605), and the form answers for it until the reply or for 400 ms (STU-1004).
+  const entrySave = useEntrySave({
+    close: () => closeForm(),
+    clear: () => clearSent(),
+    changedSince: () => changedSinceSent(),
+    // As the toast's Edit shows a refusal, but over what is still in the form.
+    onRefused: (entry) => {
+      setNotice(null)
+      setPendingRefusal(refusalOf(entry))
+    },
+    onRefusedAfterChange: () => {
+      setNotice(null)
+      setNextEntry('typed')
+    },
+  })
+  // What the form held at the last Save, to tell what has been changed since.
+  const sent = useRef<SentForm | null>(null)
+  // The next entry in a form that stayed open: `typed` when it began before the last one was settled, else what the form
+  // held once `cleared`, to tell whether anything has been typed since.
+  const [nextEntry, setNextEntry] = useState<'typed' | 'cleared' | SentForm | null>(null)
   const dispatch = useDispatch<AppDispatch>()
   const store = useStore<RootState>()
   // Read from the store itself: a second press can come before the first one's render.
   const rowIsLocked = (id: number) => store.getState().outbox.lockedRows.includes(id)
-  // The line confirming the last "Save and add another".
-  const [savedNotice, setSavedNotice] = useState<string | null>(null)
+  // The line that follows the last "Save and add another", for as long as the form is open.
+  const [notice, setNotice] = useState<{ id: string; name: string } | null>(null)
+  const noticeOutcome = useSelector((state: RootState) => (notice === null ? 'gone' : outcomeOf(state, notice.id)))
   // `selector`: a refused save's field, focused once its form has reopened (the toast's Edit).
   const [focusRequest, setFocusRequest] = useState<{ n: number; to: 'description' | 'submitter' | { selector: string } } | null>(null)
   const focusSeq = useRef(0)
@@ -459,7 +508,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   // The submit button the current attempt was made with.
   const submitterRef = useRef<HTMLElement | null>(null)
   // A refused save reopened by the toast's Edit: its error is shown once the form has rendered.
-  const [pendingRefusal, setPendingRefusal] = useState<{ error: unknown; repeat: boolean; plan: boolean; superseded: boolean } | null>(null)
+  const [pendingRefusal, setPendingRefusal] = useState<ReturnType<typeof refusalOf> | null>(null)
   // A refused plan reopened by Edit fetches the card's close settings again: until they are
   // applied, neither the buttons nor Enter submit (the stale anchor would be sent again). The ref
   // names the refresh in flight (0: none); a reset form drops it.
@@ -759,6 +808,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     }
   })()
   const changeInstallment = (update: Partial<InstallmentDraft>) => {
+    if (entrySave.isLocked()) return
     setInstallmentErrors({})
     setInstallmentError(null)
     setInstallment((prev) => ({ ...prev, ...update }))
@@ -925,8 +975,10 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const tagOptions = tagsQuery.data ?? []
   // A suggestion picked before the tags have answered waits for them, so none of its tags is dropped as unknown.
   const tagsSettled = tagsQuery.isSuccess || tagsQuery.isError
+  // What a suggestion would fill has been sent already, or is about to be.
+  const autofillIsLate = () => confirmingDate.current || entrySave.isLocked() || (entrySave.isSaving() && formData.description === sent.current?.formData.description)
   const applyAutofill = (suggestion: DescriptionSuggestion) => {
-    if (editingTransaction || confirmingDate.current) return
+    if (editingTransaction || autofillIsLate()) return
     if (!tagsSettled) {
       pendingSuggestion.current = suggestion
       return
@@ -970,7 +1022,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     if (!tagsSettled || !pendingSuggestion.current) return
     const suggestion = pendingSuggestion.current
     pendingSuggestion.current = null
-    if (confirmingDate.current) return
+    if (autofillIsLate()) return
     fillFromSuggestion(suggestion)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once the tags have answered
   }, [tagsSettled])
@@ -1109,10 +1161,12 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setDateErrors({})
     setFieldErrors({})
     setFormError(null)
-    setSavedNotice(null)
+    setNotice(null)
+    setNextEntry(null)
+    entrySave.letGo()
+    opening.current += 1
     resetRepeat()
     resetInstallment()
-    saveInFlight.current = false
     deferRefresh.current = 0
     setDeferRefreshing(false)
     setFocusRequest(null)
@@ -1208,7 +1262,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       const key = first.dataset.field
       const message = (first.validity.valueMissing ? valueMissingCopy(key) : undefined) || first.validationMessage
       setFormError(null)
-      setSavedNotice(null)
+      setNotice(null)
       if (key === 'transaction_date' || key === 'posting_date') {
         setFieldErrors({})
         setDateErrors({ [key]: message })
@@ -1275,22 +1329,22 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    // A second submit in the same tick (the first already queued this save).
-    if (saveInFlight.current) return
-    // A refused plan's card settings are still being fetched again.
-    if (deferRefresh.current !== 0) return
+    // The question about a future date is still open, or a refused plan's card settings are still being fetched again.
+    if (confirmingDate.current || deferRefresh.current !== 0) return
+    // The button pressed picks the path, so the browser's own checks run the same for both.
+    const submitter = (e.nativeEvent as SubmitEvent).submitter
+    const button: SaveButton = !editingTransaction && submitter?.dataset.testid === 'save-and-add-another' ? 'another' : 'save'
+    if (!entrySave.isSaving()) submitterRef.current = submitter
+    // One press, one entry: the last save is still under way, or this press sent it again.
+    if (!entrySave.takesPress(button)) return
     setFormError(null)
     setFieldErrors({})
-    setSavedNotice(null)
+    setNotice(null)
     setRepeatErrors({})
     setRepeatError(null)
     setRepeatUnavailable(false)
     setInstallmentErrors({})
     setInstallmentError(null)
-    // The button pressed picks the path, so the browser's own checks run the same for both.
-    const submitter = (e.nativeEvent as SubmitEvent).submitter
-    submitterRef.current = submitter
-    const addAnother = !editingTransaction && submitter?.dataset.testid === 'save-and-add-another'
     if (editingTransaction && loanPaymentStatus(editingTransaction) === 'pending') {
       setFormError('Still checking this transfer\'s destination account. Try again in a moment.')
       return
@@ -1582,14 +1636,14 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
 
       // A posted transaction dated after today is confirmed before anything is queued (STU-836). The day shown is the
       // later of the two dates, the one a card statement places the row on. A deferred plan sends no transaction.
+      let formGone = false
       if (!planBody && formData.is_posted) {
         const placedOn =
           formData.posting_date && formData.posting_date > formData.transaction_date ? formData.posting_date : formData.transaction_date
         if (placedOn > localToday()) {
           const onTransactionDate = placedOn === formData.transaction_date
           const close = selectedAccount?.account_type === 'credit' ? statementCycleClose(selectedAccount, placedOn) : null
-          // Nothing else submits while it is open.
-          saveInFlight.current = true
+          const opened = opening.current
           confirmingDate.current = true
           const saveAnyway = await askConfirm({
             title: 'Save with a future date?',
@@ -1600,8 +1654,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
             cancelLabel: 'Fix the date',
             tone: 'default',
           })
-          saveInFlight.current = false
           confirmingDate.current = false
+          formGone = opening.current !== opened
           if (!saveAnyway) {
             // Every value stays. Focus goes to the date shown, once the confirm dialog has closed and handed focus back.
             focusAfterSave(`[data-field="${onTransactionDate ? 'transaction_date' : 'posting_date'}"]`)
@@ -1610,10 +1664,9 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         }
       }
 
-      // The save leaves the dialog now and runs in the background (STU-605): it is queued in the
-      // outbox, the dialog closes (or clears for the next entry), and a toast and a "Saving…" row
-      // follow it. A refusal comes back as a failed toast whose Edit reopens this form.
-      saveInFlight.current = true
+      // The save is queued in the outbox now, so nothing can lose it (STU-605), and a "Saving…" row shows it in the list.
+      // What the form does until the reply is useEntrySave's. Once the form has let go, a toast follows the save, and a
+      // refusal's Edit reopens this form.
       const editingRow = editingTransaction
       const kind: OutboxKind = repeatBody ? 'repeat' : editingRow ? 'update' : 'create'
       const request: OutboxRequest = planBody
@@ -1663,7 +1716,6 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         viewable: !planBody,
         undoable: kind === 'create' && !planBody,
       }
-      dispatch(outboxActions.enqueued(editingRow ? withOpenedVersion(queued, editingRow) : queued))
       // Recorded as recent picks once the save succeeds (the effect on completions below).
       // The source account ends up newest, then the destination.
       recentsOnSave.current.set(clientId, {
@@ -1674,51 +1726,81 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         categories: 'category_id' in payload ? [formData.category_id] : null,
       })
       onSavedRef.current?.(clientId)
-      if (addAnother) {
-        const fresh = createInitialFormState()
-        // Per-entry fields clear to the fresh dialog's values; the account, type,
-        // category, date, posted mode and transfer accounts are kept.
-        setFormData((prev) => ({
-          ...prev,
-          description: fresh.description,
-          amount: fresh.amount,
-          projected_amount: fresh.projected_amount,
-          received_amount: fresh.received_amount,
-          transfer_fee: fresh.transfer_fee,
-          tag_ids: fresh.tag_ids,
-          budget_entry_id: fresh.budget_entry_id,
-          allocation_id: fresh.allocation_id,
-          // A manual posting date is cleared: a posted entry's follows the kept transaction date again (STU-836).
-          posting_date: prev.is_posted ? prev.transaction_date : undefined,
-          exchange_rate: fresh.exchange_rate,
-          original_amount: fresh.original_amount,
-          original_currency: fresh.original_currency,
-          // Its select is hidden once posted: a foreign currency must not ride along
-          // unseen into the next posted entry. A pending run keeps its visible choice.
-          projected_currency: prev.is_posted ? accountCurrency : prev.projected_currency,
-        }))
-        // Repeat and its schedule reset with the form; so does what the user changed (STU-626):
-        // the kept account, type and category are the next entry's to autofill.
-        resetRepeat()
-        resetInstallment()
-        resetAutofill()
-        setPostingDateTouched(false)
-        setSavedNotice(`Saving "${formData.description} ${figure}"…`)
-        setDateErrors({})
-        setFieldErrors({})
-        setFormError(null)
-        setFocusRequest({ n: ++focusSeq.current, to: 'description' })
-        // The cleared form renders before the next event, so the guard can go now.
-        saveInFlight.current = false
+      const save = editingRow ? withOpenedVersion(queued, editingRow) : queued
+      if (formGone) {
+        dispatch(outboxActions.enqueued(save))
         return
       }
-      resetForm()
-      setIsCreateModalOpen(false)
+      const name = `${formData.description} ${figure}`
+      sent.current = { formData, repeatOn, repeatDraft, installment }
+      entrySave.begin(save, name, button)
+      if (button === 'another') setNotice({ id: clientId, name })
     } catch (error) {
       console.error('Error saving transaction:', error)
       setFormError(apiErrorMessage(error) || 'Could not save the transaction. Please try again.')
     }
   }
+
+  // Whether what was just sent has been changed in the form since.
+  const changedSinceSent = () => sent.current !== null && !same({ formData, repeatOn, repeatDraft, installment }, sent.current)
+
+  // "Save and add another" has its reply, or waited long enough: the form is ready for the next entry. Per-entry fields
+  // clear to the fresh dialog's values, but for one changed since the press. The account, type, category, date, posted
+  // mode and transfer accounts are kept.
+  const clearSent = () => {
+    if (sent.current === null) return
+    const { formData: was, ...before } = sent.current
+    setNextEntry(changedSinceSent() ? 'typed' : 'cleared')
+    sent.current = null
+    const fresh = createInitialFormState()
+    // The amount moves between these three as Posted and Installment are switched: where it is now, it is still the old one.
+    const figures = [was.amount, was.projected_amount, toFigure(before.installment.total)]
+    const amountKept = (amount: number | undefined) => amount !== undefined && !figures.includes(amount)
+    const postingDateKept = postingDateTouched && formData.posting_date !== was.posting_date
+    setFormData((prev) => {
+      const next = { ...prev }
+      const clear = <K extends keyof TransactionFormState>(...keys: K[]) => {
+        for (const key of keys) if (same(prev[key], was[key])) next[key] = fresh[key]
+      }
+      clear('description', 'received_amount', 'transfer_fee', 'tag_ids', 'budget_entry_id', 'allocation_id', 'exchange_rate', 'original_amount', 'original_currency')
+      if (!amountKept(prev.amount)) next.amount = fresh.amount
+      if (!amountKept(prev.projected_amount)) next.projected_amount = fresh.projected_amount
+      // A manual posting date is cleared: a posted entry's follows the kept transaction date again (STU-836).
+      if (!postingDateKept) next.posting_date = prev.is_posted ? prev.transaction_date : undefined
+      // Its select is hidden once posted: a foreign currency must not ride along
+      // unseen into the next posted entry. A pending run keeps its visible choice.
+      if (prev.is_posted) next.projected_currency = (accounts.find((a) => a.id === prev.account_id)?.currency as CurrencyCode) || fallbackCurrency
+      return next
+    })
+    if (!postingDateKept) setPostingDateTouched(false)
+    // Repeat and its schedule reset with the form, unless they were changed since.
+    if (!repeatOn || (before.repeatOn && same(repeatDraft, before.repeatDraft))) resetRepeat()
+    if (!installment.on || same(installment, before.installment)) resetInstallment()
+    else if (!amountKept(toFigure(installment.total))) setInstallment((prev) => ({ ...prev, total: '' }))
+    // So does what the user changed (STU-626): the kept account, type and category are the next entry's to autofill.
+    const changed = AUTOFILL_FIELDS.filter((field) => changedFields.current.has(field) && !same(formData[field], was[field]))
+    if (same(formData.description, was.description)) resetAutofill()
+    changedFields.current = new Set(changed)
+    setDateErrors({})
+    setFieldErrors({})
+    setFormError(null)
+    setFocusRequest({ n: ++focusSeq.current, to: 'description' })
+  }
+
+  useLayoutEffect(() => {
+    if (nextEntry === 'cleared') setNextEntry({ formData, repeatOn, repeatDraft, installment })
+  }, [nextEntry, formData, repeatOn, repeatDraft, installment])
+  // A toast's Edit would take the place of what is typed here, so meanwhile it waits (Toast.tsx).
+  const nextTyped =
+    isCreateModalOpen &&
+    nextEntry !== null &&
+    nextEntry !== 'cleared' &&
+    (nextEntry === 'typed' || !same({ formData, repeatOn, repeatDraft, installment }, nextEntry))
+  useEffect(() => {
+    if (!nextTyped) return
+    dispatch(outboxActions.nextTyped(true))
+    return () => void dispatch(outboxActions.nextTyped(false))
+  }, [nextTyped, dispatch])
 
   // The toast's Edit on a refused transaction save: the form reopens with what the user typed,
   // and the refusal is shown on its field as the dialog showed it before saves went background.
@@ -1757,12 +1839,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     }
     if (draft.installment?.on) setInstallment(draft.installment)
     setIsCreateModalOpen(true)
-    setPendingRefusal({
-      error: editEntry.error?.raw,
-      repeat: editEntry.kind === 'repeat',
-      plan: editEntry.form === INSTALLMENT_PLAN_FORM,
-      superseded: editEntry.error?.superseded === true,
-    })
+    setPendingRefusal(refusalOf(editEntry))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request; the form setters are stable
   }, [editRequest, editEntry, isAccountsLoading, isCategoriesLoading, dispatch, saveForm, openerAccountId, formShown, newEntries])
   useEffect(() => {
@@ -2324,6 +2401,18 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     return () => void openers.delete(opener)
   }, [putAway])
 
+  // While the form takes no changes its fields stay enabled, so the focus and a phone's keyboard stay. What they ask for
+  // goes nowhere, and they show what was sent.
+  const unlessLocked = <A extends unknown[]>(change: (...args: A) => void) => (...args: A): void => {
+    if (!entrySave.isLocked()) change(...args)
+  }
+  const noticeSays = { waiting: 'Saving', saved: 'Saved', unanswered: 'Not confirmed:', refused: 'Not saved:', changed: 'Not saved:', gone: null }[noticeOutcome]
+  // After no answer the form says so in its error line.
+  const shownNotice =
+    notice === null || noticeSays === null || entrySave.save?.step === 'unanswered'
+      ? null
+      : { text: `${noticeSays} "${notice.name}"${noticeOutcome === 'waiting' ? '…' : ''}`, failed: noticeOutcome !== 'waiting' && noticeOutcome !== 'saved' }
+
   return {
     isCreateModalOpen,
     openNew,
@@ -2343,15 +2432,15 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setReceiptUploaded,
     receiptInputKey,
     postedTouched,
-    setPostedTouched,
+    setPostedTouched: unlessLocked(setPostedTouched),
     postingDateTouched,
-    setPostingDateTouched,
+    setPostingDateTouched: unlessLocked(setPostingDateTouched),
     dateErrors,
-    setDateErrors,
+    setDateErrors: unlessLocked(setDateErrors),
     transactionDateInput,
     postingDateInput,
     fieldErrors,
-    setFieldErrors,
+    setFieldErrors: unlessLocked(setFieldErrors),
     actionError,
     actionOutdated,
     actionLoadingLatest,
@@ -2362,15 +2451,16 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     installment,
     installmentErrors,
     installmentError,
-    savedNotice,
+    entrySave: entrySave.save,
+    notice: shownNotice,
     submitterRef,
     deferRefreshing,
     transactionForm,
     postingFormState,
     setPostingFormState,
     formData,
-    setFormData,
-    markChanged,
+    setFormData: unlessLocked(setFormData),
+    markChanged: unlessLocked(markChanged),
     autofillResetKey,
     currencyOptions,
     writableAccounts,
@@ -2391,15 +2481,15 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     repeatState,
     repeatPreview,
     repeatSettlement,
-    changeRepeat,
+    changeRepeat: unlessLocked(changeRepeat),
     offerInstallment,
     installmentActive,
     firstCharge,
     installmentDeferral,
     installmentPreview,
     changeInstallment,
-    toggleInstallment,
-    toggleRepeat,
+    toggleInstallment: unlessLocked(toggleInstallment),
+    toggleRepeat: unlessLocked(toggleRepeat),
     actionLoanStatus,
     actionLocked,
     actionBusy,
@@ -2411,14 +2501,14 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     destinationCurrency,
     formCurrencySymbol,
     projectedCurrencySymbol,
-    handleAccountSelect,
+    handleAccountSelect: unlessLocked(handleAccountSelect),
     applyAutofill,
-    handleTypeChange,
+    handleTypeChange: unlessLocked(handleTypeChange),
     openActionModal,
     closeActionModal,
     handleUploadReceipt,
     handleViewReceipt,
-    setPostedState,
+    setPostedState: unlessLocked(setPostedState),
     handleInvalidCapture,
     handleSubmit,
     handleEdit,
@@ -2433,7 +2523,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     actionMeta,
     actionTransferMeta,
     actionSchedule,
-    handleBudgetEntrySelect,
+    handleBudgetEntrySelect: unlessLocked(handleBudgetEntrySelect),
     openTransaction,
     today,
     recentAccounts,

@@ -7,6 +7,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { DescriptionSuggestion } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { addButton } from './support/add'
+import { actionsButton, chooseAction, openFromList } from './support/accountPage'
 import { DIALOGS, RIDE_ID, openCase, openPage, panelOf, pressOutside } from './support/dialogs'
 import type { DialogCase } from './support/dialogs'
 import { household, householdCreateRoutes, householdDialogRoutes, householdSaveRoutes, householdViewRoutes, mockHousehold } from './support/fixtures/household'
@@ -416,7 +417,7 @@ async function pageIsFree(page: Page): Promise<void> {
 }
 
 const focusIsIn = (panel: Locator): Promise<boolean> => panel.evaluate((el) => el.contains(document.activeElement))
-const returned = (page: Page, d: DialogCase): Locator => (d.returns ?? d.opener)(page)
+const returned = (page: Page, d: DialogCase): Locator => (d.returns ?? d.menu ?? d.opener)(page)
 
 /** Presses Tab, or Shift and Tab, until the focus has gone all the way round, and says how many stops it made. */
 async function goRound(page: Page, panel: Locator, key: 'Tab' | 'Shift+Tab'): Promise<number> {
@@ -612,7 +613,6 @@ test('dialog: Escape in a suggestions list closes the list alone', async ({ page
 
 for (const [actions, edit, title] of [
   ['transaction actions', 'Edit transaction', 'Edit transaction'],
-  ['account actions', 'Edit account', 'Edit account'],
   ['allocation actions', 'Edit allocation', 'Edit allocation'],
 ] as const) {
   test(`dialog: ${edit.toLowerCase()} opens over the page and gives focus back to the row`, async ({ page }) => {
@@ -642,14 +642,15 @@ test('migrated dialogs use the shared dialog', () => {
   const using = (pattern: RegExp): string[] => sourceFiles().filter((f) => pattern.test(read(f))).map((f) => f.replace('components/', '')).sort()
   // A question only names its role, and the page moves look for what is open.
   // The account lists, category picker, suggestions, forecast chart and tour keep their own, and dragging a goal is cancelled by Escape.
+  // `TransactionFormModal.tsx` names it, and Tab, only to let them through to the dialog while a save is under way (STU-1004).
   const lists = ['AccountMultiSelect.tsx', 'AccountSelect.tsx']
-  expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'RankedGoals.tsx', 'accountOverlay.ts', 'forecast/BalanceChart.tsx', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx'])
+  expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'RankedGoals.tsx', 'accountOverlay.ts', 'forecast/BalanceChart.tsx', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx', 'transactions/TransactionFormModal.tsx'])
   // `entryFormMoves.ts` switches off only the picture that a closed entry form leaves (STU-1004).
   expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'accountOverlay.ts', 'entryFormMoves.ts'])
   expect(using(/createPortal/), 'draw outside their page').toEqual([...lists, 'Toast.tsx'])
   expect(using(/aria-modal|role="(alert)?dialog"/), 'are a dialog of their own').toEqual(['AccountListParts.tsx', 'AccountMultiSelect.tsx', 'ConfirmDialog.tsx', 'onboarding/OnboardingFlow.tsx', 'store/pageMoves.ts'].sort())
   expect(using(/modal-backdrop|fixed inset-0[^`'"]*bg-scrim/), 'draw the dark area').toEqual(['Dialog.tsx'])
-  expect(using(/['"]Tab['"]/), 'keep Tab in').toEqual([...lists, 'Dialog.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx'].sort())
+  expect(using(/['"]Tab['"]/), 'keep Tab in').toEqual([...lists, 'Dialog.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/TransactionFormModal.tsx'].sort())
   // The rules for pop-ups drawn inside their page are gone.
   const css = fs.readFileSync(`${SRC}assets/index.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const overlayRules = [...css.matchAll(/([^{}]*bg-scrim[^{}]*)\{([^{}]*)\}/g)].map(([, , body]) => body)
@@ -763,24 +764,37 @@ test('installment edit loading and error return to review', async ({ page }) => 
   await pageIsFree(page)
 })
 
-test('Share closes over account actions', async ({ page }) => {
+test("Share closes over the account's page", async ({ page }) => {
   const d = dialogCase('share account')
   await d.ready(page)
-  const actions = page.locator('.modal-backdrop').filter({ has: page.getByRole('button', { name: 'Share account' }) })
   for (const how of ['Escape', 'Close', 'outside'] as const) {
     const share = await openCase(page, d)
     if (how === 'Escape') await page.keyboard.press('Escape')
     else if (how === 'Close') await share.getByRole('button', { name: 'Close share dialog' }).click()
     else await pressOutside(page)
     await expect(share).toHaveCount(0)
-    await expect(actions, 'the actions are still open').toBeVisible()
-    await expect(d.opener(page)).toBeFocused()
+    await expect(page.getByTestId('account-detail-title'), 'the page is still there').toHaveText('BPI Payroll')
+    await expect(returned(page, d), `${how} gives focus back to the actions button`).toBeFocused()
+    await pageIsFree(page)
   }
-  // The actions then close on their own Escape, and focus goes back to the account.
-  await page.keyboard.press('Escape')
-  await expect(actions).toHaveCount(0)
-  await expect(dialogCase('account actions').opener(page)).toBeFocused()
-  await pageIsFree(page)
+})
+
+test("dialog: edit account opens over the account's page and gives focus back to its actions", async ({ page }) => {
+  await openPage(page, '/accounts', 'Accounts')
+  await openFromList(page, 'BPI Payroll')
+  for (const how of ['Escape', 'Cancel'] as const) {
+    await chooseAction(page, 'Edit account')
+    const form = page.getByRole('dialog', { name: 'Edit account', exact: true })
+    await expect(form).toBeVisible()
+    await expect(form.getByRole('button', { name: /^Close/ }).first(), 'focus goes in').toBeFocused()
+    await page.waitForLoadState('networkidle')
+    // Its starting values are not a change.
+    if (how === 'Escape') await page.keyboard.press('Escape')
+    else await form.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(form).toHaveCount(0)
+    await expect(actionsButton(page), `${how} gives focus back`).toBeFocused()
+    await pageIsFree(page)
+  }
 })
 
 test('installment edit form returns to review', async ({ page }) => {

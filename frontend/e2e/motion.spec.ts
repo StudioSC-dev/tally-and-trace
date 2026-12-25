@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, FullTransaction, PaginatedResponse, Tag, Transaction } from '@tally-trace/shared'
-import { acct, allAccountDetailRoutes, household, householdViewRoutes, mockHousehold, noAccountsHousehold, withOnboarding } from './support/fixtures/household'
+import { acct, allAccountDetailRoutes, household, HOUSEHOLD_NOW, householdViewRoutes, mockHousehold, noAccountsHousehold, withOnboarding } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { openAccountList } from './support/accountSelect'
 import { addButton } from './support/add'
@@ -12,6 +12,8 @@ import { mockEveryPage } from './support/everyPage'
 import { addRoutes, apiRoute, errorRoute, loginRoute, mockApi, queryRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { trackOf } from './support/switch'
+import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, words } from './support/saves'
+import type { Reply, SaveServer } from './support/saves'
 
 const READY_MS = 15_000
 const GROW_MS = 260
@@ -252,6 +254,8 @@ const rowRect = (page: Page, id = ACCOUNT_ID): Promise<Rect> =>
     const { left, top, width, height } = el.getBoundingClientRect()
     return { left, top, width, height }
   })
+/** The middle of the row is what is pressed, so it is put clear of the bars first: the press then scrolls nothing. */
+const rowInView = (page: Page, id = ACCOUNT_ID): Promise<void> => rowLink(page, id).evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
 const back = (page: Page): Locator => page.getByTestId('account-detail-back')
 /** An in-app move, by address. */
 const go = (page: Page, path: string): Promise<void> => page.evaluate((to) => window.history.pushState({}, '', to), path)
@@ -259,7 +263,7 @@ const scrollY = (page: Page): Promise<number> => page.evaluate(() => Math.round(
 const scrollTo = (page: Page, top: number): Promise<void> => page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), top)
 
 async function openFromRow(page: Page): Promise<Rect> {
-  await rowLink(page).scrollIntoViewIfNeeded()
+  await rowInView(page)
   const rect = await rowRect(page)
   await rowLink(page).click()
   await expect(page.getByTestId('account-detail-title')).toHaveText(ACCOUNT.name)
@@ -550,7 +554,7 @@ const FORM_FILE = /\/assets\/NewEntryForm-[^/]+\.js$/
 const EDITABLE = household.transactions.find((t) => t.view === 'full' && t.transaction_type === 'debit') as FullTransaction
 const FORM_DATA: HouseholdData = {
   ...household,
-  transactions: household.transactions.map((t) => (t.id === EDITABLE.id ? { ...EDITABLE, permissions: { can_post: true, can_edit: true, can_delete: true, can_revert: false, can_tag: true } } : t)),
+  transactions: household.transactions.map((t) => (t.id === EDITABLE.id ? { ...EDITABLE, updated_at: '2026-03-01T00:00:00', permissions: { can_post: true, can_edit: true, can_delete: true, can_revert: false, can_tag: true } } : t)),
 }
 /** The entry form, or what holds its place. */
 const entryForm = (page: Page): Locator => page.locator('.modal-backdrop').filter({ has: page.getByRole('button', { name: 'Close transaction modal' }) })
@@ -605,6 +609,7 @@ async function openChange(page: Page): Promise<void> {
 test('add opens', async ({ page }) => {
   await openForForm(page)
   await refuseSaves(page)
+  await slowReplies(page)
   await holdMoves(page)
   await addButton(page).click()
   await expect(description(page)).toHaveCount(1)
@@ -885,6 +890,105 @@ test('leaving by the link in the form shows no picture', async ({ page }) => {
   expect(await begunMoves(page)).toEqual([])
 })
 
+// ─── A save ─────────────────────────────────────────────────────────────────────────────────────
+
+/** Activity, with a clock that can be stopped, a server whose reply waits, and everything said and moved on record. */
+async function openToSave(page: Page): Promise<SaveServer> {
+  await recordMotion(page)
+  await recordWords(page)
+  let server: SaveServer | undefined
+  await openForForm(page, '/transactions', FORM_DATA, async () => {
+    await page.clock.install({ time: HOUSEHOLD_NOW })
+    server = await saveServer(page, (sent) => ({ status: 200, json: { ...EDITABLE, ...(sent.body as object | null) } }))
+  })
+  return server!
+}
+/** Changes the row's description and presses Save, with the clock stopped. What it returns lets the reply go. */
+async function saveChange(page: Page, server: SaveServer, text: string, reply: Reply = 'saved'): Promise<() => Promise<void>> {
+  await page.clock.resume()
+  await openChange(page)
+  await description(page).fill(text)
+  await page.waitForLoadState('networkidle')
+  await stopClock(page)
+  await letGo(page)
+  await words(page)
+  await pulses(page)
+  server.reply = reply
+  const answer = server.hold()
+  await entryForm(page).getByRole('button', { name: 'Save changes' }).click()
+  await expect.poll(() => server.tries.at(-1)?.body).toMatchObject({ description: text })
+  return answer
+}
+/** What pulsed since the last call. */
+const pulses = async (page: Page): Promise<string[]> => (await moved(page)).filter((m) => m.what === 'move' && (m.piece === 'button' || m.piece === 'check')).map((m) => `${m.piece} ${m.ms}ms`)
+/** The toast of the last save, which says `state`. */
+const says = (page: Page, state: string): Promise<void> => expect(saveToast(page).last().getByTestId('save-toast-state')).toHaveText(state)
+
+test('pulse after success only', async ({ page }) => {
+  test.setTimeout(60_000)
+  const server = await openToSave(page)
+
+  // Quick: the button's, and the toast that follows has none of its own.
+  let reply = await saveChange(page, server, 'Quick')
+  await page.clock.runFor(399)
+  expect(await pulses(page), 'not on the press').toEqual([])
+  await reply()
+  await expect(entryForm(page).getByText('Saved', { exact: true })).toBeVisible()
+  expect(await pulses(page)).toEqual(['button 480ms'])
+  await page.clock.runFor(480)
+  await says(page, 'Saved')
+  await page.clock.runFor(6_000)
+  expect(await pulses(page)).toEqual([])
+
+  // Slow: the check's.
+  reply = await saveChange(page, server, 'Slow')
+  await page.clock.runFor(400)
+  await says(page, 'Saving…')
+  expect(await pulses(page)).toEqual([])
+  await reply()
+  await says(page, 'Saved')
+  expect(await pulses(page)).toEqual(['check 480ms'])
+  await page.clock.runFor(6_000)
+  expect(await pulses(page)).toEqual([])
+
+  // Refused, and then not answered: none, until the same entry is saved after all.
+  reply = await saveChange(page, server, 'Refused', 'refused')
+  await reply()
+  await expect(entryForm(page).getByText(REFUSED)).toBeVisible()
+  server.reply = 'dropped'
+  await entryForm(page).getByRole('button', { name: 'Save changes' }).click()
+  await expect(entryForm(page).getByText(/^Couldn't confirm/)).toBeVisible()
+  expect(await pulses(page)).toEqual([])
+  server.reply = 'saved'
+  await entryForm(page).getByRole('button', { name: 'Save changes' }).click()
+  await expect(entryForm(page).getByText('Saved', { exact: true })).toBeVisible()
+  expect(await pulses(page)).toEqual(['button 480ms'])
+  await page.clock.runFor(480)
+  await page.clock.runFor(6_000)
+
+  // The same in a toast.
+  for (const [late, state] of [['refused', 'Not saved'], ['dropped', 'Not confirmed']] as const) {
+    reply = await saveChange(page, server, `Late, ${late}`, late)
+    await page.clock.runFor(400)
+    await reply()
+    await says(page, state)
+    expect(await pulses(page), late).toEqual([])
+  }
+  server.reply = 'saved'
+  await saveToast(page).last().getByTestId('save-toast-retry').click()
+  await says(page, 'Saved')
+  expect(await pulses(page)).toEqual(['check 480ms'])
+  await saveToast(page).first().getByTestId('save-toast-discard').click()
+  await page.clock.runFor(6_000)
+
+  // A delete is no save.
+  await page.locator(`article[data-transaction-id="${EDITABLE.id}"]`).first().click()
+  await page.locator('.modal-backdrop').getByRole('button', { name: 'Delete transaction' }).click()
+  await page.getByTestId('confirm-dialog-confirm').click()
+  await says(page, 'Deleted')
+  expect(await pulses(page)).toEqual([])
+})
+
 test('other pages just appear', async ({ page }) => {
   await open(page, '/')
   for (const path of ['/settings', '/accounts', '/accounts/household', '/transactions']) {
@@ -901,7 +1005,7 @@ test('account grows from its row', async ({ page }) => {
   await open(page, '/accounts')
   await expectBox(page, 'grows', await openFromRow(page))
 
-  // From the row's own dialog too, and while the account is still loading.
+  // While the account is still loading too.
   await navTab(page, 'Accounts').click()
   await expectNoMove(page, '/accounts')
   let answer = (): void => undefined
@@ -910,9 +1014,9 @@ test('account grows from its row', async ({ page }) => {
     await held
     await route.fallback()
   })
-  await row(page, 12).getByRole('button').first().click()
+  await rowInView(page, 12)
   const rect = await rowRect(page, 12)
-  await page.getByTestId('view-account-transactions').click()
+  await rowLink(page, 12).click()
   await expect(page.getByTestId('account-loading')).toBeVisible()
   await expectNothingLeft(page)
   answer()
@@ -957,7 +1061,7 @@ test('back link and browser back shrink it', async ({ page }) => {
 
   // So does a list that no longer shows the row: the closed accounts are folded away again.
   await page.getByTestId('accounts-inactive-toggle').click()
-  await rowLink(page, CLOSED.id).scrollIntoViewIfNeeded()
+  await rowInView(page, CLOSED.id)
   const folded = await rowRect(page, CLOSED.id)
   await rowLink(page, CLOSED.id).click()
   await expectBox(page, 'grows', folded)
@@ -1131,6 +1235,57 @@ for (const cause of ['the setting', 'the device'] as const) {
       await expect(eyeOf(page, field).locator('svg')).toHaveCount(1)
     }
     expect(await drawnMoves(page)).toEqual([])
+  })
+}
+
+for (const cause of ['nothing', 'the setting', 'the device'] as const) {
+  test(`animations off, the four cases of a save, by ${cause}`, async ({ page }) => {
+    // The same words in the same order, and the same requests, whether anything moves or not.
+    if (cause === 'the device') await page.emulateMedia({ reducedMotion: 'reduce' })
+    if (cause === 'the setting') await page.addInitScript(() => localStorage.setItem('studiosc-animations', 'off'))
+    const moves = cause === 'nothing'
+    const server = await openToSave(page)
+    const say = async (expected: string[]): Promise<void> => {
+      const said: string[] = []
+      await expect.poll(async () => said.push(...(await words(page))) && said).toEqual(expected)
+    }
+
+    let reply = await saveChange(page, server, 'Quick')
+    await reply()
+    await say(['save: Saving…', 'reply', 'save: Saved'])
+    await page.clock.runFor(moves ? 479 : 0)
+    if (moves) {
+      await expect(entryForm(page)).toHaveCount(1)
+      await page.clock.runFor(1)
+    }
+    await expect(entryForm(page), 'without the 480 ms').toHaveCount(0)
+    await say(['toast: Saved'])
+    await page.clock.runFor(6_000)
+    await expect(saveToast(page)).toHaveCount(0)
+
+    reply = await saveChange(page, server, 'Slow')
+    await page.clock.runFor(399)
+    await expect(entryForm(page), 'the 400 ms are not a move').toHaveCount(1)
+    await page.clock.runFor(1)
+    await expect(entryForm(page)).toHaveCount(0)
+    await reply()
+    await say(['save: Saving…', 'toast: Saving…', 'reply', 'toast: Saved'])
+    await page.clock.runFor(6_000)
+
+    for (const [how, name] of [['refused', 'Refused'], ['dropped', 'Dropped']] as const) {
+      reply = await saveChange(page, server, name, how)
+      await reply()
+      await say(['save: Saving…', 'reply', 'save: Save changes'])
+      await page.clock.runFor(1_000)
+      await closeForm(page)
+      await expect(entryForm(page)).toHaveCount(0)
+    }
+    await say(['toast: Not confirmed'])
+    expect(server.tries.map((t) => [`${t.method} ${t.path}`, (t.body as { description: string }).description])).toEqual(
+      ['Quick', 'Slow', 'Refused', 'Dropped'].map((name) => [`PUT /transactions/${EDITABLE.id}`, name]),
+    )
+    expect(new Set(server.tries.map((t) => t.key)).size).toBe(4)
+    if (!moves) expect(await drawnMoves(page)).toEqual([])
   })
 }
 

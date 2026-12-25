@@ -14,6 +14,7 @@
 // Usage: node frontend/e2e/smooth-household.cjs [scenario]
 const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
+const { openFromAccounts } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -225,7 +226,7 @@ async function seedDetails(tag) {
   return { ...w, card, loan }
 }
 
-/** Opens `who`'s accounts page, opens each account's dialog in turn and records what it shows. */
+/** Opens `who`'s accounts page, opens each account's page in turn and records what it shows. */
 async function detailsShown(browser, who, accounts) {
   const { ctx, page } = await h.newPage(browser)
   page.setDefaultTimeout(10000)
@@ -239,8 +240,7 @@ async function detailsShown(browser, who, accounts) {
       const row = page.locator('article', { has: page.locator(tid(`account-detail-link-${account.id}`)) })
       await row.waitFor()
       await h.waitQuiet(page)
-      await row.locator('[role="button"]').first().click()
-      await page.locator(tid('view-account-transactions')).waitFor()
+      await openFromAccounts(page, account.name)
       await h.waitQuiet(page)
       shown[account.id] = {
         statements: await page.locator(tid('account-statements')).count(),

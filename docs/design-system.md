@@ -285,18 +285,20 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   artwork (Apache-2.0, licence beside it and served at `/licenses/card-network-logos.txt`),
   never redrawn or recoloured. Each is an image (`role="img"`, named after its network),
   not a Phosphor icon, and shows only beside a credit card's name on the Accounts page
-  (cards, the account dialog and the account page header), Home's quick
+  (cards) and the title of an account's page, Home's quick
   balances, the Due card's statement rows, transaction rows and the account pickers (the
   account dropdown's trigger and rows, before the currency). The icon and colour guards
   exempt this one file and these rendered marks, nothing else. On cards, headers and
-  quick-balance tiles it sits at the right edge of the name's line; on rows it gives its
+  quick-balance tiles it sits at the right edge of the name's line, on an account's page
+  right after the name where there is room; on rows it gives its
   slot to the card's bank logo when the card has one.
 - **Bank logos:** not an exemption. `BankMark` (`frontend/src/components/bankLogo/`)
   shows a bank's or e-wallet's logo as an `<img>` of its pinned file (named after the
   bank, never redrawn or recoloured), contained in a small white tile left of the
   account's name: 72×28 on cards and headers, 44×16 on rows, Due statement rows and
   quick-balance tiles. A cash account shows the Phosphor `Money` icon through `Icon` on
-  the cash tile, named "Cash". The tile colours are the `--logo-tile` and `--cash-tile`
+  the cash tile, named "Cash"; on its own page the type's tile has that icon, and no mark
+  stands beside the name. The tile colours are the `--logo-tile` and `--cash-tile`
   tokens. Each file's source, digests and rights basis are in the module's `NOTICE.md`,
   served at `/licenses/bank-logos.txt`. The icon and colour guards need no exemption.
 
@@ -315,6 +317,8 @@ approved motion: anything not on it is instant.
   | The entry form opening or closing: 40px and a fade | 400ms | in and out | From Add, a row's Edit and a toast's Edit |
   | The dim behind the entry form | 300ms | in and out | With it |
   | One icon turning into another: a fade, from half its size and 4px of blur | 360ms | standard | "Show password" and "Hide password" on sign-up |
+  | The pulse of a save that worked: the button grows to 1.05, a toast's check to 1.3, and back | 480ms | standard | The entry form's Save, and a toast that says "Saved" |
+  | A toast arriving: 12px up and a fade | 320ms | standard | Every toast, once |
   | A card opening or closing in place | 480ms | standard | Later |
   | A pull past the end springing back, 44px at most | 640ms | spring | Later |
   | The other rows moving aside while one is dragged | 360ms | standard | Later |
@@ -339,6 +343,8 @@ approved motion: anything not on it is instant.
 - **Forecast's chart** is wiped in from left to right when it first takes the place of its loading picture. Only the
   chart is: the figures, the line above it and the table are there at once, and the chart can be read meanwhile. A change
   of period, currency, account or tag, a refresh, and coming back to the kept page show it at once.
+- **The pulse** answers a save the server has confirmed, once: on the button if the form is still open, else on the
+  toast's check. It never answers a press, a failure or a delete.
 - **How a move is built:** the state changes first, and nothing waits for a move to end. Another press midway goes on
   from what is on screen. Moves from code go through `move` and ask `mayMove` first, both in `utils/motion.ts`.
 - **The Animations setting,** a switch on Settings, turns every move off on this device. It is on until it is switched
@@ -410,6 +416,7 @@ list, `NAV_TABS`, and only one shows at a time.
   - The one radius. Height 44px on coarse pointers.
   - **`pending`:** the button's request is running. It shows `pendingLabel` ("Saving…") in the same width, keeps
     focus, and takes no press (`aria-disabled`, not `disabled`).
+  - **`saved`:** the request worked. It shows a check and "Saved" in the same width, and pulses once.
 - **Field:** underline only, `line-strong` at rest, spine on focus.
 - **Selection rule:** a choice is marked by a quiet fill, a 1px `line-strong` edge, `ink` text and
   weight 600 against 500, so colour is never the only sign. Never the primary's fill, an underline, a
@@ -435,7 +442,8 @@ list, `NAV_TABS`, and only one shows at a time.
 - **Switch (`Switch`):** a setting that is on or off. A checkbox with `role="switch"` in a label with a round track:
   Space turns it, Enter does not. While it saves it is read-only and keeps its focus. The track is 44 by 24px at every
   size. On touch the label around it, which is what is pressed, grows to 44 by 44px.
-- **Menu (`Menu`, `MenuLink`, `MenuAction`):** a button and its list of actions, used by the user menu.
+- **Menu (`Menu`, `MenuLink`, `MenuAction`):** a button and its list of actions, used by the user menu
+  and on an account's page. `iconOnly` is for a button that shows only an icon, which then takes the menu's name.
   It opens on `<body>`, moves with the arrows, closes on Escape or an outside press and gives focus back.
   A choice runs once the menu has closed, so a dialog it opens keeps the focus.
 - **Shared dialog (`Dialog`):** the one pop-up, a panel over the dimmed page, drawn on `<body>`. Every form,
@@ -454,6 +462,24 @@ list, `NAV_TABS`, and only one shows at a time.
   A press always answers at once: the pop-up shows the form's outline until its file, the accounts and the categories
   are there. If one can't be had, it says so with Reload or Try again. A person with no account to add to gets a
   message with a link to Accounts (`EntryFormWait`).
+- **Saving an entry** (`useEntrySave`). The button says "Saving…" from the press, and nothing says "Saved" before the
+  server's reply:
+  - **Saved within 400ms:** the button says "Saved" and pulses, and the form closes 480ms later. A toast then says it too.
+  - **No reply after 400ms:** the form closes and the toast goes on, "Saving…" and then what the reply says.
+  - **Refused within 400ms:** the form stays, with everything in it and the reason. There is no toast.
+  - **No answer within 400ms** (offline, a dropped line, a server error): the form stays, says so and takes no changes,
+    because the entry may have been saved. Save sends the same request with the same key, so it can't be made twice.
+    Closing hands it to a toast, "Not confirmed".
+  - The form takes one press and no changes while it saves. "Save and add another" stays open instead: it clears what was
+    sent, keeps what was typed since, and says "Saved" on its own button for 1.6 seconds.
+  - **Refused after something was changed for the next entry:** the form keeps the next entry and says nothing of the
+    last one, which goes to a toast, "Not saved", with Edit and Discard. While a next entry is in the form, Edit in a
+    toast opens nothing: the toast asks to save or close that entry first.
+  - With animations off the words are the same, and the form closes as soon as the reply is there.
+- **Toast (`Toaster`):** one for each save. The first line is its state ("Saving…", "Saved", "Deleting…", "Deleted", "Not
+  saved" or "Not confirmed", and "Installment plan saved" for a plan) with a spinner, a check or a warning icon. The
+  second is the description and the amount, or why it failed. It arrives once, and after that its words change in place.
+  "Saved" goes 6 seconds after it could first be seen. The others stay until they are settled. Four show at most.
 - **Ledger and Row:**
   - The sheet is leaf, with the radius, one `line` border and the panel shadow.
   - Rows are ruled, radius 0, but for the sheet's corners.
@@ -649,6 +675,37 @@ when it is a year ago; before that the compared day ends the first month on reco
 
 A line shows only while the comparison and the balances on screen give the same figures, and its place is kept while
 there is nothing to say.
+
+## An account's page
+
+One page for every type, in this order: the link back to Accounts, the title line, the balance panel, a card's
+Statements or a loan's Payments, then Activity. The titles of these parts are `text-xl`.
+
+**The title line.** The type as an icon on a tile, the logos and the name (it wraps, and is never cut), then the type's
+name, the currency and the role. Beside them, or under them on a phone: the tags, "Not in Forecast" and the status. The
+actions are one menu, "Account actions", at the right end, and beside the avatar on a phone. It holds only what the
+person may do, and is left out when that is nothing.
+
+**The balance panel** is one panel on `.spine`, as Home's lead is. The balance is the page's leading figure: 34px on a
+phone and 44px from 768px, on one line, smaller when it doesn't fit. What belongs beside it is under it on a phone, with
+a rule between: a card's Available, Limit, how much is used with a bar, and what is held for installments; a loan's Next
+due and Payments left. When one of these can't be read, it says so there and the balance stays.
+
+**The words for a balance:**
+
+| Account | Below zero | Zero | Above zero |
+|---|---|---|---|
+| Card or loan | "Owed" ₱6,261.75 | "Owed" ₱0.00 | "Paid ahead" ₱500.00 |
+| Any other | "Balance" with a minus, in `on-spine-danger` | "Balance" ₱0.00 | "Balance" |
+
+What is owed has no minus and no red: owing on a card is not an error.
+
+**"Not in Forecast"** marks an account whose balance shows but isn't counted. Its page says so under the balance: "Its
+balance isn't counted in Forecast or in the month-end figures."
+
+**A statement** is one line that opens in place on its charges and on what is behind its figures. The current cycle is
+first. Past the sixth closed one, a paid statement with its usual dates waits behind "Show … older". Each line's own
+actions are in its menu.
 
 ## Layout concept
 

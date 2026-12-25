@@ -27,6 +27,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const { waitQuiet } = require('./_smooth.cjs')
 const { expandDueCard, openDueTab, useDueCheck } = require('./_due_pages.cjs')
+const { chooseAction, openFromAccounts } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -148,8 +149,8 @@ async function openForm(page, card) {
   await page.goto(`${stack.webUrl}/accounts`)
   await page.getByText(card.name, { exact: true }).first().waitFor()
   await waitQuiet(page)
-  await page.locator('article').filter({ has: page.getByText(card.name, { exact: true }) }).locator('[role="button"]').first().click()
-  await page.getByRole('button', { name: 'Edit account' }).click()
+  await openFromAccounts(page, card.name)
+  await chooseAction(page, 'Edit account')
   await page.getByRole('button', { name: 'Show details' }).click()
 }
 const closeField = (page) => page.locator('label:text-is("Statement closes (day of month)") + select')

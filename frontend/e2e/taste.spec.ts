@@ -6,7 +6,7 @@ import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Transaction } from '@tally-trace/shared'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import { accountDetailRoutes, household, householdViewRoutes, LONG_TAG, mockHousehold, withDollars, withLongTag, withShortfalls, withUnpostedRide, wishlistRoutes } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
@@ -367,8 +367,9 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
     probe.remove()
     const isPanel = (el: Element): boolean => {
       const s = getComputedStyle(el)
-      // STU-994: Home's lead is a panel on the bars' dark ground, so neither its class nor its colour gives it away.
-      if (el.matches('.card, .stat-card, [data-testid="list-sheet"], [data-testid="leading-figure"]')) return true
+      // Home's lead (STU-994) and an account's balance (STU-995) are panels on the bars' dark ground, so neither their
+      // class nor their colour gives them away.
+      if (el.matches('.card, .stat-card, [data-testid="list-sheet"], [data-testid="leading-figure"], [data-testid="balance-panel"]')) return true
       const round = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].every((r) => r === '12px')
       const floats = s.position === 'absolute' || s.position === 'fixed' || el.closest('[data-testid="toast-stack"]') !== null
       return round && s.backgroundColor === surface && !floats && !el.matches('button, a, input, .min-h-full > *')
@@ -468,6 +469,8 @@ for (const scheme of SCHEMES) {
     await expect(toast).toBeVisible()
     await expect(toast).toHaveCSS('border-top-left-radius', '12px')
     expect(await toast.evaluate((e) => getComputedStyle(e).boxShadow)).toContain(LOOK[scheme].overlay)
+    // It rises as it arrives.
+    await endMoves(page)
     // Nothing cuts the shadow off, and the toast is 24px from the corner, or 16px from each side.
     await expect(page.getByTestId('toast-stack')).toHaveCSS('overflow', 'visible')
     const [box, size] = [await boxOf(toast), page.viewportSize()]
@@ -507,8 +510,8 @@ if (testInfo.project.name === 'phone') {
 }
 
 test('a scrolled stack of toasts stays in its own area', async ({ page }) => {
-  // Six edits, all refused once the last one is sent.
-  await page.setViewportSize({ width: 390, height: 800 })
+  // Six edits, all refused once the last one is sent. The window is tall enough for four toasts of three lines (STU-1004).
+  await page.setViewportSize({ width: 390, height: 1000 })
   await openLook(page, PAGES[3])
   let refuse: () => void = () => undefined
   const held = new Promise<void>((resolve) => (refuse = resolve))

@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, HouseholdShares, PaginatedResponse, ReceivedHouseholdShare, ReceivedShare, ScheduledList, Transaction } from '@tally-trace/shared'
+import { chooseAction, openFromList } from './support/accountPage'
 import { HOUSEHOLD_NOW, household, householdRoutes, tripTag } from './support/fixtures/household'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import { withoutAnimationsCard } from './support/animationsSetting'
@@ -611,8 +612,8 @@ interface Question {
 
 const signedShares = async (page: Page): Promise<void> => {
   await openPage(page, '/accounts', 'Accounts')
-  await page.getByRole('button', { name: /BPI Payroll/ }).first().click()
-  await page.getByRole('button', { name: 'Share account', exact: true }).click()
+  await openFromList(page, 'BPI Payroll')
+  await chooseAction(page, 'Share account')
   await expect(page.getByTestId('share-row')).toBeVisible()
 }
 
@@ -757,7 +758,8 @@ test.describe('touch targets in dialogs and menus (AC8)', () => {
       const found = await target.reach(page)
       await expect(found.first()).toBeVisible()
       for (const control of await found.all()) {
-        await control.scrollIntoViewIfNeeded()
+        // To the middle of the screen, so neither bar lies over it.
+        await control.evaluate((element) => element.scrollIntoView({ block: 'center' }))
         // Each edge's middle belongs to the control, so a press there works it; nothing lies over it.
         await expect
           .poll(() =>

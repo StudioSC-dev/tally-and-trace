@@ -120,6 +120,7 @@ const accountBody = (name, type, currency = 'PHP') =>
 async function openTransactions(browser, user = owner, contextOptions = {}) {
   const { ctx, page } = await h.newPage(browser, contextOptions)
   page.setDefaultTimeout(10000)
+  await h.slowReplies(page)
   const native = d.trackNativeDialogs(page)
   const creates = []
   page.on('request', (r) => {

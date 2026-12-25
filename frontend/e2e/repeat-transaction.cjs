@@ -91,6 +91,7 @@ const card = (user, bank, name) => account(user, name, 'credit', {
 async function openPage(browser, user, contextOptions = {}) {
   const { ctx, page } = await h.newPage(browser, contextOptions)
   page.setDefaultTimeout(10000)
+  await h.slowReplies(page)
   const native = d.trackNativeDialogs(page)
   const posts = []
   page.on('request', (r) => { if (isApiPost(r)) posts.push({ path: pathOf(r), body: r.postDataJSON() }) })
@@ -133,7 +134,7 @@ async function answerRepeating(page, status, body) {
 async function submit(page, modal, name) {
   const [response] = await Promise.all([
     page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/transactions')),
-    modal.getByRole('button', { name, exact: true }).click(),
+    h.pressSave(modal.getByRole('button', { name, exact: true })),
   ])
   return response
 }
@@ -403,9 +404,10 @@ async function scenarioD(browser) {
       page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/transactions/repeating')),
       modal.locator('[data-testid="repeat-retry"]').click(),
     ])
+    await modal.locator('[data-testid="save-and-add-another"]').filter({ hasNotText: 'Saving…' }).waitFor()
     await h.check('d.retry-keeps-add-another', 'B', async () => {
       if (retriedAdd.status() !== 201 || oldAdd.failed !== 1) return `status ${retriedAdd.status()}, failed ${oldAdd.failed}`
-      await modal.locator('[data-testid="transaction-saved-notice"]').filter({ hasText: 'Saving "Rent past' }).waitFor({ timeout: 10000 })
+      await modal.locator('[data-testid="transaction-saved-notice"]').filter({ hasText: /(Saving|Saved) "Rent past/ }).waitFor({ timeout: 10000 })
       return (await modal.isVisible()) || 'dialog closed'
     })
     await oldAdd.stop()
@@ -468,7 +470,7 @@ async function scenarioE(browser) {
     await h.check('e.add-another-repeating-201', 'B', async () =>
       (response.status() === 201 && posts[0]?.path === '/transactions/repeating') || `status ${response.status()} ${JSON.stringify(posts.map((p) => p.path))}`)
     await h.check('e.add-another-resets-repeat', 'B', async () => {
-      await modal.locator('[data-testid="transaction-saved-notice"]').filter({ hasText: 'Saving "Spotify' }).waitFor({ timeout: 10000 })
+      await modal.locator('[data-testid="transaction-saved-notice"]').filter({ hasText: /(Saving|Saved) "Spotify/ }).waitFor({ timeout: 10000 })
       return (!(await toggle(modal).isChecked()) && (await fields(modal).count()) === 0) || 'Repeat still on'
     })
     await modal.getByRole('button', { name: 'Cancel', exact: true }).click()

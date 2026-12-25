@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import type { KeyboardEvent, SyntheticEvent } from 'react'
 import type { Transaction } from '../../store/api'
 import { fieldErrorProps, formatCadenceLabel, formatEntryDate, isSharedFull, localToday, RECORD_DATE_MIN, recordDateMax, withoutError } from '@tally-trace/shared'
 import { formatCurrency, getCurrencySymbol } from '../../utils/currency'
@@ -18,6 +19,7 @@ import { tagIdsOf } from '../../utils/tags'
 import { installmentErrorProps } from './installmentField'
 import { RepeatSection } from './RepeatSection'
 import { REPEAT_EDIT_UNAVAILABLE, REPEAT_UNAVAILABLE, TRANSACTION_TYPE_LABELS, fieldErrorId } from './useTransactionDialogs'
+import type { SaveButton } from './useEntrySave'
 import type { TransactionDialogs, TransactionField } from './useTransactionDialogs'
 
 const transactionTypeOptions: { value: Transaction['transaction_type']; label: string }[] = [
@@ -37,8 +39,8 @@ function FieldErrorText({ field, message }: { field: TransactionField; message: 
 
 /**
  * The Add/Edit transaction form `dialogs` has open (`handleEdit` for a row, `openNew` for Add).
- * Its save is queued in the save outbox and the form closes, or clears for the next entry. Renders nothing while it
- * is closed.
+ * Its save is queued in the save outbox, and useEntrySave says when the form closes, or clears for the next entry.
+ * Renders nothing while it is closed.
  */
 export function TransactionFormModal({ dialogs, returnFocus }: {
   dialogs: TransactionDialogs
@@ -67,7 +69,8 @@ export function TransactionFormModal({ dialogs, returnFocus }: {
     installment,
     installmentErrors,
     installmentError,
-    savedNotice,
+    entrySave,
+    notice,
     submitterRef,
     deferRefreshing,
     transactionForm,
@@ -118,6 +121,19 @@ export function TransactionFormModal({ dialogs, returnFocus }: {
     recentCategories,
   } = dialogs
   if (!dialogs.isCreateModalOpen) return null
+  // What each button says of the save under way: the one pressed says it, and is pending unless it takes a press again.
+  const saying = (button: SaveButton) => {
+    const step = entrySave?.button === button ? entrySave.step : undefined
+    return { pending: step === 'saving' || (step === 'saved' && !entrySave?.stays), saved: step === 'saved' }
+  }
+  const unanswered = entrySave?.step === 'unanswered'
+  // A list or a switch that could only be opened for nothing stays shut. A text field keeps its focus and its Enter.
+  const refuse = (event: SyntheticEvent) => {
+    if (!entrySave?.locked || !(event.target as Element).closest('button, select, label, input[type="checkbox"], [role="button"]')) return
+    if (event.type === 'keydown' && ['Tab', 'Escape'].includes((event as KeyboardEvent).key)) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
   return (
     <Dialog onClose={close} returnFocus={returnFocus} moves={showEntryForm} values={formValues} aria-labelledby={titleId} width="max-w-xl" className="dialog-pad">
         <div className="flex items-start justify-between mb-4">
@@ -140,8 +156,8 @@ export function TransactionFormModal({ dialogs, returnFocus }: {
           </button>
         </div>
 
-        <form ref={transactionForm} onSubmit={handleSubmit} onInvalidCapture={handleInvalidCapture} className="space-y-5">
-          <fieldset className="space-y-5 min-w-0">
+        <form ref={transactionForm} onSubmit={handleSubmit} onInvalidCapture={handleInvalidCapture} noValidate={unanswered || entrySave?.step === 'saving'} className="space-y-5">
+          <fieldset className="space-y-5 min-w-0" onPointerDownCapture={refuse} onMouseDownCapture={refuse} onClickCapture={refuse} onKeyDownCapture={refuse}>
           <div>
             <label className="label">Description</label>
             <DescriptionAutofillInput
@@ -690,18 +706,20 @@ export function TransactionFormModal({ dialogs, returnFocus }: {
 
           {/* Always mounted in create mode, so a screen reader knows the live region before it fills. */}
           {!editingTransaction && (
-            <p role="status" data-testid="transaction-saved-notice" className="text-sm text-ok break-words">
-              {savedNotice}
+            <p role="status" data-testid="transaction-saved-notice" className={`text-sm break-words ${notice?.failed ? 'text-danger' : 'text-ok'}`}>
+              {notice?.text}
             </p>
           )}
-          {formError && (
-            <p className="text-sm text-danger" role="alert" data-testid="transaction-form-error">
-              {formError}
+          {(formError || unanswered) && (
+            <p className="text-sm text-danger break-words" role="alert" data-testid="transaction-form-error">
+              {unanswered
+                ? `Couldn't confirm that "${entrySave.name}" was saved. Save tries again, and can't save it twice. To change it, save it first.`
+                : formError}
             </p>
           )}
           </fieldset>
           <div className="flex flex-wrap gap-3 pt-2">
-            <Button variant="primary" type="submit" className="flex-1" disabled={deferRefreshing}>
+            <Button variant="primary" type="submit" className="flex-1" disabled={deferRefreshing} {...saying('save')}>
               {editingTransaction ? 'Save changes' : 'Add transaction'}
             </Button>
             {!editingTransaction && (
@@ -711,6 +729,7 @@ export function TransactionFormModal({ dialogs, returnFocus }: {
                 className="flex-1"
                 disabled={deferRefreshing}
                 data-testid="save-and-add-another"
+                {...saying('another')}
               >
                 Save and add another
               </Button>

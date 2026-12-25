@@ -7,10 +7,11 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, FullTransaction, LimitedTransaction, PaginatedResponse, RecordPermissions, Transaction } from '@tally-trace/shared'
-import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
+import { HOUSEHOLD_TODAY, accountSharesRoute, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
+import { slowReplies } from './support/saves'
 
 const PAYROLL = 11
 const SAVINGS = 12
@@ -186,7 +187,7 @@ const editForm = (page: Page): Locator =>
   page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
 const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
 const balance = (page: Page): Locator => page.getByTestId('account-detail-balance')
-const heading = (page: Page): Locator => list(page).getByRole('heading', { level: 2, name: 'Transactions' })
+const heading = (page: Page): Locator => list(page).getByRole('heading', { level: 2, name: 'Activity' })
 
 async function expectOnAccount(page: Page, accountId: number): Promise<void> {
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/accounts/${accountId}`)
@@ -203,7 +204,7 @@ async function goToTransactions(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
 }
 
-/** Moves in-app to an account's page, through Accounts and the account's Transactions link. */
+/** Moves in-app to an account's page, through Accounts and the account's card. */
 async function goToAccount(page: Page, accountId: number): Promise<void> {
   await navLink(page, 'Accounts').click()
   await page.getByTestId(`account-detail-link-${accountId}`).click()
@@ -272,6 +273,60 @@ test('click enter and space open the form', async ({ page }) => {
   await expectForm()
   await expectFocusKept(page, editForm(page))
   await cancel()
+})
+
+test('account actions', async ({ page }) => {
+  await openLedger(page, [row(98941, 'Weekly groceries', 845.5)])
+  let account = household.accounts.find((a) => a.id === PAYROLL)!
+  const puts: unknown[] = []
+  await addRoutes(page, [accountSharesRoute(household, account), queryRoute<Account>('GET', `/accounts/${PAYROLL}`, () => account)])
+  await page.route(`**/api/v1/accounts/${PAYROLL}`, async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    const body = route.request().postDataJSON() as Partial<Account>
+    puts.push(body)
+    account = { ...account, ...body }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(account) })
+  })
+  await openAccount(page, PAYROLL)
+  const button = page.getByRole('button', { name: 'Account actions', exact: true })
+  const item = (name: string): Locator => page.getByRole('menuitem', { name, exact: true })
+  const dialog = page.getByRole('dialog')
+
+  // From the keyboard, over the page: the address stays, the activity stays, and focus comes back to the button.
+  await button.focus()
+  await page.keyboard.press('Enter')
+  await expect(item('Edit account')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByRole('heading', { name: 'Edit Account' })).toBeVisible()
+  await expectFocusKept(page, dialog)
+  await dialog.locator('input[type="text"]').first().fill('Payroll and rent')
+  await dialog.getByRole('button', { name: 'Update account' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByTestId('account-detail-title')).toHaveText('Payroll and rent')
+  await expect(opener(page, 'Weekly groceries')).toBeVisible()
+  await expect(button).toBeFocused()
+  await expectOnAccount(page, PAYROLL)
+  expect(puts).toHaveLength(1)
+
+  await page.keyboard.press('Enter')
+  await expect(item('Edit account')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(item('Share account')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeVisible()
+  await expectFocusKept(page, dialog)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(button).toBeFocused()
+
+  // The menu itself closes on Escape with nothing opened.
+  await page.keyboard.press('Enter')
+  await expect(item('Edit account')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(button).toBeFocused()
+  await expectOnAccount(page, PAYROLL)
+  expect(puts).toHaveLength(1)
 })
 
 test('edit amount updates row and balance', async ({ page }) => {
@@ -535,6 +590,7 @@ test('refused transfer edit reopens on the receiving account', async ({ page }) 
     transfer_to_account_id: SAVINGS,
   })
   const ledger = await openLedger(page, [transfer])
+  await slowReplies(page)
   const refusal = 'Savings accepts transfers of up to ₱5,500.00'
   const refuseFromSavings = async (amount: string): Promise<void> => {
     ledger.replyNextPut({ status: 422, body: { detail: refusal } })
@@ -572,6 +628,7 @@ test('refused transfer edit reopens on the receiving account', async ({ page }) 
 test('retry never overwrites a newer edit from the other page', async ({ page }) => {
   const groceries = row(98943, 'Weekly groceries', 845.5)
   const ledger = await openLedger(page, [groceries])
+  await slowReplies(page)
   const serverError = { status: 503, body: { detail: 'The server is busy' } }
   const superseded = 'A newer change to it was made since'
   const editOnTransactions = async (amount: string): Promise<void> => {
@@ -643,6 +700,7 @@ test('pending account save locks the due row', async ({ page }) => {
 
 test('refused save survives an account that fails to load', async ({ page }) => {
   const ledger = await openLedger(page, [row(98945, 'Weekly groceries', 845.5)])
+  await slowReplies(page)
   const refusal = 'Amount is over this account’s daily limit'
   await openAccount(page, PAYROLL)
   ledger.replyNextPut({ status: 422, body: { detail: refusal } })

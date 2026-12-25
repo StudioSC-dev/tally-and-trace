@@ -358,9 +358,9 @@ test.describe('a new Manila day outlines the card credit', () => {
   const creditList = apiRoute<{ items: CardCredit[] }>('GET', '/cards/credit', { items: [cardCredit] })
 
   test("on a card's page, keeping an open payment", async ({ page }) => {
-    await open(page, household, [...accountDetailRoutes(household, CARD.id), apiRoute<CardCreditDetail>('GET', `/cards/${CARD.id}/credit`, creditDetail)])
+    await open(page, household, [...accountDetailRoutes(household, CARD.id), apiRoute<CardCreditDetail>('GET', `/cards/${CARD.id}/credit`, { ...creditDetail, credit: cardCredit })])
     await page.goto(`/accounts/${CARD.id}`)
-    const panel = page.getByTestId('card-credit-panel')
+    const panel = page.getByTestId('credit-facts')
     await expect(panel).toBeVisible({ timeout: READY_MS })
     await page.waitForLoadState('networkidle')
     await page.getByTestId('card-pay-open').click()
@@ -368,7 +368,7 @@ test.describe('a new Manila day outlines the card credit', () => {
     await amount.fill('123')
     const held = await hold(page, `/cards/${CARD.id}/credit`)
     await nextDay(page)
-    await expect(page.getByTestId('card-credit-panel-loading')).toBeVisible()
+    await expect(page.getByTestId('account-facts-pending')).toBeVisible()
     await expect(panel).toHaveCount(0)
     await expect(page.getByTestId('account-detail-balance')).toBeVisible()
     await expect(amount).toHaveValue('123')
@@ -1205,8 +1205,8 @@ test.describe('a return read is an ordinary read', () => {
 })
 
 test('the payment dialog waits for its fresh response', async ({ page }) => {
-  await open(page, household, [...accountDetailRoutes(household, CARD.id), apiRoute<CardCreditDetail>('GET', `/cards/${CARD.id}/credit`, creditDetail)])
-  const covered: Covered = { name: 'card', path: `/accounts/${CARD.id}`, feed: `/cards/${CARD.id}/credit`, figures: (p) => p.getByTestId('card-credit-panel'), outline: (p) => p.getByTestId('card-credit-panel-loading') }
+  await open(page, household, [...accountDetailRoutes(household, CARD.id), apiRoute<CardCreditDetail>('GET', `/cards/${CARD.id}/credit`, { ...creditDetail, credit: cardCredit })])
+  const covered: Covered = { name: 'card', path: `/accounts/${CARD.id}`, feed: `/cards/${CARD.id}/credit`, figures: (p) => p.getByTestId('credit-facts'), outline: (p) => p.getByTestId('account-facts-pending') }
   await visitAndLeave(page, covered)
   const held = await hold(page, covered.feed)
   await go(page, covered.path)

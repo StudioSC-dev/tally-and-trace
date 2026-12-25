@@ -88,6 +88,13 @@ export function wipeIn(element: Element): void {
   if (mayMove()) move(element, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' }], MOTION.wipe)
 }
 
+/** Answers a save that succeeded: the element grows and goes back, once. Each way eases by itself. */
+export function pulse(element: Element, to: number = MOTION.pulse.to): void {
+  if (!mayMove()) return
+  const { ms, easing, peak } = MOTION.pulse
+  move(element, [{ scale: 1, easing }, { scale: to, offset: peak, easing }, { scale: 1 }], { ms, easing: 'linear' })
+}
+
 let pressed = false
 /** Whether the reader has pressed anything yet. Until then, whatever shows is what the page loaded with. */
 export const hasPressed = (): boolean => pressed

@@ -15,6 +15,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const dialogs = require('./_dialogs.cjs')
 const { accountOptions, pick } = require('./_picker.cjs')
+const { openFromAccounts, chooseAction } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -55,9 +56,8 @@ async function scenarioA(browser) {
     await page.goto(`${stack.webUrl}/accounts`)
     await page.getByText(card.name, { exact: true }).first().waitFor()
     await h.waitQuiet(page)
-    await page.locator('article').filter({ has: page.getByText(card.name, { exact: true }) })
-      .locator('[role="button"]').first().click()
-    await page.getByRole('button', { name: 'Edit account' }).click()
+    await openFromAccounts(page, card.name)
+    await chooseAction(page, 'Edit account')
     const details = page.getByRole('button', { name: 'Show details' })
     if (await details.count()) await details.click()
     const paidFrom = page.locator('[data-account-select-trigger][data-field="payment_account_id"]')

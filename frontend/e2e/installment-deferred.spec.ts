@@ -9,6 +9,7 @@ import type {
   BudgetEntry,
   CardCredit,
   CardCreditDetail,
+  CardStatementsResponse,
   Category,
   DashboardDue,
   DescriptionSuggestion,
@@ -37,6 +38,7 @@ import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
 import { expandDue } from './support/transactions'
+import { slowReplies } from './support/saves'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
 
@@ -303,6 +305,7 @@ const stubs = (world: World): ApiRoute[] => [
     open_cycle: null,
     unposted: null,
   })),
+  apiRoute<CardStatementsResponse>('GET', `/accounts/${CARD_ID}/statements`, { view: 'full', account_id: CARD_ID, name: 'Sample Visa', currency: 'PHP', statements: [] }),
   apiRoute<MinimumDuePreset[]>('GET', '/accounts/minimum-due-presets', []),
   apiRoute<Category[]>('GET', '/categories/', [category]),
   apiRoute<Tag[]>('GET', '/tags/', [tag]),
@@ -675,6 +678,7 @@ test('preview_and_save_use_selected_close_and_card_anchor', async ({ page }) => 
 test('deferred_save_retry_reuses_idempotency_key', async ({ page }) => {
   // The first send loses its connection (the outcome is unknown); Retry sends it again.
   const { api, plans } = await openApp(page, ['drop', 'ok'])
+  await slowReplies(page)
   const dialog = await openAdd(page)
   await fillInstallment(dialog, { total: '10000', months: 3 })
   await deferToggle(dialog).check()
@@ -700,6 +704,7 @@ test('deferred_save_retry_reuses_idempotency_key', async ({ page }) => {
 
 test('stale_close_error_refreshes_first_charge_choices', async ({ page }) => {
   const { api, plans, holdAccounts } = await openApp(page, ['stale', 'ok'])
+  await slowReplies(page)
   const dialog = await openAdd(page)
   await fillInstallment(dialog, { description: 'Laptop', total: '10000', months: 3 })
   await deferToggle(dialog).check()
@@ -752,6 +757,7 @@ test('stale_close_error_refreshes_first_charge_choices', async ({ page }) => {
 
 test('background_close_day_change_keeps_choice_and_sends_original_anchor', async ({ page }) => {
   const app = await openApp(page, ['stale'], { recordable: true })
+  await slowReplies(page)
   const { api, world, plans } = app
   const releasePosted = await postEarlierPlanHeld(page, app)
   const dialog = await openAdd(page)
@@ -854,7 +860,7 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
   // The card's credit is read first (on its page), then the app moves to Transactions without a reload, so a
   // credit figure shown later comes from a refetch, not from the first read.
   await page.goto(`/accounts/${CARD_ID}`)
-  await expect(page.getByTestId('credit-available')).toHaveText('Available ₱100,000.00')
+  await expect(page.getByTestId('credit-available')).toHaveText('₱100,000.00')
   await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
   await expect(page).toHaveURL(/\/transactions$/)
   await expandDue(page)
@@ -885,7 +891,8 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
 
   // The toast names the plan, with no View or Undo (nothing targets a transaction).
   const toast = savedToast(page)
-  await expect(toast).toHaveText(/Installment plan saved: "Laptop"/)
+  await expect(toast.getByTestId('save-toast-state')).toHaveText('Installment plan saved')
+  await expect(toast.getByTestId('save-toast-message')).toHaveText('Laptop')
   await expect(toast.getByTestId('save-toast-undo')).toHaveCount(0)
   await expect(toast.getByTestId('save-toast-view')).toHaveCount(0)
   expect(plans).toHaveLength(1)
@@ -901,7 +908,7 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
   await expect(page.locator(`[data-testid="due-row"][data-kind="installment"][data-source="budget_entry:${PLAN_ID}"]`)).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(new RegExp(`/accounts/${CARD_ID}$`))
-  await expect(page.getByTestId('credit-available')).toHaveText('Available ₱90,000.00')
+  await expect(page.getByTestId('credit-available')).toHaveText('₱90,000.00')
   expect(api.count('GET', `/cards/${CARD_ID}/credit`)).toBeGreaterThan(before.credit)
 })
 
@@ -926,10 +933,9 @@ test('card_shows_full_credit_hold_all_payments_left_and_next_charge', async ({ p
 
   // The card page: the full price is held at once, with nothing pending or owed for the purchase.
   await page.goto(`/accounts/${CARD_ID}`)
-  const panel = page.getByTestId('card-credit-panel')
-  await expect(panel.getByTestId('credit-available')).toHaveText('Available ₱90,000.00')
-  await expect(panel.getByTestId('credit-held')).toHaveText('Includes ₱10,000.00 held for installments')
-  await expect(panel.getByTestId('card-credit-opening')).toHaveText(
+  await expect(page.getByTestId('credit-available')).toHaveText('₱90,000.00')
+  await expect(page.getByTestId('credit-held')).toHaveText('₱10,000.00 held for installments')
+  await expect(page.getByTestId('card-credit-opening')).toHaveText(
     'Owed ₱0.00 · pending counted now ₱0.00 · held for installments ₱10,000.00 · missed months ₱0.00',
   )
 })

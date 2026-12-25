@@ -2,12 +2,12 @@
 // drawer below the last section. The API is faked in the browser with the shared household fixture; there is no backend.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { Account, CardStatements, HouseholdView, PaginatedResponse } from '@tally-trace/shared'
-import { accountDetailRoutes, acct, cardStatements, editorPerms, household, housingLoan, loanScheduleRoute, mockHousehold, tripTag } from './support/fixtures/household'
+import type { Account, HouseholdView, PaginatedResponse } from '@tally-trace/shared'
+import { acct, editorPerms, household, housingLoan, loanScheduleRoute, mockHousehold, tripTag } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
-import { trackOf } from './support/switch'
+import { backToList, chooseAction, openFromList, pagesOf } from './support/accountPage'
 
 const READY_MS = 15_000
 
@@ -42,13 +42,7 @@ async function openAccounts(page: Page, current: () => Account[], routes: ApiRou
     // The API always serves the caller's own Household view, so the Household links exist with any accounts.
     apiRoute<HouseholdView[]>('GET', '/household/', [{ sharer_id: 1, sharer_name: 'Mara S.', is_self: true }]),
     ...(first.some((a) => a.account_type === 'loan') ? [loanScheduleRoute()] : []),
-    // A card's modal reads its credit detail and statements.
-    ...first
-      .filter((a) => a.account_type === 'credit')
-      .flatMap((a) => [
-        ...accountDetailRoutes(data, a.id),
-        apiRoute<CardStatements>('GET', `/accounts/${a.id}/statements`, { ...cardStatements, account_id: a.id, name: a.name, statements: [] }),
-      ]),
+    ...pagesOf(data, current),
     ...routes,
   ])
   await page.goto('/accounts')
@@ -63,13 +57,13 @@ const cardOf = (scope: Page | Locator, name: string): Locator =>
 const toggle = (page: Page): Locator => page.getByRole('button', { name: /^Inactive accounts \(\d+\)$/ })
 const toggleNamed = (page: Page, count: number): Locator => page.getByRole('button', { name: `Inactive accounts (${count})`, exact: true })
 const drawerList = (page: Page): Locator => page.getByTestId('accounts-inactive-list')
-const modalOf = (page: Page): Locator => page.locator('.modal-backdrop')
 
-/** Flips an account's status from its open action modal. */
-const flipStatus = async (modal: Locator, to: 'inactive' | 'active'): Promise<void> => {
-  const control = modal.getByRole('switch', { name: 'Account active' })
-  await expect(control).toBeChecked({ checked: to === 'inactive' })
-  await trackOf(control).click()
+/** Changes an account's status from its own page, and goes back to the list. */
+const flipStatus = async (page: Page, name: string, to: 'inactive' | 'active'): Promise<void> => {
+  await openFromList(page, name)
+  await chooseAction(page, `Make ${to}`)
+  await expect(page.getByTestId('account-detail').getByTestId('account-status')).toHaveText(to === 'inactive' ? 'Inactive' : 'Active')
+  await backToList(page)
 }
 
 test.describe('Accounts inactive drawer', () => {
@@ -145,40 +139,22 @@ test.describe('Accounts inactive drawer', () => {
     const debit = page.getByTestId('accounts-group-individual-debit')
     await expect(debit.getByRole('heading', { level: 3 })).toHaveText('Debit (2)')
     await expect(page.getByTestId('accounts-inactive')).toHaveCount(0)
-    await cardOf(debit, 'Metrobank Savings').getByTestId('account-name').click()
-    await flipStatus(modalOf(page), 'inactive')
-    await modalOf(page).getByRole('button', { name: 'Close account actions modal' }).click()
+    await flipStatus(page, 'Metrobank Savings', 'inactive')
     await expect(debit.getByRole('heading', { level: 3 })).toHaveText('Debit (1)')
     await expect(page.getByTestId('accounts-section-individual').getByRole('heading', { level: 2 })).toHaveText('Individual (2)')
     await expect(toggle(page)).toHaveText(/Inactive accounts \(1\)/)
     await expect(cardOf(debit, 'Metrobank Savings')).toHaveCount(0)
-    // The card left for the closed drawer: focus goes to the drawer toggle.
-    await expect(toggle(page)).toBeFocused()
+    // The card is in the closed drawer, so focus goes to the page's title.
+    await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeFocused()
     await toggle(page).click()
     await expect(cardOf(drawerList(page), 'Metrobank Savings')).toBeVisible()
-    await cardOf(drawerList(page), 'Metrobank Savings').getByTestId('account-name').click()
-    await flipStatus(modalOf(page), 'active')
-    await modalOf(page).getByRole('button', { name: 'Close account actions modal' }).click()
+    await flipStatus(page, 'Metrobank Savings', 'active')
     await expect(debit.getByRole('heading', { level: 3 })).toHaveText('Debit (2)')
     await expect(cardOf(debit, 'Metrobank Savings')).toBeVisible()
     await expect(page.getByTestId('accounts-inactive')).toHaveCount(0)
-    // The card is back in its group: focus goes to its opener.
-    await expect(cardOf(debit, 'Metrobank Savings').locator('[role="button"]').first()).toBeFocused()
+    // The list came up as it was last seen, with the card still in the closed drawer, so focus went to the title.
+    await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeFocused()
     expect(mock.bodies('PUT', `/accounts/${savings.id}`)).toEqual([{ is_active: false }, { is_active: true }])
-  })
-
-  test('focus follows a moved card into an open drawer', async ({ page }) => {
-    let active = true
-    await openAccounts(page, () => [payroll, { ...savings, is_active: active }, oldPassbook], [
-      { method: 'PUT', path: `/accounts/${savings.id}`, body: savings, respond: () => ({ ...savings, is_active: (active = !active) }) },
-    ])
-    await toggle(page).click()
-    await cardOf(page.getByTestId('accounts-group-individual-debit'), 'Metrobank Savings').getByTestId('account-name').click()
-    await flipStatus(modalOf(page), 'inactive')
-    await modalOf(page).getByRole('button', { name: 'Close account actions modal' }).click()
-    await expect(toggle(page)).toHaveText(/Inactive accounts \(2\)/)
-    await expect(cardOf(drawerList(page), 'Metrobank Savings')).toBeVisible()
-    await expect(cardOf(drawerList(page), 'Metrobank Savings').locator('[role="button"]').first()).toBeFocused()
   })
 
   test('last card of a group moves to drawer', async ({ page }) => {
@@ -187,9 +163,7 @@ test.describe('Accounts inactive drawer', () => {
       { method: 'PUT', path: `/accounts/${gcash.id}`, body: gcash, respond: () => ({ ...gcash, is_active: (active = !active) }) },
     ])
     await expect(page.getByTestId('accounts-group-individual-e_wallet')).toBeVisible()
-    await cardOf(page, 'GCash').getByTestId('account-name').click()
-    await flipStatus(modalOf(page), 'inactive')
-    await modalOf(page).getByRole('button', { name: 'Close account actions modal' }).click()
+    await flipStatus(page, 'GCash', 'inactive')
     await expect(page.getByTestId('accounts-group-individual-e_wallet')).toHaveCount(0)
     await expect(toggle(page)).toHaveText(/Inactive accounts \(1\)/)
     await toggle(page).click()
@@ -219,9 +193,7 @@ test.describe('Accounts inactive drawer', () => {
     ])
     await expect(page.getByTestId('accounts-section-individual')).toBeVisible()
     await expect(page.getByTestId('accounts-section-shared')).toBeVisible()
-    await cardOf(page, 'BPI Payroll').getByTestId('account-name').click()
-    await flipStatus(modalOf(page), 'inactive')
-    await modalOf(page).getByRole('button', { name: 'Close account actions modal' }).click()
+    await flipStatus(page, 'BPI Payroll', 'inactive')
     // Same page, no reload: no section or heading is left, the drawer holds all three, the Household links stay.
     await expect(toggle(page)).toHaveText(/Inactive accounts \(3\)/)
     await expect(page.getByTestId('accounts-section-individual')).toHaveCount(0)
@@ -234,28 +206,31 @@ test.describe('Accounts inactive drawer', () => {
     await expect.poll(() => cardIds(drawerList(page))).toEqual([payroll.id, oldPassbook.id, oldShared.id])
   })
 
-  test('focus is restored when the modal closes before the save settles', async ({ page }) => {
+  test('leaving before the save settles still moves the card', async ({ page }) => {
+    let active = true
     let release: () => void = () => undefined
     const held = new Promise<void>((resolve) => {
       release = resolve
     })
     let seen = 0
-    await openAccounts(page, () => [payroll, savings, oldPassbook])
+    await openAccounts(page, () => [payroll, { ...savings, is_active: active }, oldPassbook])
     await page.route(`**/api/v1/accounts/${savings.id}`, async (route) => {
       if (route.request().method() !== 'PUT') return route.fallback()
       seen += 1
       await held
+      active = false
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...savings, is_active: false }) })
     })
-    await cardOf(page, 'Metrobank Savings').getByTestId('account-name').click()
-    await flipStatus(modalOf(page), 'inactive')
+    await openFromList(page, 'Metrobank Savings')
+    await chooseAction(page, 'Make inactive')
     await expect.poll(() => seen).toBe(1)
-    await modalOf(page).getByRole('button', { name: 'Close account actions modal' }).click()
-    await expect(modalOf(page)).toHaveCount(0)
+    await backToList(page)
+    await expect(cardOf(page, 'Metrobank Savings')).toBeVisible()
+    await expect(cardOf(page, 'Metrobank Savings').getByRole('link')).toBeFocused()
     release()
-    // The card moved into the closed drawer after the modal had closed: focus goes to the drawer toggle.
     await expect(toggle(page)).toHaveText(/Inactive accounts \(2\)/)
-    await expect(toggle(page)).toBeFocused()
+    await expect(cardOf(page, 'Metrobank Savings')).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeFocused()
   })
 
   test('tag filter narrows the drawer', async ({ page }) => {
@@ -273,10 +248,10 @@ test.describe('Accounts inactive drawer', () => {
     await openAccounts(page, () => [payroll, oldPassbook, holder, member], [errorRoute('PUT', `/accounts/${member.id}`, 409, detail)])
     const credit = page.getByTestId('accounts-group-individual-credit')
     await expect(toggle(page)).toHaveText(/Inactive accounts \(1\)/)
-    await cardOf(credit, 'Amex Platinum').getByTestId('account-name').click()
-    await flipStatus(modalOf(page), 'inactive')
-    await expect(modalOf(page).getByRole('alert')).toHaveText(detail)
-    await modalOf(page).getByRole('button', { name: 'Close account actions modal' }).click()
+    await openFromList(page, 'Amex Platinum')
+    await chooseAction(page, 'Make inactive')
+    await expect(page.getByTestId('account-action-error')).toHaveText(detail)
+    await backToList(page)
     await expect(cardOf(credit, 'Amex Platinum')).toBeVisible()
     await expect(credit.getByRole('heading', { level: 3 })).toHaveText('Credit (2)')
     await expect(toggle(page)).toHaveText(/Inactive accounts \(1\)/)

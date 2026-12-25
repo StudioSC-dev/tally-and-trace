@@ -21,6 +21,7 @@ import type { ApiRoute } from './support/mockApi'
 import { timelineRoute } from './support/forecast'
 import { expandDue, openTransactionFilters } from './support/transactions'
 import { avatarButton } from './support/avatarMenu'
+import { slowReplies } from './support/saves'
 
 const READY_MS = 15_000
 const SHARER = household.user.id
@@ -1456,6 +1457,7 @@ async function saveFromFiltered(page: Page, status: number): Promise<void> {
         ? route.fulfill({ json: row })
         : route.fallback(),
   )
+  await slowReplies(page)
   await page.goto(`/transactions?q=a&period=year&edit=${row.id}`)
   await expect(editForm(page)).toHaveCount(1, { timeout: READY_MS })
   await editForm(page).locator('#transaction-amount').fill('1000')
@@ -1509,6 +1511,7 @@ test.describe('a message pressed on the Dashboard opens its page from the top', 
     await page.route('**/api/v1/transactions/', (route) =>
       route.request().method() === 'POST' ? route.fulfill({ status: 422, json: { detail: 'Made-up refusal' } }) : route.fallback(),
     )
+    await slowReplies(page)
     await addButton(page).click()
     const form = page.locator('.modal-backdrop form')
     await form.getByPlaceholder('Add notes about this transaction').fill('Typed before the refusal')

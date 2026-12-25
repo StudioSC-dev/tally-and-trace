@@ -22,7 +22,7 @@
 //   (f) a charge on the Platinum drops the group's figure by the same amount
 //   (g) Allocations shows "Available credit on BDO Platinum Mastercard" for a subscription
 //       on the secondary card
-//   (h) deactivating a linked card from the action modal shows the server's reason
+//   (h) making a linked card inactive from its page shows the server's reason
 //   (i) an editor and a viewer see no link control and no credit
 //   Every scenario also checks that no native browser dialog fired. (e) runs last, because
 //   it unlinks; (b), (f) and (g) need the API's shared calculation (PR 2).
@@ -32,6 +32,7 @@
 const { startLocalStack } = require('./_local_stack.cjs')
 const dialogs = require('./_dialogs.cjs')
 const { accountOptions, accountShown, pick, pickLeading } = require('./_picker.cjs')
+const { chooseAction, openFromAccounts, statementsReady } = require('./_account_page.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
 let chromium
@@ -205,16 +206,16 @@ async function sameAvailable(browser) {
   check('(b) it holds both cards', [await groupCard(page, group, amex.name).count(), await groupCard(page, group, platinum.name).count()], [1, 1])
   check('(b) neither card shows a figure of its own', await group.locator('[data-testid="account-card"] [data-testid="credit-available"], [data-testid="account-card"] [data-testid="credit-limit"]').count(), 0)
   await page.goto(`${stack.webUrl}/accounts/${platinum.id}`)
-  await page.locator('[data-testid="card-credit-panel"]').waitFor()
+  await statementsReady(page)
   await settle(page)
-  check('(b) the Platinum panel names the shared limit',
-    (await page.locator('[data-testid="credit-shared-limit"]').textContent({ timeout: 3000 }).catch(() => null))?.trim(), `Shared ${peso(AMEX_LIMIT)} limit with BDO Amex`)
+  check('(b) the Platinum page has the shared limit',
+    (await page.locator('[data-testid="credit-limit"]').textContent({ timeout: 3000 }).catch(() => null))?.trim(), peso(AMEX_LIMIT))
   check('(b) and the opening line covers both cards',
     (await page.locator('[data-testid="card-credit-opening"]').textContent({ timeout: 3000 }).catch(() => null))?.startsWith('Across both cards:'), true)
   check('(b) the Platinum page says it shares the Amex\'s limit',
     (await page.locator('[data-testid="account-detail-shared-limit"]').textContent({ timeout: 3000 }).catch(() => null))?.trim(), 'Shares limit with BDO Amex')
   await page.goto(`${stack.webUrl}/accounts/${amex.id}`)
-  await page.locator('[data-testid="card-credit-panel"]').waitFor()
+  await statementsReady(page)
   await settle(page)
   check('(b) the Amex page names the card sharing its limit',
     (await page.locator('[data-testid="account-detail-shared-limit"]').textContent({ timeout: 3000 }).catch(() => null))?.trim(), 'Limit shared with BDO Platinum Mastercard')
@@ -234,8 +235,8 @@ async function eligibleOnly(browser) {
   check('(c) a new PHP card may pick the Amex only', await optionNames(linkSelect(page)), ['None', 'BDO Amex'])
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   // The Platinum's own form: it is not offered itself, the USD card or a linked card.
-  await accountRow(page, platinum.name).locator('[role="button"]').first().click()
-  await page.getByRole('button', { name: 'Edit account' }).click()
+  await openFromAccounts(page, platinum.name)
+  await chooseAction(page, 'Edit account')
   await page.getByRole('button', { name: 'Show details' }).click()
   await linkSelect(page).waitFor()
   check('(c) the Platinum may pick the Amex only', await optionNames(linkSelect(page)), ['None', 'BDO Amex'])
@@ -250,8 +251,8 @@ async function primaryForm(browser) {
   const { ctx, page, native } = await newPage(browser)
   await uiLogin(page, owner)
   await openAccounts(page)
-  await accountRow(page, amex.name).locator('[role="button"]').first().click()
-  await page.getByRole('button', { name: 'Edit account' }).click()
+  await openFromAccounts(page, amex.name)
+  await chooseAction(page, 'Edit account')
   await page.getByRole('button', { name: 'Show details' }).click()
   await linkSelect(page).waitFor()
   check('(d) the select is disabled', await linkSelect(page).isDisabled(), true)
@@ -268,8 +269,8 @@ async function unlink(browser) {
   const { ctx, page, native } = await newPage(browser)
   await uiLogin(page, owner)
   await openAccounts(page)
-  await accountRow(page, platinum.name).locator('[role="button"]').first().click()
-  await page.getByRole('button', { name: 'Edit account' }).click()
+  await openFromAccounts(page, platinum.name)
+  await chooseAction(page, 'Edit account')
   await page.getByRole('button', { name: 'Show details' }).click()
   await linkSelect(page).waitFor()
   check('(e) Credit limit is hidden while linked', await limitLabel(page).count(), 0)
@@ -282,8 +283,9 @@ async function unlink(browser) {
   await page.getByRole('button', { name: 'Update account', exact: true }).waitFor({ state: 'detached' })
   await settle(page)
   check('(e) and the card stays linked', (await get(owner.token, `/accounts/${platinum.id}`)).shares_limit_with_account_id, amex.id)
-  await accountRow(page, platinum.name).locator('[role="button"]').first().click()
-  await page.getByRole('button', { name: 'Edit account' }).click()
+  await openAccounts(page)
+  await openFromAccounts(page, platinum.name)
+  await chooseAction(page, 'Edit account')
   await page.getByRole('button', { name: 'Show details' }).click()
   await linkSelect(page).waitFor()
   await pickLeading(linkSelect(page))
@@ -296,11 +298,12 @@ async function unlink(browser) {
   await settle(page)
   const stored = await get(owner.token, `/accounts/${platinum.id}`)
   check('(e) the API stores no link', stored.shares_limit_with_account_id ?? null, null)
+  await openAccounts(page)
   check('(e) the card no longer reads "Uses BDO Amex\'s limit"', await page.locator(`[data-testid="account-shares-limit-${platinum.id}"]`).count(), 0)
   check('(e) the cards are no longer grouped', await page.locator(`[data-testid="shared-limit-group-${amex.id}"]`).count(), 0)
   // An edit that changes nothing about the link leaves it out of the request.
-  await accountRow(page, platinum.name).locator('[role="button"]').first().click()
-  await page.getByRole('button', { name: 'Edit account' }).click()
+  await openFromAccounts(page, platinum.name)
+  await chooseAction(page, 'Edit account')
   const second = page.waitForRequest((r) => r.method() === 'PUT' && new URL(r.url()).pathname.endsWith(`/accounts/${platinum.id}`))
   await page.getByRole('button', { name: 'Update account', exact: true }).click()
   check('(e) an unchanged link is not sent', 'shares_limit_with_account_id' in (await second).postDataJSON(), false)
@@ -355,19 +358,19 @@ async function allocationsLine(browser) {
 
 // (h) Deactivating a linked card shows the server's reason.
 async function deactivateRefused(browser) {
-  console.log('\n=== (h) deactivating a linked card from the action modal shows the server\'s reason')
+  console.log('\n=== (h) making a linked card inactive from its page shows the server\'s reason')
   const { ctx, page, native } = await newPage(browser)
   await uiLogin(page, owner)
   await openAccounts(page)
   for (const c of [platinum, amex]) {
-    await accountRow(page, c.name).locator('[role="button"]').first().click()
+    await openFromAccounts(page, c.name)
     const put = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith(`/accounts/${c.id}`))
-    await page.getByTestId('account-active-switch').click()
+    await chooseAction(page, 'Make inactive')
     check(`(h) ${c.name}: the server refuses with 409`, (await put).status(), 409)
-    check(`(h) ${c.name}: the modal shows the reason`,
+    check(`(h) ${c.name}: the page shows the reason`,
       (await page.locator('[data-testid="account-action-error"]').textContent())?.trim(), 'Unlink the shared credit limit first')
     check(`(h) ${c.name}: it stays active`, (await get(owner.token, `/accounts/${c.id}`)).is_active, true)
-    await page.getByRole('button', { name: 'Close account actions modal' }).click()
+    await openAccounts(page)
   }
   noDialog('(h)', native)
   await ctx.close()
@@ -391,9 +394,8 @@ async function othersSeeNothing(browser) {
     await openAccounts(page)
     check(`(i) ${who}: no credit figures`, await page.locator('[data-testid="credit-available"], [data-testid="credit-used"]').count(), 0)
     check(`(i) ${who}: no "Uses ...'s limit" line and no group`, await page.locator('[data-testid^="account-shares-limit-"], [data-testid^="shared-limit-group-"]').count(), 0)
-    await accountRow(page, platinum.name).locator('[role="button"]').first().click()
-    await page.locator('[data-testid="view-account-transactions"]').waitFor()
-    check(`(i) ${who}: no Edit account button`, await page.getByRole('button', { name: 'Edit account' }).count(), 0)
+    await openFromAccounts(page, platinum.name)
+    check(`(i) ${who}: no account actions`, await page.locator('[data-testid="account-actions"]').count(), 0)
     check(`(i) ${who}: no link control`, await linkSelect(page).count(), 0)
     noDialog(`(i) ${who}`, native)
     await ctx.close()
