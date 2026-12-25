@@ -1052,6 +1052,58 @@ test.describe('Recurring sections', () => {
     await says('Others late', '', '')
   })
 
+  test('an entry due twice a month shows its own next day, not a stored date that is none of its days', async ({ page }) => {
+    const twice = { cadence: 'semi_monthly', semi_monthly_day_1: 1, semi_monthly_day_2: 15 } as const
+    const off = entry('Allowance', { ...twice, next_occurrence: day(-6) })
+    const over = entry('Old allowance', { ...twice, next_occurrence: day(-6), end_mode: 'on_date', end_date: day(-2) })
+    await open(page, [entry('Tomorrow', { next_occurrence: day(1) }), off, over])
+    // As the server has it: only a day of the entry's can be asked for.
+    const asked: string[] = []
+    const moved: string[] = []
+    await page.route(/\/api\/v1\/budget-entries\/\d+\/occurrences(\/.*)?(\?.*)?$/, (route) => {
+      const url = new URL(route.request().url())
+      if (route.request().method() === 'PUT') {
+        moved.push(url.pathname.split('/').at(-2) ?? '')
+        return route.fulfill(json({}))
+      }
+      const include = url.searchParams.get('include') ?? ''
+      asked.push(include)
+      if (include !== '2026-03-15') return route.fulfill(json({ detail: 'not a scheduled day' }, 422))
+      const listed = [include, '2026-04-01'].map((occurrence_date, at) => ({ occurrence_date, effective_date: occurrence_date, due: false, linked: null, skipped_before: at, omitted_before: 0 }))
+      const body: EntryOccurrences = { entry_id: off.id, today: '2026-03-12', capped: false, kind: 'cash', due_unposted: 0, oldest_due: null, latest_due: null, oldest_unrecorded: include, omitted: 0, occurrences: listed }
+      return route.fulfill(json(body))
+    })
+
+    expect(await titles(page, 'bills')).toEqual(['Tomorrow', 'Allowance', 'Old allowance'])
+    const row = rowOf(page, 'Allowance')
+    await expect(row.getByTestId('due-date')).toHaveText('Mar 15')
+    await expect(row.getByText('Overdue', { exact: true })).toHaveCount(0)
+    if (!onPhone(page)) await expect(row.getByTestId('due-when')).toHaveText('In 3 days')
+    const details = await openDetails(row)
+    await expect(details.locator('[data-fact="Due"]')).toContainText('Mar 15th, 2026')
+    await expect(details).not.toContainText('Mar 6')
+    await page.keyboard.press('Escape')
+
+    await chooseFromRow(row, 'Change date')
+    await expect(page.getByTestId('force-date-input')).toHaveValue('2026-03-15')
+    expect(new Set(asked)).toEqual(new Set(['2026-03-15']))
+    await page.getByTestId('force-date-input').fill('2026-03-17')
+    await page.getByTestId('force-date-save').click()
+    await expect.poll(() => moved).toEqual(['2026-03-15'])
+    await expect(page.getByTestId('force-date-dialog')).toHaveCount(0)
+
+    // Its last day has gone by: no date, and nothing that needs one.
+    const ended = rowOf(page, 'Old allowance')
+    await expect(ended.getByTestId('due-date')).toHaveCount(0)
+    await expect(ended.getByTestId('ended-badge')).toHaveText('No date left')
+    await expect(ended.getByText('Overdue', { exact: true })).toHaveCount(0)
+    await expect(ended.locator('[data-due-main]')).toHaveCount(0)
+    const endedDetails = await openDetails(ended)
+    await expect(endedDetails.locator('[data-fact="Due"]')).toHaveCount(0)
+    await expect(endedDetails.getByRole('button', { name: 'Change date' })).toHaveCount(0)
+    await expect(endedDetails.getByRole('button', { name: 'Edit' })).toBeVisible()
+  })
+
   test('says No match when nothing fits, and Clear filters clears the search, status and account, not the tag', async ({ page }) => {
     await open(page, [
       entry('Alpha active', { next_occurrence: day(10), amount: 900, tags: [TRIP_TAG] }),
