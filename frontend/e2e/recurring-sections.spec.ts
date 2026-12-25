@@ -256,6 +256,29 @@ test('due list', async ({ page }) => {
   }
 })
 
+// Forecast's "Add your pay or a bill" asks Plans for the form (STU-991), and the due list now comes first here.
+test('the notice about a form that waits for the accounts is over the due list', async ({ page }) => {
+  await mockHousehold(page, household)
+  await addRoutes(page, householdWishlistRoutes())
+  let failing = false
+  await page.route(/\/api\/v1\/accounts\/\?/, (route) => (failing ? route.fulfill({ status: 500, json: { detail: 'boom' } }) : route.fallback()))
+  await page.goto('/settings')
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  failing = true
+  await page.evaluate(() => window.history.pushState({ addRecurring: true }, '', '/allocations'))
+  const notice = page.getByTestId('recurring-accounts-failed')
+  await expect(notice.getByRole('alert')).toHaveText("Couldn't load your accounts")
+  await expect(page.getByTestId('due-section')).toBeVisible()
+  const [said, list] = await Promise.all([notice.boundingBox(), page.getByTestId('due-section').boundingBox()])
+  if (!said || !list) throw new Error('nothing drawn')
+  expect(said.y + said.height).toBeLessThanOrEqual(list.y)
+  failing = false
+  await notice.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Add recurring entry' })).toBeVisible()
+  await expect(notice).toHaveCount(0)
+})
+
 test.describe('Recurring sections', () => {
   test('loads more than 200 entries across API pages while Recurring is open', async ({ page }) => {
     // Display order (next date) runs against id order, so only a cursor on the id returns every entry once.
