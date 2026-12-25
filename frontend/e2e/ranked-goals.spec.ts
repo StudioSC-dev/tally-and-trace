@@ -510,7 +510,10 @@ test.describe('moving a goal (STU-993)', () => {
     await upOf(page, JAPAN.name).click()
     await expect(said(page)).toHaveText(`${JAPAN.name} is now 1 of 5`)
     await expect(downOf(page, JAPAN.name)).toBeFocused()
-    expect(fake.puts).toHaveLength(2)
+    await expect.poll(() => fake.puts).toEqual([
+      { ids: [EMERGENCY.id, JAPAN.id, LAPTOP.id, CAR.id, GIFTS.id] },
+      { ids: [JAPAN.id, EMERGENCY.id, LAPTOP.id, CAR.id, GIFTS.id] },
+    ])
   })
 
   test('a refused order goes back, and the button keeps the focus', async ({ page }) => {
