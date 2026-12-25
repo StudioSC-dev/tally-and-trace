@@ -22,6 +22,7 @@ import {
   occurrenceForAmount,
   PENDING_AMOUNT_HINT,
   markPaidWireDate,
+  movedOccurrence,
   accountPickerGroups,
   omittedRuns,
   payFromRequestFields,
@@ -273,6 +274,8 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   // there is what is paid, whatever amount is picked after it.
   const [askWhich, setAskWhich] = useState(false)
   const [choseOccurrence, setChoseOccurrence] = useState(false)
+  // The refused occurrence is no longer listed and can't be told from the next one: `askWhich`, over the whole list.
+  const [gone, setGone] = useState(false)
   // The server had it recorded already, so it recorded nothing.
   const [alreadyPaid, setAlreadyPaid] = useState(false)
 
@@ -433,10 +436,16 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     if (restored || !restore || !restoreReady) return
     const currencies = new Map<number, CurrencyCode>(payAccounts.map((a) => [a.id, a.currency]))
     if (source) currencies.set(source.id, source.currency)
-    // What is owed changed, and with it the day the occurrence is on: what was typed goes to the one the form opens on.
-    const moved = changed !== null && !occurrences.some((o) => o.occurrence_date === restore.draft.occurrenceDate)
+    // What is owed changed and the occurrence is not listed: what was typed goes with it to its new day. When it can't be
+    // told to have moved, someone may have paid it, so what was typed waits for the person to say which they are paying.
+    const refusedDay = restore.draft.occurrenceDate
+    const unlisted = changed !== null && refusedDay !== null && !occurrences.some((o) => o.occurrence_date === refusedDay)
+    const moved = unlisted ? movedOccurrence(changed, occurrences, refusedDay) : null
+    const asks = unlisted && moved === null && occurrences.length > 0
+    // Until then the form stands on one that can still take the account picked.
+    const standIn = moved ?? occurrences.find((o) => o.linked === null) ?? occurrences[0]
     const result = restoreMarkPaidDraft({
-      draft: moved ? { ...restore.draft, occurrenceDate: occurrences[0]?.occurrence_date ?? null } : restore.draft,
+      draft: unlisted ? { ...restore.draft, occurrenceDate: standIn?.occurrence_date ?? null } : restore.draft,
       occurrences,
       offeredAccountIds: payAccounts.map((a) => a.id),
       entryAccountId: sourceId,
@@ -450,6 +459,8 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     setMakeEntryInput(result.makeEntryAccount)
     // No occurrence of the draft survived: the normal default occurrence applies.
     if (result.occurrenceDate === null) setRequested(null)
+    setAskWhich(asks)
+    setGone(asks)
     setRestored(true)
   }, [restored, restore, changed, restoreReady, payAccounts, occurrences, source, sourceId, chargedCurrency])
 
@@ -609,13 +620,14 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                   setSelectedInput(e.target.value)
                   setChoseOccurrence(true)
                   setAskWhich(false)
+                  setGone(false)
                   // A linked occurrence hides Pay from: the pick and the checkbox are dropped, not just unsent.
                   if (occurrences.find((o) => o.occurrence_date === e.target.value)?.linked !== null) {
                     setPickInput(null)
                     setMakeEntryInput(false)
                   }
-                  // The answer to whose the picked amount is: what was typed is for that one.
-                  if (askWhich && isOnDate(e.target.value)) {
+                  // The answer to which one is being paid: what was typed is for that one.
+                  if (gone || (askWhich && isOnDate(e.target.value))) {
                     setError(null)
                     return
                   }
@@ -626,7 +638,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                   setPickedOwed(null)
                   setError(null)
                 }}
-                disabled={listing.capped && occurrences.length === 1}
+                disabled={listing.capped && occurrences.length === 1 && !askWhich}
                 className="select-field focus-ring"
                 data-testid="mark-paid-occurrence"
               >
@@ -643,9 +655,9 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                   ),
                 )}
               </select>
-              {askWhich && shownOccurrence && (
+              {askWhich && (gone || shownOccurrence) && (
                 <p className="mt-1 text-sm text-ink" role="status" data-testid="mark-paid-which">
-                  More than one payment is due {shortDay(shownOccurrence.dueDate, today)}. Choose the one you are paying.
+                  {gone || !shownOccurrence ? 'The payment you were making is no longer listed' : `More than one payment is due ${shortDay(shownOccurrence.dueDate, today)}`}. Choose the one you are paying.
                 </p>
               )}
               {listing.capped && (
@@ -658,7 +670,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                   A pending transaction stands for this occurrence; it will be posted.
                 </p>
               )}
-              {selected?.linked === 'posted' && (
+              {selected?.linked === 'posted' && !gone && (
                 <p className="mt-1 text-xs text-muted" data-testid="mark-paid-linked">
                   This occurrence is already recorded{onlyAdvances ? '; marking it paid moves the schedule on' : ''}.
                 </p>
@@ -668,7 +680,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                   {confirmLine(confirmed, detailed.currency, today)}
                 </p>
               )}
-              {ambiguous && (
+              {ambiguous && !gone && (
                 <p className="mt-1 text-xs text-warn" role="alert" data-testid="mark-paid-linked">
                   More than one transaction is linked to this occurrence. Resolve them on the{' '}
                   <Link to="/transactions" className="underline underline-offset-2 focus-ring">Activity page</Link>.
@@ -677,7 +689,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
             </div>
           )}
 
-          {selected && detailed && owedAmounts.length > 1 && (
+          {selected && detailed && owedAmounts.length > 1 && !gone && (
             <OwedAmountPick
               amounts={owedAmounts}
               value={pickedOwed}
@@ -692,7 +704,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
             />
           )}
 
-          {skipped && (
+          {skipped && !gone && (
             <p className="text-sm text-warn" data-testid="mark-paid-skipped">{skipped}. They stay unrecorded.</p>
           )}
 
@@ -758,7 +770,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                 className="input-field focus-ring"
                 data-testid="mark-paid-date"
               />
-              {cycleWarning && (
+              {cycleWarning && !gone && (
                 <p className="mt-1 text-xs text-warn" data-testid="mark-paid-cycle-warning">{cycleWarning}</p>
               )}
             </div>

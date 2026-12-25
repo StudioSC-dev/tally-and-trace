@@ -43,6 +43,8 @@ export interface Day {
 export interface Entry {
   entry: FullBudgetEntry
   days: Day[]
+  /** An installment: only its oldest month is listed. */
+  capped?: boolean
 }
 
 /** What a card or a loan owes, and the marker its rows carry; null when it has no row on the due list. */
@@ -256,14 +258,14 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
   const occurrences = (e: Entry): EntryOccurrences => ({
     entry_id: e.entry.id,
     today: TODAY,
-    capped: false,
+    capped: e.capped === true,
     kind: e.entry.kind ?? null,
     due_unposted: 0,
     oldest_due: null,
     latest_due: null,
     oldest_unrecorded: unpaid(e)[0]?.day ?? null,
     omitted: 0,
-    occurrences: (e.entry.is_active ? e.days : []).map((d): EntryOccurrence => ({
+    occurrences: (e.capped ? unpaid(e).slice(0, 1) : e.entry.is_active ? e.days : []).map((d): EntryOccurrence => ({
       occurrence_date: d.day,
       effective_date: dueOf(d),
       due: dueOf(d) <= TODAY,
