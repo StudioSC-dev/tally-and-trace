@@ -2483,6 +2483,7 @@ for (const [what, open, submit, first, last] of [
     await expect(toastState(page)).toHaveText(first)
     answer()
     await expect(toastState(page)).toHaveText(last)
-    expect(await answered(page), 'a delete does not pulse').toEqual(what === 'Delete' ? ['toast 320ms'] : ['toast 320ms', 'check 480ms'])
+    // STU-993: a payment from the due list pulses on its row's button, and not again on the toast.
+    expect(await answered(page), 'a delete does not pulse').toEqual(what === 'Delete' ? ['toast 320ms'] : ['toast 320ms', due ? 'button 480ms' : 'check 480ms'])
   })
 }
