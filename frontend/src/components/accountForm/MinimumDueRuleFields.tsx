@@ -98,7 +98,7 @@ export function MinimumDueRuleFields({
       )}
 
       {rule && isBdo && (
-        <label className="flex items-start gap-2 text-sm text-body">
+        <label className="tap-target flex items-start gap-2 text-sm text-body">
           <input
             type="checkbox"
             checked={newPurchasesExcluded}

@@ -363,7 +363,7 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
             
             {formData.account_type !== 'credit' && formData.account_type !== 'loan' && (
               <div>
-                <label className="inline-flex items-center gap-2 text-sm text-body cursor-pointer">
+                <label className="tap-target inline-flex items-center gap-2 text-sm text-body cursor-pointer">
                   <input
                     type="checkbox"
                     className="border-line text-ink"
