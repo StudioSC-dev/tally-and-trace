@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
-import { useSelector } from 'react-redux'
 import {
   KIND_LABELS,
   KIND_ORDER,
@@ -19,7 +18,6 @@ import {
 } from '@tally-trace/shared'
 import type { Account, BudgetEntry, CardCredit, KindGroup, KindGroupKey, PickerGroup, RecurringSortKey, RecurringStatusFilter } from '@tally-trace/shared'
 import type { AllocationsSearch } from '../../addresses/allocations'
-import type { RootState } from '../../store'
 import { AccountSelect } from '../AccountSelect'
 import { KindCreditLines } from '../AllocationsCredit'
 import type { KindCreditState } from '../AllocationsCredit'
@@ -29,8 +27,6 @@ import { Pager } from '../Pager'
 import { FAILED_NOTE, PanelMessage } from '../PanelMessage'
 import { TagFilter } from '../TagFilter'
 import { DueRow } from '../due/DueRow'
-import type { DueItem } from '../due/dueItem'
-import { paysItem } from '../due/dueSaves'
 import { useDueActions } from '../due/useDueActions'
 import type { DueEntryActions } from '../due/useDueActions'
 import { FIRST_PAGES, onlyDeletes, recurringItem } from './recurringItem'
@@ -112,7 +108,6 @@ export function RecurringList({ place, setPlace, entries, failed, onRetry, choic
     return groups === prev.groups ? prev : { ...prev, groups }
   }), [setPlace])
   const [retrying, setRetrying] = useState(false)
-  const outbox = useSelector((state: RootState) => state.outbox.entries)
 
   const patchGroup = useCallback(
     (key: KindGroupKey, patch: Partial<GroupState>) => setGroupStates((prev) => ({ ...prev, [key]: { ...(prev[key] ?? FIRST_PAGES), ...patch } })),
@@ -177,11 +172,10 @@ export function RecurringList({ place, setPlace, entries, failed, onRetry, choic
     })
   }, [groups, setGroupStates])
 
-  const paying = (item: DueItem): boolean => outbox.some((entry) => paysItem(entry, item))
   const actions = useDueActions({
     waits: () => false,
-    // One that the due list above is paying for the same entry.
-    stateOf: (item) => (paying(item) ? { phase: 'saving' } : { phase: 'ready' }),
+    // What the due list above is paying for the same entry is said there, not here.
+    stateOf: () => ({ phase: 'ready' }),
     entryDueOf: () => undefined,
     paysInForm: true,
     cardDueOf: () => ({ marker: null }),

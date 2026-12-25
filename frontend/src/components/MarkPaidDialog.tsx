@@ -898,10 +898,12 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
               key={a}
               variant={index === 0 ? 'primary' : 'secondary'}
               onClick={() => void handleSubmit(a)}
-              disabled={!canSubmit}
+              disabled={!canSubmit && !(submitting && submittingAction === a)}
+              pending={submitting && submittingAction === a}
+              pendingLabel="Posting…"
               data-testid={a === 'charged' ? 'mark-paid-charged' : 'mark-paid-submit'}
             >
-              {submitting && submittingAction === a ? 'Posting…' : RECURRING_ACTION_LABELS[a]}
+              {RECURRING_ACTION_LABELS[a]}
             </Button>
           ))}
           {showPostAll && dueRange && !changed && !gone && (

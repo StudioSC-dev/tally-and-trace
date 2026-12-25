@@ -110,7 +110,8 @@ export function useDueActions(host: DueHost): DueActions {
     setPay({ cardId: draft.cardId, restore: { draft, error, changed: readDueChanged(editEntry.error?.raw) }, of: editEntry.clientId })
   }, [paysInForm, editEntry, dispatch])
 
-  const paying = (item: DueItem) => stateOf(item).phase !== 'ready' || entries.some((entry) => paysItem(entry, item))
+  // A form that reads what is owed as it opens can open beside a payment that is on its way.
+  const paying = (item: DueItem) => stateOf(item).phase !== 'ready' || (!paysInForm && entries.some((entry) => paysItem(entry, item)))
   const offOf = (item: DueItem, action?: DueAction): boolean => {
     if (action?.does === 'review') return action.waits && waits(item)
     if (action?.does === 'post_due') return postDue.busy || waits(item)

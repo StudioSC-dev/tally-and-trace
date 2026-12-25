@@ -87,9 +87,7 @@ export function RecurringTab({
   const { isAuthenticated, isLoading: authLoading, user } = useAuth()
   // The tab stays mounted under the others, so the list keeps its sort and pages.
   const [place, setPlace] = useState(FIRST_PLACE)
-  const [turningOffId, setTurningOffId] = useState<number | null>(null)
-  // The entries whose Archive or Unarchive is in flight; each finishes on its own.
-  const [archivingIds, setArchivingIds] = useState<ReadonlySet<number>>(() => new Set())
+  const [busyEntries, setBusyEntries] = useState<ReadonlyMap<number, 'auto-post' | 'archive'>>(() => new Map())
   const [triggerBudgetEntries] = useLazyGetBudgetEntriesQuery()
   const [setAutoPost] = useSetInstallmentAutoPostMutation()
   const [archiveEntry] = useArchiveBudgetEntryMutation()
@@ -223,40 +221,41 @@ export function RecurringTab({
     [deleteRecurringEntry, handleBudgetEntryDeleted]
   )
 
-  // Turn a reviewed installment's auto-post off (it stays reviewed); a failure has no dialog, so it is toasted.
-  const handleTurnOffAutoPost = useCallback(
-    async (entry: BudgetEntry) => {
-      setTurningOffId(entry.id)
-      try {
-        await setAutoPost({ id: entry.id, data: { enabled: false } }).unwrap()
-        await loadBudgetEntriesRef.current()
-      } catch (error) {
-        showToast(apiErrorMessage(error))
-      } finally {
-        setTurningOffId(null)
-      }
+  // What is under way for an entry. The ref turns away a second press before anything has been drawn: it waits for the
+  // first one's work. A failure has no dialog, so it is toasted and the row stays as it was.
+  const underWay = useRef(new Map<number, { what: 'auto-post' | 'archive'; work: Promise<void> }>())
+  const working = useCallback(
+    (entry: BudgetEntry, what: 'auto-post' | 'archive', send: () => Promise<unknown>, failed: string): Promise<void> => {
+      const first = underWay.current.get(entry.id)
+      if (first) return first.work
+      const show = () => setBusyEntries(new Map([...underWay.current].map(([id, busy]) => [id, busy.what])))
+      const work = (async () => {
+        try {
+          await send()
+          await loadBudgetEntriesRef.current()
+        } catch (error) {
+          showToast(apiErrorMessage(error) || failed)
+        } finally {
+          underWay.current.delete(entry.id)
+          show()
+        }
+      })()
+      underWay.current.set(entry.id, { what, work })
+      show()
+      return work
     },
-    [setAutoPost, loadBudgetEntriesRef, showToast]
+    [loadBudgetEntriesRef, showToast]
   )
-
-  // Archive or unarchive a finished installment; on a failure the row stays where it was and the error is toasted.
+  // Turn a reviewed installment's auto-post off (it stays reviewed).
+  const handleTurnOffAutoPost = useCallback(
+    (entry: BudgetEntry) => working(entry, 'auto-post', () => setAutoPost({ id: entry.id, data: { enabled: false } }).unwrap(), 'Could not turn off auto-post.'),
+    [working, setAutoPost]
+  )
+  // Archive or unarchive a finished installment.
   const handleArchive = useCallback(
-    async (entry: BudgetEntry, archive: boolean) => {
-      setArchivingIds((prev) => new Set(prev).add(entry.id))
-      try {
-        await (archive ? archiveEntry(entry.id) : unarchiveEntry(entry.id)).unwrap()
-        await loadBudgetEntriesRef.current()
-      } catch (error) {
-        showToast(apiErrorMessage(error) || (archive ? 'Could not archive this entry.' : 'Could not unarchive this entry.'))
-      } finally {
-        setArchivingIds((prev) => {
-          const next = new Set(prev)
-          next.delete(entry.id)
-          return next
-        })
-      }
-    },
-    [archiveEntry, unarchiveEntry, loadBudgetEntriesRef, showToast]
+    (entry: BudgetEntry, archive: boolean) =>
+      working(entry, 'archive', () => (archive ? archiveEntry(entry.id) : unarchiveEntry(entry.id)).unwrap(), archive ? 'Could not archive this entry.' : 'Could not unarchive this entry.'),
+    [working, archiveEntry, unarchiveEntry]
   )
 
   const handleBudgetEntrySaved = useCallback(async () => {
@@ -279,7 +278,7 @@ export function RecurringTab({
     edit: openRecurringModal,
     turnOffAutoPost: handleTurnOffAutoPost,
     archive: handleArchive,
-    busy: (entry) => (turningOffId === entry.id ? 'auto-post' : archivingIds.has(entry.id) ? 'archive' : null),
+    busy: (entry) => busyEntries.get(entry.id) ?? null,
   }
 
   return (

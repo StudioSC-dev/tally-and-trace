@@ -10,8 +10,9 @@ import { accountTrigger, chooseAccount, openAccountList } from './support/accoun
 import { dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlist, householdWishlistRoutes, housingLoan, limitedRecurring, mockHousehold, rankedGoals, savedAllocation, withDueRows, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
-import { contrast } from './support/contrast'
+import { colouredTexts, contrast, fadedOver } from './support/contrast'
 import { chooseFromRow, dueCount, expandDue, filterDue, onPhone, openDetails } from './support/transactions'
+import { purchase } from './support/wishlist'
 
 test.use({ locale: 'en-US' })
 
@@ -212,37 +213,6 @@ const groupsShown = (page: Page): Promise<{ group: string; count: string; rows: 
 const DIALOG = '.fixed.inset-0.overflow-y-auto, [role="dialog"], [role="alertdialog"]'
 const top = (page: Page): Locator => page.locator(DIALOG).last()
 const tab = (page: Page, label: string): Locator => page.getByRole('button', { name: label, exact: true })
-
-/** What makes `row` see-through: its own parts and everything it lies in, but for an icon's own strokes. */
-const fadedOver = (row: Locator): Promise<string[]> =>
-  row.evaluate((el) => {
-    const around: Element[] = []
-    for (let up: Element | null = el; up; up = up.parentElement) around.push(up)
-    return [...around, ...el.querySelectorAll('*:not(svg *)')].filter((e) => getComputedStyle(e).opacity !== '1').map((e) => `${e.tagName} ${e.className}`)
-  })
-/** Each text of `row` that is drawn, with its colour and the one behind it, both as `rgb()`. */
-const colouredTexts = (row: Locator): Promise<{ text: string; colour: string; behind: string }[]> =>
-  row.evaluate((el) => {
-    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
-    // Fills are laid on each other as the page does, from the furthest one that lets nothing through.
-    const paint = (colours: string[]): string => {
-      ctx.clearRect(0, 0, 1, 1)
-      for (const colour of colours) {
-        ctx.fillStyle = colour
-        ctx.fillRect(0, 0, 1, 1)
-      }
-      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
-      return `rgb(${r}, ${g}, ${b})`
-    }
-    return [...el.querySelectorAll('*')]
-      .filter((e) => e.checkVisibility({ checkVisibilityCSS: true }) && [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()))
-      .map((e) => {
-        const fills: string[] = []
-        for (let up: Element | null = e; up; up = up.parentElement) fills.unshift(getComputedStyle(up).backgroundColor)
-        const behind = paint(fills)
-        return { text: (e.textContent ?? '').trim(), colour: paint([behind, getComputedStyle(e).color]), behind }
-      })
-  })
 
 /** A gate a hook can wait on until the test opens it. */
 function gate(): { wait: Promise<void>; open: () => void } {
@@ -607,9 +577,9 @@ test.describe('Recurring sections', () => {
     await expect(count(page, 'bills')).toHaveText('3')
     expect(fake.gets).toHaveLength(1)
     await tab(page, 'Wishlist').click()
-    await expect(page.getByRole('button', { name: 'Mark as purchased' }).first()).toBeVisible()
+    await expect(purchase(page).first()).toBeVisible()
     await settle(page)
-    await page.getByRole('button', { name: 'Mark as purchased' }).first().click()
+    await purchase(page).first().click()
     await settle(page)
     expect(fake.gets, 'a purchase invalidates budget entries but Recurring is closed').toHaveLength(1)
   })
@@ -902,6 +872,49 @@ test.describe('Recurring sections', () => {
     })
   }
 
+  test('turning auto-post off says that it is working, and sends once', async ({ page }) => {
+    const laptop = entry('Laptop, 12 months', { kind: 'installment', account_id: CARD, end_mode: 'after_occurrences', max_occurrences: 5, occurrences_paid: 7, next_occurrence: day(30), auto_post_enabled: true, installment_reviewed: true })
+    const { entries } = await open(page, [laptop])
+    let sent = 0
+    let answer = gate()
+    let refuse = true
+    await page.route(`**/api/v1/budget-entries/${laptop.id}/auto-post`, async (route) => {
+      sent += 1
+      expect(route.request().postDataJSON()).toEqual({ enabled: false })
+      await answer.wait
+      if (refuse) return route.fulfill({ status: 409, json: { detail: 'Refused by the test' } })
+      entries[0] = { ...laptop, auto_post_enabled: false }
+      return route.fulfill({ json: { entry_id: laptop.id, auto_post_enabled: false } })
+    })
+    const row = rowOf(page, 'Laptop, 12 months')
+    const button = page.getByTestId('due-details-auto-post-off')
+    await expect(row.getByTestId('installment-auto-post-state')).toHaveText('Auto-post on')
+
+    await openDetails(row)
+    await expect(button).toHaveText('Turn off auto-post', { useInnerText: true })
+    // Twice in the same instant, before anything is drawn, and again once it is.
+    await button.evaluate((el: HTMLButtonElement) => {
+      el.click()
+      el.click()
+    })
+    await expect(button).toHaveText('Saving…', { useInnerText: true })
+    await button.click({ force: true })
+    await button.press('Enter')
+    expect(sent).toBe(1)
+    answer.open()
+    await expect(page.getByTestId('toast-message')).toHaveText('Refused by the test')
+    await expect(row.getByTestId('installment-auto-post-state')).toHaveText('Auto-post on')
+
+    refuse = false
+    answer = gate()
+    answer.open()
+    await openDetails(row)
+    await button.click()
+    await expect(row.getByTestId('installment-auto-post-state')).toHaveText('Auto-post off')
+    await expect(page.getByTestId('due-details')).toHaveCount(0)
+    expect(sent).toBe(2)
+  })
+
   test('says when an entry is due only for full active entries', async ({ page }) => {
     const rows = [
       entry('Late', { next_occurrence: day(-1) }),
@@ -1103,14 +1116,14 @@ test.describe('Recurring sections', () => {
     // The purchase refreshes the wishlist list and its plan; both answers are awaited before the checks that follow.
     const refreshedList = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/wishlist/')
     const refreshedPlan = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/v1/wishlist/plan')
-    await page.getByTestId('wishlist-item-801').getByRole('button', { name: 'Mark as purchased' }).click()
+    await purchase(page.getByTestId('wishlist-item-801')).click()
     await expect.poll(() => purchases.length, { message: 'one PUT for the purchase' }).toBe(1)
     expect(purchases[0], 'the purchase sends only the flag').toEqual({ is_purchased: true })
     await expect(page.getByTestId('wishlist-item-801')).toHaveCount(0)
     await Promise.all([refreshedList, refreshedPlan])
     await page.getByLabel('Show purchased').check()
-    await expect(page.getByTestId('wishlist-item-801')).toContainText('Bought')
-    await expect(page.getByTestId('wishlist-item-801').getByRole('button', { name: 'Mark as not purchased' })).toBeVisible()
+    await expect(page.getByTestId('wishlist-item-801')).toContainText('Purchased')
+    await expect(page.getByTestId('wishlist-item-801').getByRole('button', { name: 'Not purchased' })).toBeVisible()
     await settle(page)
     expect(writes, 'one write per tab and nothing else').toEqual(['POST /allocations/', 'POST /allocations/', 'PUT /wishlist/801'])
     expect(entryCalls, 'a purchase and the refresh it causes ask for no budget entries').toEqual([])
