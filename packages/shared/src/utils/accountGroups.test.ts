@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { AccountRole } from '../types/access'
 import type { Account, AccountType } from '../types/api'
-import { accountSection, ACCOUNT_TYPE_GROUP, groupAccounts } from './accountGroups'
+import { accountListGroups, accountSection, ACCOUNT_TYPE_GROUP, groupAccounts } from './accountGroups'
 
 type Row = Pick<Account, 'my_role' | 'is_shared' | 'account_type'> & { name: string }
 
@@ -79,5 +79,36 @@ describe('groupAccounts', () => {
     expect(result[0]?.section).toBe('shared')
     expect(result[0]?.groups).toHaveLength(1)
     expect(result[0]?.groups[0]?.group).toBe('loan')
+  })
+})
+
+describe('accountListGroups', () => {
+  it('returns [] for no accounts', () => {
+    expect(accountListGroups([])).toEqual([])
+  })
+
+  it('orders the groups, and the types inside each, for shuffled input', () => {
+    const result = accountListGroups([
+      row('cash-s', 'cash', 'viewer'),
+      row('loan-i', 'loan'),
+      row('cash-i', 'cash'),
+      row('savings-i', 'savings'),
+      row('wallet-i', 'e_wallet'),
+      row('card-s', 'credit', 'owner', true),
+      row('checking-i', 'checking'),
+      row('loan-s', 'loan', 'tag_viewer'),
+      row('card-i', 'credit'),
+      row('checking-s', 'checking', 'editor'),
+    ])
+    expect(result.map((g) => [g.group, g.label, g.accounts.map((a) => a.name)])).toEqual([
+      ['bank', 'Bank accounts', ['savings-i', 'checking-i']],
+      ['owed', 'Cards and loans', ['card-i', 'loan-i']],
+      ['cash', 'Wallets and cash', ['wallet-i', 'cash-i']],
+      ['shared', 'Shared', ['checking-s', 'card-s', 'cash-s', 'loan-s']],
+    ])
+  })
+
+  it('leaves out empty groups', () => {
+    expect(accountListGroups([row('only', 'loan')]).map((g) => g.group)).toEqual(['owed'])
   })
 })
