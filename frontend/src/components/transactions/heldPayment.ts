@@ -4,7 +4,7 @@ import type { DueChanged, Transaction } from '@tally-trace/shared'
 import type { AppDispatch } from '../../store'
 import { accountingApi } from '../../store/api'
 import type { HeldPaymentDraft } from '../../store/outboxForms'
-import { apiErrorMessage } from '../../utils/apiError'
+import { apiErrorMessage, apiErrorStatus } from '../../utils/apiError'
 import { readLatestToOpen } from '../../utils/latestRead'
 
 /** Why a held payment's dialog is open again: Edit, or Load the latest, in its message. */
@@ -51,6 +51,8 @@ export async function readHeldPayment(
     const list = await dispatch(
       accountingApi.endpoints.getDashboardDue.initiate(page === 1 ? undefined : { unposted_page: page }, { subscribe: false, forceRefetch: true }),
     )
+    // An older API has no such list, and no markers.
+    if (!checked && list.isError && apiErrorStatus(list.error) === 404) break
     // A failed read still holds the list from before.
     if (list.isError || !list.data) return { error: apiErrorMessage(list.error) || "Couldn't load what is due." }
     marker = heldDueMarker(list.data, id)
