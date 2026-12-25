@@ -528,6 +528,36 @@ test('part payment: the marker follows installments posted from the form', async
   expect(server.recorded).toEqual([{ what: CARD_NAME, amount: 5000 }])
 })
 
+for (const [what, runPosts, says] of [
+  ['nothing', 'nothing', 'Posted 0'],
+  ["another card's installment", 'another', 'Posted 1'],
+] as const) {
+  test(`part payment: someone else's, when the form's run posts ${what}`, async ({ page }) => {
+    const debt = statement({ postable: 800, runPosts })
+    const server = await payServer(page, { entries: [], held: [], debts: [debt] })
+    await openDue(page)
+    await openPay(page)
+    await page.getByTestId('card-pay-amount').fill('1200')
+    debt.items = [{ due_date: '2026-03-13', amount: 3000 }]
+    debt.marker = 'card-2'
+    await page.getByTestId('card-pay-unposted-post').click()
+    await expect(page.getByTestId('card-pay-unposted-result')).toContainText(says)
+    await expect(page.getByTestId('card-pay-submit')).toBeEnabled()
+    await page.getByTestId('card-pay-submit').click()
+    await expect(failed(page)).toContainText(DUE_CHANGED)
+    expect(bodies(server).at(-1), 'the marker is the one the form opened with').toMatchObject({ amount: 1200, due_marker: 'card-1' })
+    expect(server.recorded).toEqual([])
+
+    await editFailed(page)
+    await expectOwed(page, ['Mar 13 ₱3,000.00'], '₱3,000.00')
+    await expect(page.getByTestId('card-pay-amount')).toHaveValue('1200')
+    await page.getByTestId('card-pay-submit').click()
+    await expect(saveToast(page)).toContainText('Saved')
+    expect(bodies(server).at(-1)).toMatchObject({ amount: 1200, due_marker: 'card-2' })
+    expect(server.recorded).toEqual([{ what: CARD_NAME, amount: 1200 }])
+  })
+}
+
 // ─── AC6 ────────────────────────────────────────────────────────────────────────────────────────
 
 /** The refusal's list: each date and amount, and the total. */

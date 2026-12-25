@@ -123,7 +123,8 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
 
   const pickDue = useCallback((data: DashboardDue): CardDue => ({ marker: cardDueMarker(data, cardId) }), [cardId])
   const { due: openedDue, error: dueError, retry: rereadDue, retrying: rereadingDue } = useDueAtOpen({ given: restore ? 'read' : givenDue, afresh: restore !== undefined, pick: pickDue, none: NO_DUE_ROW })
-  // Posting installment months from this form changes what is owed, which the form then shows: the marker follows it.
+  // Posting this card's installment months from this form changes what is owed, which the form then shows: the marker
+  // follows it. A run that posts none of them leaves the opening one, so a change by someone else is still refused.
   const [postedDue, setPostedDue] = useState<CardDue | null>(null)
   const due = postedDue ?? openedDue
   const [rereading, setRereading] = useState(false)
@@ -183,23 +184,25 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
   const postNow = async () => {
     setPosted(null)
     setError(null)
+    let count: number
     try {
       // Its invalidation refetches this card's credit, so Full and the note follow.
-      const result = await postDue().unwrap()
-      setPosted(result.posted)
+      count = (await postDue().unwrap()).posted
+      setPosted(count)
     } catch (caught) {
       setError(apiErrorMessage(caught) || 'Could not post the installment months. Please try again.')
       return
     }
-    if (due?.marker == null) return
+    if (due?.marker == null || count === 0) return
     // The marker first and the figures after it, so the form never shows less than the marker stands for. An unread
     // list leaves the marker as it was: the server then refuses, and says what is owed.
     setRereading(true)
     try {
       const list = await dispatch(accountingApi.endpoints.getDashboardDue.initiate(undefined, { subscribe: false, forceRefetch: true }))
       const marker = list.data && !list.isError ? cardDueMarker(list.data, cardId) : null
-      if (marker !== null) setPostedDue({ marker })
-      await refetch()
+      const { data: now } = await refetch()
+      // The run covers every card: this one's months were posted only if fewer are left.
+      if (marker !== null && now && unpostedCounts(now).count < unposted.count) setPostedDue({ marker })
     } finally {
       setRereading(false)
     }

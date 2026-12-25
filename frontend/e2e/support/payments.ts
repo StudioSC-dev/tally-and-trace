@@ -56,6 +56,8 @@ export interface Debt {
   items: { due_date: string | null; amount: number }[]
   /** Installment months the card form can post, each adding this much. */
   postable?: number
+  /** What the run posts instead of them: nothing, or another card's. */
+  runPosts?: 'nothing' | 'another'
 }
 
 /** A payment the server wrote down. */
@@ -418,6 +420,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     if (kind === 'budget-entries') {
       if (id === 'post-due-installments') {
         const debt = own.debts.find((d) => d.postable)
+        if (debt?.runPosts) return { status: 200, json: { trigger: 'button', throttled: false, posted: debt.runPosts === 'another' ? 1 : 0, skipped: {}, entries: [] } }
         if (debt?.postable) {
           debt.items = debt.items.map((item, i) => (i === 0 ? { ...item, amount: cents(item.amount + (debt.postable ?? 0)) } : item))
           delete debt.postable
