@@ -27,9 +27,10 @@ const held = (settings: EstimateSettings): Held => {
 
 /**
  * `onDone` closes the window. It is told whether the server has something new, and the forecast is then read once more,
- * by whichever page shows it by then: this one may have been left while it saved.
+ * by whichever page shows it by then: this one may have been left while it saved. With `old` figures it is read again
+ * even when nothing was saved: the last read of it failed.
  */
-export function useUsualDraft(onDone: (changed: boolean) => void) {
+export function useUsualDraft(onDone: (changed: boolean) => void, old: boolean) {
   const query = useGetEstimateSettingsQuery()
   const [now, setNow] = useState<Held | null>(null)
   if (now === null && query.currentData) setNow(held(query.currentData))
@@ -47,8 +48,9 @@ export function useUsualDraft(onDone: (changed: boolean) => void) {
     }
   }, [])
   const finish = (): void => {
-    onDone(mayHaveNew.current)
-    if (mayHaveNew.current) readForecast()
+    const changed = mayHaveNew.current || old
+    onDone(changed)
+    if (changed) readForecast()
   }
   const [choosePurchase] = useChooseEstimateEntryMutation()
   const [leaveOutCategory] = useLeaveOutEstimateCategoryMutation()

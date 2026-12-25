@@ -150,8 +150,18 @@ export function ForecastPage() {
   const usual = usualIn.get(currency)
   const estimate = data?.estimate
   const spent = figuresIn(data, currency)?.spent
-  // The window keeps the figures it opened with.
-  const [adjusting, setAdjusting] = useState<UsualFigures | null>(null)
+  const usualNow = useMemo<UsualFigures | null>(
+    () => (data && spent && estimate ? { spent, estimate, account: data.account ? scopeName ?? 'your main account' : undefined, today: data.window_start } : null),
+    [data, spent, estimate, scopeName],
+  )
+  // When the window last saved, until the forecast read after it is in: the figures here are from before it. A read that
+  // was out by then ends first, and doesn't count.
+  const [savedAt, setSavedAt] = useState<number | null>(null)
+  const awaited = savedAt !== null && (query.isFetching || (query.startedTimeStamp ?? 0) < savedAt)
+  if (savedAt !== null && !awaited && error === undefined) setSavedAt(null)
+  // The window waits for them, and then keeps the figures it has. `old`: that read failed, so they are still from before.
+  const [adjusting, setAdjusting] = useState<{ figures: UsualFigures | null; old: boolean } | null>(null)
+  if (adjusting && !adjusting.figures && !awaited) setAdjusting(usualNow && { figures: usualNow, old: savedAt !== null && error !== undefined })
   // Every currency has the same days.
   const long = isLong(data?.by_currency[0]?.daily_balances?.length ?? 0)
   // Funding shortfalls in every currency, whichever one is selected.
@@ -337,7 +347,7 @@ export function ForecastPage() {
               usual={usual}
               onToggle={() => toggle(currency)}
               saving={saving}
-              onAdjust={() => spent && estimate && setAdjusting({ spent, estimate, account: data.account ? scopeName ?? 'your main account' : undefined, today: data.window_start })}
+              onAdjust={() => setAdjusting({ figures: null, old: false })}
             />
           </div>
 
@@ -364,9 +374,12 @@ export function ForecastPage() {
 
       {adjusting && (
         <UsualWindow
-          figures={adjusting}
+          {...adjusting}
           accounts={accounts}
-          onClose={() => setAdjusting(null)}
+          onClose={(changed) => {
+            setAdjusting(null)
+            if (changed) setSavedAt(Date.now())
+          }}
         />
       )}
     </div>

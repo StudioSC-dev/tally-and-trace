@@ -20,7 +20,7 @@ import { Switch } from '../Switch'
 import { categoryLines, monthWith, purchaseLists } from './usualDraft'
 import type { Purchase } from './usualDraft'
 
-/** What the window is about, as it was when it opened. */
+/** What the window is about. */
 export interface UsualFigures {
   spent: CurrencyEstimateFigures
   estimate: SpendingEstimate
@@ -129,23 +129,28 @@ const Shape = () => (
 )
 
 interface Props {
-  figures: UsualFigures
+  /** Null while the forecast is read again after a save. */
+  figures: UsualFigures | null
+  /** They are from before what was last saved, which couldn't be read. */
+  old: boolean
   /** The accounts whose names are known. */
   accounts: ReadonlyMap<number, Account>
-  /** `changed`: the server has something new, so the figures behind are old. */
+  /** `changed`: the figures behind are from before what the server has, and are read again. */
   onClose: (changed: boolean) => void
 }
 
-export function UsualWindow({ figures: { spent, estimate, account, today }, accounts, onClose }: Props) {
+export function UsualWindow({ figures, old, accounts, onClose }: Props) {
   const titleId = useId()
-  const form = useUsualDraft(onClose)
+  const form = useUsualDraft(onClose, old)
   const { settings, opened, draft, saving } = form
-  const { currency, status, months_used, one_off_share, left_out, notes } = spent
-  const whole = (amount: number): string => formatWhole(amount, currency)
+  const ready = figures !== null && draft !== null
 
   const body = () => {
     if (form.unread) return <LoadFailed message="Couldn't load your choices" onRetry={form.readAgain} retrying={form.reading} stays testId="usual-window-failed" />
-    if (!settings || !opened || !draft) return <Shape />
+    if (!figures || !settings || !opened || !draft) return <Shape />
+    const { spent, estimate, account, today } = figures
+    const { currency, status, months_used, one_off_share, left_out, notes } = spent
+    const whole = (amount: number): string => formatWhole(amount, currency)
     const lines = categoryLines(spent, settings)
     const { oneOffs, repeats, chosen } = purchaseLists(spent, settings, (id) => accounts.get(id)?.name)
     const lists = { today, before: opened.purchases, now: draft.purchases, onChoose: form.setPurchase }
@@ -158,7 +163,7 @@ export function UsualWindow({ figures: { spent, estimate, account, today }, acco
           <h3 className="text-sm text-muted">A month, about</h3>
           <p className="tnum text-3xl/9 font-semibold text-ink" data-testid="usual-total">{whole(monthWith(draft, lines, spent))}</p>
           {/* Its room is kept, so that what is pressed below stays put. */}
-          <p className="min-h-10 text-sm text-muted min-[22.5rem]:min-h-5" data-testid="usual-unsure">{form.unsure && 'The exact total shows after you press Use this.'}</p>
+          <p className="min-h-10 text-sm text-muted min-[22.5rem]:min-h-5" data-testid="usual-unsure">{(form.unsure || old) && 'The exact total shows after you press Use this.'}</p>
           <p className="mt-2 text-center text-sm font-semibold text-ink" data-testid="usual-percent">{percentText(draft.adjust)}</p>
           <Slider aria-label="Compared with usual" value={draft.adjust} onChange={form.setAdjust} min={-30} max={30} step={5} mark={0} say={percentText} data-testid="usual-slider" />
           <p aria-hidden="true" className="flex justify-between text-xs text-muted"><span>30% less</span><span>30% more</span></p>
@@ -239,8 +244,8 @@ export function UsualWindow({ figures: { spent, estimate, account, today }, acco
         <div className="space-y-2 border-t border-line px-4 py-3 sm:px-6" data-testid="usual-window-foot">
           {form.failed && <p className="text-sm text-danger" role="alert">Some of this wasn&apos;t saved. Try again.</p>}
           <div className="flex gap-3">
-            <Button variant="secondary" onClick={form.reset} disabled={!draft || saving}>Reset</Button>
-            <Button variant="primary" className="flex-1" onClick={form.save} disabled={!draft} pending={saving}>Use this</Button>
+            <Button variant="secondary" onClick={form.reset} disabled={!ready || saving}>Reset</Button>
+            <Button variant="primary" className="flex-1" onClick={form.save} disabled={!ready} pending={saving}>Use this</Button>
           </div>
           <p className="text-xs text-muted" data-testid="usual-reset-note">Reset keeps the purchases you chose.</p>
         </div>

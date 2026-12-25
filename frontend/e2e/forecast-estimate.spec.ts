@@ -1765,6 +1765,101 @@ test.describe('use this', () => {
   })
 })
 
+test.describe('opened again before the forecast is read', () => {
+  const LEFT_OUT = settingsWith({ categories_left_out: [{ category_id: 109, name: 'Hobbies' }] })
+  const HOBBIES = { kind: 'category' as const, category_id: 109, name: 'Hobbies', everyday: 900, one_offs: 0 }
+  const outline = (page: Page): Locator => page.getByTestId('usual-window-outline')
+
+  /** Puts Hobbies back, which the forecast has no amount for before it is read again, and opens the window once more. */
+  async function putBackAndOpen(page: Page): Promise<Awaited<ReturnType<typeof hold>>> {
+    let reads = (): number => 0
+    await openWindow(page, { settings: LEFT_OUT, estimate: (t, q) => windowed(reads() > 0 ? { categories: [...CATEGORIES, HOBBIES], everyday_level: 12_100 } : {})(t, q) })
+    const timelines = await hold(page, 'GET', '/forecast/timeline')
+    reads = () => timelines.sent().length
+    await pressCategory(page, 'Hobbies')
+    await expect(unsure(page)).toHaveText(EXACT)
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    await expect.poll(reads).toBe(1)
+    await adjustButton(page).click()
+    await expect(outline(page)).toBeVisible()
+    // Its choices are read by now, and it still waits.
+    await page.waitForTimeout(300)
+    await expect(outline(page)).toBeVisible()
+    await expect(total(page)).toHaveCount(0)
+    for (const button of ['Reset', 'Use this']) await expect(usualWindow(page).getByRole('button', { name: button })).toBeDisabled()
+    return timelines
+  }
+
+  test('it waits for the new figures', async ({ page }) => {
+    const timelines = await putBackAndOpen(page)
+    await timelines.release()
+    await expect(total(page)).toHaveText('₱13,000')
+    await expect(outline(page)).toHaveCount(0)
+    await expect(categoryRows(page).filter({ hasText: 'Hobbies' }).getByTestId('usual-category-amount')).toHaveText('about ₱900')
+    await expect(unsure(page)).toHaveText('')
+    await expect(saveButton(page)).toBeEnabled()
+    expect(timelines.sent()).toHaveLength(1)
+  })
+
+  test('it has the old ones when that read fails, and says so', async ({ page }) => {
+    const timelines = await putBackAndOpen(page)
+    await addRoutes(page, [errorRoute('GET', '/forecast/timeline', 500, 'made up')])
+    await timelines.release()
+    await expect(total(page)).toHaveText('₱12,100')
+    await expect(unsure(page)).toHaveText(EXACT)
+    await expect(saveButton(page)).toBeEnabled()
+    // As the line says, the forecast is read once more, with nothing to save.
+    await addRoutes(page, [timelineRoute(DATA.timeline, windowed({ everyday_level: 9_000 }))])
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    await expect(words(page).first()).toContainText('About ₱9,900 a month')
+    await openUsualWindow(page)
+    await expect(total(page)).toHaveText('₱9,900')
+    await expect(unsure(page)).toHaveText('')
+  })
+
+  test('it does not take the figures of a read from before the save', async ({ page }) => {
+    let reads = (): number => 0
+    await openChart(page, DATA, (t, q) => windowed(reads() > 1 ? { everyday_level: 8_000 } : {})(t, q))
+    await usualServer(page)
+    await period(page, '60 days').click()
+    await expect(words(page).last()).toContainText(`On ${on(59)}`)
+    const timelines = await hold(page, 'GET', '/forecast/timeline')
+    reads = () => timelines.sent().length
+    await period(page, '30 days').click()
+    await expect.poll(reads).toBe(1)
+    await openUsualWindow(page)
+    await slider(page).press('ArrowLeft')
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    await adjustButton(page).click()
+    await expect(outline(page)).toBeVisible()
+    await timelines.release()
+    // 5% less than the 8,900 of the second read.
+    await expect(total(page)).toHaveText('₱8,455')
+    expect(reads()).toBe(2)
+  })
+
+  test('once they are in, it opens with the figures there are, though they are being read', async ({ page }) => {
+    await openWindow(page)
+    await slider(page).press('ArrowLeft')
+    const after = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/forecast/timeline'))
+    await saveButton(page).click()
+    await expect(usualWindow(page)).toHaveCount(0)
+    await after
+    await period(page, '60 days').click()
+    await expect(words(page).last()).toContainText(`On ${on(59)}`)
+    const timelines = await hold(page, 'GET', '/forecast/timeline')
+    await period(page, '30 days').click()
+    await expect.poll(() => timelines.sent().length).toBe(1)
+    await openUsualWindow(page)
+    await expect(total(page)).toHaveText('₱11,495')
+    await expect(unsure(page)).toHaveText('')
+    await timelines.release()
+  })
+})
+
 test.describe('left while it saves, and back before that ends', () => {
   const WORDS = { old: 'About ₱12,100 a month', new: 'About ₱8,900 a month' }
   for (const [what, readFirst, answers] of [['the forecast is read once more', true, []], ['a forecast still being read is read again', false, []], ['a save that failed counts too', true, [500]]] as const)
