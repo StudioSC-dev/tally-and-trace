@@ -440,6 +440,12 @@ test('the documents hold the rules', () => {
   expect(design).toContain('**Red and "will" are for what is scheduled. Amber (`warn`) and "could" are for when only the estimate goes below zero:**')
   expect(design).toContain('A likely range that dips below zero is no warning')
   expect(design).toContain('**Usual spending (`UsualSpending`')
+  // The longer periods, and the items by month.
+  expect(row(9).split('|').at(-3)).toContain("Forecast's strip of periods has five (30, 60 and 90 days, 6 months, the end of this year), which is within the limit")
+  expect(design).toContain('**Past 90 days the items are in their months.**')
+  expect(design).toContain("A mouse passing over opens none. Another period, currency, account or tag closes them, and a refresh\n    doesn't.")
+  expect(design).toContain('A period longer than 90 days has its dates at the starts of months')
+  expect(design).toContain("**Forecast's periods** are one strip")
   expect(design.split('\n').find((line) => line.startsWith('| `--shadow-panel`'))).not.toContain('Forecast')
   expect(design).toContain('Used by Accounts, the Budgets and Savings lists, Recurring, the Wishlist and Forecast.')
   expect(design).toContain('the charts (`BalanceChart`, `RunningBalanceChart` and')

@@ -565,6 +565,8 @@ list, `NAV_TABS`, and only one shows at a time.
   - Dates and amounts are 13px `muted`, and there are fewer of them when they don't fit. Steps are 1, 2, 2.5 or 5 times a power of ten.
   - The low point's label goes above, below, left or right of its dot, the first place clear of both lines, the dot
     and the edge, and is left out when there is none. It may lie on the band.
+  - A period longer than 90 days has its dates at the starts of months. The server says whether the bars are by day, week
+    or month, and their title says which.
   - 248px high on a phone and 304px from 768px, with 144px of bars. It fills its panel.
   - One Tab stop: Left, Right, Home and End read the days, Escape clears, and Up, Down and the Page keys scroll the page. A
     mouse reads the day under it, a tap keeps its day, and a finger reads days sideways and scrolls up and down.
@@ -593,6 +595,16 @@ list, `NAV_TABS`, and only one shows at a time.
   - The date is the button: pressing it, or anywhere on the item, chooses its day in the chart and the line. A day chosen in
     the chart marks its items and shows the hidden ones. A mouse passing over marks only those that show. Escape clears
     from either. The page never scrolls by itself.
+  - **Past 90 days the items are in their months.** Each month with items is one button, 44px tall at least: "April 2027",
+    how many items, and its money in and out, added up from its items. All are closed at first. An open one shows all of its
+    items, several can be open, and there is no "Show 12 more". A tap or a key on a day, or a press on an item, opens the
+    day's month. A mouse passing over opens none. Another period, currency, account or tag closes them, and a refresh
+    doesn't. Opening and closing are instant.
+  - The bills an account can't cover (`FundingShortfalls`) and the overflow pulls (`OverflowPulls`) show all they have. Past
+    90 days each starts with eight, then twelve more at a press (`useShowMore`), and its title says how many there are.
+- **Forecast's periods** are one strip: "30 days", "60 days", "90 days", "6 months" and "End of 2026", always this year by the
+  date in Manila. On a phone it says "30d", "60d", "90d", "6 mo" and "End 2026" at 13px, with the full names for a screen
+  reader, and the currencies beside it are a select, so all of it is one row at 360px. A date of another year shows its year.
 - **Account dropdown (`AccountSelect`, `frontend/src/components/AccountSelect.tsx`):**
   - Picks one account. The closed trigger is a field: an underline and no box, showing the
     chosen account as a row shows it (logo, name, bank line, currency), then a Phosphor
