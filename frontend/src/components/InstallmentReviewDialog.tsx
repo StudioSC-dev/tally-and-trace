@@ -265,10 +265,12 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
           <Button
             variant="primary"
             onClick={() => void handleSubmit()}
-            disabled={!canSubmit}
+            disabled={!canSubmit && !submitting}
+            pending={submitting}
+            pendingLabel="Recording…"
             data-testid="installment-review-submit"
           >
-            {submitting ? 'Recording…' : reviewButtonText(review)}
+            {reviewButtonText(review)}
           </Button>
         )}
         <Button variant="quiet" onClick={onClose}>Cancel</Button>

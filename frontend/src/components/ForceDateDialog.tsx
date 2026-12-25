@@ -299,8 +299,8 @@ export function ForceDateDialog({ target, onClose, onChanged }: Props) {
             )
           })()}
           <div className="flex gap-3">
-            <Button variant="primary" type="submit" disabled={busy || loading} className="flex-1" data-testid="force-date-save">
-              {busy ? 'Saving…' : 'Save'}
+            <Button variant="primary" type="submit" disabled={loading} pending={busy} className="flex-1" data-testid="force-date-save">
+              Save
             </Button>
             {forced && (
               <Button
