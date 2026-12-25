@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useDispatch } from 'react-redux'
 import { accountPickerGroups } from '@tally-trace/shared'
 import type { WishlistFreeFlowRow, WishlistPaymentPlan } from '@tally-trace/shared'
 import { useAuth } from '../../contexts/AuthContext'
@@ -6,6 +7,7 @@ import { useConfirm } from '../../hooks/useConfirm'
 import { useToast } from '../../hooks/useToast'
 import { apiErrorMessage } from '../../utils/apiError'
 import {
+  accountingApi,
   useGetAccountsQuery,
   useGetWishlistQuery,
   useGetWishlistPlanQuery,
@@ -16,6 +18,7 @@ import {
 import { LoadFailed, Outline, RefreshNotice } from '../Kept'
 import { useKept } from '../../hooks/useKept'
 import { useFirstRead } from '../../hooks/useFirstRead'
+import type { AppDispatch } from '../../store'
 import { viewKey } from '../../store/visitCache'
 import type { WishlistItem, WishlistItemPriority } from '../../store/api'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../../utils/currency'
@@ -51,6 +54,13 @@ const WANT_OPTIONS = [
 const NOT_ESTIMATED_TEXT = 'Needs one full month of history'
 const INCOMPLETE_TEXT = 'Money in more than one currency is involved, so this cannot be estimated yet'
 const noProjectionText = (currency: string) => `No projected income or expenses in ${currency}, so this can't be judged yet.`
+
+/** Ends once no read of the wishlist is out, however the last one ends. A save's own read is out as its answer lands. */
+const wishlistRead = async (dispatch: AppDispatch): Promise<void> => {
+  const out = () => dispatch(accountingApi.util.getRunningQueriesThunk()).filter((read) => read.queryCacheKey.startsWith('getWishlist('))
+  // One that was out before the save is made once more when it ends (`readAgain`), so look again after each.
+  for (let reads = out(); reads.length > 0; reads = out()) await Promise.all(reads)
+}
 
 const PURCHASE_NOTE = 'Marking an item purchased does not record the payment. Its estimate moves only once you record the transaction.'
 
@@ -138,6 +148,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
   const [purchasing, setPurchasing] = useState<ReadonlySet<number>>(new Set())
   const [openedId, setOpenedId] = useState<number | null>(null)
   const showToast = useToast()
+  const dispatch = useDispatch<AppDispatch>()
   const [createItem] = useCreateWishlistItemMutation()
   const [updateItem] = useUpdateWishlistItemMutation()
   const [deleteItem] = useDeleteWishlistItemMutation()
@@ -250,6 +261,8 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
       const saved = await updateItem({ id: item.id, data: { is_purchased: true } }).unwrap()
       if (saved.notice) showToast(saved.notice)
       setOpenedId((open) => (open === item.id ? null : open))
+      // Until the list has been read again its row is the old one, which would offer the purchase again.
+      await wishlistRead(dispatch)
     } catch (err) {
       // A refusal (no exchange rate for the installment, say) leaves the item unpurchased; its reason shows on the item.
       setPurchaseError({ id: item.id, message: apiErrorMessage(err) || 'Could not mark the item as purchased.' })

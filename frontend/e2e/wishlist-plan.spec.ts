@@ -512,23 +512,44 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await shot(page, 'purchase-note')
   })
 
+  /** Holds the desk's purchase, and every read of the list after it, until each is let go. */
+  async function holdPurchase(page: Page, listAfter: 'bought' | 'failed'): Promise<{ answer: () => void; read: () => void; reads: () => number; sent: () => number }> {
+    let answer = (): void => undefined
+    let read = (): void => undefined
+    const answered = new Promise<void>((resolve) => { answer = resolve })
+    const listed = new Promise<void>((resolve) => { read = resolve })
+    let bought = false
+    let reads = 0
+    let sent = 0
+    await page.route(`**/api/v1/wishlist/${IDS.desk}`, async (route) => {
+      sent += 1
+      await answered
+      bought = true
+      return route.fallback()
+    })
+    await page.route((url) => url.pathname === '/api/v1/wishlist/', async (route) => {
+      if (!bought || route.request().method() !== 'GET') return route.fallback()
+      reads += 1
+      await listed
+      if (listAfter === 'failed') return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'boom' }) })
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ITEMS.filter((item) => item.id !== IDS.desk)) })
+    })
+    return { answer, read, reads: () => reads, sent: () => sent }
+  }
+
   for (const from of ['its row', 'the opened item'] as const) {
-    test(`marking an item purchased says that it is working, and sends once: from ${from}`, async ({ page }) => {
+    test(`marking an item purchased says that it is working until the list is read, and sends once: from ${from}`, async ({ page }) => {
       const api = await open(page, PLAN_OK)
-      let release = (): void => undefined
-      const answered = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      await page.route(`**/api/v1/wishlist/${IDS.desk}`, async (route) => {
-        await answered
-        return route.fallback()
-      })
-      let sent = 0
-      page.on('request', (request) => {
-        if (request.method() === 'PUT') sent += 1
-      })
+      const held = await holdPurchase(page, 'bought')
       const row = purchase(rowOf(page, IDS.desk))
       const button = from === 'its row' ? row : (await openItem(page, IDS.desk)).locator('.button-primary')
+      // Everything the row's action says from here on, however briefly.
+      await row.evaluate((el: HTMLElement) => {
+        const said: string[] = []
+        const note = (): void => { said.push(el.innerText.trim()) }
+        new MutationObserver(note).observe(el, { subtree: true, childList: true, characterData: true, attributes: true })
+        Object.assign(window, { said })
+      })
       // Twice in the same instant, before anything is drawn, and again once it is.
       await button.evaluate((el: HTMLButtonElement) => {
         el.click()
@@ -537,13 +558,62 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
       await expect(button).toHaveText('Saving…', { useInnerText: true })
       await button.click({ force: true })
       await button.press('Enter')
-      expect(sent).toBe(1)
-      release()
-      await expect(row).not.toHaveText('Saving…', { useInnerText: true })
+      expect(held.sent()).toBe(1)
+
+      held.answer()
+      await expect.poll(held.reads).toBe(1)
+      await expect(details(page)).toHaveCount(0)
+      // Saved, and the list still has the old row.
+      await expect(row).toHaveText('Saving…', { useInnerText: true })
+      await row.click({ force: true })
+      await row.press('Enter')
+      held.read()
+      await expect(rowOf(page, IDS.desk)).toHaveCount(0)
+      const said = await page.evaluate(() => (window as unknown as { said: string[] }).said)
+      expect(new Set(said), 'it never offered the purchase again').toEqual(new Set(['Saving…']))
       expect(api.bodies('PUT', `/wishlist/${IDS.desk}`)).toEqual([{ is_purchased: true }])
-      expect(sent).toBe(1)
+      expect(held.sent()).toBe(1)
     })
   }
+
+  test('a second item marked during the read of the first waits for a read of its own', async ({ page }) => {
+    await open(page, PLAN_OK)
+    const gone = new Set<number>()
+    const reads: { gone: number[]; answer: () => void }[] = []
+    for (const id of [IDS.desk, IDS.lens]) await page.route(`**/api/v1/wishlist/${id}`, async (route) => { gone.add(id); return route.fallback() })
+    await page.route((url) => url.pathname === '/api/v1/wishlist/', async (route) => {
+      // What the server knew as the read reached it.
+      const without = [...gone]
+      await new Promise<void>((resolve) => reads.push({ gone: without, answer: resolve }))
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ITEMS.filter((item) => !without.includes(item.id))) })
+    })
+    await purchase(rowOf(page, IDS.desk)).click()
+    await expect.poll(() => reads.length).toBe(1)
+    const saved = page.waitForResponse((response) => response.url().endsWith(`/wishlist/${IDS.lens}`))
+    await purchase(rowOf(page, IDS.lens)).click()
+    await saved
+    reads[0].answer()
+    await expect(rowOf(page, IDS.desk)).toHaveCount(0)
+    await expect.poll(() => reads.length).toBe(2)
+    expect(reads.map((read) => read.gone)).toEqual([[IDS.desk], [IDS.desk, IDS.lens]])
+    await expect(purchase(rowOf(page, IDS.lens))).toHaveText('Saving…', { useInnerText: true })
+    reads[1].answer()
+    await expect(rowOf(page, IDS.lens)).toHaveCount(0)
+  })
+
+  test('marking an item purchased stops saying that it is working when the list could not be read', async ({ page }) => {
+    await open(page, PLAN_OK)
+    const held = await holdPurchase(page, 'failed')
+    const row = purchase(rowOf(page, IDS.desk))
+    const before = await row.innerText()
+    await row.click()
+    held.answer()
+    await expect.poll(held.reads).toBe(1)
+    await expect(row).toHaveText('Saving…', { useInnerText: true })
+    held.read()
+    await expect(row).toHaveText(before, { useInnerText: true })
+    await expect(row).toBeEnabled()
+  })
 
   for (const theme of ['light', 'dark'] as const) {
     test(`a purchased item says so in full strength: ${theme}`, async ({ page }) => {
