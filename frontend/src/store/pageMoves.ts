@@ -1,10 +1,12 @@
-// How pages move: an account opens out of its row and closes back into it (STU-972), any other page is just there
+// How pages move: an account's row turns into its page and back (STU-972, STU-995), any other page is just there
 // (STU-1004), and focus follows to the new page. Plain animations, never the browser's View Transitions.
 import type { AnyRouter, ParsedLocation } from '@tanstack/react-router'
+import { moveAccount, pictureOfPage, seenOnPage, seenOnRow } from '../components/account/accountMove'
+import type { AccountMove, Seen } from '../components/account/accountMove'
 import { mayMove } from '../utils/motion'
+import { pageWasHeld } from './pageCode'
 import { USER_INPUT } from './places'
 
-const GROW_MS = 260
 const ROOT = '[data-route-root]'
 /** Every dialog, sheet and backdrop: some have no dialog role. */
 const OVERLAY = '[role="dialog"], [role="alertdialog"], .fixed.inset-0'
@@ -37,42 +39,6 @@ function returnedTo(from: ParsedLocation, to: ParsedLocation): string | undefine
 const nothing = (): void => undefined
 
 /**
- * Grows a plain box from an account's row to the page, or shrinks one back into it, and returns what ends that at once.
- * It ends by itself too, leaving no box behind.
- */
-function moveBox(root: HTMLElement, row: DOMRect, opens: boolean): () => void {
-  const timing = { duration: GROW_MS, easing: getComputedStyle(root).getPropertyValue('--ease').trim() || 'ease' }
-  const running: Animation[] = []
-  const sheet = document.createElement('div')
-  const end = () => {
-    watcher.disconnect()
-    for (const animation of running) animation.cancel()
-    sheet.remove()
-  }
-  // A move gives way to a dialog, before the dialog is painted.
-  const watcher = new MutationObserver(() => {
-    if (document.querySelector(OVERLAY)) end()
-  })
-  watcher.observe(document.body, { childList: true, subtree: true })
-  if (opens) running.push(root.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], timing))
-  // As wide as the page and as tall as the window, under the fixed bars; scaled down to the row at the other end.
-  const area = (root.firstElementChild ?? root).getBoundingClientRect()
-  const small = { transform: `translate(${row.left - area.left}px, ${row.top}px) scale(${row.width / area.width}, ${row.height / window.innerHeight})` }
-  const large = { transform: 'none' }
-  sheet.setAttribute('aria-hidden', 'true')
-  sheet.dataset.pageBox = ''
-  sheet.className = 'pointer-events-none fixed top-0 z-40 origin-top-left rounded border border-line bg-surface opacity-0'
-  sheet.style.left = `${area.left}px`
-  sheet.style.width = `${area.width}px`
-  sheet.style.height = `${window.innerHeight}px`
-  document.body.append(sheet)
-  const [first, last] = opens ? [small, large] : [large, small]
-  running.push(sheet.animate([{ ...first, opacity: 1 }, { opacity: 1, offset: 0.6 }, { ...last, opacity: 0 }], timing))
-  running[0].onfinish = end
-  return end
-}
-
-/**
  * Focuses what `find` returns once it is there, and again if a refresh takes that away. It ends when the reader acts, or
  * when focus or a dialog has gone elsewhere.
  */
@@ -101,18 +67,38 @@ function focusWhenRendered(find: () => HTMLElement | null | undefined): () => vo
   return stop
 }
 
+/** An account that is about to open from its row, or to close back into it. */
+interface Leaving {
+  id: string
+  from: Seen
+  /** The page that closes. */
+  left?: HTMLElement
+}
+
 /** Call after `keepPlaces`, so a page is back at its position before it moves. */
 export function movePages(router: AnyRouter): void {
   /** The page on screen. */
   let shown: ParsedLocation | undefined
-  let opened: DOMRect | undefined
-  let endMove = nothing
+  let leaving: Leaving | undefined
+  /** The account on its way, and its move. */
+  let going: { id: string; move: AccountMove } | undefined
   let endFocus = nothing
+  const overlaid = (): boolean => document.querySelector(OVERLAY) !== null
 
-  // The Accounts page is still on screen here.
+  /** What to move, from the page that is still on screen. */
+  const leave = (from: ParsedLocation, to: ParsedLocation): Leaving | undefined => {
+    if (!mayMove()) return undefined
+    const opened = from.pathname === '/accounts' && to.state.viaRow ? accountOf(to.pathname) : undefined
+    const row = opened === undefined ? undefined : rowOf(opened)
+    if (opened !== undefined && row) return { id: opened, from: seenOnRow(row) }
+    const closed = returnedTo(from, to)
+    const root = document.querySelector(ROOT)
+    return closed === undefined || !root ? undefined : { id: closed, from: seenOnPage(root), left: pictureOfPage(root) }
+  }
   router.subscribe('onBeforeLoad', ({ toLocation }) => {
-    const id = shown?.pathname === '/accounts' && toLocation.state.viaRow ? accountOf(toLocation.pathname) : undefined
-    opened = id === undefined ? undefined : rowOf(id)?.getBoundingClientRect()
+    leaving = shown && leave(shown, toLocation)
+    // Pressed again midway: it goes on from what is on screen. Read here, before the next page takes its scroll position.
+    if (leaving && going?.id === leaving.id) leaving.from = going.move.seen() ?? leaving.from
   })
 
   router.subscribe('onLoad', ({ toLocation: to }) => {
@@ -120,17 +106,20 @@ export function movePages(router: AnyRouter): void {
     shown = to
     // The first page of a load, and a change within a page, move nothing.
     if (!from || from.pathname === to.pathname) return
-    endMove()
+    going?.move.end()
+    going = undefined
     endFocus()
     const root = document.querySelector<HTMLElement>(ROOT)
     if (!root) return
 
     const returned = returnedTo(from, to)
-    if (!document.querySelector(OVERLAY) && mayMove()) {
-      const row = returned === undefined ? undefined : rowOf(returned)
-      if (opened) endMove = moveBox(root, opened, true)
-      else if (row) endMove = moveBox(root, row.getBoundingClientRect(), false)
+    // A page that had to be waited for is just there: a move so long after the press would be late.
+    if (leaving && !pageWasHeld() && !overlaid()) {
+      const { id, from, left } = leaving
+      const move = moveAccount({ from, find: () => (left ? rowOf(id) : root), root, left, over: overlaid })
+      if (move) going = { id, move }
     }
+    leaving = undefined
     endFocus = focusWhenRendered(() => {
       const link = returned === undefined ? null : rowOf(returned)?.querySelector<HTMLElement>(`a[href="/accounts/${returned}"]`)
       if (link) return link

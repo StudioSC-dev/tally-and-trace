@@ -65,7 +65,7 @@ copy, and a test fails when it differs.
 5. **One radius.** Every box with corners has the same 12px (see Radius).
 6. **Lists are one surface with ruled rows,** not one card per row (ban 5).
 7. **Motion answers an action.** Going to another page is instant, except that an
-   account opens out of its row. A page load has no entrance choreography.
+   account's row turns into its page, and back. A page load has no entrance choreography.
    `prefers-reduced-motion` and the Animations setting each turn every move off and reduce every other duration to 1ms.
 8. **One icon set per app** and no emoji (ban 3).
 9. **Touch targets** are at least 44px tall and wide on coarse pointers, `@media (pointer: coarse)`
@@ -325,7 +325,7 @@ approved motion: anything not on it is instant.
   | A sheet opening | 480ms | standard | Later |
   | A sheet closing | 400ms | standard | Later |
   | Content wiped in | 400ms | standard | Forecast's chart, once for each visit |
-  | An account opening into its page | 520ms | standard | Later: today it is a plain box, 260ms |
+  | An account's row turning into its page, and back | 520ms | standard | From a row on Accounts, and back to it |
 
 - **Easings:** standard is `--ease`, `cubic-bezier(.3,0,.2,1)` (`ease-standard`). Spring is
   `cubic-bezier(.22,1,.36,1)`. In and out is `cubic-bezier(.4,0,.2,1)`.
@@ -333,8 +333,16 @@ approved motion: anything not on it is instant.
   (a fade; `duration-base`) and `--dur-fill`, the fill's 320ms.
 - **Where:** no hover changes on panels. Changing tab is instant, whether by a tab, a link, the
   wordmark, Back or Forward: the new page is just there, and only the bar's fill slides. To and from a page
-  with no tab it doesn't. An account opens out of its row on the Accounts page, and closes back into it, as a
-  plain box in 260ms.
+  with no tab it doesn't. An account's row on Accounts is the one thing that turns into a page.
+- **An account opening:** its icon, name, logos, type and balance go from the row to their places on the page, each on
+  one path, while the row's surface grows into the page and gives way to it. A text changes its size, never its
+  scale. The rest of the page fades in from 30% of the time, and the balance changes colour in one step at 65%. Going
+  back runs it the other way: the page is gone by 60%, and the colour changes at 30%.
+  The page is there first, with the account as the list had it: it takes the focus, presses and scrolling from the
+  start, and its reply takes over in place. What moves is a picture over it that nothing but the eye finds, under the
+  fixed bars. Pressed again midway, it goes on from what is on screen. A dialog or a menu ends it at once. It runs from a
+  row, back to it by "← Accounts" or Back, and with Forward. A link from anywhere else, a load, a row that is no longer
+  there and a page whose code has not arrived show the page at once.
 - **The entry form** is open, focused and takes typing and presses from the press on, while its panel rises.
   It moves once: the form takes the place of its loading outline, or of a message, without a move of its own. On
   closing it is gone at once, with the focus back and the page free, and a still picture of it sinks and fades. The

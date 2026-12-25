@@ -14,6 +14,7 @@ import { AccountNetworkMark } from '../cardNetwork/CardNetworkMark'
 import { TagChips } from '../TagChips'
 import { NotInForecast } from './NotInForecast'
 import { TypeTile } from './TypeTile'
+import { accountRecord, remember } from '../../store/visitCache'
 
 interface SummaryProps {
   account: Account
@@ -44,11 +45,11 @@ export function AccountSummary({ account, meta, about, labels, figures }: Summar
           {/* The mark is part of the line, so a long name goes on under it. */}
           <p className={`min-w-0 text-base font-semibold wrap-break-word max-md:col-start-2 max-md:row-start-1 ${isAccountActive(account) ? 'text-ink' : 'text-muted'}`} data-account-name-line>
             {!isCashAccount(account) && <AccountMark account={account} size="meta" className="mr-2 align-middle" />}
-            <span data-testid="account-name">{account.name}</span>
+            <span data-part="name" data-testid="account-name">{account.name}</span>
           </p>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted max-md:contents">
             <div className={`flex min-w-0 flex-wrap gap-x-2 max-md:col-start-2 max-md:row-start-2 ${labelled ? '' : 'max-md:col-span-2'}`} data-testid="account-meta">
-              <span data-testid="account-type">{ACCOUNT_TYPE_LABELS[account.account_type]}</span>
+              <span data-part="type" data-testid="account-type">{ACCOUNT_TYPE_LABELS[account.account_type]}</span>
               {meta}
             </div>
             {account.my_role !== 'owner' && (
@@ -69,7 +70,7 @@ export function AccountSummary({ account, meta, about, labels, figures }: Summar
             <AccountNetworkMark account={account} size="meta" className="shrink-0" />
           </span>
         )}
-        <span className={`tnum text-base font-semibold whitespace-nowrap ${amountClass(negative ? 'negative' : 'out')}`} data-testid="account-balance">{text}</span>
+        <span className={`tnum text-base font-semibold whitespace-nowrap ${amountClass(negative ? 'negative' : 'out')}`} data-part="balance" data-testid="account-balance">{text}</span>
       </div>
     </div>
   )
@@ -91,6 +92,8 @@ export function AccountRow({ account, limit, figures }: AccountRowProps) {
         to="/accounts/$accountId"
         params={{ accountId: String(account.id) }}
         state={{ viaRow: true }}
+        // Its page starts with the account as it is here, until its own reply.
+        onClick={() => remember(accountRecord(account.id), account)}
         className="focus-ring block rounded transition-colors duration-fast hover:bg-sunken/50"
         data-testid={`account-detail-link-${account.id}`}
       >

@@ -26,8 +26,11 @@ export const MOTION = {
   wipe: { ms: 400, easing: STANDARD },
   /** The fill sliding to the new choice. */
   fill: { ms: 320, easing: STANDARD },
-  /** An account opening into its page. */
-  account: { ms: 520, easing: STANDARD },
+  /**
+   * An account's row turning into its page, and back. By its own part of the time, the rest of the page starts to come in
+   * or is gone, and the balance changes colour in one step.
+   */
+  account: { ms: 520, easing: STANDARD, opening: { rest: 0.3, colour: 0.65 }, closing: { rest: 0.6, colour: 0.3 } },
   /** The entry form opening or closing: `rise` and a fade. */
   form: { ms: 400, easing: IN_AND_OUT, rise: 40 },
   /** The dim behind the entry form. */

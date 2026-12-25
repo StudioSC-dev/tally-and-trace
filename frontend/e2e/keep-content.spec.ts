@@ -590,6 +590,31 @@ const NEW_VALUES: Record<string, { from: string; to: string; shows?: string }> =
   "a tag's page": { from: TAG.name, to: 'Renamed tag' },
 }
 
+for (const status of [403, 404]) {
+  test(`an account refused with ${status} is not started from the list again`, async ({ page }) => {
+    await open(page)
+    const refusal = await fail(page, `/accounts/${PAYROLL.id}`, status)
+    await page.goto('/accounts')
+    const link = page.getByTestId(`account-detail-link-${PAYROLL.id}`)
+    await link.click({ timeout: READY_MS })
+    const title = page.getByRole('heading', { level: 1 })
+    await expect(title).toHaveText("This account doesn't exist or isn't shared with you.")
+    await page.waitForLoadState('networkidle')
+    await page.getByTestId('account-detail-back').click()
+    await expect(link).toBeVisible()
+    // The failed read itself is gone too, so only what the visit remembers keeps the row's copy off the page.
+    await page.clock.fastForward(CACHE_GONE_MS)
+    refusal.mend()
+    const held = await hold(page, `/accounts/${PAYROLL.id}`)
+    await link.click()
+    await expect.poll(() => held.calls().length).toBeGreaterThan(0)
+    await expect(page.getByTestId('account-loading')).toBeVisible()
+    await expect(page.locator('main')).not.toContainText(PAYROLL.name)
+    held.release()
+    await expect(title).toHaveText(PAYROLL.name)
+  })
+}
+
 test.describe('failed refresh keeps figures', () => {
   for (const covered of PAGES) {
     test(covered.name, async ({ page }) => {
