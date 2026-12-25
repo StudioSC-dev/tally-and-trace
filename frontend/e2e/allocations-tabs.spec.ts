@@ -567,3 +567,92 @@ test('a failed part leaves the others working: what fits, in an opened item', as
   await expect(opened.getByTestId('budget-badge')).toBeVisible()
   await expect(opened.getByTestId('wishlist-outlook-failed')).toHaveCount(0)
 })
+
+// ─── Budgets and Savings, as the other two tabs ─────────────────────────────────────────────────
+
+/** Opens a tab with the paths in `down` answering 500 until the test takes them out. */
+async function openAllocationsTab(page: Page, tab: 'budgets' | 'savings', allocations: HouseholdData['allocations'], down = new Set<string>()): Promise<void> {
+  const data = { ...household, allocations }
+  await mockHousehold(page, data)
+  await addRoutes(page, [...householdDialogRoutes(data), ...householdWishlistRoutes()])
+  await page.route('**/api/v1/**', (route) =>
+    route.request().method() === 'GET' && down.has(new URL(route.request().url()).pathname.replace('/api/v1', '')) ? route.fulfill({ status: 500, json: { detail: 'boom' } }) : route.fallback())
+  await page.goto(`/allocations?tab=${tab}`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible({ timeout: 15_000 })
+}
+const named = (name: string) => household.allocations.find((a) => a.name === name)!
+
+test('two currencies give two lines and never one sum: budgets', async ({ page }) => {
+  const [dining, shopping] = [named('Dining out'), named('Shopping')]
+  await openAllocationsTab(page, 'budgets', [
+    dining,
+    // Over by 1,000: it counts below zero.
+    shopping,
+    { ...dining, id: 9101, name: 'Hosting', currency: 'USD', current_amount: 12.5, target_amount: 40, available: 40 },
+    // Neither a paused one nor one without a limit is in it.
+    { ...dining, id: 9102, name: 'Hobbies', is_active: false },
+    { ...dining, id: 9103, name: 'Odds and ends', target_amount: null, available: null },
+  ])
+  await expect(page.getByTestId('plan-figure-main')).toHaveText('₱1,500.00 left of ₱10,000.00')
+  await expect(page.getByTestId('plan-figure-other')).toHaveText(['$27.50 left of $40.00'])
+  await expect(page.getByTestId('budget-card')).toHaveCount(5)
+})
+
+test('two currencies give two lines and never one sum: savings', async ({ page }) => {
+  const [japan, laptop] = [named('Japan trip, October'), named('New laptop')]
+  await openAllocationsTab(page, 'savings', [
+    japan,
+    { ...laptop, id: 9104, name: 'Conference', currency: 'USD', current_amount: 300, target_amount: 900 },
+    { ...laptop, id: 9105, name: 'Rainy days', target_amount: null },
+    { ...laptop, id: 9106, name: 'Piano', is_active: false },
+  ])
+  await expect(page.getByTestId('plan-figure-main')).toHaveText('₱42,500.00 saved of ₱120,000.00')
+  await expect(page.getByTestId('plan-figure-other')).toHaveText(['$300.00 saved of $900.00'])
+  await expect(page.getByTestId('ranked-goal')).toHaveCount(3)
+  await expect(page.getByTestId('other-goal')).toHaveCount(1)
+})
+
+test('a failed part leaves the others working: the budgets', async ({ page }) => {
+  const down = new Set(['/allocations/'])
+  await openAllocationsTab(page, 'budgets', household.allocations, down)
+  await expect(page.getByTestId('allocations-load-error')).toContainText("Couldn't load your budgets")
+  await expect(page.getByTestId('plan-figure')).toHaveCount(0)
+  await expect(page.getByTestId('budgets-empty')).toHaveCount(0)
+  await tabOf(page, 'Savings').click()
+  await expect(page.getByTestId('ranked-goal')).toHaveCount(5)
+  await tabOf(page, 'Budgets').click()
+  await expect(page.getByTestId('allocations-load-error')).toBeVisible()
+  down.clear()
+  await page.getByTestId('allocations-retry').click()
+  await expect(page.getByTestId('budget-card')).toHaveCount(5)
+  await expect(page.getByTestId('plan-figure-main')).toHaveText('₱5,100.00 left of ₱38,500.00')
+  await expect(page.getByTestId('allocations-load-error')).toHaveCount(0)
+})
+
+test('a failed part leaves the others working: the goals in their order', async ({ page }) => {
+  const down = new Set(['/allocations/ranked'])
+  await openAllocationsTab(page, 'savings', [...household.allocations, { ...named('New laptop'), id: 9107, name: 'Piano', is_active: false }], down)
+  await expect(page.getByTestId('ranked-goals-error')).toContainText("Couldn't load your savings goals")
+  await expect(page.getByTestId('plan-figure')).toHaveCount(0)
+  // The paused ones are read on their own.
+  await page.getByTestId('other-goal').getByTestId('goal-name').click()
+  await expect(page.getByTestId('goal-actions')).toBeVisible()
+  await page.keyboard.press('Escape')
+  down.clear()
+  await page.getByTestId('ranked-goals-retry').click()
+  await expect(page.getByTestId('ranked-goal')).toHaveCount(5)
+  await expect(page.getByTestId('plan-figure')).toBeVisible()
+  await expect(page.getByTestId('ranked-goals-error')).toHaveCount(0)
+})
+
+test('a failed part leaves the others working: what the goals need a month', async ({ page }) => {
+  const down = new Set(['/wishlist/free-flow'])
+  await openAllocationsTab(page, 'savings', household.allocations, down)
+  await expect(page.getByTestId('goals-flow-failed')).toContainText("Couldn't work out what each goal needs a month")
+  await expect(page.getByTestId('ranked-goal')).toHaveCount(5)
+  await expect(page.getByTestId('plan-figure')).toBeVisible()
+  await expect(page.getByTestId('ranked-goal-down').first()).toBeEnabled()
+  down.clear()
+  await page.getByTestId('goals-flow-failed').getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByTestId('goals-flow-failed')).toHaveCount(0)
+})
