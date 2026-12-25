@@ -1,5 +1,4 @@
 import { useId, useRef } from 'react'
-import type { ReactNode } from 'react'
 import type { Account, WishlistCheckStatus, WishlistFreeFlowRow, WishlistPlanItem } from '@tally-trace/shared'
 import { useGetWishlistOutlookQuery } from '../../store/api'
 import type { WishlistItem } from '../../store/api'
@@ -14,6 +13,7 @@ import { Icon } from '../Icon'
 import { LoadFailed, Outline, RefreshNotice } from '../Kept'
 import { StatusText } from '../StatusText'
 import type { StatusTone } from '../StatusText'
+import { Fact } from './Fact'
 import { InstallmentOutlook } from './InstallmentOutlook'
 import { Payment, PlanWhen, Priority } from './WishlistRow'
 import { BUDGET_BADGE, CARD_BADGE, longDate, netFlowAfter } from './wishlistText'
@@ -32,15 +32,6 @@ interface Props {
   onDelete: () => void
   /** Left out where no allocation can be made from it. */
   onCreateAllocation: ((kind: 'budget' | 'savings') => void) | undefined
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 py-2" data-fact={label}>
-      <dt className="shrink-0 text-muted">{label}</dt>
-      <dd className="flex min-w-0 flex-col items-end text-right break-words text-ink">{children}</dd>
-    </div>
-  )
 }
 
 /** Whether it fits, in a word, and the server's reason when it gives one. */
