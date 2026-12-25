@@ -6,6 +6,7 @@ import { formatWhole } from '../../utils/amount'
 import { dayText } from '../../utils/calendarDay'
 import { adjustText, aMonth } from '../../utils/estimate'
 import type { UsualBalance } from '../../utils/estimate'
+import { Button } from '../Button'
 import { Switch } from '../Switch'
 
 const months = (count: number): string => `${count} ${count === 1 ? 'month' : 'months'} of history`
@@ -47,6 +48,8 @@ interface Props {
   onToggle: () => void
   /** The choice is being saved. */
   saving: boolean
+  /** Opens the window where what it counts is changed. */
+  onAdjust: () => void
 }
 
 /** Its room is that of the switch, a month and the range, so what follows stays put when it is turned on or off. */
@@ -54,10 +57,16 @@ export const UsualSpace = ({ children }: { children?: ReactNode }) => (
   <div className="mt-4 min-h-37 border-t border-line pt-3 text-sm text-muted sm:min-h-27" data-testid="usual-spending">{children}</div>
 )
 
-export function UsualSpending({ estimate, spent, why, usual, onToggle, saving }: Props) {
+export function UsualSpending({ estimate, spent, why, usual, onToggle, saving, onAdjust }: Props) {
   return (
     <UsualSpace>
-      {spent && <Switch on={usual !== undefined} onToggle={onToggle} pending={saving} label="Count usual spending" data-testid="usual-switch" />}
+      {spent && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <Switch on={usual !== undefined} onToggle={onToggle} pending={saving} label="Count usual spending" data-testid="usual-switch" />
+          {/* The switch starts no move but its own, so this doesn't fade as it is disabled. */}
+          <Button variant="secondary" className="transition-none" disabled={usual === undefined} onClick={onAdjust} data-testid="usual-adjust">Adjust</Button>
+        </div>
+      )}
       <div className={`space-y-1 ${spent ? 'mt-1' : ''}`} data-testid="usual-words">
         {spent?.status === 'rough_guess' && <p data-testid="usual-rough">Rough guess: only {months(spent.months_used)}</p>}
         {spent && estimate && usual && linesOf(spent, estimate, usual).map((line) => <p key={line} className="wrap-anywhere">{line}</p>)}

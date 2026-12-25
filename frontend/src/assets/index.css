@@ -1266,6 +1266,17 @@ a:active > .nav-press {
   mask-image: none !important;
 }
 
+/*
+  A dialog that is never taller than what is seen of the screen: its middle scrolls, and its top and its buttons stay.
+  The library keeps the height that a phone's keyboard leaves. The rest is the dark area's own padding.
+*/
+.dialog-fit {
+  max-height: calc(
+    var(--visual-viewport-height, 100dvh) - max(1.5rem, env(safe-area-inset-top, 0px)) -
+      max(1.5rem, env(safe-area-inset-bottom, 0px), var(--toast-room, 0px))
+  );
+}
+
 /* 24px from the edge of a dialog to its content, the 1px border included. */
 .dialog-pad {
   padding: calc(1.5rem - 1px);

@@ -29,6 +29,8 @@ import { FundingShortfalls } from '../components/forecast/FundingShortfalls'
 import { OverflowPulls } from '../components/forecast/OverflowPulls'
 import { ScheduledItems } from '../components/forecast/ScheduledItems'
 import { NotIncluded, UsualSpending } from '../components/forecast/UsualSpending'
+import { UsualWindow } from '../components/forecast/UsualWindow'
+import type { UsualFigures } from '../components/forecast/UsualWindow'
 import type { ReadBy } from '../components/forecast/ScheduledItems'
 import { useArrival } from '../components/forecast/arrival'
 import { HORIZONS, periodsFrom } from '../components/forecast/periods'
@@ -147,6 +149,17 @@ export function ForecastPage() {
   )
   const usual = usualIn.get(currency)
   const estimate = data?.estimate
+  const spent = figuresIn(data, currency)?.spent
+  // The window keeps the figures it opened with.
+  const [adjusting, setAdjusting] = useState<UsualFigures | null>(null)
+  // After it saved, the forecast is read once more. A read that is out may be from before, so it is waited for.
+  const [stale, setStale] = useState(false)
+  const { isFetching, refetch } = query
+  useEffect(() => {
+    if (!stale || isFetching) return
+    setStale(false)
+    void refetch()
+  }, [stale, isFetching, refetch])
   // Every currency has the same days.
   const long = isLong(data?.by_currency[0]?.daily_balances?.length ?? 0)
   // Funding shortfalls in every currency, whichever one is selected.
@@ -327,11 +340,12 @@ export function ForecastPage() {
             </div>
             <UsualSpending
               estimate={estimate}
-              spent={figuresIn(data, currency)?.spent}
+              spent={spent}
               why={whyNone(estimate?.by_currency.find((r) => r.currency === currency), data.window_start)}
               usual={usual}
               onToggle={() => toggle(currency)}
               saving={saving}
+              onAdjust={() => spent && estimate && setAdjusting({ spent, estimate, account: data.account ? scopeName ?? 'your main account' : undefined, today: data.window_start })}
             />
           </div>
 
@@ -354,6 +368,17 @@ export function ForecastPage() {
             <OverflowPulls pulls={overflowPulls} date={longDate} amount={(n) => formatAmount('negative', n, currency)} long={long} />
           </ScheduledItems>
         </>
+      )}
+
+      {adjusting && (
+        <UsualWindow
+          figures={adjusting}
+          accounts={accounts}
+          onClose={(changed) => {
+            setAdjusting(null)
+            if (changed) setStale(true)
+          }}
+        />
       )}
     </div>
   )

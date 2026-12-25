@@ -150,6 +150,7 @@ import type {
   InstallmentPlans,
   TransactionSummary,
   CashflowTimeline,
+  EstimateChoice,
   EstimateSettings,
   EstimateSettingsUpdate,
   ForecastHorizon,
@@ -912,9 +913,22 @@ export const accountingApi = createApi({
       query: (params) => ({ url: 'forecast/timeline', params: params ?? {} }),
       providesTags: ['Account', 'BudgetEntry', 'Transaction'],
     }),
-    // Nothing is read again: the timeline has the same figures whether usual spending counts or not.
+    // Read each time its window opens, never from before.
+    getEstimateSettings: builder.query<EstimateSettings, void>({
+      query: () => 'forecast/estimate-settings',
+      keepUnusedDataFor: 0,
+    }),
+    // Nothing is read again: the timeline has the same figures whether usual spending counts or not. The window saves
+    // several one after another, and then has the timeline read once.
     updateEstimateSettings: builder.mutation<EstimateSettings, EstimateSettingsUpdate>({
       query: (body) => ({ url: 'forecast/estimate-settings', method: 'PATCH', body }),
+    }),
+    // One transaction's choice. Null clears it.
+    chooseEstimateEntry: builder.mutation<EstimateSettings, { id: number; choice: EstimateChoice | null }>({
+      query: ({ id, choice }) => ({ url: `forecast/estimate-settings/entries/${id}`, ...(choice === null ? { method: 'DELETE' } : { method: 'PUT', body: { choice } }) }),
+    }),
+    leaveOutEstimateCategory: builder.mutation<EstimateSettings, { id: number; leftOut: boolean }>({
+      query: ({ id, leftOut }) => ({ url: `forecast/estimate-settings/categories/${id}`, method: leftOut ? 'PUT' : 'DELETE' }),
     }),
 
     // ── Tags ──────────────────────────────────────────────────────────────────
@@ -1233,7 +1247,10 @@ export const {
   usePutQuickBalancesMutation,
   // Forecast hooks
   useGetForecastTimelineQuery,
+  useGetEstimateSettingsQuery,
   useUpdateEstimateSettingsMutation,
+  useChooseEstimateEntryMutation,
+  useLeaveOutEstimateCategoryMutation,
 
   // Wishlist hooks
   useGetWishlistQuery,
