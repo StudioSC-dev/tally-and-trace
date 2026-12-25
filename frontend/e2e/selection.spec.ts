@@ -108,7 +108,7 @@ interface Group {
    * Controls outside the group that the pick is expected to take off the page (descriptors as `compareUnrelated`
    * reports them), why, and a direct check that they are gone. Any other control that leaves the page fails the case.
    */
-  gone?: { controls: string[]; why: string; check: (page: Page) => Promise<void> }
+  gone?: { controls: string[]; /** Those that are there from 768px only, before the others. */ wide?: string[]; why: string; check: (page: Page) => Promise<void> }
   /** Saves the form and checks what reaches the API, after the unrelated selections are checked. */
   submit?: (page: Page, api: ApiMock) => Promise<void>
 }
@@ -784,6 +784,8 @@ const INVENTORY: Group[] = [
       await expect(page.getByText('Transport', { exact: true }).first()).toBeVisible()
     },
     gone: {
+      // STU-993: the due list's filters are a strip of tabs, and one picker on a phone.
+      wide: ['Due list › Due and overdue2', 'Due list › Not posted yet0', 'Due list › Upcoming16', 'Due list › Subscriptions2', 'Due list › Installments0'],
       controls: [
         'Sort order for Subscriptions › Ascending',
         'Sort order for Subscriptions › Descending',
@@ -1488,7 +1490,7 @@ test.describe('Selection is not an action (STU-679)', () => {
       const unrelated = await compareUnrelated(page, watched)
       expect(unrelated.changed, `other selections on the page keep their values (${watched.length} watched)`).toEqual([])
       // Only the controls the inventory says the pick removes may leave, and each of them must be gone.
-      expect(unrelated.gone, `controls that leave the page (${watched.length} watched)${g.gone ? `: ${g.gone.why}` : ''}`).toEqual(g.gone?.controls ?? [])
+      expect(unrelated.gone, `controls that leave the page (${watched.length} watched)${g.gone ? `: ${g.gone.why}` : ''}`).toEqual([...(onPhone(page) ? [] : (g.gone?.wide ?? [])), ...(g.gone?.controls ?? [])])
       if (g.gone) await g.gone.check(page)
       await evidence(page, g, `behaviour-${g.key}`)
       if (g.submit) await g.submit(page, api)

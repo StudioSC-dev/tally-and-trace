@@ -12,7 +12,7 @@ import { addButton } from './support/add'
 import { apiRoute, errorRoute, meRoute, mockApi } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { chooseFromRow, expandDue, openTransactionFilters } from './support/transactions'
+import { chooseFromRow, expandDue, filterDue, openTransactionFilters } from './support/transactions'
 import {
   accountDetailRoutes,
   cardStatements,
@@ -435,7 +435,7 @@ const SURFACES: Surface[] = [
     open: async (p) => {
       await openPage(p, '/allocations?tab=recurring', withInstallmentReview(household))
       await expandDue(p)
-      await p.getByRole('tab', { name: /^Installments/ }).click()
+      await filterDue(p, 'installments')
       await p.getByTestId('due-review').first().click()
       await expect(p.getByTestId('installment-review-submit')).toBeVisible()
     },

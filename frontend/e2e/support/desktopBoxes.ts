@@ -22,8 +22,8 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   // Came with Add in the bar (STU-990): the form's own Close, so nothing moves when the form takes its place.
   'close: transaction form on its way': [[532, 24, 20, 24]],
   'close: wishlist item form': [[403, 27, 20, 24]],
-  'delete recurring entry: card': [[1097, 602, 138, 20]],
-  'delete recurring entry: limited': [[121, 652, 138, 20]],
+  'delete recurring entry: card': [[1097, 785, 138, 20]],
+  'delete recurring entry: limited': [[121, 835, 138, 20]],
   'link in a question': [[521, 471, 98, 20]],
   'link in an envelope row': [[42, 254, 102, 19], [42, 311, 70, 19]],
   // On the list since Add brought its form to every page (STU-990).

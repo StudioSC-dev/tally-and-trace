@@ -1165,7 +1165,8 @@ function withUnknownAccount(data: HouseholdData): HouseholdData {
 }
 
 test('Due and overdue and Not posted yet rows name the account the transaction is tagged to', async ({ page }) => {
-  await open(page, withDueRows(household, ['tied', 'oneOff']), 'due')
+  const data = withDueRows(household, ['tied', 'oneOff'])
+  await open(page, { ...data, accounts: data.accounts.map((a) => (a.name === 'HSBC Red Mastercard' ? { ...a, bank: 'hsbc' } : a)) }, 'due')
   const pending = rowNamed(page, 'due', 'Meralco February bill, pending')
   await expect(pending.getByTestId('due-date')).toHaveText('Mar 10')
   // An account with no logo is named, on a phone too.

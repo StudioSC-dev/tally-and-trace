@@ -3223,56 +3223,56 @@
    [
     "the pop-up",
     16,
-    65,
+    56,
     358,
-    714
+    732
    ],
    [
     "Transaction actions",
     40,
-    89,
+    80,
     190,
     28
    ],
    [
     "Close actions modal",
     306,
-    89,
+    80,
     44,
     44
    ],
    [
     "INPUT",
     40,
-    505,
+    496,
     310,
-    26
+    44
    ],
    [
     "Upload receipt",
     40,
-    539,
+    548,
     310,
     44
    ],
    [
     "Mark as not posted",
     40,
-    599,
+    608,
     310,
     44
    ],
    [
     "Edit transaction",
     40,
-    655,
+    664,
     310,
     44
    ],
    [
     "Delete transaction",
     40,
-    711,
+    720,
     310,
     44
    ]

@@ -1262,7 +1262,7 @@ test.describe('Bank logos disappear when refreshed account access ends', () => {
       const refused = await refuseDetail(page, farCard.id, status)
       // A save refreshes the list.
       await filterDue(page, 'not-posted')
-      await page.getByTestId('due-panel-not-posted').getByRole('button', { name: 'Mark posted', exact: true }).click()
+      await page.getByTestId('due-panel-not-posted').getByTestId('due-mark-posted').click()
       await expect.poll(() => api.mock.count('PUT', '/transactions/9811'), { message: 'the save went out' }).toBe(1)
       await expect.poll(refused, { message: 'the account is asked for again after the refresh' }).toBe(1)
       await page.waitForLoadState('networkidle')
