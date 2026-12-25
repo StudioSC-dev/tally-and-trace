@@ -800,6 +800,19 @@ test.describe('Recurring sections', () => {
     expect(await names()).toEqual(['Pay in', 'Top-up', 'Wallet fill'])
   })
 
+  test('searches by name, amount, category and either end of a transfer', async ({ page }) => {
+    const shared: LimitedBudgetEntry = { ...limitedRecurring[0], display_name: 'Pocket money', counterpart: { id: null, name: "Jun's wallet" } }
+    await open(page, [
+      entry('Wallet fill', { amount: 1234, kind: null, account_id: GCASH, transfer_to_account_id: CASH, next_occurrence: day(12) }),
+      entry('Market', { amount: 900, category_id: GROCERIES_CATEGORY, next_occurrence: day(13) }),
+      shared,
+    ])
+    for (const [typed, found] of [['wallet f', 'Wallet fill'], ['1234', 'Wallet fill'], ['gcash', 'Wallet fill'], ['cash on hand', 'Wallet fill'], ['groceries', 'Market'], ['utilities', 'Pocket money'], ['other account', 'Pocket money'], ["jun's wallet", 'Pocket money']]) {
+      await searchBox(page).fill(typed)
+      expect((await groupsShown(page)).flatMap((group) => group.rows), typed).toEqual([found])
+    }
+  })
+
   test('resets every section to page one when search, tag, status or account change', async ({ page }) => {
     const tagged = { tags: [HOUSEHOLD_TAG] }
     // Both on one account, so that each filter leaves every entry and only the page can change.
