@@ -1962,6 +1962,9 @@ export interface EstimateSettingsUpdate {
   adjust?: number
 }
 
+/** Whether a transaction chosen by hand counts. */
+export type EstimateChoice = 'keep' | 'leave_out'
+
 /** The caller's own settings of the estimate, `/forecast/estimate-settings`. */
 export interface EstimateSettings {
   mode: EstimateMode
@@ -1971,7 +1974,7 @@ export interface EstimateSettings {
   /** The transactions chosen by hand, oldest first. */
   entries: {
     transaction_id: number
-    choice: 'keep' | 'leave_out'
+    choice: EstimateChoice
     date: string
     amount: number
     currency: CurrencyCode
