@@ -4,6 +4,7 @@ import { ChartOutline } from './ChartSpace'
 import { DayLineOutline } from './DayLine'
 import { FiguresOutline } from './ForecastFigures'
 import { SentenceSpace } from './ForecastSentence'
+import { UsualSpace } from './UsualSpending'
 
 export function SentenceOutline({ account }: { account: boolean }) {
   return (
@@ -21,6 +22,7 @@ export function PanelOutline() {
         <FiguresOutline />
         <DayLineOutline className="mt-4" />
         <div className="mt-3"><ChartOutline /></div>
+        <UsualSpace />
       </div>
       <div className="card" data-testid="scheduled-items">
         <div className="border-b border-line p-4 sm:p-6"><Skeleton className="h-7 w-40 rounded" /></div>

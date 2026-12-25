@@ -1836,6 +1836,151 @@ export interface CashflowTimeline extends CashflowTimelineBody, ProjectionMeta {
   ends_today?: boolean
   /** With a `horizon` only: what each of `groups` spans. */
   grouping?: 'day' | 'week' | 'month'
+  /** Only with `estimate=true`, which needs a `horizon`. */
+  estimate?: SpendingEstimate
+}
+
+/** A large single purchase; `amount` is what its refunds left of it. */
+export interface EstimatedOneOff {
+  transaction_id: number
+  date: string
+  amount: number
+  /** null: an account the caller isn't shown. */
+  account_id: number | null
+  /** The caller's own category, else null. */
+  category_id: number | null
+  category: string
+}
+
+/** What a category adds to a usual month: a month's part of everyday spending and of the one-offs. */
+export interface EstimatedCategory {
+  kind: 'category' | 'no_category' | 'other_shared' | 'wallets' | 'fees'
+  category_id: number | null
+  name: string
+  everyday: number
+  one_offs: number
+}
+
+/** Past entries that don't count as everyday spending, by why. */
+export interface EstimateLeftOut {
+  reason: 'not_spending' | 'linked' | 'scheduled' | 'repeated' | 'own_move' | 'left_out'
+  entries: number
+  amount: number
+}
+
+/** Where the period's estimated purchases go, in the currency they are made in; the four parts add up to `total`. */
+export interface EstimatedPurchases {
+  total: number
+  cash: number
+  cards_in_period: number
+  /** On card statements due after the period's last day. */
+  still_owed_on_cards: number
+  absorbed: number
+  /** What no balance shows, since it is paid from another currency with no stored rate. */
+  unconverted: number
+}
+
+export interface EstimateNote {
+  kind: 'card_on_purchase_day' | 'no_planned_balance'
+  account_id?: number
+  account_name?: string | null
+  currency?: CurrencyCode
+}
+
+/** The estimate of what is spent in one currency when it has figures: `rough_guess` is from one or two months. */
+export interface CurrencyEstimateFigures {
+  currency: CurrencyCode
+  status: 'ok' | 'rough_guess'
+  /** Whether it counts for this person unless they say otherwise. */
+  counts_by_default: boolean
+  /** Full months of history, at most 12. */
+  months_used: number
+  everyday_level: number
+  /** A month's part of the one-offs; 0 below three months. */
+  one_off_share: number
+  /** Oldest first; none below three months. */
+  one_offs: EstimatedOneOff[]
+  /** The largest first. */
+  categories: EstimatedCategory[]
+  left_out: EstimateLeftOut[]
+  /** Past entries taken out because the same amount comes every month, oldest first. */
+  monthly_repeats: EstimatedOneOff[]
+  /** `month` is `YYYY-MM`; `estimate` has the saved adjustment in it. */
+  months: { month: string; estimate: number; planned: number; purchases: number }[]
+  purchases: EstimatedPurchases
+  notes: EstimateNote[]
+}
+
+/** The estimate of what is spent in one currency when there are no figures, and why. */
+export type CurrencyEstimateMissing = {
+  currency: CurrencyCode
+  counts_by_default: false
+} & (
+  /** `starts_on` is the first day there will be one; null with no entry to count from. */
+  | { status: 'not_enough_history'; starts_on: string | null }
+  | { status: 'not_available'; reason: 'tag' }
+)
+
+export type CurrencyEstimate = CurrencyEstimateFigures | CurrencyEstimateMissing
+
+/** The balance at the end of a day less the estimated spending that has reached it, and its likely range. */
+export interface EstimatedDay {
+  date: string
+  estimated: number
+  low: number
+  high: number
+}
+
+/** One currency's days with the estimate, in step with its `daily_balances`. */
+export interface EstimatedBalance {
+  currency: CurrencyCode
+  days: EstimatedDay[]
+  estimated_below_zero_on: string | null
+  low_below_zero_on: string | null
+  /** The estimated balance goes below zero and the planned one doesn't. */
+  estimate_only_shortfall: boolean
+}
+
+/** The everyday spending that isn't scheduled, estimated from past months. */
+export interface SpendingEstimate {
+  /** The saved adjustment, in percent. */
+  adjust: number
+  /** By the currency it is spent in. */
+  by_currency: CurrencyEstimate[]
+  /** By the currency it is paid from; a balance no estimate reaches isn't listed. */
+  balances: EstimatedBalance[]
+  fx: FxMeta
+}
+
+/** `on` counts every currency that has figures, `default` only those with three full months, `off` none. */
+export type EstimateMode = 'on' | 'off' | 'default'
+
+/** PATCH /forecast/estimate-settings: what is sent changes. */
+export interface EstimateSettingsUpdate {
+  mode?: EstimateMode
+  /** From -30 to 30, whole. */
+  adjust?: number
+}
+
+/** The caller's own settings of the estimate, `/forecast/estimate-settings`. */
+export interface EstimateSettings {
+  mode: EstimateMode
+  adjust: number
+  /** By name. */
+  categories_left_out: { category_id: number; name: string }[]
+  /** The transactions chosen by hand, oldest first. */
+  entries: {
+    transaction_id: number
+    choice: 'keep' | 'leave_out'
+    date: string
+    amount: number
+    currency: CurrencyCode
+    description: string | null
+    account_id: number | null
+    account_name: string | null
+    category_id: number | null
+    category: string | null
+  }[]
 }
 
 // ─── Dashboard ───────────────────────────────────────────────────────────────

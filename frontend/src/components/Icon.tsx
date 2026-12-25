@@ -41,6 +41,7 @@ import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
 import { UserPlusIcon } from '@phosphor-icons/react/dist/csr/UserPlus'
 import { WalletIcon } from '@phosphor-icons/react/dist/csr/Wallet'
 import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning'
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { WarningOctagonIcon } from '@phosphor-icons/react/dist/csr/WarningOctagon'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { XCircleIcon } from '@phosphor-icons/react/dist/csr/XCircle'
@@ -61,6 +62,7 @@ const ICONS = {
   'caret-up': CaretUpIcon,
   card: CreditCardIcon,
   cash: MoneyIcon,
+  caution: WarningCircleIcon,
   check: CheckIcon,
   close: XIcon,
   delete: TrashIcon,

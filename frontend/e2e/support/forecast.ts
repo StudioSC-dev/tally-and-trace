@@ -1,5 +1,5 @@
 // What `horizon` adds to a made-up forecast, as the server does it (backend/app/services/timeline_facts.py, STU-977).
-import type { CashflowGroup, CashflowShortfallFacts, CashflowTimeline, CashflowTimelineCurrencyRow, CashflowTimelineEvent, CurrencyCode, LimitedTimelineEvent } from '@tally-trace/shared'
+import type { CashflowGroup, CashflowShortfallFacts, CashflowTimeline, CashflowTimelineCurrencyRow, CashflowTimelineEvent, CurrencyCode, CurrencyEstimate, CurrencyEstimateFigures, EstimatedBalance, FxRate, LimitedTimelineEvent, SpendingEstimate } from '@tally-trace/shared'
 import { queryRoute } from './mockApi'
 import type { ApiRoute } from './mockApi'
 
@@ -71,14 +71,71 @@ export function withHorizon(timeline: CashflowTimeline, horizon: string): Cashfl
   }
 }
 
-/** Answers `GET /forecast/timeline` with `timeline`, and with what a horizon adds when one is asked for. */
-export const timelineRoute = (timeline: CashflowTimeline | ((query: URLSearchParams) => CashflowTimeline)): ApiRoute =>
+const rounded = (amount: number): number => Math.round(amount * 100) / 100
+
+/** What is usually spent in a currency (STU-992). */
+export const spends = (currency: CurrencyCode, more: Partial<CurrencyEstimateFigures> = {}): CurrencyEstimateFigures => {
+  const status = more.status ?? 'ok'
+  return {
+    currency,
+    status,
+    counts_by_default: status === 'ok',
+    months_used: status === 'ok' ? 9 : 2,
+    everyday_level: 11_200,
+    one_off_share: 900,
+    one_offs: [],
+    categories: [],
+    left_out: [],
+    monthly_repeats: [],
+    months: [],
+    notes: [],
+    ...more,
+    purchases: { total: 12_100, cash: 12_100, cards_in_period: 0, still_owed_on_cards: 0, absorbed: 0, unconverted: 0, ...more.purchases },
+  }
+}
+
+/** The days of a balance less what is spent of it: `gone(i)` by the end of day `i`, give or take `off(i)`. */
+export function balanceWith(timeline: CashflowTimeline, currency: CurrencyCode, gone: (i: number) => number, off: (i: number) => number = () => 0): EstimatedBalance {
+  const row = timeline.by_currency.find((r) => r.currency === currency)
+  if (!row?.daily_balances) throw new Error(`the timeline has no days in ${currency}`)
+  const days = row.daily_balances.map(({ date, balance }, i) => {
+    const estimated = rounded(balance - gone(i))
+    return { date, estimated, low: rounded(estimated - off(i)), high: Math.min(rounded(estimated + off(i)), balance) }
+  })
+  const below = (key: 'estimated' | 'low'): string | null => days.find((d) => d[key] < 0)?.date ?? null
+  const planned = row.shortfall || row.daily_balances.some(({ balance }) => balance < 0)
+  return { currency, days, estimated_below_zero_on: below('estimated'), low_below_zero_on: below('low'), estimate_only_shortfall: below('estimated') !== null && !planned }
+}
+
+export const estimateOf = (by_currency: CurrencyEstimate[], balances: EstimatedBalance[], { adjust = 0, rates = [] }: { adjust?: number; rates?: FxRate[] } = {}): SpendingEstimate => ({
+  adjust,
+  by_currency,
+  balances,
+  fx: { rates, unconverted_count: 0 },
+})
+
+/** What the server says of a person without a full month of entries, or with a tag chosen: nothing counts. */
+const nothingCounts = ({ by_currency }: CashflowTimeline, q: URLSearchParams): SpendingEstimate =>
+  estimateOf(by_currency.map(({ currency }) => (q.has('tag') ? { currency, status: 'not_available', reason: 'tag', counts_by_default: false } : { currency, status: 'not_enough_history', starts_on: null, counts_by_default: false })), [])
+
+/**
+ * Answers `GET /forecast/timeline` with `timeline`, and with what a horizon adds when one is asked for. `estimate` is
+ * what is usually spent, for a timeline that has its days. Without it nothing counts.
+ */
+export const timelineRoute = (
+  timeline: CashflowTimeline | ((query: URLSearchParams) => CashflowTimeline),
+  estimate: (timeline: CashflowTimeline, query: URLSearchParams) => SpendingEstimate = nothingCounts,
+): ApiRoute =>
   queryRoute<CashflowTimeline>('GET', '/forecast/timeline', (q) => {
     const answer = typeof timeline === 'function' ? timeline(q) : timeline
     const horizon = q.get('horizon')
-    if (horizon === null) return answer
+    if (horizon === null) {
+      if (q.has('estimate')) throw new Error('the server refuses estimate without a horizon')
+      return answer
+    }
     if (q.has('days')) throw new Error('the server refuses horizon and days together')
-    return withHorizon(answer, horizon)
+    const full = withHorizon(answer, horizon)
+    return q.get('estimate') === 'true' ? { ...full, estimate: estimate(full, q) } : full
   })
 
 export type Planned = Omit<CashflowTimelineEvent, 'running_balance' | 'event_id'>

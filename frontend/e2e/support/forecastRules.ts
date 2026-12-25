@@ -3,12 +3,14 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { avatarButton } from './avatarMenu'
-import { dayAfter, forecastOf, planned, timelineRoute } from './forecast'
+import { balanceWith, dayAfter, estimateOf, forecastOf, planned, spends, timelineRoute } from './forecast'
 import { HOUSEHOLD_TODAY, household, mockHousehold, withMainAccount } from './fixtures/household'
 import type { HouseholdData } from './fixtures/household'
-import { addRoutes, errorRoute } from './mockApi'
+import type { CashflowTimeline, EstimateSettings, SpendingEstimate } from '@tally-trace/shared'
+import { addRoutes, apiRoute, errorRoute } from './mockApi'
 import type { ActionRule, RuleCase } from './pageRules'
 import type { PageCase, PageState } from './pageStates'
+import { labelOf } from './switch'
 
 const day = (n: number): string => dayAfter(HOUSEHOLD_TODAY, n)
 const MONTHS = Array.from({ length: 14 }, (_, i) => planned(day(i * 2 + 1), i % 7 === 6 ? 'Salary' : `Bill ${i + 1}`, i % 7 === 6 ? 42_500 : -(1_200.5 + i * 400)))
@@ -16,9 +18,13 @@ const withPesos = (items = MONTHS, opening = 18_000): HouseholdData => ({ ...hou
 /** The row an account that doesn't count leaves: no account in it, and nothing scheduled. */
 const UNCOUNTED: HouseholdData = { ...household, timeline: { ...household.timeline, by_currency: [{ ...withPesos([], 0).timeline.by_currency[0], by_account: [] }] } }
 
+/** ₱150 of usual spending a day, which counts (STU-992). */
+const usual = (timeline: CashflowTimeline): SpendingEstimate => estimateOf([spends('PHP')], [balanceWith(timeline, 'PHP', (i) => 150 * (i + 1), (i) => 300 * Math.sqrt(i + 1))])
+
 /** Shows Forecast, with `path` never answered or refused. */
-async function show(page: Page, data: HouseholdData, path: string, state: PageState): Promise<void> {
+async function show(page: Page, data: HouseholdData, path: string, state: PageState, estimate?: typeof usual): Promise<void> {
   await mockHousehold(page, data)
+  await addRoutes(page, [timelineRoute(data.timeline, estimate)])
   if (state === 'error') await addRoutes(page, [errorRoute('GET', path, 500, 'boom')])
   // Never answered, so the page stays in its loading state.
   if (state === 'loading') await page.route((url) => url.pathname === `/api/v1${path}`, () => undefined)
@@ -49,6 +55,24 @@ export const FORECAST_CASES: readonly PageCase[] = [
     }),
   },
   {
+    name: 'forecast with usual spending',
+    open: (page, state) => show(page, withPesos([], 9_000), '/forecast/timeline', state, usual),
+    proof: {
+      empty: (page) => ({
+        'the sentence': page.getByText('Nothing is scheduled in this period. With your usual spending'),
+        'the dashed line': page.locator('.chart-usual path'),
+        'the switch': labelOf(page.getByRole('switch', { name: 'Count usual spending' })),
+        'the range in words': page.getByText('about 8 in 10 times'),
+      }),
+      loading: (page) => ({ 'the outline': outline(page), 'the room for the words': page.getByTestId('usual-spending') }),
+      error: (page) => ({ 'the message': page.getByText("Couldn't load the forecast"), 'Try again': page.getByRole('button', { name: 'Try again' }) }),
+    },
+    figures: (page) => ({
+      leading: page.locator('[data-testid="forecast-lowest"], [data-testid="forecast-lowest-pending"], [data-testid="load-failed"]'),
+      others: page.locator('[data-testid="forecast-figure"], [data-testid="day-line-balance"], [data-testid="usual-words"]'),
+    }),
+  },
+  {
     // Its button waits for the accounts, and goes without them.
     name: 'forecast, no account counts',
     open: (page, state) => show(page, UNCOUNTED, '/accounts/', state),
@@ -65,7 +89,7 @@ const openForecast = async (page: Page): Promise<void> => {
   const pesos = withPesos()
   const both: HouseholdData = { ...pesos, timeline: forecastOf(pesos.timeline, 100, [planned(day(20), 'Hosting', -220, { currency: 'USD' })], 'USD') }
   await mockHousehold(page, withMainAccount(both))
-  await addRoutes(page, [timelineRoute((q) => (q.has('account_id') ? { ...both.timeline, account: { account_id: 11, account_name: 'BPI Payroll', currency: 'PHP' } } : both.timeline))])
+  await addRoutes(page, [timelineRoute((q) => (q.has('account_id') ? { ...both.timeline, account: { account_id: 11, account_name: 'BPI Payroll', currency: 'PHP' } } : both.timeline), usual), apiRoute<EstimateSettings>('PATCH', '/forecast/estimate-settings', { mode: 'off', adjust: 0, categories_left_out: [], entries: [] })])
   await page.goto('/forecast')
   await page.getByTestId('chart-balance').waitFor()
   await page.waitForLoadState('networkidle')
@@ -98,6 +122,15 @@ export const FORECAST_RULES: RuleCase = {
     }),
     press('currency', 0, (page) => page.getByTestId('currency-control').getByRole('button', { name: 'USD', exact: true })),
     press('an item', 0, (page) => page.getByTestId('timeline-date').nth(2)),
+    {
+      name: 'usual spending',
+      method: 'PATCH',
+      path: /\/forecast\/estimate-settings$/,
+      open: async (page) => {
+        await openForecast(page)
+        return labelOf(page.getByRole('switch', { name: 'Count usual spending' }))
+      },
+    },
     press('show more items', 0, (page) => page.getByTestId('timeline-more')),
   ],
 }

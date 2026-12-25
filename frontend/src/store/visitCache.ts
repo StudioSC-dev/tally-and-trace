@@ -37,14 +37,33 @@ function startVisitIfChanged() {
   }
 }
 
-/** Notes the order each query request is sent in. */
-export const noteRequestOrder: Middleware = () => (next) => (action) => {
+/** Which request each answer came with. Kept by the answer itself, which a page may still show long after. */
+const answeredBy = new WeakMap<object, number>()
+
+type QueryAction = { type: string; meta: { requestId: string; arg: { queryCacheKey: string } } }
+type QueryStates = Record<string, { queries?: Record<string, { data?: unknown } | undefined> } | undefined>
+
+/** Notes the order each query request is sent in, and which of them each answer in the store came with. */
+export const noteRequestOrder: Middleware = (store) => (next) => (action) => {
   if (isAction(action) && action.type.endsWith('/executeQuery/pending')) {
     startVisitIfChanged()
-    sentAt.set((action as unknown as { meta: { requestId: string } }).meta.requestId, ++order)
+    sentAt.set((action as unknown as QueryAction).meta.requestId, ++order)
   }
-  return next(action)
+  const result = next(action)
+  if (isAction(action) && action.type.endsWith('/executeQuery/fulfilled')) {
+    const { type, meta } = action as unknown as QueryAction
+    // Read back from the store: an answer equal to the one before it keeps that one's object.
+    const data = (store.getState() as QueryStates)[type.split('/')[0]]?.queries?.[meta.arg.queryCacheKey]?.data
+    if (typeof data === 'object' && data !== null) answeredBy.set(data, sentOrder(meta.requestId))
+  }
+  return result
 }
+
+/** Where the request that brought `answer` stands among all those sent this visit; 0 for one that isn't known. */
+export const answerOrder = (answer: object): number => answeredBy.get(answer) ?? 0
+
+/** Now, in the same order: after every request sent so far, and before the next. */
+export const orderNow = (): number => ++order
 
 /** One view's key: the request and every argument that selects what it shows. */
 export const viewKey = (name: string, args?: unknown): string => `${name}:${JSON.stringify(args ?? null)}`

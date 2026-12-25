@@ -329,7 +329,7 @@ approved motion: anything not on it is instant.
 
 - **Easings:** standard is `--ease`, `cubic-bezier(.3,0,.2,1)` (`ease-standard`). Spring is
   `cubic-bezier(.22,1,.36,1)`. In and out is `cubic-bezier(.4,0,.2,1)`.
-- **In the stylesheet:** `--dur-fast` 100ms (colour; `duration-fast`), `--dur-base` 160ms
+- **In the stylesheet:** `--dur-fast` 100ms (colour, a switch's knob and track; `duration-fast`), `--dur-base` 160ms
   (a fade; `duration-base`) and `--dur-fill`, the fill's 320ms.
 - **Where:** no hover changes on panels. Changing tab is instant, whether by a tab, a link, the
   wordmark, Back or Forward: the new page is just there, and only the bar's fill slides. To and from a page
@@ -453,7 +453,8 @@ list, `NAV_TABS`, and only one shows at a time.
     way, the pager's current page (`aria-current="page"`) and the account list's rows.
 - **Switch (`Switch`):** a setting that is on or off. A checkbox with `role="switch"` in a label with a round track:
   Space turns it, Enter does not. While it saves it is read-only and keeps its focus. The track is 44 by 24px at every
-  size. On touch the label around it, which is what is pressed, grows to 44 by 44px.
+  size. On touch the label around it, which is what is pressed, grows to 44 by 44px. Its `label` can stand beside it, and
+  pressing those words turns it too.
 - **Menu (`Menu`, `MenuLink`, `MenuAction`):** a button and its list of actions, used by the user menu
   and on an account's page. `iconOnly` is for a button that shows only an icon, which then takes the menu's name.
   It opens on `<body>`, moves with the arrows, closes on Escape or an outside press and gives focus back.
@@ -560,21 +561,36 @@ list, `NAV_TABS`, and only one shows at a time.
   - Colours: the line, the dot and its label are `ink`, zero is `line-strong`, other steps are `line`, below zero is
     `danger` at 8%, and a dot below zero is `danger`. In is `ok` and Out is `line-strong`. The key names all three, and
     direction and shading say the same as the colours.
+  - **With usual spending** the scheduled balance stays the solid line. The balance with usual spending is a dashed line in
+    `muted`, over a band of `muted` at 20% from the low to the high end of the likely range. Solid, dashed and shaded
+    differ without colour. The key then says "Scheduled", "With usual spending" and "Likely range" in place of "Balance". The scale
+    has room for all three, the bars stay scheduled items only, and turning it on or off redraws at once.
+  - The dot is `danger` when the schedule goes below zero, and `warn` when only the estimate does.
   - Dates and amounts are 13px `muted`, and there are fewer of them when they don't fit. Steps are 1, 2, 2.5 or 5 times a power of ten.
-  - The low point's label goes above, below, left or right of its dot, the first place clear of the line, the dot and
-    the edge, and is left out when there is none.
+  - The low point's label goes above, below, left or right of its dot, the first place clear of both lines, the dot
+    and the edge, and is left out when there is none. It may lie on the band.
   - 248px high on a phone and 304px from 768px, with 144px of bars. It fills its panel.
   - One Tab stop: Left, Right, Home and End read the days, Escape clears, and Up, Down and the Page keys scroll the page. A
     mouse reads the day under it, a tap keeps its day, and a finger reads days sideways and scrolls up and down.
 - **The fixed line (`DayLine`, the same folder)** stands above the chart in place of a tooltip: the day, its balance
   and up to three of its items, then "and 4 more". It keeps one height for every day. A screen reader hears it on a key
-  or a tap, not as a mouse moves.
+  or a tap, not as a mouse moves. With usual spending it says both balances: "Scheduled ₱1,200.00" and "With usual spending
+  about −₱3,400".
 - **Forecast's sentence (`ForecastSentence`, the same folder)** says whether money runs short, before any figure:
   - "Short now", "Will run short on Mar 28" or "On track", with a warning or a check beside it, then what happens, when
     income comes and the largest bills. Every other currency that goes below zero is named under it, and a forecast of
     one account says "before overflow".
+  - **Red and "will" are for what is scheduled. Amber (`warn`) and "could" are for when only the estimate goes below zero:**
+    "Could run short: about −₱3,400 on Mar 28", with a warning in a circle. Both come from the server's fields, never from
+    comparing the lines. A likely range that dips below zero is no warning, and the page stays "On track".
+  - An estimated amount has "about" by it, or is an end of a range, and is in whole units (`formatWhole`). One below zero
+    never reads as zero. Scheduled amounts keep their centavos.
   - It takes the server's rows and works nothing out, so any page that has them can show it. Its card keeps the height of
     a usual shortfall, also while it loads. Amounts have their centavos and never break over two lines.
+- **Usual spending (`UsualSpending`, the same folder)** stands under the chart: the switch "Count usual spending", then what is
+  counted and the likely range in words, or "Everyday spending isn't included." It has no switch when there is nothing to
+  count, and says why. The switch answers at once and is saved behind (`useUsualSpending`), as one choice for the person, in
+  every currency and on every page that shows a forecast. Its place is as tall on, off and while the page loads.
 - **The table that follows the chart (`ScheduledItems`, the same folder)** is the chart's full reading:
   - On a phone each item is two lines: its name and amount, then its date, account and the balance after it. Nothing
     scrolls sideways. Eight items show, then twelve more at a press.
