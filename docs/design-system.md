@@ -527,16 +527,9 @@ list, `NAV_TABS`, and only one shows at a time.
     `row-amount`. What a row lists is
     `data-row-kind` (`limited-entry`, `pending-row`). Click, keyboard and ARIA
     attributes pass through to the `<article>`.
-  - Used by Activity and the Recurring tab of Plans (one sheet per kind
-    section). Budget and savings allocations stay `.card` panels: each is a goal with
+  - Used by Activity. Plans' Recurring and Wishlist tabs have rows of their own (see "The due
+    list" and "All recurring entries"). Budget and savings allocations stay `.card` panels: each is a goal with
     its own progress, not a list line.
-  - A Recurring section pages its sheet five rows at a time with `Pager`, under a row of its
-    own controls: a sort (next due, amount or name, ascending or descending), a status
-    `SegmentedControl` (All, Active, Paused; none in "Shared with you") and an account
-    select. A section the controls leave empty keeps its header, says so, and offers
-    "Clear filters". A paused entry's row says "Paused" on its title line and is never faded;
-    a full, active entry due today or within seven days says so in the row's status slot
-    (`StatusText`), and an overdue one reads "Overdue" (`danger`, as in the states below).
   - Home's quick balances are account lines on their panel, ruled with
     `line`, figures right-aligned, with no tile fill; their editor's controls are
     outlined, and its Add account list sits under a rule, not on a fill.
@@ -648,10 +641,16 @@ list, `NAV_TABS`, and only one shows at a time.
     they can add records to) sees the sentence alone.
   - The sentence and its action arrive together: a list whose action depends on the
     caller's accounts shows no empty state until the accounts have loaded.
-  - Used by Accounts, the Budgets and Savings lists, Recurring, the Wishlist and Forecast. A
-    filter or search that matches nothing ("No accounts have this tag.", "No recurring
-    entries match") is a result, not an empty list, and keeps its own line.
+  - Used by Accounts, the Budgets and Savings lists and Forecast. A filter or search that
+    matches nothing ("No accounts have this tag.") is a result, not an empty list, and keeps
+    its own line.
   - Hook: `data-testid="empty-state"`.
+- **Empty and failed panels (`PanelMessage`, `frontend/src/components/PanelMessage.tsx`):**
+  - Inside a panel: a tile with an icon, a title, one line under it and at most one button,
+    centred. Used by the lists of recurring entries and of the wishlist.
+  - Nothing yet: "No bills yet" with "Add a recurring entry", and "Nothing on the list" with
+    "Add an item". Nothing found: "No match" with "Clear filters". A read that failed:
+    "Couldn't load …" with "Try again", as an alert.
 
 ### The library
 
@@ -814,6 +813,39 @@ it is another year's). A name takes two lines at most, and is never cut on a row
   everything the row and its entry can do. A held or upcoming transaction opens its own dialog instead, an installment to
   review its review, and someone else's hidden row nothing.
 - **Nothing left:** "Nothing left to pay", with "You're clear for now".
+- **Between rules** a row is 56px from 768px and 64px on a phone. A name on two lines or a state under it makes it taller.
+
+## All recurring entries
+
+One panel under the due list, with a row for every recurring entry. Its rows are the due list's, with the entry's next
+date, and a press opens the same details.
+
+**The toolbar** has one search, one order (Next due, Largest first, Name), one status (All statuses, Active, Paused) and
+one account, which finds a transfer by either end. The tag filter stands with them. They share a line on a wide screen. On
+a phone the search has a line of its own and the others stand two by two. The address keeps the status and the account.
+
+**The groups** come in one order: Income, Bills, Subscriptions, Cards and loans, Shared with you. Every entry is in one of
+them. Each has its count, ten entries a page, and what is archived folded below. A group with nothing to show isn't drawn, and
+"Shared with you" shows under "All statuses" only.
+
+**Nothing found:** "No match", with "Clear filters". It clears the search, the status and the account, and leaves the tag.
+
+**No row is faded.** A state is said in a word, and all text stays at 4.5 to 1 or more, light and dark: a paused entry
+says "Paused", a finished installment "Fully paid", and a wishlist item that was bought "Purchased".
+
+## The wishlist
+
+One panel. **The number it leads with** is "Free for the wishlist", after net flow and what is kept for saving, in the
+person's own currency. Every other currency has a line of its own, and they are never added up.
+
+**The items** stand in up to four groups: Urgent needs, Wants, Paid by installments and, when shown, Purchased.
+
+**A row** shows the name, its level, its target date, when it fits, what it is paid with and its cost. **It has one
+action,** "Mark purchased" (a check on a phone) or "Not purchased".
+
+**A press on the row** opens the item: its cost, target date, payment, net flow if bought this month, budget and card
+limit, and the outlook of one paid by installments. Edit, "Create savings goal", "Create budget" and Delete are there.
+What fits is asked for as the item opens, not before.
 
 ## Layout concept
 
