@@ -142,7 +142,15 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
   const cardAccounts = useMemo(() => payAccounts.filter((a) => a.account_type === 'credit'), [payAccounts])
   const accountName = (id?: number | null) => payAccounts.find((a) => a.id === id)?.name
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [purchaseError, setPurchaseError] = useState<{ id: number; message: string } | null>(null)
+  // Why each item could not be marked as purchased, by its id.
+  const [purchaseErrors, setPurchaseErrors] = useState<ReadonlyMap<number, string>>(new Map())
+  const setPurchaseError = (id: number, message: string | null) =>
+    setPurchaseErrors((errors) => {
+      const next = new Map(errors)
+      if (message === null) next.delete(id)
+      else next.set(id, message)
+      return next
+    })
   // The items being marked as purchased. The ref turns away a second press before anything has been drawn.
   const sending = useRef(new Set<number>())
   const [purchasing, setPurchasing] = useState<ReadonlySet<number>>(new Set())
@@ -256,7 +264,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
     if (sending.current.has(item.id)) return
     sending.current.add(item.id)
     setPurchasing(new Set(sending.current))
-    setPurchaseError(null)
+    setPurchaseError(item.id, null)
     try {
       const saved = await updateItem({ id: item.id, data: { is_purchased: true } }).unwrap()
       if (saved.notice) showToast(saved.notice)
@@ -265,7 +273,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
       await wishlistRead(dispatch)
     } catch (err) {
       // A refusal (no exchange rate for the installment, say) leaves the item unpurchased; its reason shows on the item.
-      setPurchaseError({ id: item.id, message: apiErrorMessage(err) || 'Could not mark the item as purchased.' })
+      setPurchaseError(item.id, apiErrorMessage(err) || 'Could not mark the item as purchased.')
     } finally {
       sending.current.delete(item.id)
       setPurchasing(new Set(sending.current))
@@ -278,7 +286,10 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
       title: 'Delete wishlist item?',
       message: `Delete "${item.name}" from your wishlist?`,
       confirmLabel: 'Delete item',
-      action: () => deleteItem(item.id).unwrap(),
+      action: async () => {
+        await deleteItem(item.id).unwrap()
+        setPurchaseError(item.id, null)
+      },
       errorFallback: 'Could not delete the wishlist item.',
     })
   }
@@ -302,7 +313,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
   }
   const plannedOf = (item: WishlistItem) => (item.is_purchased ? undefined : plan?.items.find((p) => p.item_id === item.id))
   const accountOf = (item: WishlistItem) => payAccounts.find((a) => a.id === item.account_id)
-  const errorOf = (item: WishlistItem) => (purchaseError?.id === item.id ? purchaseError.message : null)
+  const errorOf = (item: WishlistItem) => purchaseErrors.get(item.id) ?? null
   const flowOf = (item: WishlistItem) => flowRows.find((row) => row.currency === (plannedOf(item)?.currency ?? item.currency))
   // Read from the list, so that it is up to date and closes when it leaves the list.
   const opened = openedId === null ? undefined : items?.find((item) => item.id === openedId)

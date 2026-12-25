@@ -637,6 +637,57 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await expect(row).toBeEnabled()
   })
 
+  test('each item keeps its own reason for a refused purchase, until that item is tried again, bought or deleted', async ({ page }) => {
+    const refusals: Record<number, string> = { [IDS.desk]: 'No exchange rate for the desk.', [IDS.lens]: 'The card for the lens is closed.', [IDS.espresso]: 'The machine has no price.' }
+    const gone = new Set<number>()
+    const accepts = new Set<number>()
+    await open(page, PLAN_OK, [queryRoute<WishlistItem[]>('GET', '/wishlist/', () => ITEMS.filter((item) => !gone.has(item.id)))])
+    let hold: Promise<void> = Promise.resolve()
+    await page.route(/\/api\/v1\/wishlist\/\d+$/, async (route) => {
+      const id = Number(new URL(route.request().url()).pathname.split('/').pop())
+      const method = route.request().method()
+      await hold
+      if (method === 'PUT' && !accepts.has(id)) return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ detail: refusals[id] }) })
+      gone.add(id)
+      if (method === 'DELETE') return route.fulfill({ status: 204 })
+      return route.fallback()
+    })
+    const reason = (id: number): Locator => rowOf(page, id).getByTestId('purchase-error')
+    const ids = [IDS.desk, IDS.lens, IDS.espresso]
+    for (const id of ids) {
+      await purchase(rowOf(page, id)).click()
+      await expect(reason(id)).toHaveText(refusals[id])
+    }
+    for (const id of ids) await expect(reason(id)).toHaveText(refusals[id])
+
+    // A new try takes its own away and no other.
+    let release = (): void => undefined
+    hold = new Promise<void>((resolve) => { release = resolve })
+    accepts.add(IDS.desk)
+    await purchase(rowOf(page, IDS.desk)).click()
+    await expect(reason(IDS.desk)).toHaveCount(0)
+    await expect(purchase(rowOf(page, IDS.desk))).toHaveText('Saving…', { useInnerText: true })
+    for (const id of [IDS.lens, IDS.espresso]) await expect(reason(id)).toHaveText(refusals[id])
+    release()
+    await expect(rowOf(page, IDS.desk)).toHaveCount(0)
+    for (const id of [IDS.lens, IDS.espresso]) await expect(reason(id)).toHaveText(refusals[id])
+
+    // So does deleting one, which the opened item says too until then.
+    const lens = await openItem(page, IDS.lens)
+    await expect(lens.getByTestId('purchase-error')).toHaveText(refusals[IDS.lens])
+    await lens.getByRole('button', { name: 'Delete', exact: true }).click()
+    await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Delete item', exact: true }).click()
+    await expect(rowOf(page, IDS.lens)).toHaveCount(0)
+    await expect(reason(IDS.espresso)).toHaveText(refusals[IDS.espresso])
+    // Back on the list, it starts with no reason.
+    gone.clear()
+    await page.getByLabel('Show purchased').check()
+    await expect(rowOf(page, IDS.desk)).toBeVisible()
+    await expect(rowOf(page, IDS.lens)).toBeVisible()
+    for (const id of [IDS.desk, IDS.lens]) await expect(reason(id)).toHaveCount(0)
+    await expect(reason(IDS.espresso)).toHaveText(refusals[IDS.espresso])
+  })
+
   for (const theme of ['light', 'dark'] as const) {
     test(`a purchased item says so in full strength: ${theme}`, async ({ page }) => {
       await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
