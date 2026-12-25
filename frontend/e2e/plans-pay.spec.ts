@@ -2229,6 +2229,26 @@ test('paid pulse: the newer of two missed dates is on the row that is known to h
   expect(await pulses(page)).toEqual(['button 480ms'])
 })
 
+test('row and details: what each missed date costs', async ({ page }) => {
+  const books = { held: [], debts: [], entries: [missedRent(['2026-02-10', BILL.day])] }
+  const course = { ...rent([{ day: '2026-02-05' }, { day: '2026-03-05' }]), entry: entryOf('Course', 500, '2026-02-05', { end_mode: 'after_occurrences', max_occurrences: 2, final_amount: 480 }), missed: true, last: 480 }
+  await payServer(page, { ...books, entries: [...books.entries, course] })
+  await openDue(page, 'due')
+  const amount = async (name: string): Promise<string> => {
+    await dueRow(page, 'due', name).locator('button[data-row-title]').click()
+    const dialog = page.getByTestId('due-details')
+    const text = await dialog.locator('[data-fact="Amount"] dd').innerText()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    return text
+  }
+  expect(await amount('Course')).toBe('₱500.00 for Feb 5, ₱480.00 for Mar 5')
+  // The server doesn't list the missed dates of an entry with no last payment: the entry's own amount.
+  expect(await amount(RENT.name)).toBe('₱1,500.00 for each date')
+  // 500 + 480 + 2 x 1,500.
+  await expect(page.getByTestId('to-pay-total')).toHaveText('₱3,980.00')
+})
+
 test('paid pulse: from another tab it is on the message', async ({ page }) => {
   const server = await openToPay(page, { held: [], debts: [], entries: [rent()] })
   await openRecord(page, 'due', RENT.name)
