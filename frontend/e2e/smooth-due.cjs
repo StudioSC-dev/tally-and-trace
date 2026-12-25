@@ -108,7 +108,7 @@ async function scenarioE(browser) {
     drop = await h.rewrite(page, isWindow, (json) => ({ ...json, items: json.items.filter((t) => t.id !== linked.id) }))
     g = await h.gate(page, REAL ? isDueRoute : isLinkedBatch)
     await h.uiLogin(page, stack, u)
-    await page.goto(`${stack.webUrl}/transactions`)
+    await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
     await h.check('e.linked-batch-held', 'S', async () => (await g.waitHits(1)) || 'linked batch never requested')
     await openCard(page)
     await page.locator(tid('due-count')).waitFor()
@@ -162,7 +162,7 @@ async function scenarioF(browser) {
   try {
     g = await h.gate(page, REAL ? isDueRoute : isSectionWindow)
     await h.uiLogin(page, stack, u)
-    await page.goto(`${stack.webUrl}/transactions`)
+    await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
     await h.check('f.window-held', 'S', async () => (await g.waitHits(1)) || 'window query never requested')
     await page.locator(tid('due-section')).waitFor()
     await openCard(page)
@@ -227,7 +227,7 @@ async function scenarioG(browser) {
   let gt
   try {
     await h.uiLogin(page, stack, u)
-    await page.goto(`${stack.webUrl}/transactions`)
+    await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
     await page.locator(tid('due-section')).waitFor()
     await expectDueTab(page, 'upcoming')
     await page.locator(tid('due-upcoming-count')).filter({ hasNotText: '…' }).waitFor()

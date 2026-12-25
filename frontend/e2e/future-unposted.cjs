@@ -202,11 +202,13 @@ async function scenarioC(browser) {
 }
 
 async function openEdit(page, description) {
-  // A row dated after today is on the Due card's Upcoming tab, not the main list.
+  // A row dated after today is on the due list's Upcoming tab, in Plans, not the main list.
   const row = description.includes('future')
     ? page.locator('[data-testid="due-row"]').filter({ hasText: description }).first()
     : rowFor(page, description)
   if (description.includes('future')) {
+    await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
+    await page.locator('[data-testid="due-section"]').waitFor()
     // The card starts collapsed and mounts its tabs only once opened (STU-687).
     await h.waitQuiet(page)
     if ((await page.locator('[data-testid="due-section"]').getAttribute('data-state')) !== 'expanded') {

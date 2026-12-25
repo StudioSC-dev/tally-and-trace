@@ -37,6 +37,7 @@ const { startLocalStack } = require('./_local_stack.cjs')
 const h = require('./_smooth.cjs')
 const { pick } = require('./_picker.cjs')
 const { expandDueCard } = require('./_due_pages.cjs')
+const DUE_LIST = '/allocations?tab=recurring'
 const { addButton } = require('./_add.cjs')
 
 const playwrightPath = process.env.PLAYWRIGHT_PATH || 'playwright'
@@ -89,7 +90,8 @@ async function serverCount(user, description) {
 }
 
 /** A fresh signed-in page on Transactions; `overlaySeen()` says whether a busy overlay ever showed. */
-async function openPage(browser, user) {
+/** On Activity, or on `path`: the due list is in Plans. */
+async function openPage(browser, user, path = '/transactions') {
   const { ctx, page } = await h.newPage(browser, { timezoneId: 'Asia/Manila' })
   page.setDefaultTimeout(10000)
   await h.slowReplies(page)
@@ -102,7 +104,7 @@ async function openPage(browser, user) {
     }).observe(document, { subtree: true, childList: true, attributes: true })
   })
   await h.uiLogin(page, stack, user)
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}${path}`)
   await addButton(page).waitFor()
   await h.waitQuiet(page)
   const overlaySeen = () => page.evaluate(() => window.__overlaySeen === true)
@@ -384,7 +386,7 @@ async function scenarioG(browser) {
     entry_type: 'expense', currency: 'PHP', cadence: 'monthly', name: 'BG G Rent', amount: 1500,
     account_id: checking.id, next_occurrence: wire(manilaToday()),
   })
-  const { ctx, page, overlaySeen } = await openPage(browser, user)
+  const { ctx, page, overlaySeen } = await openPage(browser, user, DUE_LIST)
   try {
     await expandDueCard(page) // the card opens collapsed (STU-687), on the Due tab, before its figure is read
     await page.locator(tid('due-amount')).first().waitFor()
@@ -526,7 +528,7 @@ async function scenarioJ(browser) {
     entry_type: 'expense', currency: 'PHP', cadence: 'monthly', name: 'BG J Rent', amount: 1500,
     account_id: checking.id, next_occurrence: wire(manilaToday()),
   })
-  const { ctx, page, overlaySeen } = await openPage(browser, user)
+  const { ctx, page, overlaySeen } = await openPage(browser, user, DUE_LIST)
   try {
     const isMaterialize = (r) => r.method() === 'POST' && pathOf(r.url()).endsWith(`/budget-entries/${entry.id}/materialize`)
     const keys = []
@@ -568,7 +570,7 @@ async function scenarioK(browser) {
     entry_type: 'expense', currency: 'PHP', cadence: 'monthly', name: 'BG K Rent', amount: 1500,
     account_id: checking.id, next_occurrence: wire(manilaToday()),
   })
-  const { ctx, page } = await openPage(browser, user)
+  const { ctx, page } = await openPage(browser, user, DUE_LIST)
   try {
     const isMaterialize = (r) => r.method() === 'POST' && pathOf(r.url()).endsWith(`/budget-entries/${entry.id}/materialize`)
     await expandDueCard(page) // the Due card opens collapsed (STU-687)
@@ -631,7 +633,7 @@ async function scenarioL(browser) {
     account_id: card.id, transaction_type: 'debit', amount: 2000, description: 'BG L purchase',
     transaction_date: wire(addDays(close, -3)), is_posted: true,
   })
-  const { ctx, page } = await openPage(browser, user)
+  const { ctx, page } = await openPage(browser, user, DUE_LIST)
   try {
     const isPay = (r) => r.method() === 'POST' && pathOf(r.url()).endsWith(`/cards/${card.id}/payments`)
     await expandDueCard(page) // the Due card opens collapsed (STU-687)

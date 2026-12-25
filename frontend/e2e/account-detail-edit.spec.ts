@@ -92,7 +92,7 @@ async function openLedger(page: Page, rows: Transaction[], due: Transaction[] = 
   const data = {
     ...household,
     transactions: rows,
-    // The Transactions page's Due card lists `due` under Not posted yet.
+    // The due list, in Plans, lists `due` under Not posted yet.
     due: due.length > 0 ? { ...household.due, unposted: { ...household.due.unposted, items: due, total: due.length } } : household.due,
   }
   await mockHousehold(page, data)

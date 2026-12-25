@@ -2,7 +2,7 @@
 // that account the entry's own. The API is faked in the browser with the shared household fixture plus a few made-up
 // accounts and entries, and every request body Mark paid sends is captured, so each test asserts what was sent. The
 // database effects (the balances, the entry's account) are proven by the API's own tests, not here. Dialogs are opened
-// from Allocations > Recurring (a direct save) or, for the refused-draft tests, from the Transactions page's Due card,
+// from Allocations > Recurring (a direct save) or, for the refused-draft tests, from the due list in Plans,
 // whose Mark paid saves in the background and reopens a refused save on Edit.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'

@@ -1,5 +1,5 @@
 // Browser check for STU-583: the Allocations tab is labelled "Recurring" and has a search box,
-// and the Transactions Due card's Subscriptions tab links to it. Starts its own API and web app
+// and the due list leads it. Starts its own API and web app
 // against a throwaway database (./_local_stack.cjs). Not wired into CI and not part of
 // `pnpm build`. Run steps: see ./README.md.
 //
@@ -10,8 +10,7 @@
 //       category name, a transfer by its destination account name, by amount text (plain and grouped), "NETFLIX" finds "Netflix", an empty
 //       result reads "No recurring entries match", and clearing restores every seeded entry
 //   (c) at 390px the box has an accessible label, is 44px tall, and the page does not scroll sideways
-//   (d) the Due card's Subscriptions tab ends with "Manage recurring entries", which opens
-//       /allocations?tab=recurring with the Recurring tab selected
+//   (d) the due list leads the Recurring tab, over the entries, with no "Manage recurring entries" link
 //   (e) STU-799, on the real API: the tab loads through the after_id cursor (no entry_type), a section of seven
 //       entries pages 5 + 2, a search resets it to page 1, a paused entry wears the Paused badge and the
 //       section's status filter finds it, and Clear filters restores the list
@@ -287,19 +286,15 @@ async function phone(browser) {
 }
 
 async function dueLink(browser) {
-  console.log('(d) the Due card links to the Recurring tab')
+  console.log('(d) the due list leads the Recurring tab')
   const me = await makeUser('d')
   await seed(me)
   const { ctx, page, native } = await newPage(browser)
   await uiLogin(page, me)
-  await page.goto(`${stack.webUrl}/transactions`)
+  await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
   await waitQuiet(page)
   await openDueTab(page, 'subscriptions')
-  const link = page.getByRole('link', { name: 'Manage recurring entries' })
-  check('(d) one Manage recurring entries link', await link.count(), 1)
-  check('(d) it points at /allocations?tab=recurring', await link.getAttribute('href'), '/allocations?tab=recurring')
-  await link.click()
-  await page.waitForURL((url) => url.pathname === '/allocations')
+  check('(d) no Manage recurring entries link: the entries are below', await page.getByRole('link', { name: 'Manage recurring entries' }).count(), 0)
   await searchBox(page).waitFor()
   check('(d) the Recurring tab is selected', await recurringTab(page).getAttribute('aria-pressed'), 'true')
   check('(d) the URL carries tab=recurring', new URL(page.url()).searchParams.get('tab'), 'recurring')

@@ -214,7 +214,7 @@ async function scenario(browser, viewport) {
     check(`(${tag}) the installment's next charge is on the new close`, (await get(u.token, `/budget-entries/${entry.id}`)).next_occurrence.slice(0, 10), newNext)
 
     // The app shows it: the Installments tab's plan row.
-    await page.goto(`${stack.webUrl}/transactions`)
+    await page.goto(`${stack.webUrl}/allocations?tab=recurring`)
     await page.locator('[data-testid="due-section"]').waitFor()
     await expandDueCard(page)
     await waitQuiet(page)

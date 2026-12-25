@@ -575,13 +575,14 @@ async function scenarioD2(browser) {
       const done = events.findIndex((e) => e.kind === 'second-post-done')
       if (done < 0) return 'the second save never completed'
       const after = events.slice(done + 1).filter((e) => e.kind === 'get').map((e) => e.r)
-      // STU-603: a transaction save refetches the main list and the Due card's `/dashboard/due` (its `Due` tag)
+      // A transaction save refetches the main list, asks for no due list (STU-993: it is in Plans)
       // and leaves the accounts list alone: this page shows no balance, and Accounts reads its own on mount.
-      const fresh = { list: after.filter(isMainList), due: after.filter(isDue) }
+      const fresh = { list: after.filter(isMainList) }
       const counts = Object.fromEntries(Object.entries(fresh).map(([k, v]) => [k, v.length]))
       const accountsRefetched = after.filter(isAccountsList).length
-      if (Object.values(counts).some((n) => n === 0) || accountsRefetched > 0) {
-        return `requests sent after the second save settled ${JSON.stringify(counts)}, accounts ${accountsRefetched}`
+      const dueReads = after.filter(isDue).length
+      if (Object.values(counts).some((n) => n === 0) || accountsRefetched > 0 || dueReads > 0) {
+        return `requests sent after the second save settled ${JSON.stringify(counts)}, accounts ${accountsRefetched}, due ${dueReads}`
       }
       const listed = [
         await until(() => rowFor(page, 'Coffee').count(), (c) => c > 0),
@@ -1088,8 +1089,7 @@ async function scenarioJ(browser) {
     const modal = createModal(page)
     await fillEntry(modal, 'Coffee', 180)
     const listGate = await h.gate(page, isMainList)
-    const snapGate = await h.gate(page, isDue)
-    gates.push(listGate, snapGate)
+    gates.push(listGate)
     await clickAnother(page, modal)
     await waitNotice(modal, 'Saving "Coffee ₱180.00"…')
     const held = await listGate.waitHits(1, 5000)
@@ -1107,7 +1107,6 @@ async function scenarioJ(browser) {
       return ok || 'the Create dialog did not open while the refresh was held'
     })
     listGate.release({ disarm: true })
-    snapGate.release({ disarm: true })
     await h.check('j.row-in-list', 'B', async () => {
       const n = await until(() => rowFor(page, 'Coffee').count(), (c) => c > 0)
       return n > 0 || 'the saved row is not in the list'
