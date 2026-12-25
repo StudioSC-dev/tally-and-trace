@@ -347,8 +347,14 @@ test('the documents hold the rules', () => {
   // What is left is named, not claimed done: these send with no working words yet.
   for (const name of ['Pause allocation', 'Resume allocation', 'Mark as purchased', 'Skip', 'Get started', 'Archive', 'Unarchive', 'Turn off', 'Switch to manual', 'Turn on autopay', 'Mark as not posted', 'Account active'])
     expect(row(10).split('|').at(-2), name).toContain(`"${name}"`)
-  for (const name of ['Transactions', 'Your household', 'Manage household sharing', 'Pin a main account in Settings', 'Manage recurring entries', 'Review or Mark paid them in Installments', 'Link'])
+  for (const name of ['Transactions', 'Your household', 'Manage household sharing', 'Pin a main account in Settings', 'Review or Mark paid them in Installments', 'Link'])
     expect(row(8).split('|').at(-2), name).toContain(`"${name}"`)
+  // The due list is Plans' (STU-993), so its link there is gone, and the documents say who sends what.
+  expect(principles).not.toContain('Manage recurring entries')
+  expect(documentAt('dashboard-due.md')).toContain('Plans\' "Due and overdue" list, at the top of its Recurring tab')
+  const payments = documentAt('idempotency.md').split('### Payments from the due list')[1].split('\n## ')[0]
+  expect(payments).toContain("and posting a held payment into a card or loan in Plans,\n  send the row's marker")
+  expect(payments).toContain('never sent again without one')
   expect(principles).toContain('approved all five on 25 December 2026')
   expect(principles, 'rule 7').toContain('paging and changing tab are instant. The entry form moves as it opens and closes, and holds nothing up')
   expect(row(3)).toContain('"Show password" and "Hide password" on sign-up turn into each other')
