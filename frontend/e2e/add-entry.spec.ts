@@ -1508,11 +1508,12 @@ for (const { name, url, again } of STORE_READS) {
   })
 }
 
-/** The pages that read their own list by hand, anew for each save, and what the store reads for them. */
+/** The pages that read their own list by hand, anew for each save, and what the store reads for them: nothing on Activity. */
 const HAND_READS = [
   { ...SHOWS[1], own: ['/accounts/'], store: ['/cards/credit'] },
-  { ...SHOWS[2], own: ['/transactions/'], store: ['/budget-entries/installment-plans', '/dashboard/due', '/transactions/'] },
-  { ...SHOWS[3], own: ['/allocations/', '/budget-entries/'], store: ['/accounts/', '/cards/credit'] },
+  { ...SHOWS[2], own: ['/transactions/'], store: [] },
+  // With the due list (STU-993).
+  { ...SHOWS[3], own: ['/allocations/', '/budget-entries/'], store: ['/accounts/', '/budget-entries/installment-plans', '/cards/credit', '/dashboard/due', '/transactions/'] },
   { ...SHOWS[4], own: ['/allocations/'], store: ['/accounts/', '/cards/credit'] },
 ] as const
 
