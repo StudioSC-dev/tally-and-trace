@@ -1,6 +1,7 @@
 import { useKept } from '../../hooks/useKept'
 import { useGetLoanScheduleQuery } from '../../store/api'
 import type { Account } from '../../store/api'
+import { accountViews } from '../../store/visitCache'
 import { BalancePanel } from './BalancePanel'
 import { LoanPayments } from './LoanPayments'
 
@@ -11,7 +12,7 @@ import { LoanPayments } from './LoanPayments'
 export function LoanSections({ account, accounts }: { account: Account; accounts: readonly Account[] }) {
   const maySee = account.permissions.can_view_details
   const query = useGetLoanScheduleQuery(account.id, { skip: !maySee, refetchOnMountOrArgChange: true })
-  const view = useKept(`account:${account.id}:schedule`, query)
+  const view = useKept(`${accountViews(account.id)}schedule`, query)
   if (!maySee) return <BalancePanel account={account} facts={{ kind: 'none' }} />
   const schedule = view.data
   return (

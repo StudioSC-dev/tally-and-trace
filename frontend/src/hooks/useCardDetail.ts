@@ -1,6 +1,7 @@
 import type { CardCreditDetail, CardStatementsResponse } from '@tally-trace/shared'
 import { useGetAccountStatementsQuery, useGetCardCreditQuery } from '../store/api'
 import type { Account } from '../store/api'
+import { accountViews } from '../store/visitCache'
 import { useKept } from './useKept'
 import type { Kept } from './useKept'
 import { useManilaDay } from './useManilaDay'
@@ -24,7 +25,7 @@ export function useCardDetail(account: Account): CardDetail {
   const today = useManilaDay(() => {
     if (maySee) void chargesQuery.refetch()
   })
-  const prefix = `account:${account.id}:`
+  const prefix = accountViews(account.id)
   const creditQuery = useGetCardCreditQuery({ accountId: account.id, manilaDay: today }, { skip: !mayManage, refetchOnMountOrArgChange: true })
   const credit = useKept(`${prefix}credit:${today}`, creditQuery, { dropPrefix: prefix, repeats: false })
   const chargesQuery = useGetAccountStatementsQuery(account.id, { skip: !maySee, refetchOnMountOrArgChange: true })
