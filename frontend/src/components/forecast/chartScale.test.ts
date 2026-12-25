@@ -107,19 +107,20 @@ describe('the low label', () => {
   it('keeps clear of the edge, the dot and every line, wherever the low is', () => {
     for (let x = within.x; x <= within.x + within.width; x += 25) {
       for (let y = 10; y <= 230; y += 20) {
-        const lines = [[{ x: 50, y: 20 }, { x, y: 20 }, { x, y }, { x: x + 30, y }, { x: x + 30, y: 60 }, { x: 450, y: 60 }]]
+        const scheduled = [{ x: 50, y: 20 }, { x, y: 20 }, { x, y }, { x: x + 30, y }, { x: x + 30, y: 60 }, { x: 450, y: 60 }]
+        // The balance with usual spending, under it (STU-992).
+        const usual = [{ x: 50, y: 30 }, { x: x - 60, y: 30 }, { x: x - 60, y: y + 15 }, { x: x + 30, y: y + 15 }, { x: x + 30, y: 90 }, { x: 450, y: 90 }]
+        const lines = [scheduled, usual]
         const box = placeLabel(space({ x, y }, lines))
         if (!box) continue
         expect(box.x >= within.x + LABEL_GAP && box.x + box.width <= within.x + within.width - LABEL_GAP, `${x},${y}: sideways`).toBe(true)
         expect(box.y >= LABEL_GAP && box.y + box.height <= within.height - LABEL_GAP, `${x},${y}: up and down`).toBe(true)
         expect(side({ x, y }, box)).not.toBe('on the dot')
-        for (const [i, b] of lines[0].entries()) {
-          if (i === 0) continue
-          const a = lines[0][i - 1]
+        for (const [i, [from, to]] of lines.flatMap((line) => line.slice(1).map((next, n) => [line[n], next] as const)).entries()) {
           for (let n = 0; n <= 200; n += 1) {
-            const at = { x: a.x + ((b.x - a.x) * n) / 200, y: a.y + ((b.y - a.y) * n) / 200 }
+            const at = { x: from.x + ((to.x - from.x) * n) / 200, y: from.y + ((to.y - from.y) * n) / 200 }
             const touched = at.x >= box.x && at.x <= box.x + box.width && at.y >= box.y && at.y <= box.y + box.height
-            expect(touched, `${x},${y}: the line at ${at.x},${at.y}`).toBe(false)
+            expect(touched, `${x},${y}: line ${i} at ${at.x},${at.y}`).toBe(false)
           }
         }
       }

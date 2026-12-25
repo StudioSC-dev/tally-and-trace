@@ -18,11 +18,14 @@ const Mark = ({ className, name }: { className: string; name: string }) => (
 )
 
 /** The balance is 248px high on a phone and 304px from 768px. The space is that, the bars' 20px title and their 144px. */
-const Space = ({ children }: { children: ReactNode }) => (
+const Space = ({ usual = false, children }: { usual?: boolean; children: ReactNode }) => (
   <div>
     <div className="h-103 md:h-117" data-testid="chart-space">{children}</div>
-    <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted" data-testid="chart-key">
-      <Mark className="h-0.5 w-5 bg-ink" name="Balance" />
+    {/* On a phone the names take two rows with usual spending. They keep the room without it, so the switch under them stays put. */}
+    <ul className="mt-3 flex min-h-11 flex-wrap content-start gap-x-5 gap-y-1 text-sm text-muted sm:min-h-5" data-testid="chart-key">
+      <Mark className="h-0.5 w-5 bg-ink" name={usual ? 'Scheduled' : 'Balance'} />
+      {usual && <Mark className="w-5 border-t-2 border-dashed border-muted" name="With usual spending" />}
+      {usual && <Mark className="h-3 w-5 bg-muted/25" name="Likely range" />}
       <Mark className="size-3 bg-ok" name="In" />
       <Mark className="size-3 bg-line-strong" name="Out" />
     </ul>
@@ -36,7 +39,7 @@ export const ChartOutline = () => <Space><Picture /></Space>
 
 export function ChartSpace({ file: { Chart, failed, again }, ...chart }: Props) {
   return (
-    <Space>
+    <Space usual={chart.usual !== undefined}>
       {Chart ? (
         <Chart {...chart} height="h-62 md:h-76" />
       ) : failed ? (

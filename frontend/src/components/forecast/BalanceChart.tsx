@@ -2,12 +2,13 @@
 // is the only one that may import Recharts, and it is loaded on demand (`chartFile.ts`).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent, RefObject } from 'react'
-import { Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceDot, ReferenceLine, XAxis, YAxis, ZIndexLayer } from 'recharts'
+import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceDot, ReferenceLine, XAxis, YAxis, ZIndexLayer } from 'recharts'
 import type { BarShapeProps, XAxisTickContentProps, YAxisTickContentProps } from 'recharts'
 import type { CashflowDayBalance, CashflowGroup, CashflowTimeline } from '@tally-trace/shared'
-import { formatSigned } from '../../utils/amount'
+import { formatSigned, formatWhole } from '../../utils/amount'
 import { shortDate } from '../../utils/calendarDay'
 import type { CurrencyCode } from '../../utils/currency'
+import type { UsualBalance } from '../../utils/estimate'
 import { tokenColor } from '../../utils/palette'
 import { dateMarks, dayAt, placeLabel, roundScale, shortAmount } from './chartScale'
 import type { DateMark, Point } from './chartScale'
@@ -24,6 +25,8 @@ export interface BalanceChartProps {
   lowest: number
   /** Null: the opening balance is the lowest. */
   lowestOn: string | null
+  /** Set while usual spending counts: its balance is a dashed line in its likely range, and the low point is its own. */
+  usual?: UsualBalance
   /** The height of the balance, as classes. */
   height: string
   /** Money in and out, drawn under the balance. */
@@ -67,6 +70,7 @@ const MUTED = tokenColor('muted')
 const GRID = tokenColor('line')
 const STRONG = tokenColor('line-strong')
 const DANGER = tokenColor('danger')
+const WARN = tokenColor('warn')
 const SURFACE = tokenColor('surface')
 const MONEY_IN = tokenColor('ok')
 
@@ -133,7 +137,7 @@ const dateTick = (marks: readonly DateMark[]) =>
     )
   }
 
-export function BalanceChart({ currency, opening, days, lowest, lowestOn, height, bars, reading, onDrawn }: BalanceChartProps) {
+export function BalanceChart({ currency, opening, days, lowest: scheduledLowest, lowestOn: scheduledLowestOn, usual, height, bars, reading, onDrawn }: BalanceChartProps) {
   const frameRef = useRef<HTMLDivElement>(null)
   const drawingRef = useRef<HTMLDivElement>(null)
   const balanceRef = useRef<HTMLDivElement>(null)
@@ -149,13 +153,14 @@ export function BalanceChart({ currency, opening, days, lowest, lowestOn, height
     onDrawn?.(drawingRef.current)
   }, [size.width, onDrawn])
 
+  const { lowest, lowestOn } = usual ?? { lowest: scheduledLowest, lowestOn: scheduledLowestOn }
   const count = days.length
   const under = bars ? LABEL_ROOM : DATES
   const lowAt = lowestOn === null ? -1 : days.findIndex(({ date }) => date.slice(0, 10) === lowestOn.slice(0, 10))
 
   const balance = useMemo(
-    () => roundScale([opening, lowest, ...days.map((d) => d.balance)], Math.max(2, Math.floor((size.height - TOP - under) / 52))),
-    [opening, lowest, days, size.height, under],
+    () => roundScale([opening, lowest, ...days.map((d) => d.balance), ...(usual?.days.flatMap((d) => [d.estimated, d.low, d.high]) ?? [])], Math.max(2, Math.floor((size.height - TOP - under) / 52))),
+    [opening, lowest, days, usual, size.height, under],
   )
   const moved = useMemo(
     () => (bars ? roundScale(bars.groups.flatMap((g) => [g.money_in, -g.money_out]), 3) : null),
@@ -174,18 +179,26 @@ export function BalanceChart({ currency, opening, days, lowest, lowestOn, height
 
   // The line starts at the left edge with the opening balance. Each day then holds the balance it ends with.
   const line = useMemo(
-    () => [{ at: 0, balance: opening }, ...days.map((d, i) => ({ at: i, balance: d.balance })), { at: count, balance: days[count - 1]?.balance ?? opening }],
-    [opening, days, count],
+    () => {
+      const estimates = days.map((_, i) => {
+        const d = usual?.days[i]
+        return d && { estimated: d.estimated, range: [d.low, d.high] }
+      })
+      return [{ at: 0, balance: opening }, ...days.map((d, i) => ({ at: i, balance: d.balance, ...estimates[i] })), { at: count, balance: days[count - 1]?.balance ?? opening, ...estimates[count - 1] }]
+    },
+    [opening, days, usual, count],
   )
   const toX = (at: number): number => axis + (at / count) * plot
   const toY = (amount: number): number => TOP + ((balance.high - amount) / (balance.high - balance.low)) * (size.height - TOP - under)
 
   // The low point: the middle of its day, or the start of the line when nothing goes below the opening balance.
-  const low = lowAt < 0 ? { at: 0, from: opening } : { at: lowAt + 0.5, from: days[lowAt].balance }
+  const low = lowAt < 0 ? { at: 0, from: opening } : { at: lowAt + 0.5, from: usual?.days[lowAt].estimated === lowest ? lowest : days[lowAt].balance }
   const dips = lowest < low.from
-  const lowText = `Low ${formatSigned(lowest, currency)}, ${lowAt < 0 ? 'now' : shortDate(days[lowAt].date)}`
+  const lowText = `Low ${usual ? `about ${formatWhole(lowest, currency)}` : formatSigned(lowest, currency)}, ${lowAt < 0 ? 'now' : shortDate(days[lowAt].date)}`
   const dot: Point = { x: toX(low.at), y: toY(lowest) }
-  const steps: Point[] = line.flatMap((point, i) => [...(i === 0 ? [] : [{ x: toX(point.at), y: toY(line[i - 1].balance) }]), { x: toX(point.at), y: toY(point.balance) }])
+  /** The corners of a line in steps. */
+  const cornersOf = (points: readonly { at: number; amount: number }[]): Point[] =>
+    points.flatMap(({ at, amount }, i) => [...(i === 0 ? [] : [{ x: toX(at), y: toY(points[i - 1].amount) }]), { x: toX(at), y: toY(amount) }])
   const label =
     plot > 0
       ? placeLabel({
@@ -193,7 +206,11 @@ export function BalanceChart({ currency, opening, days, lowest, lowestOn, height
           radius: DOT + 1,
           size: { width: textWidth(lowText, LABEL_WEIGHT) + 2, height: LABEL_HEIGHT },
           within: { x: axis, y: 0, width: plot + RIGHT, height: bars ? size.height : size.height - DATES },
-          paths: [steps, dips ? [{ x: dot.x, y: toY(low.from) }, dot] : []],
+          paths: [
+            cornersOf(line.map((point) => ({ at: point.at, amount: point.balance }))),
+            cornersOf(line.flatMap(({ at, estimated }) => (estimated === undefined ? [] : [{ at, amount: estimated }]))),
+            dips ? [{ x: dot.x, y: toY(low.from) }, dot] : [],
+          ],
         })
       : null
 
@@ -230,9 +247,11 @@ export function BalanceChart({ currency, opening, days, lowest, lowestOn, height
             <YAxis {...yAxis} domain={[balance.low, balance.high]} ticks={balance.steps} />
             <ReferenceLine y={0} stroke={STRONG} strokeWidth={1.5} className="chart-zero" />
             {guide}
+            {usual && <Area dataKey="range" type="stepAfter" stroke="none" fill={MUTED} fillOpacity={0.2} dot={false} activeDot={false} isAnimationActive={false} className="chart-range" />}
             <Line dataKey="balance" type="stepAfter" stroke={INK} strokeWidth={2.25} dot={false} activeDot={false} isAnimationActive={false} className="chart-line" />
+            {usual && <Line dataKey="estimated" type="stepAfter" stroke={MUTED} strokeWidth={2} strokeDasharray="5 4" dot={false} activeDot={false} isAnimationActive={false} className="chart-usual" />}
             {dips && <ReferenceLine segment={[{ x: low.at, y: low.from }, { x: low.at, y: lowest }]} stroke={INK} strokeWidth={1} className="chart-dip" />}
-            <ReferenceDot x={low.at} y={lowest} r={DOT} fill={lowest < 0 ? DANGER : INK} stroke={SURFACE} strokeWidth={2} zIndex={650} className="chart-low" />
+            <ReferenceDot x={low.at} y={lowest} r={DOT} fill={usual?.couldRunShort ? WARN : lowest < 0 ? DANGER : INK} stroke={SURFACE} strokeWidth={2} zIndex={650} className="chart-low" />
             {chosen >= 0 && <ReferenceDot x={chosen + 0.5} y={days[chosen].balance} r={onLow ? DOT + 3 : MARK} fill={onLow ? 'none' : SURFACE} stroke={INK} strokeWidth={2} className="chart-chosen" />}
             {label && (
               <ZIndexLayer zIndex={2000}>
