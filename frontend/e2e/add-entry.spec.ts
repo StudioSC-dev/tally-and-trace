@@ -1916,6 +1916,23 @@ for (const how of ['Back', 'a link'] as const) {
   })
 }
 
+test('closing while it saves: an edit whose page goes', async ({ page }) => {
+  // The form of a row belongs to its page, and goes with it.
+  const server = await openForSaves(page)
+  await openChanged(page)
+  await ready(page)
+  const reply = server.hold()
+  await mainButton(page).click()
+  await says(page, ['save: Saving…'])
+  await navTab(page, 'Accounts').evaluate((link: HTMLElement) => link.click())
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Accounts')
+  await expect(anyForm(page)).toHaveCount(0)
+  await expect(toastState(page)).toHaveText('Saving…')
+  await reply()
+  await expect(toastState(page)).toHaveText('Saved')
+  expect(server.tries).toHaveLength(1)
+})
+
 test('closing while it saves: a reload, and Retry makes it once', async ({ page }) => {
   const server = await openForSaves(page)
   await KINDS[0].fill(await openForm(page))
@@ -2187,13 +2204,13 @@ for (const at of ['with the form open', 'once the form has closed'] as const) {
 
 // ─── Several saves, and the other dialogs ───────────────────────────────────────────────────────
 
-test('several saves', async ({ page }) => {
-  const server = await openForSaves(page)
+/** Makes these entries with "Save and add another", each reply held, and closes the form. What it returns lets the replies go. */
+async function saveSeveral(page: Page, server: SaveServer, names: string[]): Promise<(() => Promise<void>)[]> {
   const form = await openForm(page)
   await KINDS[0].fill(form)
   await ready(page)
   const replies: (() => Promise<void>)[] = []
-  for (const name of ['First', 'Second', 'Third']) {
+  for (const name of names) {
     await form.getByPlaceholder(DESCRIPTION).fill(name)
     await form.locator('#transaction-amount').fill('10')
     replies.push(server.hold())
@@ -2204,6 +2221,12 @@ test('several saves', async ({ page }) => {
   }
   await closeForm(page)
   await endMoves(page)
+  return replies
+}
+
+test('several saves', async ({ page }) => {
+  const server = await openForSaves(page)
+  const replies = await saveSeveral(page, server, ['First', 'Second', 'Third'])
   const seen = (): Promise<string[]> => saveToast(page).evaluateAll((all) => all.map((t) => [...t.querySelectorAll('[data-testid^="save-toast-"]:is(p)')].map((p) => (p as HTMLElement).innerText).join(', ')))
   const ids = (): Promise<(string | null)[]> => saveToast(page).evaluateAll((all) => all.map((t) => t.getAttribute('data-client-id')))
   expect(await seen()).toEqual(['Saving…, First · ₱10.00', 'Saving…, Second · ₱10.00', 'Saving…, Third · ₱10.00'])
@@ -2224,6 +2247,25 @@ test('several saves', async ({ page }) => {
   expect(await ids()).toEqual(order.slice(1))
   expect(await answered(page)).toEqual(['check 480ms', 'check 480ms'])
   expect(server.made.map((m) => (m.body as { description: string }).description)).toEqual(['First', 'Second', 'Third'])
+})
+
+test('several saves: one behind the others', async ({ page }) => {
+  const server = await openForSaves(page)
+  const replies = await saveSeveral(page, server, ['First', 'Second', 'Third', 'Fourth', 'Fifth'])
+  expect(await answered(page)).toEqual(Array(5).fill('toast 320ms'))
+  await expect(saveToast(page), 'four at most').toHaveCount(4)
+  // Its reply comes while it can't be seen, so its 6 seconds don't begin.
+  await replies[0]()
+  await expect.poll(() => server.tries.length).toBe(2)
+  await page.clock.runFor(10_000)
+  expect(await answered(page)).toEqual([])
+  await page.getByTestId('toast-more').click()
+  await expect(toastState(page)).toHaveText(['Saved', 'Saving…', 'Saving…', 'Saving…', 'Saving…'])
+  expect(await answered(page), 'it came before, so only its check moves').toEqual(['check 480ms'])
+  await page.clock.runFor(5_999)
+  await expect(saveToast(page)).toHaveCount(5)
+  await page.clock.runFor(1)
+  await expect(saveToast(page)).toHaveCount(4)
 })
 
 for (const [what, open, submit, first, last] of [
