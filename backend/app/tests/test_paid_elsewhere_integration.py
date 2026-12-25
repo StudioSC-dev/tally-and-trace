@@ -4,8 +4,10 @@ Owner and editor share "Joint account". "Water" is a monthly bill of 1,000 on it
 paid September from a private account and tied that payment to Water by hand. The schedule
 doesn't count a row on another account when the bill's own is shared, so every way of paying
 the bill has to look for it: Post all due, Mark paid without a confirmation, Charged and
-autopay. None records the date again, and nobody is told of a payment they can't read. Skips
-without a database.
+autopay. None records the date again, and nobody is told of a payment they can't read.
+
+The second half is ``to_pay_count``: how many of a bill's missed dates are left to pay, for
+each person. Skips without a database.
 """
 import json
 import threading
@@ -18,7 +20,7 @@ from sqlalchemy import text
 from app.tests.conftest import (
     API, PRIVATE, SW_REFS, sw_db_reachable, sw_leaks, sw_share)
 from app.tests.test_recurring_missed_integration import (
-    REF, _account, _card, _debit, _entry, pin_clock)
+    REF, _account, _card, _debit, _entry, _missed, _snapshot, pin_clock)
 
 pytestmark = [pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable"),
               pytest.mark.usefixtures("legacy_card_installments")]
@@ -454,3 +456,85 @@ def test_two_people_post_all_due_at_once(home, monkeypatch):
     assert [row[1:3] for row in _rows(home, water)] == [
         (home["a_private"], "2026-09-05"), (home["joint"], "2026-10-05")]
     assert _balance(home, home["joint"]) == 9_000 and _next(home, water) == "2026-11-05"
+
+
+# --- The missed dates left to pay ------------------------------------------------------------
+
+def _to_pay(home, entry_id) -> dict:
+    """``{person: to_pay_count}``, the same in both routes; None without a row."""
+    found = {}
+    for who in ("a", "b", "d", "v"):
+        rows = _missed(_snapshot(home["client"], home[who]))
+        r = home["client"].get(f"{API}/dashboard/due", headers=home[who]["headers"])
+        assert r.status_code == 200, r.text
+        assert _missed(r.json()) == rows
+        found[who] = rows[entry_id]["to_pay_count"] if entry_id in rows else None
+    return found
+
+
+@pytest.mark.parametrize("account, posted, expected", [
+    ("joint", False, {"a": 0, "b": 0, "d": 0}),
+    ("a_private", False, {"a": 0, "b": 1, "d": 1}),
+    ("a_private", True, {"a": 0, "b": 1, "d": 1}),
+    (None, False, {"a": 1, "b": 1, "d": 1}),
+], ids=["held_on_the_joint_account", "held_on_a_private_one", "posted_on_a_private_one",
+        "nothing_held"])
+def test_to_pay_count_for_each_person(home, account, posted, expected):
+    water = _water(home, "2026-10-05")
+    if account:
+        _pay(home, water, "2026-10-05", account=home[account], posted=posted)
+    assert _to_pay(home, water) == {**expected, "v": None}
+
+
+def test_to_pay_count_takes_each_date_once(home):
+    water = _water(home)
+    for _ in range(2):
+        _pay(home, water, "2026-10-05", account=home["joint"], posted=False)
+    assert _to_pay(home, water) == {"a": 1, "b": 1, "d": 1, "v": None}
+
+
+@pytest.mark.parametrize("what", ["refund", "another_day", "income", "transfer"])
+def test_to_pay_count_leaves_out_what_does_not_pay(home, what):
+    """On the owner's private account, held: none of these is a payment of the bill."""
+    extra, tied, day = {}, {}, "2026-10-05"
+    if what == "refund":
+        tied = {"transaction_type": "credit"}
+    elif what == "another_day":
+        day = "2026-10-06"
+    elif what == "income":
+        extra, tied = {"entry_type": "income"}, {"transaction_type": "credit"}
+    else:
+        extra = {"transfer_to_account_id": _account(
+            home["client"], home["a"], "Savings", "savings", 0)}
+    water = _water(home, "2026-10-05", **extra)
+    _pay(home, water, day, posted=False, **tied)
+    assert _to_pay(home, water)["a"] == 1
+
+
+def test_to_pay_count_leaves_out_a_payment_nobody_here_can_read(home):
+    """The editor's bill on the joint account, once it isn't shared any more: the held payment
+    on their own account counts for the schedule, but the owner can't see it."""
+    from app.models.account_share import AccountShare
+
+    client, db, b = home["client"], home["db"], home["b"]
+    water = _entry(client, b, home["joint"], "2026-10-05", "Water")
+    _debit(client, b, home["b_private"], "2026-10-05", "Water", budget_entry_id=water)
+    db.query(AccountShare).filter(AccountShare.account_id == home["joint"]).delete()
+    db.commit()
+    assert _missed(_snapshot(client, home["a"]))[water]["to_pay_count"] == 1
+
+
+def test_to_pay_count_leaves_out_an_own_payment_not_shown_in_full(home):
+    """The editor paid their bill from an account of the owner's they have lost since: they
+    still read their own payment, without its account, so it takes no date off."""
+    from app.models.account_share import AccountShare
+
+    client, db, b = home["client"], home["db"], home["b"]
+    savings = _account(client, home["a"], "Joint savings", "savings", 5_000)
+    share = sw_share(db, savings, b["id"], "editor", home["a"]["id"])
+    water = _entry(client, b, home["joint"], "2026-10-05", "Water")
+    _debit(client, b, savings, "2026-10-05", "Water", posted=True, budget_entry_id=water)
+    assert _missed(_snapshot(client, b))[water]["to_pay_count"] == 0
+    db.query(AccountShare).filter(AccountShare.id == share).delete()
+    db.commit()
+    assert _missed(_snapshot(client, b))[water]["to_pay_count"] == 1

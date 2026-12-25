@@ -489,6 +489,14 @@ def test_due_payment_outcomes_are_described():
     assert "already_posted" in paid["200"]["description"]
 
 
+def test_to_pay_count_is_a_required_integer():
+    """The dates of a missed row left to pay (STU-1018): a plain integer, never null."""
+    models = _openapi()["components"]["schemas"]
+    for name in ("MissedEntry", "SharedFullMissedEntry"):
+        assert models[name]["properties"]["to_pay_count"]["type"] == "integer", name
+        assert "to_pay_count" in models[name]["required"], name
+
+
 # --- AC2: real replies fit, a shape per view -----------------------------------------------------
 
 def _closed(node):
