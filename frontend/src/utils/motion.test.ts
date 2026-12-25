@@ -170,7 +170,7 @@ describe('the Animations setting', () => {
       expect(followed[at], `${pulls[at]} px`).toBeLessThan(MOTION.pull.most)
       expect(pullPast(-pulls[at]), 'the other way').toBe(-followed[at])
     }
-    expect(followed.at(-1)).toBeCloseTo(44, 1)
+    expect(followed[followed.length - 1]).toBeCloseTo(44, 1)
     // Caught on its way back, it goes on from where it is.
     for (const offset of [-43, -20, 0, 5, 30, 43]) expect(pullPast(pullBehind(offset)), `${offset} px out`).toBeCloseTo(offset, 6)
     setAnimations(false)
