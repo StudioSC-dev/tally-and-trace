@@ -1,8 +1,10 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import type { Allocation } from '../../store/api'
 import type { Kept } from '../../hooks/useKept'
+import { useListedAccounts } from '../../hooks/useListedAccount'
 import { formatSigned } from '../../utils/amount'
 import { budgetFigures, budgetLimit, estimateLabel } from '../../utils/budgetFigures'
+import { canAllocate } from '../../utils/ownAccounts'
 import { BudgetBar, BudgetLeft, BudgetSpent } from '../BudgetFacts'
 import { buttonClass } from '../Button'
 import { Icon } from '../Icon'
@@ -50,6 +52,9 @@ const OUTLINE = (
 /** The budgets with a limit (STU-997), those that are over first, with the figures Plans has for them. */
 export function Budgets({ view }: { view: Kept<{ items: Allocation[] }> }) {
   const navigate = useNavigate()
+  const accounts = useListedAccounts()
+  // Plans lets only someone with an account of their own set one. Until the accounts are known it is offered.
+  const maySet = accounts === undefined || canAllocate(accounts)
   const budgets = (view.data?.items ?? []).filter((a) => a.allocation_type === 'budget' && a.is_active && budgetLimit(a) !== null)
   const isOver = (budget: Allocation) => budgetFigures(budget).state === 'over'
   const shown = [...budgets.filter(isOver), ...budgets.filter((budget) => !isOver(budget))].slice(0, MOST)
@@ -69,13 +74,16 @@ export function Budgets({ view }: { view: Kept<{ items: Allocation[] }> }) {
       )}
     >
       {() => shown.length === 0 ? (
-        <PanelMessage
-          icon="budget"
-          title="No budgets yet"
-          note="Set one for groceries or eating out to see what's left."
-          action={{ label: 'Set a budget', onClick: () => void navigate(BUDGETS), testId: 'envelopes-add' }}
-          testId="envelopes-none"
-        />
+        // As high without the button: the accounts may come later than the budgets.
+        <div className="min-h-54 max-sm:min-h-60">
+          <PanelMessage
+            icon="budget"
+            title="No budgets yet"
+            note="Set one for groceries or eating out to see what's left."
+            action={maySet ? { label: 'Set a budget', onClick: () => void navigate(BUDGETS), testId: 'envelopes-add' } : undefined}
+            testId="envelopes-none"
+          />
+        </div>
       ) : (
         <ul className="space-y-4 p-3 md:p-4">{shown.map((budget) => <BudgetLine key={budget.id} budget={budget} />)}</ul>
       )}

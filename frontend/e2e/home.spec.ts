@@ -4,7 +4,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { AccountShortfall, CardCharges, CashflowTimeline, CurrencyCode, EstimateSettings, FullBudgetEntry, FullCharge } from '@tally-trace/shared'
-import { acct, HOUSEHOLD_NOW, household, householdDialogRoutes, housingLoan, installmentReviewRoutes, loanScheduleRoute, mockHousehold, noAccountsHousehold, ofAccount, reviewPlanEntry, withDollars, withMainAccount, withOnboarding } from './support/fixtures/household'
+import { acct, HOUSEHOLD_NOW, household, householdDialogRoutes, housingLoan, installmentReviewRoutes, loanScheduleRoute, mockHousehold, noAccountsHousehold, ofAccount, reviewPlanEntry, viewerEmptyHousehold, withDollars, withMainAccount, withOnboarding } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { balanceWith, estimateOf, planned, spends, timelineRoute } from './support/forecast'
 import { drawn, READY_MS } from './support/forecastChart'
@@ -2142,6 +2142,35 @@ test('budgets link: one is "1 budget", and none leads to Plans', async ({ page }
   await none.getByRole('button', { name: 'Set a budget' }).click()
   await expect(page).toHaveURL(/\/allocations\?tab=budgets$/)
 })
+
+// Plans lets only someone with an account of their own set a budget (`canAllocate`).
+for (const c of [
+  { who: 'has no account', data: noAccountsHousehold, offered: false },
+  { who: "only sees another person's accounts", data: viewerEmptyHousehold, offered: false },
+  { who: 'has an account', data: withBudgets([], household), offered: true },
+])
+  test(`budgets link: the first one is offered as Plans does, for someone who ${c.who}`, async ({ page }) => {
+    await mockHousehold(page, c.data)
+    await addRoutes(page, householdDialogRoutes(c.data))
+    const accounts = await holdRead(page, '/accounts/')
+    const answered = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/accounts/')
+    await page.goto('/')
+    // Offered until the accounts are known.
+    await expect(page.getByTestId('envelopes-add')).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const parts = 'h2, [data-icon="budget"]'
+    const part = page.getByTestId('envelopes')
+    const [before, height] = [await boxesIn(part, parts), (await part.boundingBox())!.height]
+    await accounts.release()
+    await answered
+    await page.waitForLoadState('networkidle')
+    await expect(page.getByTestId('envelopes-none')).toContainText('No budgets yet')
+    await expect(page.getByTestId('envelopes-add')).toHaveCount(c.offered ? 1 : 0)
+    expect([await boxesIn(part, parts), (await part.boundingBox())!.height], 'nothing moved').toEqual([before, height])
+    await page.goto('/allocations?tab=budgets')
+    await expect(page.getByTestId('budgets-empty')).toBeVisible()
+    await expect(page.getByTestId('budgets-empty').getByRole('button', { name: 'Set a budget' })).toHaveCount(c.offered ? 1 : 0)
+  })
 
 /** What a budget says and draws, on either page. */
 const budgetsOn = (page: Page, card: string): Promise<Record<string, unknown>> =>
