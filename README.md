@@ -407,7 +407,7 @@ planned payment, counts only posted payments.
 - **File-based routing**: TanStack Router
 - **State management**: Redux Toolkit with RTK Query
 - **Styling**: Tailwind CSS
-- **Charts**: Recharts, loaded only with Forecast's chart
+- **Charts**: Recharts, loaded only with the forecast chart (Forecast, and a small one on Home)
 - **API proxy**: Vite dev server proxies `/api` to `http://localhost:8000`
 
 ### iPhone App

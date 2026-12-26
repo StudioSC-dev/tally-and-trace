@@ -93,12 +93,12 @@ const CASES: PageCase[] = [
     },
     proof: {
       empty: (page) => ({ 'the first account message': page.getByText('Add your first account to see this.'), 'the Accounts link': page.getByRole('link', { name: 'Go to Accounts' }), 'no bills yet': page.getByTestId('due-next-none').filter({ hasText: 'No bills yet' }) }),
-      loading: (page) => ({ 'the liquidity outline': page.getByTestId('leading-figure-pending'), 'the net worth outline': page.getByTestId('net-worth-pending'), 'the outline of the due rows': page.getByTestId('due-next-outline') }),
-      error: (page) => ({ 'the balances message': page.getByTestId('leading-figure-failed'), 'the totals message': page.getByTestId('totals-failed'), 'the due message': page.getByTestId('due-next-failed') }),
+      loading: (page) => ({ 'the liquidity outline': page.getByTestId('leading-figure-pending'), 'the net worth outline': page.getByTestId('net-worth-pending'), 'the outline of the due rows': page.getByTestId('due-next-outline'), 'the outline of the forecast': page.getByTestId('next-days-outline') }),
+      error: (page) => ({ 'the balances message': page.getByTestId('leading-figure-failed'), 'the totals message': page.getByTestId('totals-failed'), 'the due message': page.getByTestId('due-next-failed'), 'the forecast message': page.getByTestId('next-days-failed') }),
     },
     figures: (page) => ({
       leading: page.locator('[data-testid="leading-figure-amount"], [data-testid="leading-figure-pending"], [data-testid="leading-figure-failed"]'),
-      others: page.locator('[data-testid="net-worth"], [data-testid="period-income"], [data-testid="period-expenses"], [data-testid="period-net-flow"], [data-testid="quick-balance-tile"] *'),
+      others: page.locator('[data-testid="net-worth"], [data-testid="period-income"], [data-testid="period-expenses"], [data-testid="period-net-flow"], [data-testid="quick-balance-tile"] *, [data-testid="forecast-lowest"], [data-testid="forecast-figure"]'),
     }),
   },
   {
@@ -510,7 +510,11 @@ test('the documents hold the rules', () => {
   for (const [move, where] of [['A card opening or closing in place', "the rest of Home's due rows"], ['Content wiped in', "Home's other due rows as they open"]])
     expect(moves.find((line) => line.includes(`| ${move}`)), move).toContain(where)
   const parts = design.split("\n## Home's parts\n")[1].split('\n## ')[0].replace(/\s+/g, ' ')
-  for (const words of ['the lead, **Due next**, Quick balances', '"The next 30 days. Subscriptions are in Plans."', 'a payment sends the same request from either page', '"3 more in the next 30 days"', 'only the new rows are wiped in', 'the height of five rows', '"No bills yet" with "Add a bill"', '"Only subscriptions are due"', "A payment autopay couldn't post"]) expect(parts).toContain(words)
+  for (const words of ['the lead, **Due next**, Quick balances, **Next 60 days**, the financial snapshot', '"The next 30 days. Subscriptions are in Plans."', 'a payment sends the same request from either page', '"3 more in the next 30 days"', 'only the new rows are wiped in', 'the height of five rows', '"No bills yet" with "Add a bill"', '"Only subscriptions are due"', "A payment autopay couldn't post"]) expect(parts).toContain(words)
+  // Home's next 60 days (STU-997).
+  for (const words of ["what Forecast shows when it opens, smaller: the same request", '"All cash accounts" without one', 'asked for once more without it', "Usual spending** counts here when it does on Forecast", 'its key and three figures under it, and beside it from 1024px', "The chart's file is asked for after the figures", '"Not enough to forecast yet" and "Add your pay and your regular bills first."']) expect(parts).toContain(words)
+  expect(design.replace(/\s+/g, ' ')).toContain('176px high with three amounts at the side, and without bars')
+  expect(row(5)).toContain("Home's small chart is just there")
   const list = documentAt('dashboard-due.md').split("## Home's list")[1].split('\n## ')[0].replace(/\s+/g, ' ')
   for (const words of ['no request of its own', 'lists each of these once, by day', "so a row's form sends what Plans sends for it"]) expect(list).toContain(words)
   // Forecast's chart (STU-991).
@@ -543,7 +547,7 @@ test('the documents hold the rules', () => {
   expect(design).toContain("**Forecast's periods** are one strip")
   expect(design.split('\n').find((line) => line.startsWith('| `--shadow-panel`'))).not.toContain('Forecast')
   expect(design).toContain('Used by Accounts, the Budgets and Savings lists and Forecast.')
-  expect(design).toContain('the charts (`BalanceChart`, `RunningBalanceChart` and')
+  expect(design).toContain('the charts (`BalanceChart` and the spending breakdown')
   expect(design.split('\n').find((line) => line.startsWith('| `--shadow-overlay`'))).not.toContain('chart')
   expect(design).toContain('## An account\'s page')
   expect(design).toContain('**The balance panel** is one panel on `.spine`')
