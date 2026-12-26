@@ -976,6 +976,12 @@ export interface BudgetEntryMaterializeInput {
    * account it goes on. The server answers 400 when it is another one. Without an `amount` it is not read.
    */
   amount_currency?: CurrencyCode
+  /**
+   * True when the person was told that they already hold a payment for the date on another account
+   * (`EntryOccurrence.held_elsewhere`) and wants to record a second one. The server answers 409 without it. Without such
+   * a payment it changes nothing.
+   */
+  second_payment?: boolean
   /** Advance `next_occurrence` to the following one. Defaults to true. */
   advance?: boolean
   /**
@@ -1054,9 +1060,14 @@ export interface EntryOccurrence {
   linked: 'pending' | 'posted' | 'ambiguous' | null
   /**
    * The currency of the one held (unposted) payment that Mark paid would post; null when there is none or more than
-   * one, or this person can't edit it. Absent from an older API.
+   * one, when this person can't edit it, and when the date is already paid. Absent from an older API.
    */
   held_currency?: CurrencyCode | null
+  /**
+   * This person holds an unposted payment of their own for it on another account, which the schedule doesn't count, and
+   * nothing else pays it: recording it adds a second payment. Absent from an older API.
+   */
+  held_elsewhere?: boolean
   /** Unrecorded occurrences before this one. */
   skipped_before: number
   /**
