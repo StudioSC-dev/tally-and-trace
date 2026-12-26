@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { AccountType, BudgetEntry, FullBudgetEntry, LimitedBudgetEntry, RecordPermissions, RecurringKind } from '../index'
 import {
-  KIND_LABELS, KIND_ORDER, automaticOffered, billingKindChoices, groupByKind, isCappedEnd, kindChoiceFor, offeredKindChoices,
+  KIND_LABELS, KIND_ORDER, automaticOffered, billVaries, billingKindChoices, groupByKind, isCappedEnd, kindChoiceFor, offeredKindChoices,
   settleKindChoice, settlementLabel,
 } from './recurringKinds'
 
@@ -107,6 +107,20 @@ describe('groupByKind', () => {
 
   it('has a label for every group in KIND_ORDER', () => {
     for (const key of KIND_ORDER) expect(KIND_LABELS[key]).toBeTruthy()
+  })
+})
+
+describe('billVaries', () => {
+  it('has a bill on a card, and one on a bank account that is marked so', () => {
+    expect([
+      { kind: 'bill' },
+      { kind: 'cash', billing_kind: 'bill' as const },
+      { kind: 'cash', billing_kind: 'subscription' as const },
+      { kind: 'cash', billing_kind: null },
+      // The mark of an entry that was a bill before it became an income or a transfer says nothing now.
+      { kind: null, billing_kind: 'bill' as const },
+      { kind: 'subscription', billing_kind: 'subscription' as const },
+    ].map(billVaries)).toEqual([true, true, false, false, false, false])
   })
 })
 

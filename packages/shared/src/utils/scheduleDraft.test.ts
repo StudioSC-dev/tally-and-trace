@@ -3,6 +3,8 @@ import type { RecurrenceFrequency } from '../types/api'
 import { dateForWeekday } from './entryDayFields'
 import {
   bankKindOf,
+  pickBankKind,
+  pickCardKind,
   cadenceChoices,
   isLastWeekdayOfMonth,
   repeatFieldControl,
@@ -17,6 +19,7 @@ import {
   type StoredSchedule,
 } from './scheduleDraft'
 import { cappedPaymentDays } from './scheduleDraft'
+import { isCappedEnd, kindChoiceFor } from './recurringKinds'
 import { formatCadenceLabel, formatScheduleLabel } from './scheduleLabel'
 
 const draft = (over: Partial<ScheduleDraft> = {}): ScheduleDraft => ({
@@ -133,6 +136,111 @@ describe('scheduleRequest: the recurring form\'s checks and fields', () => {
     expect(moved.ok && moved.fields.billing_kind).toBe(null)
     // The Day control unchanged from the stored row sends no day fields.
     expect(kept.ok && 'anchor_day' in kept.fields).toBe(false)
+  })
+})
+
+describe('the kind of a bill on a bank account', () => {
+  const ENDS = {
+    never: {},
+    on_date: { end_mode: 'on_date', end_date: '2027-06-15T00:00' },
+    after: { end_mode: 'after_occurrences', max_occurrences: 6 },
+  } as const satisfies Record<string, Partial<ScheduleDraft>>
+  const savings = { ...bank, account_type: 'savings' }
+  const row = (billing_kind: StoredSchedule['billing_kind'], ends: Partial<ScheduleDraft> = {}): StoredSchedule => ({
+    cadence: 'monthly', next_occurrence: '2026-10-15T09:00:00Z', anchor_day: 15, day_rule: null, kind: 'cash', account_id: 7,
+    end_mode: ends.end_mode ?? 'indefinite', max_occurrences: ends.max_occurrences ?? null, billing_kind,
+  })
+  /** The form as it opens on a stored row. */
+  const opened = (stored: StoredSchedule, ends: Partial<ScheduleDraft> = {}) =>
+    draft({
+      ...ends,
+      day: { kind: 'day', day: 15 },
+      bank_kind: bankKindOf(stored.billing_kind),
+      kind_choice: kindChoiceFor(isCappedEnd(stored.end_mode, stored.max_occurrences), stored.billing_kind),
+    })
+  /** What a save says of the kind; "nothing" when it says nothing. */
+  const sent = (of: ScheduleDraft, context: ScheduleContext) => {
+    const result = scheduleRequest(of, context)
+    if (!result.ok) throw new Error(result.message)
+    return 'billing_kind' in result.fields ? result.fields.billing_kind : 'nothing'
+  }
+  const pick = (of: ScheduleDraft, kind: ScheduleDraft['bank_kind'], context: ScheduleContext) => pickBankKind(of, kind, scheduleState(of, context))
+
+  it('a bank bill can be marked as varying', () => {
+    const labels = (of: ScheduleDraft, context: ScheduleContext) => {
+      const state = scheduleState(of, context)
+      return state.showBankKindSelect ? state.bankKindChoices.map((choice) => choice.label) : null
+    }
+    for (const account of [bank, savings]) {
+      expect(labels(draft(), ctx({ account }))).toEqual(['Subscription', 'Bill (amount varies)', 'Other'])
+      expect(labels(draft(ENDS.on_date), ctx({ account }))).toEqual(['Bill (amount varies)', 'Other'])
+      expect(labels(draft(ENDS.after), ctx({ account }))).toEqual(['Bill (amount varies)', 'Other'])
+    }
+    for (const ends of Object.values(ENDS)) {
+      expect(labels(draft(ends), ctx({ account: card }))).toBeNull()
+      expect(labels(draft(ends), ctx({ entryType: 'income' }))).toBeNull()
+      expect(labels(draft(ends), ctx({ transferToAccountId: 9 }))).toBeNull()
+      expect(labels(draft(ends), ctx({ account: undefined }))).toBeNull()
+      // A new one.
+      const marked = pick(draft(ends), 'bill', ctx())
+      expect(scheduleState(marked, ctx()).bankKindValue).toBe('bill')
+      expect(sent(marked, ctx())).toBe('bill')
+      expect(sent(marked, ctx({ entryType: 'income' }))).toBe('nothing')
+      expect(sent(marked, ctx({ transferToAccountId: 9 }))).toBe('nothing')
+      // One that is stored, marked and unmarked.
+      const plain = row(null, ends)
+      expect(sent(pick(opened(plain, ends), 'bill', ctx({ stored: plain })), ctx({ stored: plain }))).toBe('bill')
+      const bill = row('bill', ends)
+      expect(scheduleState(opened(bill, ends), ctx({ stored: bill })).bankKindValue).toBe('bill')
+      expect(sent(pick(opened(bill, ends), 'other', ctx({ stored: bill })), ctx({ stored: bill }))).toBeNull()
+    }
+  })
+
+  it('an untouched kind is never sent', () => {
+    for (const ends of Object.values(ENDS)) {
+      for (const kind of ['bill', 'subscription', null] as const) {
+        const stored = row(kind, ends)
+        expect(sent(opened(stored, ends), ctx({ stored }))).toBe('nothing')
+        // Nor when it was changed and put back.
+        const back = pick(pick(opened(stored, ends), kind === 'bill' ? 'other' : 'bill', ctx({ stored })), bankKindOf(kind), ctx({ stored }))
+        expect(sent(back, ctx({ stored }))).toBe('nothing')
+      }
+    }
+    // A subscription that ends is one no more, and stays stored: the select has Other.
+    const ended = row('subscription', ENDS.after)
+    expect(scheduleState(opened(ended, ENDS.after), ctx({ stored: ended })).bankKindValue).toBe('other')
+    expect(sent(pick(opened(ended, ENDS.after), 'other', ctx({ stored: ended })), ctx({ stored: ended }))).toBeNull()
+    // A new bill: Other is told apart from a subscription only where that is offered.
+    expect(sent(draft(), ctx())).toBeNull()
+    expect(sent(draft(ENDS.on_date), ctx())).toBe('nothing')
+    expect(sent(draft(ENDS.after), ctx())).toBe('nothing')
+  })
+
+  it('says what the select shows once an end hides the subscription', () => {
+    const hidden = (stored: StoredSchedule | null) => sent({ ...pick(stored ? opened(stored) : draft(), 'subscription', ctx({ stored })), ...ENDS.after }, ctx({ stored }))
+    expect(hidden(null)).toBe('nothing')
+    expect(hidden(row(null))).toBe('nothing')
+    expect(hidden(row('bill'))).toBeNull()
+  })
+
+  it('goes with the bill to another account, whichever was picked first', () => {
+    for (const ends of Object.values(ENDS)) {
+      const bill = row('bill', ends)
+      const onCard = ctx({ stored: bill, account: card, accountId: 8 })
+      expect(scheduleState(opened(bill, ends), onCard).kindValue).toBe('bill')
+      expect(sent(opened(bill, ends), onCard)).toBe('nothing')
+      const cardBill = { ...bill, kind: 'bill' as const, account_id: 8 }
+      expect(scheduleState(opened(cardBill, ends), ctx({ stored: cardBill })).bankKindValue).toBe('bill')
+      expect(sent(opened(cardBill, ends), ctx({ stored: cardBill }))).toBe('nothing')
+      // Picked in the open form, then moved.
+      expect(sent(pick(draft(ends), 'bill', ctx()), ctx({ account: card }))).toBe('bill')
+      expect(sent(pickCardKind(draft(ends), 'bill'), ctx())).toBe('bill')
+      const unpicked = pickCardKind(pickCardKind(draft(ends), 'bill'), 'subscription')
+      expect(scheduleState(unpicked, ctx()).bankKindValue).toBe('other')
+    }
+    // Without the mark one with payments left is a card installment.
+    const other = pick(pick(draft(ENDS.after), 'bill', ctx()), 'other', ctx())
+    expect(scheduleState(other, ctx({ account: card })).kindValue).toBe('installment')
   })
 })
 

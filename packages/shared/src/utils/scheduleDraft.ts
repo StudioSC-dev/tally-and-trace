@@ -27,12 +27,25 @@ import { formatScheduleLabel } from './scheduleLabel'
  * with the controls in `RecurringScheduleFields`.
  */
 
-/** Open-ended bank (non-card) expenses: Subscription stores `billing_kind: 'subscription'`; Other stores null. */
-export type BankKind = 'subscription' | 'other'
+/** Bank (non-card) expenses: Subscription and Bill (amount varies) store that `billing_kind`; Other stores null. */
+export type BankKind = 'subscription' | 'bill' | 'other'
 
-/** The bank-kind pick a stored `billing_kind` reads as: only `subscription` is a subscription. */
-export const bankKindOf = (billingKind: BillingKind | null | undefined): BankKind =>
-  billingKind === 'subscription' ? 'subscription' : 'other'
+/** The bank-kind pick a stored `billing_kind` reads as. */
+export const bankKindOf = (billingKind: BillingKind | null | undefined): BankKind => billingKind ?? 'other'
+
+export interface BankKindChoice {
+  id: BankKind
+  label: string
+}
+
+/** The kind select for a bank expense. One that ends is never a subscription (the server's `plan_kind`), so it isn't offered that. */
+export function bankKindChoices(ends: boolean): BankKindChoice[] {
+  return [
+    ...(ends ? [] : [{ id: 'subscription', label: 'Subscription' } as const]),
+    { id: 'bill', label: 'Bill (amount varies)' },
+    { id: 'other', label: 'Other' },
+  ]
+}
 
 export interface ScheduleDraft {
   cadence: RecurrenceFrequency
@@ -46,7 +59,7 @@ export interface ScheduleDraft {
   max_occurrences?: number
   /** Card expenses: the pick in the kind select (what `billingKindChoices` offers). */
   kind_choice: BillingKindChoice['id']
-  /** Open-ended bank expenses: Subscription or Other. */
+  /** Bank expenses: the pick in their kind select (`bankKindChoices`), or a subscription that an end hides. */
   bank_kind: BankKind
   /** Cash expenses: how it settles. */
   settlement: Settlement
@@ -95,6 +108,9 @@ export interface ScheduleState {
   kindChoices: BillingKindChoice[]
   /** What the kind select shows and a save sends: always one of `kindChoices`. */
   kindValue: BillingKindChoice['id']
+  bankKindChoices: BankKindChoice[]
+  /** What the bank kind select shows: always one of `bankKindChoices`. */
+  bankKindValue: BankKind
   /** The card's statement close day, for a credit account with a statement cycle. */
   cardCloseDay: number | null
   /** A card installment being added: the server anchors it on the statement close. */
@@ -127,9 +143,9 @@ export function scheduleState(draft: ScheduleDraft, ctx: ScheduleContext): Sched
   const isCardExpense = ctx.entryType === 'expense' && !ctx.transferToAccountId
   const showKindSelect = isCardExpense && account?.account_type === 'credit'
   const kindCapped = isCappedEnd(draft.end_mode, draft.max_occurrences)
-  // An open-ended expense on a bank (non-card) account: the user marks whether it is a subscription.
-  const showBankKindSelect =
-    isCardExpense && account !== undefined && account.account_type !== 'credit' && draft.end_mode === 'indefinite'
+  // An expense on a bank (non-card) account: the user marks whether it is a subscription, or a bill that varies.
+  const showBankKindSelect = isCardExpense && account !== undefined && account.account_type !== 'credit'
+  const ends = draft.end_mode !== 'indefinite'
   // "Automatic" cannot undo a stored kind, so it is offered only to an entry with none stored.
   const offerAutomatic = automaticOffered(stored?.billing_kind)
   const kindChoices = offeredKindChoices(kindCapped, offerAutomatic)
@@ -175,12 +191,42 @@ export function scheduleState(draft: ScheduleDraft, ctx: ScheduleContext): Sched
     offerAutomatic,
     kindChoices,
     kindValue,
+    bankKindChoices: bankKindChoices(ends),
+    bankKindValue: ends && draft.bank_kind === 'subscription' ? 'other' : draft.bank_kind,
     cardCloseDay,
     cardInstallmentCreate,
     chargedOnClose,
     dayChoices,
     day,
   }
+}
+
+/**
+ * The draft after a pick in the card's kind select. A bill that varies is one on any account: the bank's pick follows it,
+ * so that the account can be changed before or after.
+ */
+export function pickCardKind<T extends ScheduleDraft>(draft: T, kind: BillingKindChoice['id']): T {
+  return { ...draft, kind_choice: kind, bank_kind: kind === 'bill' ? 'bill' : draft.bank_kind === 'bill' ? 'other' : draft.bank_kind }
+}
+
+/** The same for a pick in the bank's: a card's kind stops being a bill as `settleKindChoice` settles it. */
+export function pickBankKind<T extends ScheduleDraft>(draft: T, kind: BankKind, state: Pick<ScheduleState, 'kindCapped' | 'offerAutomatic'>): T {
+  const cardKind = kind === 'bill' ? 'bill' : draft.kind_choice === 'bill' ? settleKindChoice(state.kindCapped, 'automatic', state.offerAutomatic) : draft.kind_choice
+  return { ...draft, bank_kind: kind, kind_choice: cardKind }
+}
+
+/**
+ * The kind a save of a bank expense sends; undefined leaves it as it is. An edit sends only a pick that isn't the stored
+ * one. An end hides a subscription without unmarking it: Other clears that only when it was picked, and a bill's always.
+ */
+function pickedBankKind(draft: ScheduleDraft, stored: StoredSchedule | null): BillingKind | null | undefined {
+  const opening = stored ? bankKindOf(stored.billing_kind) : null
+  const ends = draft.end_mode !== 'indefinite'
+  if (draft.bank_kind === 'bill' || (draft.bank_kind === 'subscription' && !ends)) {
+    return draft.bank_kind === opening ? undefined : draft.bank_kind
+  }
+  const clears = opening === null ? !ends : opening === 'bill' || (opening === 'subscription' && draft.bank_kind === 'other')
+  return clears ? null : undefined
 }
 
 /** The schedule fields a write sends (`POST /budget-entries/`, PUT, or `repeat` of `POST /transactions/repeating`). */
@@ -261,13 +307,7 @@ export function scheduleRequest(draft: ScheduleDraft, ctx: ScheduleContext): Sch
     state.showKindSelect && state.kindValue !== openingKindChoice
       ? state.kindChoices.find((choice) => choice.id === state.kindValue)?.billingKind
       : undefined
-  const openingBankKind = stored ? bankKindOf(stored.billing_kind) : null
-  const pickedBankKind: BillingKind | null | undefined =
-    state.showBankKindSelect && draft.bank_kind !== openingBankKind
-      ? draft.bank_kind === 'subscription'
-        ? 'subscription'
-        : null
-      : undefined
+  const bankKind = state.showBankKindSelect ? pickedBankKind(draft, stored) : undefined
 
   return {
     ok: true,
@@ -280,8 +320,7 @@ export function scheduleRequest(draft: ScheduleDraft, ctx: ScheduleContext): Sch
       max_occurrences: maxOccurrences,
       // Card expenses: "Automatic" sends nothing; Installment sends null, which clears an override.
       ...(pickedBillingKind === undefined ? {} : { billing_kind: pickedBillingKind }),
-      // Open-ended bank expenses: Subscription or Other (null).
-      ...(pickedBankKind === undefined ? {} : { billing_kind: pickedBankKind }),
+      ...(bankKind === undefined ? {} : { billing_kind: bankKind }),
     },
   }
 }

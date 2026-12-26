@@ -34,6 +34,15 @@ function isSubscription(entry: Exclude<BudgetEntry, { view: 'limited' }>): boole
   return entry.kind === 'subscription' || (entry.kind === 'cash' && entry.billing_kind === 'subscription' && entry.end_mode === 'indefinite')
 }
 
+/**
+ * Whether each payment of an entry has its own amount, so that the person who pays it enters it (STU-1020): a bill on a
+ * card, or one on a bank account that is marked as varying. `kind` is null for income and transfers, which the mark says
+ * nothing of.
+ */
+export function billVaries(entry: { kind?: string | null | undefined; billing_kind?: BillingKind | null | undefined }): boolean {
+  return entry.kind === 'bill' || (entry.kind === 'cash' && entry.billing_kind === 'bill')
+}
+
 /** The one group an entry is in. `accountTypeOf` tells a transfer into a card or a loan from any other. */
 export function kindGroupOf(entry: BudgetEntry, accountTypeOf: (id: number) => AccountType | undefined): KindGroupKey {
   if (entry.view === 'limited') return 'shared'
