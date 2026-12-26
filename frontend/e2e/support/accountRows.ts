@@ -26,17 +26,17 @@ export interface AccountRowFacts {
   amount: string
   in?: true
   notes: string[]
-  /** The table's own lines under the notes. */
+  /** The original or projected amount. The table has it under the notes, a phone right under the amount. */
   under?: string
-  /** The phone's lines: the name's, and the second one. */
-  phone: { first: string; second: string }
+  /** The phone's lines: the name's, the second one, and under them and the amount when it was posted and that it is reconciled. */
+  phone: { first: string; second: string; checked?: string }
 }
 
 export const ACCOUNT_FACTS: readonly AccountRowFacts[] = [
   {
     row: own(9701, '2026-03-12', 'March rent', { amount: 22000, category_id: RENT_CATEGORY, budget_entry_id: RENT, is_recurring: true, is_reconciled: true, posting_date: '2026-03-14T00:00:00', tags: HOUSEHOLD_TAG }),
     date: 'Mar 12 | Posted Mar 14', what: 'March rent | Household | Rent (Monthly) · Reconciled', category: 'Rent', amount: '−₱22,000.00', notes: [],
-    phone: { first: 'March rent | +1', second: 'Mar 12 · Rent' },
+    phone: { first: 'March rent | +1', second: 'Mar 12 · Rent', checked: 'Posted Mar 14 · Reconciled' },
   },
   {
     row: own(9702, '2026-03-12', 'Salary', { transaction_type: 'credit', amount: 41250.5, category_id: undefined, posting_date: '2026-03-12T00:00:00' }),
@@ -44,9 +44,9 @@ export const ACCOUNT_FACTS: readonly AccountRowFacts[] = [
     phone: { first: 'Salary', second: 'Mar 12 · Uncategorized' },
   },
   {
-    row: move(9703, '2026-03-11', 'Savings move', { transfer_fee: 25 }),
-    date: 'Mar 11', what: 'Savings move | To GCash', category: 'Transfer', amount: '−₱10,025.00', notes: ['incl. fee ₱25.00'],
-    phone: { first: 'Savings move', second: 'Mar 11 · To GCash · Transfer' },
+    row: move(9703, '2026-03-11', 'Savings move', { transfer_fee: 25, is_reconciled: true, posting_date: '2026-03-13T00:00:00' }),
+    date: 'Mar 11 | Posted Mar 13', what: 'Savings move | To GCash | Reconciled', category: 'Transfer', amount: '−₱10,025.00', notes: ['incl. fee ₱25.00'],
+    phone: { first: 'Savings move', second: 'Mar 11 · To GCash · Transfer', checked: 'Posted Mar 13 · Reconciled' },
   },
   {
     // The other account pays the fee, so this one's amount hasn't got it.
@@ -94,6 +94,16 @@ export const ACCOUNT_FACTS: readonly AccountRowFacts[] = [
     row: move(9712, '2025-12-29', 'Card payment', { transfer_to_account_id: CARD, amount: 5000, created_by: 'Jo T.' }),
     date: 'Dec 29, 2025', what: 'Card payment | To HSBC Red Mastercard | by Jo T.', category: 'Transfer', amount: '−₱5,000.00', notes: [],
     phone: { first: 'Card payment', second: 'Dec 29, 2025 · To HSBC Red Mastercard · by Jo T. · Transfer' },
+  },
+  {
+    row: own(9713, '2025-12-27', LONG_NAME, { amount: 458123.45, original_amount: 1234567.89, original_currency: 'USD', posting_date: '2025-12-30T00:00:00', is_reconciled: true }),
+    date: 'Dec 27, 2025 | Posted Dec 30, 2025', what: `${LONG_NAME} | Reconciled`, category: 'Transport', amount: '−₱458,123.45', notes: [], under: 'Original $1,234,567.89',
+    phone: { first: LONG_NAME, second: 'Dec 27, 2025 · Transport', checked: 'Posted Dec 30, 2025 · Reconciled' },
+  },
+  {
+    row: own(9714, '2025-12-26', 'Bus fare', { is_reconciled: true }),
+    date: 'Dec 26, 2025', what: 'Bus fare | Reconciled', category: 'Transport', amount: '−₱100.00', notes: [],
+    phone: { first: 'Bus fare', second: 'Dec 26, 2025 · Transport', checked: 'Reconciled' },
   },
 ]
 export const LIMITED_ACCOUNT_FACTS: readonly AccountRowFacts[] = [

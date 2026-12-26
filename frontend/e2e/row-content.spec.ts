@@ -9,6 +9,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, LimitedTransaction, PaginatedResponse } from '@tally-trace/shared'
 import { ACCOUNT_ROWS, ALL_ACCOUNT_FACTS, NOT_THEIRS, openAccountRows } from './support/accountRows'
+import type { AccountRowFacts } from './support/accountRows'
 import { holdReads, LIMITED_FACTS, linesOf, move, openActivity, rowById, WALLET, withRows } from './support/activity'
 import {
   budgetEntriesFor,
@@ -316,6 +317,7 @@ for (const [size, width] of [['table', 1440], ['phone', 360]] as const) {
 
 const accountRow = (page: Page, id: number): Locator => page.locator(`[data-testid="account-transaction"][data-transaction-id="${id}"]`)
 const accountRows = (page: Page): Locator => page.getByTestId('account-transaction')
+const phoneLines = ({ phone, amount, under, notes }: AccountRowFacts): string[] => [phone.first, phone.second, amount, under, phone.checked, ...notes].filter((line) => line !== undefined)
 
 for (const [size, width] of [['table', 1440], ['narrow table', 768], ['phone', 360]] as const) {
   test(`rows on an account: ${size}`, async ({ page }) => {
@@ -329,10 +331,7 @@ for (const [size, width] of [['table', 1440], ['narrow table', 768], ['phone', 3
     if (!phone) await expect(page.getByTestId('account-transactions').getByRole('columnheader')).toHaveText(['Date', 'What', 'Category', 'Amount'])
     for (const fact of ALL_ACCOUNT_FACTS) {
       const row = accountRow(page, fact.row.id)
-      // On a phone Reconciled, Original, Projected and the posted day are in the details only.
-      const parts = phone
-        ? [fact.phone.first, fact.phone.second, fact.amount, ...fact.notes]
-        : [fact.date, fact.what, fact.category, fact.amount, ...fact.notes, ...(fact.under ? [fact.under] : [])]
+      const parts = phone ? phoneLines(fact) : [fact.date, fact.what, fact.category, fact.amount, ...fact.notes, ...(fact.under ? [fact.under] : [])]
       expect.soft(await linesOf(row), `${fact.row.id}`).toBe(parts.join(' | '))
       const amount = row.getByTestId('account-transaction-amount')
       await expect.soft(amount).toHaveText(fact.amount)
@@ -341,6 +340,17 @@ for (const [size, width] of [['table', 1440], ['narrow table', 768], ['phone', 3
       await expect.soft(amount).toHaveAccessibleDescription(fact.notes.join(' '))
       const drawn = await amount.evaluate((el) => ({ lines: el.getClientRects().length, cut: el.scrollWidth > el.clientWidth && el.clientWidth > 0, inside: el.getBoundingClientRect().right <= document.documentElement.clientWidth }))
       expect.soft(drawn, `${fact.row.id}: its amount`).toEqual({ lines: 1, cut: false, inside: true })
+      // Nor are the facts that only the details had once: they take a line of their own or wrap.
+      const cut = await row.locator('[data-fact="posted"], [data-fact="reconciled"], [data-fact="original"], [data-fact="projected"]').evaluateAll((all) =>
+        all.filter((one) => {
+          const said = document.createRange()
+          said.selectNodeContents(one)
+          const words = said.getBoundingClientRect()
+          for (let box = one.parentElement; box; box = box.parentElement)
+            if (getComputedStyle(box).overflowX !== 'visible' && (words.right > box.getBoundingClientRect().right + 0.5 || words.left < box.getBoundingClientRect().left)) return true
+          return words.right > document.documentElement.clientWidth || words.width === 0
+        }).map((one) => one.textContent))
+      if (phone) expect.soft(cut, `${fact.row.id}: facts cut off`).toEqual([])
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
     await shot(page, `account-rows-${width}`)
@@ -387,8 +397,8 @@ for (const late of ['/categories/', '/budget-entries/', '/accounts/'])
     open()
     for (const reply of [...replies]) await reply.let()
     await expect(accountRows(page)).toHaveCount(ACCOUNT_ROWS.length)
-    const { date, what, amount, category, phone } = ALL_ACCOUNT_FACTS[0]
-    expect(await linesOf(accountRow(page, 9701)), 'the first rows drawn have every fact').toBe((info.project.name === 'phone' ? [phone.first, phone.second, amount] : [date, what, category, amount]).join(' | '))
+    const fact = ALL_ACCOUNT_FACTS[0]
+    expect(await linesOf(accountRow(page, 9701)), 'the first rows drawn have every fact').toBe((info.project.name === 'phone' ? phoneLines(fact) : [fact.date, fact.what, fact.category, fact.amount]).join(' | '))
   })
 
 for (const theme of ['light', 'dark'] as const)
