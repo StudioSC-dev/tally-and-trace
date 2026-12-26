@@ -10,7 +10,7 @@
 // GCash (e-wallet). With no pins the section shows the defaults, in slot order.
 //
 // Scenarios:
-//   (a) the section sits above the Cash-flow timeline, owner-shape tiles in slot order
+//   (a) the section sits above the next 60 days, owner-shape tiles in slot order
 //   (b) the card tile shows Due with its date, the Unbilled line, then Available with
 //       "shared with BDO Platinum Mastercard"; the other tiles show their balance
 //   (c) tapping a tile opens /accounts/<id>
@@ -167,9 +167,9 @@ async function openDashboard(page) {
 }
 const tileIds = async (page) => (await tiles(page).evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-account-id')))))
 
-// (a) Above the Cash-flow timeline, in slot order.
+// (a) Above the next 60 days, in slot order.
 async function placement(browser) {
-  console.log('\n=== (a) the section sits above the Cash-flow timeline, owner-shape tiles in slot order')
+  console.log('\n=== (a) the section sits above the next 60 days, owner-shape tiles in slot order')
   const body = await quick(owner)
   check('(a) the API has no pins and the defaults in slot order', [body.pinned, body.tiles.map((t) => [t.account_id, t.slot])],
     [false, [[bank.id, 'debit'], [amex.id, 'credit'], [gcash.id, 'e_wallet']]])
@@ -179,10 +179,10 @@ async function placement(browser) {
   check('(a) the tiles are Security Bank, BDO Amex, GCash, in that order', await tileIds(page), [bank.id, amex.id, gcash.id])
   const before = await page.evaluate(() => {
     const section = document.querySelector('[data-testid="quick-balances"]')
-    const timeline = document.querySelector('[data-onboarding="cashflow-timeline"]')
+    const timeline = document.querySelector('[data-testid="next-days"]')
     return !!section && !!timeline && !!(section.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING)
   })
-  check('(a) the section comes before the Cash-flow timeline in the page', before, true)
+  check('(a) the section comes before the next 60 days in the page', before, true)
   check('(a) the heading', await text(page.locator('#quick-balances-heading')), 'Quick balances')
   await ctx.close()
 }
@@ -276,7 +276,7 @@ async function failure(browser) {
   check('(e) the section says it could not load', await text(page.locator('[data-testid="quick-balances-error"] p')), 'Couldn\'t load balances')
   check('(e) no tiles', await tiles(page).count(), 0)
   check('(e) the rest of the dashboard renders', [
-    await page.locator('[data-onboarding="cashflow-timeline"]').count(),
+    await page.locator('[data-testid="next-days"]').count(),
     await page.locator('[data-onboarding="financial-snapshot"]').count(),
     await page.locator('[data-testid="dashboard-retry"]').count(),
   ], [1, 1, 0])
@@ -359,7 +359,7 @@ async function fewAccounts(browser) {
   const answered = b.page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/dashboard/quick-balances'))
   await uiLogin(b.page, none)
   check('(g) the request succeeds', (await answered).status(), 200)
-  await b.page.locator('[data-onboarding="cashflow-timeline"]').waitFor()
+  await b.page.locator('[data-testid="next-days"]').waitFor()
   await settle(b.page)
   check('(g) no section for a user with no accounts', await b.page.locator('[data-testid="quick-balances"]').count(), 0)
   await b.ctx.close()

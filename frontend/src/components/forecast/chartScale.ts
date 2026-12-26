@@ -50,6 +50,21 @@ export function roundScale(values: readonly number[], most: number): Scale {
   return { low, high, steps }
 }
 
+/** Between two of these there is always room for three amounts from zero up. */
+const FINE = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5] as const
+
+/** `roundScale` with three amounts, whatever the values, for a chart with room for no more. */
+export function threeStepScale(values: readonly number[]): Scale {
+  const { low, high } = roundScale(values, 3)
+  const power = 10 ** Math.floor(Math.log10((high - low) / 3))
+  const step = [power, power * 10].flatMap((unit) => FINE.map((n) => n * unit)).find((each) => stepsBetween(low, high, each).length <= 3) ?? power * 10
+  const steps = stepsBetween(low, high, step)
+  if (steps.length === 3) return { low, high, steps }
+  // Two: the side that is nearer to its next step makes room for it.
+  const [first, last] = [steps[0] - step, steps[steps.length - 1] + step]
+  return low < 0 && low - first < last - high ? { low: first, high, steps: [first, ...steps] } : { low, high: last, steps: [...steps, last] }
+}
+
 const UNITS = [
   { from: 1e12, sign: 'T' },
   { from: 1e9, sign: 'B' },

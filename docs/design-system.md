@@ -278,8 +278,8 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   "to".
 - **Navigation:** the bar uses the same icon for a page at the top and at the bottom. The current
   page's icon differs by colour only, never by a different weight or shape. Add's icon is `add`, a plus.
-- **Exempt:** the charts (`BalanceChart`, `RunningBalanceChart` and the spending breakdown's donut), which
-  draw their own SVG, and the favicon.
+- **Exempt:** the charts (`BalanceChart` and the spending breakdown's donut), which draw their own SVG,
+  and the favicon.
 - **Card network logos:** the one other exemption. `CardNetworkMark`
   (`frontend/src/components/cardNetwork/`) draws the Visa, Mastercard, American Express,
   JCB, UnionPay and Discover logos in their own full colour, from the pinned upstream
@@ -578,6 +578,8 @@ list, `NAV_TABS`, and only one shows at a time.
   - A period longer than 90 days has its dates at the starts of months. The server says whether the bars are by day, week
     or month, and their title says which.
   - 248px high on a phone and 304px from 768px, with 144px of bars. It fills its panel.
+  - **Small (Home, see "Next 60 days"):** 176px high with three amounts at the side, and without bars, the low point's
+    label, days to read and a Tab stop. It is a picture with a name, and it isn't wiped in.
   - One Tab stop: Left, Right, Home and End read the days, Escape clears, and Up, Down and the Page keys scroll the page. A
     mouse reads the day under it, a tap keeps its day, and a finger reads days sideways and scrolls up and down.
 - **The fixed line (`DayLine`, the same folder)** stands above the chart in place of a tooltip: the day, its balance
@@ -755,7 +757,7 @@ there is nothing to say.
 ## Home's parts
 
 Under the title and its pickers, from top to bottom: today's notice about figures that couldn't be refreshed, the lead,
-**Due next**, Quick balances, the cash-flow timeline, the financial snapshot (with Card charges beside it when there are
+**Due next**, Quick balances, **Next 60 days**, the financial snapshot (with Card charges beside it when there are
 some), and Budgets. The snapshot of the month feeds the lead, Due next and the parts after it, so a failed one is said by Due
 next in its own place, with Try again.
 
@@ -775,6 +777,28 @@ from either page. `frontend/src/components/home/DueNext.tsx` builds them from th
 - **A payment autopay couldn't post** has its line above the rows until it posts, with a link to it in Activity.
 - **The forms and details** are a file of their own, fetched when a row is pointed at, focused or pressed. A press that
   waits for them, or for the list, opens only what the row still offers by then, and never something else in its place.
+
+**Next 60 days** is what Forecast shows when it opens, smaller: the same request (`useForecastTimeline`) under the same
+kept key, so each page shows at once what the other has read. `frontend/src/components/home/NextDays.tsx` holds its title,
+its states and its room, and `NextDaysFigures.tsx`, a file of its own, puts Forecast's own parts in it.
+
+- **Under the title** is the main account, or "All cash accounts" without one. Its name shows as soon as the forecast or
+  the accounts have it. Its logo comes after the name, where its room is kept, so it moves nothing. When the server refuses
+  the main account it is asked for once more without it.
+- **The currency** is Home's for all cash accounts. One account's forecast is in the account's own, as on Forecast, and
+  doesn't wait for Home's.
+- **The sentence** is Forecast's (`ForecastSentence`), then "Everyday spending isn't included." when usual spending
+  doesn't count, or "Rough guess: only 2 months of history" when it counts on one, then the bills that can't be covered from
+  their funding account, in every currency, with "See details".
+- **The small chart** has its key and three figures under it, and beside it from 1024px: "Lowest, about", the largest
+  of them at `text-2xl` (Current liquidity leads here), "Now" and "On May 10, about". A screen reader hears the
+  sentence's title and the lowest point as its name.
+- **Usual spending** counts here when it does on Forecast. The switch is only there.
+- **"Forecast"** and "See details" open Forecast with the tag chosen on Home.
+- **While it loads** a still outline has the height of an ordinary forecast, and what comes later (the logo, the figures,
+  the chart) takes the place kept for it. The chart's file is asked for after the figures. If that fails, "Couldn't load the
+  chart" and Try again stand in its place, and the rest stays.
+- **With too little to go on** it says "Not enough to forecast yet" and "Add your pay and your regular bills first."
 
 ## Accounts
 

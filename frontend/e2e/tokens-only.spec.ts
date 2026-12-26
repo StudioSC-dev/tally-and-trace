@@ -280,10 +280,8 @@ test.describe('tokens-only sweep (STU-691)', () => {
   const PX_ALLOW: { file: string; token: string; reason: string }[] = []
   const ARBITRARY_PX = /-\[\d+px\]/g
   const SCOPED = ['w-[59px]', 'h-[38px]', 'h-[150px]', 'min-h-[126px]', 'pl-[18px]']
-  /** Each scoped class, where it was, and what replaces it. Three went with the card's credit panel (STU-995), and one with Breakdown's rows, whose note is laid out beside the dot (STU-996). */
-  const REPLACED = [
-    { was: 'h-[150px]', file: 'src/components/CashflowTimelineCard.tsx', now: 'h-36' },
-  ]
+  // What took the place of each is gone too: the card's credit panel (STU-995), Breakdown's line (STU-996), Home's old
+  // forecast (STU-997).
 
   test('no arbitrary pixel sizes', async ({ page }) => {
     await open(page, '/')
@@ -295,47 +293,6 @@ test.describe('tokens-only sweep (STU-691)', () => {
     expect(scan(ARBITRARY_PX).filter((hit) => !allowed.has(hit.replace(/:\d+:/, ':')))).toEqual([])
     await shot(page, 'no-arbitrary-px')
   })
-
-  /** Leaves requests to `pattern` unanswered, so the page stays on its loading skeleton. It wins over the mock. */
-  const hold = async (page: Page, pattern: RegExp): Promise<void> => {
-    await page.route(pattern, () => undefined)
-  }
-
-  /** The real element for each scoped class: the skeleton on its page. */
-  const measured = async (page: Page, now: string): Promise<{ box: { width: number; height: number }; px: Record<string, number> }> => {
-    await mockHousehold(page)
-    await hold(page, /\/api\/v1\/forecast\/timeline/)
-    await page.goto('/')
-    const el = page.locator(`[data-testid="timeline-pending"] .${now}`)
-    await expect(el).toBeVisible()
-    // The page fades in under a translateY; a box read mid-animation carries float rounding (144.00006). Wait for the
-    // finite animations to end (the skeletons' pulse is infinite and never does).
-    await el.evaluate(() =>
-      Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))),
-    )
-    const box = await el.boundingBox()
-    const px = await el.evaluate((e) => {
-      const c = getComputedStyle(e)
-      return { width: parseFloat(c.width), height: parseFloat(c.height), 'min-height': parseFloat(c.minHeight) }
-    })
-    return { box: { width: box?.width ?? NaN, height: box?.height ?? NaN }, px }
-  }
-
-  const EXPECT: Record<string, { measure: (m: Awaited<ReturnType<typeof measured>>) => number; px: number }> = {
-    'h-36': { measure: (m) => m.box.height, px: 144 },
-  }
-
-  for (const r of REPLACED) {
-    test(`no arbitrary pixel sizes: ${r.was} becomes ${r.now}`, async ({ page }) => {
-      expect(read(r.file)).not.toContain(r.was)
-      expect(read(r.file)).toContain(r.now)
-      const m = await measured(page, r.now)
-      const want = EXPECT[r.now]
-      expect(want?.measure(m)).toBe(want?.px)
-      expect((want?.px ?? 1) % 4).toBe(0)
-      await shot(page, `px-${r.now}`)
-    })
-  }
 
   // ─── AC4 ────────────────────────────────────────────────────────────────────────────────────
 

@@ -1396,16 +1396,16 @@
             "floored": false
           },
           {
-            "name": "Details",
-            "height": 20,
-            "icons": 0,
-            "variant": null,
+            "name": "Forecast",
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI PayrollOverdue4 days overdue₱10,000.00Mark paidPayrollMar 15In 3 days+₱41,250.00HMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidPayrollMar 30In 18 days+₱41,250.00RentApr 1·BPI PayrollIn 20 days₱22,000.00Mark paid3 more in the next 30 daysQuick balancesEditDebitBPI Payroll₱84,250.40CreditHSBC Red MastercardOwed ₱18,742.30E-walletGCash₱3,415.75Cash-flow timelineYour running balance over the next 60 days. It shows the low point before payday, not just month-end.DetailsOn track in PHP: the lowest projected balance is ₱71,769.85 on Mar 13, 2026.Opening₱84,250.40Trough₱71,769.85Close (60d)₱106,040.10Financial snapshotThe projection runs from today to month end.ProjectedAvailable cash₱343,230.90Available cash includes shared and Household accounts you can see; cards, loans and spending wallets are left out. Projected month-end cash is available cash plus the rest of this month's planned flows.Budget envelope statusCurrent month spending against your envelope limits.5Dining outRemaining ₱2,500.00Limit ₱5,000.00 · Spent ₱2,500.00TransportRemaining ₱900.00Limit ₱4,500.00 · Spent ₱3,600.00GroceriesRemaining ₱2,700.00Limit ₱18,000.00 · Spent ₱15,300.00UtilitiesRemaining ₱0.00Limit ₱6,000.00 · Spent ₱6,000.00ShoppingRemaining ₱0.00Limit ₱5,000.00 · Spent ₱6,000.00HomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI PayrollOverdue4 days overdue₱10,000.00Mark paidPayrollMar 15In 3 days+₱41,250.00HMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidPayrollMar 30In 18 days+₱41,250.00RentApr 1·BPI PayrollIn 20 days₱22,000.00Mark paid3 more in the next 30 daysQuick balancesEditDebitBPI Payroll₱84,250.40CreditHSBC Red MastercardOwed ₱18,742.30E-walletGCash₱3,415.75Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 19Mar 26Apr 2Apr 9Apr 16Apr 23Apr 30May 7₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Financial snapshotThe projection runs from today to month end.ProjectedAvailable cash₱343,230.90Available cash includes shared and Household accounts you can see; cards, loans and spending wallets are left out. Projected month-end cash is available cash plus the rest of this month's planned flows.Budget envelope statusCurrent month spending against your envelope limits.5Dining outRemaining ₱2,500.00Limit ₱5,000.00 · Spent ₱2,500.00TransportRemaining ₱900.00Limit ₱4,500.00 · Spent ₱3,600.00GroceriesRemaining ₱2,700.00Limit ₱18,000.00 · Spent ₱15,300.00UtilitiesRemaining ₱0.00Limit ₱6,000.00 · Spent ₱6,000.00ShoppingRemaining ₱0.00Limit ₱5,000.00 · Spent ₱6,000.00HomeAccountsActivityPlansForecast 0"
       },
       "due-change-date": {
         "controls": [
@@ -1916,16 +1916,16 @@
             "floored": true
           },
           {
-            "name": "Details",
-            "height": 20,
-            "icons": 0,
-            "variant": null,
+            "name": "Forecast",
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI PayrollOverdue4 days overdue₱10,000.00Mark paidPayrollMar 15In 3 days+₱41,250.00HMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidPayrollMar 30In 18 days+₱41,250.00RentApr 1·BPI PayrollIn 20 days₱22,000.00Mark paid3 more in the next 30 daysQuick balancesChoose up to 6 accounts and put them in order.CancelSaveDebitBPI PayrollCreditHSBC Red MastercardE-walletGCash+ Add account3 of 6Cash-flow timelineYour running balance over the next 60 days. It shows the low point before payday, not just month-end.DetailsOn track in PHP: the lowest projected balance is ₱71,769.85 on Mar 13, 2026.Opening₱84,250.40Trough₱71,769.85Close (60d)₱106,040.10Financial snapshotThe projection runs from today to month end.ProjectedAvailable cash₱343,230.90Available cash includes shared and Household accounts you can see; cards, loans and spending wallets are left out. Projected month-end cash is available cash plus the rest of this month's planned flows.Budget envelope statusCurrent month spending against your envelope limits.5Dining outRemaining ₱2,500.00Limit ₱5,000.00 · Spent ₱2,500.00TransportRemaining ₱900.00Limit ₱4,500.00 · Spent ₱3,600.00GroceriesRemaining ₱2,700.00Limit ₱18,000.00 · Spent ₱15,300.00UtilitiesRemaining ₱0.00Limit ₱6,000.00 · Spent ₱6,000.00ShoppingRemaining ₱0.00Limit ₱5,000.00 · Spent ₱6,000.00HomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI PayrollOverdue4 days overdue₱10,000.00Mark paidPayrollMar 15In 3 days+₱41,250.00HMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidPayrollMar 30In 18 days+₱41,250.00RentApr 1·BPI PayrollIn 20 days₱22,000.00Mark paid3 more in the next 30 daysQuick balancesChoose up to 6 accounts and put them in order.CancelSaveDebitBPI PayrollCreditHSBC Red MastercardE-walletGCash+ Add account3 of 6Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 19Mar 26Apr 2Apr 9Apr 16Apr 23Apr 30May 7₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Financial snapshotThe projection runs from today to month end.ProjectedAvailable cash₱343,230.90Available cash includes shared and Household accounts you can see; cards, loans and spending wallets are left out. Projected month-end cash is available cash plus the rest of this month's planned flows.Budget envelope statusCurrent month spending against your envelope limits.5Dining outRemaining ₱2,500.00Limit ₱5,000.00 · Spent ₱2,500.00TransportRemaining ₱900.00Limit ₱4,500.00 · Spent ₱3,600.00GroceriesRemaining ₱2,700.00Limit ₱18,000.00 · Spent ₱15,300.00UtilitiesRemaining ₱0.00Limit ₱6,000.00 · Spent ₱6,000.00ShoppingRemaining ₱0.00Limit ₱5,000.00 · Spent ₱6,000.00HomeAccountsActivityPlansForecast 0"
       },
       "quick-balances-editor-pinned": {
         "controls": [
@@ -2263,16 +2263,16 @@
             "floored": true
           },
           {
-            "name": "Details",
-            "height": 20,
-            "icons": 0,
-            "variant": null,
+            "name": "Forecast",
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI PayrollOverdue4 days overdue₱10,000.00Mark paidPayrollMar 15In 3 days+₱41,250.00HMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidPayrollMar 30In 18 days+₱41,250.00RentApr 1·BPI PayrollIn 20 days₱22,000.00Mark paid3 more in the next 30 daysQuick balancesChoose up to 6 accounts and put them in order.Reset to defaultsCancelSaveE-walletGCashCreditHSBC Red MastercardDebitBPI Payroll+ Add account3 of 6Cash-flow timelineYour running balance over the next 60 days. It shows the low point before payday, not just month-end.DetailsOn track in PHP: the lowest projected balance is ₱71,769.85 on Mar 13, 2026.Opening₱84,250.40Trough₱71,769.85Close (60d)₱106,040.10Financial snapshotThe projection runs from today to month end.ProjectedAvailable cash₱343,230.90Available cash includes shared and Household accounts you can see; cards, loans and spending wallets are left out. Projected month-end cash is available cash plus the rest of this month's planned flows.Budget envelope statusCurrent month spending against your envelope limits.5Dining outRemaining ₱2,500.00Limit ₱5,000.00 · Spent ₱2,500.00TransportRemaining ₱900.00Limit ₱4,500.00 · Spent ₱3,600.00GroceriesRemaining ₱2,700.00Limit ₱18,000.00 · Spent ₱15,300.00UtilitiesRemaining ₱0.00Limit ₱6,000.00 · Spent ₱6,000.00ShoppingRemaining ₱0.00Limit ₱5,000.00 · Spent ₱6,000.00HomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI PayrollOverdue4 days overdue₱10,000.00Mark paidPayrollMar 15In 3 days+₱41,250.00HMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidPayrollMar 30In 18 days+₱41,250.00RentApr 1·BPI PayrollIn 20 days₱22,000.00Mark paid3 more in the next 30 daysQuick balancesChoose up to 6 accounts and put them in order.Reset to defaultsCancelSaveE-walletGCashCreditHSBC Red MastercardDebitBPI Payroll+ Add account3 of 6Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 19Mar 26Apr 2Apr 9Apr 16Apr 23Apr 30May 7₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Financial snapshotThe projection runs from today to month end.ProjectedAvailable cash₱343,230.90Available cash includes shared and Household accounts you can see; cards, loans and spending wallets are left out. Projected month-end cash is available cash plus the rest of this month's planned flows.Budget envelope statusCurrent month spending against your envelope limits.5Dining outRemaining ₱2,500.00Limit ₱5,000.00 · Spent ₱2,500.00TransportRemaining ₱900.00Limit ₱4,500.00 · Spent ₱3,600.00GroceriesRemaining ₱2,700.00Limit ₱18,000.00 · Spent ₱15,300.00UtilitiesRemaining ₱0.00Limit ₱6,000.00 · Spent ₱6,000.00ShoppingRemaining ₱0.00Limit ₱5,000.00 · Spent ₱6,000.00HomeAccountsActivityPlansForecast 0"
       },
       "recurring-charged": {
         "controls": [
@@ -5889,7 +5889,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -5930,7 +5931,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -6038,7 +6039,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -6080,9 +6082,48 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
+      },
+      "dashboard | Forecast | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/forecast",
+        "dialogs": 0,
+        "headings": [
+          "Forecast",
+          "On track",
+          "Scheduled items 11"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Pin a main account in Settings",
+          "30d30 days",
+          "60d60 days",
+          "90d90 days",
+          "6 mo6 months",
+          "End 2026End of 2026",
+          "Mar 13, 2026",
+          "Mar 15, 2026",
+          "Mar 18, 2026",
+          "Mar 20, 2026",
+          "Mar 27, 2026",
+          "Mar 30, 2026",
+          "Apr 1, 2026",
+          "Apr 6, 2026",
+          "Show 3 more"
+        ],
+        "requests": [
+          "GET /forecast/timeline?horizon=60d&estimate=true"
+        ]
       },
       "dashboard | Mark paid | 1": {
         "fields": [
@@ -6099,7 +6140,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -6134,7 +6176,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Close",
           "BPI PayrollCheckingPHP",
           "Mark paid",
@@ -6161,7 +6203,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -6196,7 +6239,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Close",
           "BPI PayrollCheckingPHP",
           "Mark paid",
@@ -6223,7 +6266,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -6258,7 +6302,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Close",
           "BPI PayrollCheckingPHP",
           "Mark paid",
@@ -6458,7 +6502,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -6493,7 +6538,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Close",
           "BPI PayrollCheckingPHP",
           "Mark paid",
@@ -6518,7 +6563,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -6553,7 +6599,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Close",
           "Save"
         ],
@@ -6571,7 +6617,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -6605,7 +6652,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -6635,7 +6682,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -6670,7 +6718,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Close allocation modal",
           "Expense",
           "Income",
@@ -6707,7 +6755,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -6742,7 +6791,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Close",
           "BPI PayrollCheckingPHP",
           "Mark paid",
@@ -7517,7 +7566,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -7562,7 +7612,7 @@
           "Metrobank Savings(PHP)Savings",
           "Cash on hand(PHP)Cash",
           "BDO Joint household(PHP)Checking",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -7578,7 +7628,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -7627,7 +7678,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -7735,7 +7786,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -7769,9 +7821,48 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details"
+          "Forecast"
         ],
         "requests": []
+      },
+      "quick-balances-editor | Forecast | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/forecast",
+        "dialogs": 0,
+        "headings": [
+          "Forecast",
+          "On track",
+          "Scheduled items 11"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Pin a main account in Settings",
+          "30d30 days",
+          "60d60 days",
+          "90d90 days",
+          "6 mo6 months",
+          "End 2026End of 2026",
+          "Mar 13, 2026",
+          "Mar 15, 2026",
+          "Mar 18, 2026",
+          "Mar 20, 2026",
+          "Mar 27, 2026",
+          "Mar 30, 2026",
+          "Apr 1, 2026",
+          "Apr 6, 2026",
+          "Show 3 more"
+        ],
+        "requests": [
+          "GET /forecast/timeline?horizon=60d&estimate=true"
+        ]
       },
       "quick-balances-editor | Mark paid | 1": {
         "fields": [
@@ -7788,7 +7879,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -7831,7 +7923,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Close",
           "BPI PayrollCheckingPHP",
           "Mark paid",
@@ -7858,7 +7950,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -7901,7 +7994,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Close",
           "BPI PayrollCheckingPHP",
           "Mark paid",
@@ -7928,7 +8021,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -7971,7 +8065,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Close",
           "BPI PayrollCheckingPHP",
           "Mark paid",
@@ -7995,7 +8089,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -8037,7 +8132,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -8053,7 +8148,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -8095,7 +8191,7 @@
           "Move HSBC Red Mastercard later",
           "Remove HSBC Red Mastercard",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -8111,7 +8207,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -8153,7 +8250,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -8169,7 +8266,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -8211,7 +8309,7 @@
           "Move HSBC Red Mastercard later",
           "Remove HSBC Red Mastercard",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -8227,7 +8325,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -8266,7 +8365,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -8282,7 +8381,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -8321,7 +8421,7 @@
           "Move HSBC Red Mastercard later",
           "Remove HSBC Red Mastercard",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -8337,7 +8437,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -8376,7 +8477,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -8392,7 +8493,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -8426,7 +8528,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details"
+          "Forecast"
         ],
         "requests": [
           "PUT /dashboard/quick-balances {\"account_ids\":[11,15,13]}"
@@ -8444,7 +8546,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -8490,7 +8593,7 @@
           "Metrobank Savings(PHP)Savings",
           "Cash on hand(PHP)Cash",
           "BDO Joint household(PHP)Checking",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -8506,7 +8609,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -8556,7 +8660,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -8664,7 +8768,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -8698,9 +8803,48 @@
           "E-walletGCash₱3,415.75",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "DebitBPI Payroll₱84,250.40",
-          "Details"
+          "Forecast"
         ],
         "requests": []
+      },
+      "quick-balances-editor-pinned | Forecast | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/forecast",
+        "dialogs": 0,
+        "headings": [
+          "Forecast",
+          "On track",
+          "Scheduled items 11"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Pin a main account in Settings",
+          "30d30 days",
+          "60d60 days",
+          "90d90 days",
+          "6 mo6 months",
+          "End 2026End of 2026",
+          "Mar 13, 2026",
+          "Mar 15, 2026",
+          "Mar 18, 2026",
+          "Mar 20, 2026",
+          "Mar 27, 2026",
+          "Mar 30, 2026",
+          "Apr 1, 2026",
+          "Apr 6, 2026",
+          "Show 3 more"
+        ],
+        "requests": [
+          "GET /forecast/timeline?horizon=60d&estimate=true"
+        ]
       },
       "quick-balances-editor-pinned | Mark paid | 1": {
         "fields": [
@@ -8717,7 +8861,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -8761,7 +8906,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Close",
           "BPI PayrollCheckingPHP",
           "Mark paid",
@@ -8788,7 +8933,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -8832,7 +8978,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Close",
           "BPI PayrollCheckingPHP",
           "Mark paid",
@@ -8859,7 +9005,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -8903,7 +9050,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Close",
           "BPI PayrollCheckingPHP",
           "Mark paid",
@@ -8927,7 +9074,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -8970,7 +9118,7 @@
           "Move HSBC Red Mastercard later",
           "Remove HSBC Red Mastercard",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -8986,7 +9134,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -9029,7 +9178,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -9045,7 +9194,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -9088,7 +9238,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -9104,7 +9254,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -9147,7 +9298,7 @@
           "Move HSBC Red Mastercard later",
           "Remove HSBC Red Mastercard",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -9163,7 +9314,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -9203,7 +9355,7 @@
           "Move HSBC Red Mastercard later",
           "Remove HSBC Red Mastercard",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -9219,7 +9371,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -9259,7 +9412,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -9275,7 +9428,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -9315,7 +9469,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details"
+          "Forecast"
         ],
         "requests": []
       },
@@ -9335,7 +9489,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -9369,7 +9524,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details"
+          "Forecast"
         ],
         "requests": [
           "PUT /dashboard/quick-balances {\"account_ids\":[]}"
@@ -9387,7 +9542,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -9421,7 +9577,7 @@
           "E-walletGCash₱3,415.75",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "DebitBPI Payroll₱84,250.40",
-          "Details"
+          "Forecast"
         ],
         "requests": [
           "PUT /dashboard/quick-balances {\"account_ids\":[13,15,11]}"
@@ -15374,10 +15530,10 @@
             "floored": false
           },
           {
-            "name": "Details",
+            "name": "Forecast",
             "height": 44,
-            "icons": 0,
-            "variant": null,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -15437,7 +15593,7 @@
             "floored": false
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI Payroll₱10,000.00OverduePayrollMar 15+₱41,250.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00PayrollMar 30+₱41,250.00RentApr 1·BPI Payroll₱22,000.003 more in the next 30 daysQuick balancesEditDebitBPI Payroll₱84,250.40CreditHSBC Red MastercardOwed ₱18,742.30E-walletGCash₱3,415.75Cash-flow timelineYour running balance over the next 60 days. It shows the low point before payday, not just month-end.DetailsOn track in PHP: the lowest projected balance is ₱71,769.85 on Mar 13, 2026.Opening₱84,250.40Trough₱71,769.85Close (60d)₱106,040.10Financial snapshotThe projection runs from today to month end.ProjectedAvailable cash₱343,230.90Available cash includes shared and Household accounts you can see; cards, loans and spending wallets are left out. Projected month-end cash is available cash plus the rest of this month's planned flows.Budget envelope statusCurrent month spending against your envelope limits.5Dining outRemaining ₱2,500.00Limit ₱5,000.00 · Spent ₱2,500.00TransportRemaining ₱900.00Limit ₱4,500.00 · Spent ₱3,600.00GroceriesRemaining ₱2,700.00Limit ₱18,000.00 · Spent ₱15,300.00UtilitiesRemaining ₱0.00Limit ₱6,000.00 · Spent ₱6,000.00ShoppingRemaining ₱0.00Limit ₱5,000.00 · Spent ₱6,000.00HomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI Payroll₱10,000.00OverduePayrollMar 15+₱41,250.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00PayrollMar 30+₱41,250.00RentApr 1·BPI Payroll₱22,000.003 more in the next 30 daysQuick balancesEditDebitBPI Payroll₱84,250.40CreditHSBC Red MastercardOwed ₱18,742.30E-walletGCash₱3,415.75Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 26Apr 9Apr 23₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Financial snapshotThe projection runs from today to month end.ProjectedAvailable cash₱343,230.90Available cash includes shared and Household accounts you can see; cards, loans and spending wallets are left out. Projected month-end cash is available cash plus the rest of this month's planned flows.Budget envelope statusCurrent month spending against your envelope limits.5Dining outRemaining ₱2,500.00Limit ₱5,000.00 · Spent ₱2,500.00TransportRemaining ₱900.00Limit ₱4,500.00 · Spent ₱3,600.00GroceriesRemaining ₱2,700.00Limit ₱18,000.00 · Spent ₱15,300.00UtilitiesRemaining ₱0.00Limit ₱6,000.00 · Spent ₱6,000.00ShoppingRemaining ₱0.00Limit ₱5,000.00 · Spent ₱6,000.00HomeAccountsActivityPlansForecast 1"
       },
       "due-change-date": {
         "controls": [
@@ -15858,10 +16014,10 @@
             "floored": true
           },
           {
-            "name": "Details",
+            "name": "Forecast",
             "height": 44,
-            "icons": 0,
-            "variant": null,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -15921,7 +16077,7 @@
             "floored": false
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI Payroll₱10,000.00OverduePayrollMar 15+₱41,250.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00PayrollMar 30+₱41,250.00RentApr 1·BPI Payroll₱22,000.003 more in the next 30 daysQuick balancesChoose up to 6 accounts and put them in order.CancelSaveDebitBPI PayrollCreditHSBC Red MastercardE-walletGCash+ Add account3 of 6Cash-flow timelineYour running balance over the next 60 days. It shows the low point before payday, not just month-end.DetailsOn track in PHP: the lowest projected balance is ₱71,769.85 on Mar 13, 2026.Opening₱84,250.40Trough₱71,769.85Close (60d)₱106,040.10Financial snapshotThe projection runs from today to month end.ProjectedAvailable cash₱343,230.90Available cash includes shared and Household accounts you can see; cards, loans and spending wallets are left out. Projected month-end cash is available cash plus the rest of this month's planned flows.Budget envelope statusCurrent month spending against your envelope limits.5Dining outRemaining ₱2,500.00Limit ₱5,000.00 · Spent ₱2,500.00TransportRemaining ₱900.00Limit ₱4,500.00 · Spent ₱3,600.00GroceriesRemaining ₱2,700.00Limit ₱18,000.00 · Spent ₱15,300.00UtilitiesRemaining ₱0.00Limit ₱6,000.00 · Spent ₱6,000.00ShoppingRemaining ₱0.00Limit ₱5,000.00 · Spent ₱6,000.00HomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI Payroll₱10,000.00OverduePayrollMar 15+₱41,250.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00PayrollMar 30+₱41,250.00RentApr 1·BPI Payroll₱22,000.003 more in the next 30 daysQuick balancesChoose up to 6 accounts and put them in order.CancelSaveDebitBPI PayrollCreditHSBC Red MastercardE-walletGCash+ Add account3 of 6Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 26Apr 9Apr 23₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Financial snapshotThe projection runs from today to month end.ProjectedAvailable cash₱343,230.90Available cash includes shared and Household accounts you can see; cards, loans and spending wallets are left out. Projected month-end cash is available cash plus the rest of this month's planned flows.Budget envelope statusCurrent month spending against your envelope limits.5Dining outRemaining ₱2,500.00Limit ₱5,000.00 · Spent ₱2,500.00TransportRemaining ₱900.00Limit ₱4,500.00 · Spent ₱3,600.00GroceriesRemaining ₱2,700.00Limit ₱18,000.00 · Spent ₱15,300.00UtilitiesRemaining ₱0.00Limit ₱6,000.00 · Spent ₱6,000.00ShoppingRemaining ₱0.00Limit ₱5,000.00 · Spent ₱6,000.00HomeAccountsActivityPlansForecast 1"
       },
       "quick-balances-editor-pinned": {
         "controls": [
@@ -16169,10 +16325,10 @@
             "floored": true
           },
           {
-            "name": "Details",
+            "name": "Forecast",
             "height": 44,
-            "icons": 0,
-            "variant": null,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -16232,7 +16388,7 @@
             "floored": false
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI Payroll₱10,000.00OverduePayrollMar 15+₱41,250.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00PayrollMar 30+₱41,250.00RentApr 1·BPI Payroll₱22,000.003 more in the next 30 daysQuick balancesChoose up to 6 accounts and put them in order.Reset to defaultsCancelSaveE-walletGCashCreditHSBC Red MastercardDebitBPI Payroll+ Add account3 of 6Cash-flow timelineYour running balance over the next 60 days. It shows the low point before payday, not just month-end.DetailsOn track in PHP: the lowest projected balance is ₱71,769.85 on Mar 13, 2026.Opening₱84,250.40Trough₱71,769.85Close (60d)₱106,040.10Financial snapshotThe projection runs from today to month end.ProjectedAvailable cash₱343,230.90Available cash includes shared and Household accounts you can see; cards, loans and spending wallets are left out. Projected month-end cash is available cash plus the rest of this month's planned flows.Budget envelope statusCurrent month spending against your envelope limits.5Dining outRemaining ₱2,500.00Limit ₱5,000.00 · Spent ₱2,500.00TransportRemaining ₱900.00Limit ₱4,500.00 · Spent ₱3,600.00GroceriesRemaining ₱2,700.00Limit ₱18,000.00 · Spent ₱15,300.00UtilitiesRemaining ₱0.00Limit ₱6,000.00 · Spent ₱6,000.00ShoppingRemaining ₱0.00Limit ₱5,000.00 · Spent ₱6,000.00HomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI Payroll₱10,000.00OverduePayrollMar 15+₱41,250.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00PayrollMar 30+₱41,250.00RentApr 1·BPI Payroll₱22,000.003 more in the next 30 daysQuick balancesChoose up to 6 accounts and put them in order.Reset to defaultsCancelSaveE-walletGCashCreditHSBC Red MastercardDebitBPI Payroll+ Add account3 of 6Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 26Apr 9Apr 23₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Financial snapshotThe projection runs from today to month end.ProjectedAvailable cash₱343,230.90Available cash includes shared and Household accounts you can see; cards, loans and spending wallets are left out. Projected month-end cash is available cash plus the rest of this month's planned flows.Budget envelope statusCurrent month spending against your envelope limits.5Dining outRemaining ₱2,500.00Limit ₱5,000.00 · Spent ₱2,500.00TransportRemaining ₱900.00Limit ₱4,500.00 · Spent ₱3,600.00GroceriesRemaining ₱2,700.00Limit ₱18,000.00 · Spent ₱15,300.00UtilitiesRemaining ₱0.00Limit ₱6,000.00 · Spent ₱6,000.00ShoppingRemaining ₱0.00Limit ₱5,000.00 · Spent ₱6,000.00HomeAccountsActivityPlansForecast 1"
       },
       "recurring-charged": {
         "controls": [
@@ -19497,7 +19653,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -19526,7 +19683,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -19619,7 +19776,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -19651,7 +19809,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -19660,6 +19818,44 @@
           "Add entry"
         ],
         "requests": []
+      },
+      "dashboard | Forecast | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/forecast",
+        "dialogs": 0,
+        "headings": [
+          "Forecast",
+          "On track",
+          "Scheduled items 11"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Pin a main account in Settings",
+          "30d30 days",
+          "60d60 days",
+          "90d90 days",
+          "6 mo6 months",
+          "End 2026End of 2026",
+          "Mar 13, 2026",
+          "Mar 15, 2026",
+          "Mar 18, 2026",
+          "Mar 20, 2026",
+          "Mar 27, 2026",
+          "Mar 30, 2026",
+          "Apr 1, 2026",
+          "Apr 6, 2026",
+          "Show 3 more",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": [
+          "GET /forecast/timeline?horizon=60d&estimate=true"
+        ]
       },
       "dashboard | Mark paid | 1": {
         "fields": [
@@ -19676,7 +19872,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -19701,7 +19898,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -19734,7 +19931,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -19759,7 +19957,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -19792,7 +19990,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -19817,7 +20016,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -19981,7 +20180,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -20006,7 +20206,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -20037,7 +20237,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -20062,7 +20263,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -20086,7 +20287,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -20110,7 +20312,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -20146,7 +20348,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -20171,7 +20374,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -20214,7 +20417,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -20239,7 +20443,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -20831,7 +21035,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -20866,7 +21071,7 @@
           "Metrobank Savings(PHP)Savings",
           "Cash on hand(PHP)Cash",
           "BDO Joint household(PHP)Checking",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -20888,7 +21093,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -20925,7 +21131,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21018,7 +21224,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -21042,7 +21249,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21051,6 +21258,44 @@
           "Add entry"
         ],
         "requests": []
+      },
+      "quick-balances-editor | Forecast | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/forecast",
+        "dialogs": 0,
+        "headings": [
+          "Forecast",
+          "On track",
+          "Scheduled items 11"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Pin a main account in Settings",
+          "30d30 days",
+          "60d60 days",
+          "90d90 days",
+          "6 mo6 months",
+          "End 2026End of 2026",
+          "Mar 13, 2026",
+          "Mar 15, 2026",
+          "Mar 18, 2026",
+          "Mar 20, 2026",
+          "Mar 27, 2026",
+          "Mar 30, 2026",
+          "Apr 1, 2026",
+          "Apr 6, 2026",
+          "Show 3 more",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": [
+          "GET /forecast/timeline?horizon=60d&estimate=true"
+        ]
       },
       "quick-balances-editor | Mark paid | 1": {
         "fields": [
@@ -21067,7 +21312,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -21100,7 +21346,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21133,7 +21379,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -21166,7 +21413,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21199,7 +21446,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -21232,7 +21480,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21262,7 +21510,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -21294,7 +21543,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21316,7 +21565,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -21348,7 +21598,7 @@
           "Move HSBC Red Mastercard later",
           "Remove HSBC Red Mastercard",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21370,7 +21620,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -21402,7 +21653,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21424,7 +21675,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -21456,7 +21708,7 @@
           "Move HSBC Red Mastercard later",
           "Remove HSBC Red Mastercard",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21478,7 +21730,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -21507,7 +21760,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21529,7 +21782,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -21558,7 +21812,7 @@
           "Move HSBC Red Mastercard later",
           "Remove HSBC Red Mastercard",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21580,7 +21834,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -21609,7 +21864,7 @@
           "Move GCash later",
           "Remove GCash",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21631,7 +21886,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -21655,7 +21911,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21679,7 +21935,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -21715,7 +21972,7 @@
           "Metrobank Savings(PHP)Savings",
           "Cash on hand(PHP)Cash",
           "BDO Joint household(PHP)Checking",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21737,7 +21994,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -21775,7 +22033,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21868,7 +22126,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -21892,7 +22151,7 @@
           "E-walletGCash₱3,415.75",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "DebitBPI Payroll₱84,250.40",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21901,6 +22160,44 @@
           "Add entry"
         ],
         "requests": []
+      },
+      "quick-balances-editor-pinned | Forecast | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/forecast",
+        "dialogs": 0,
+        "headings": [
+          "Forecast",
+          "On track",
+          "Scheduled items 11"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Pin a main account in Settings",
+          "30d30 days",
+          "60d60 days",
+          "90d90 days",
+          "6 mo6 months",
+          "End 2026End of 2026",
+          "Mar 13, 2026",
+          "Mar 15, 2026",
+          "Mar 18, 2026",
+          "Mar 20, 2026",
+          "Mar 27, 2026",
+          "Mar 30, 2026",
+          "Apr 1, 2026",
+          "Apr 6, 2026",
+          "Show 3 more",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": [
+          "GET /forecast/timeline?horizon=60d&estimate=true"
+        ]
       },
       "quick-balances-editor-pinned | Mark paid | 1": {
         "fields": [
@@ -21917,7 +22214,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -21951,7 +22249,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -21984,7 +22282,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -22018,7 +22317,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -22051,7 +22350,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status",
@@ -22085,7 +22385,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -22115,7 +22415,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -22148,7 +22449,7 @@
           "Move HSBC Red Mastercard later",
           "Remove HSBC Red Mastercard",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -22170,7 +22471,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -22203,7 +22505,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -22225,7 +22527,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -22258,7 +22561,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -22280,7 +22583,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -22313,7 +22617,7 @@
           "Move HSBC Red Mastercard later",
           "Remove HSBC Red Mastercard",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -22335,7 +22639,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -22365,7 +22670,7 @@
           "Move HSBC Red Mastercard later",
           "Remove HSBC Red Mastercard",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -22387,7 +22692,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -22417,7 +22723,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -22439,7 +22745,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -22469,7 +22776,7 @@
           "Move BPI Payroll later",
           "Remove BPI Payroll",
           "+ Add account",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -22495,7 +22802,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -22519,7 +22827,7 @@
           "DebitBPI Payroll₱84,250.40",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "E-walletGCash₱3,415.75",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
@@ -22543,7 +22851,8 @@
           "Month to date",
           "Due next",
           "Quick balances",
-          "Cash-flow timeline",
+          "Next 60 days",
+          "On track",
           "Financial snapshot",
           "Projected",
           "Budget envelope status"
@@ -22567,7 +22876,7 @@
           "E-walletGCash₱3,415.75",
           "CreditHSBC Red MastercardOwed ₱18,742.30",
           "DebitBPI Payroll₱84,250.40",
-          "Details",
+          "Forecast",
           "Home",
           "Accounts",
           "Activity",
