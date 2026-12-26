@@ -41,6 +41,8 @@
 // buttons, its rows and its days, and the read of the bills after a save. What they send stayed the same.
 // Its entry form then got a new order, a panel at the edge and two buttons that stay in view, so the two entries for the form
 // and the press that opens it for a change were recorded again. Its saves send what they sent.
+// The details of an entry ('transaction-actions') are named after it and have their buttons in a place of their own under the
+// pairs, so they were recorded again with what a press leaves open. What each button sends is as it was.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

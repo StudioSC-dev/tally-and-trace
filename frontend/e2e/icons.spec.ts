@@ -9,7 +9,8 @@
 // when that list became rows in groups, under the net worth panel.
 // STU-993 recorded Plans' Recurring and Wishlist tabs again, with the two dialogs opened from them: one list, and an item's own view. Then
 // Budgets and Savings, whose cards and numbered rows took the place of the old ones.
-// STU-996 recorded the entry form again, for its new order and words, and the details of an entry, which are named after it.
+// STU-996 recorded the entry form again, for its new order and words, and the details of an entry, which are named after it. Then
+// the account's page and the sharing window over it, for the rows of its list.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
