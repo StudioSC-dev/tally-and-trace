@@ -303,11 +303,12 @@ test.describe('Pages loaded on their own (STU-985)', () => {
     await signedInHousehold(page)
     await openHome(page)
     const file = await hold(page, 'AccountDetail')
-    await page.getByTestId('payable-open').filter({ hasText: 'HSBC Red Mastercard statement' }).click()
-    await page.getByTestId('payable-account-link').click()
+    await page.getByTestId('due-next-more').click()
+    await page.getByTestId('due-row').filter({ hasText: 'HSBC Red Mastercard statement' }).getByTestId('due-name').click()
+    await page.getByTestId('due-details-account').click()
     await file.asked
     await expect(loading(page)).toBeVisible({ timeout: READY_MS })
-    await expect(page.getByTestId('payable-dialog')).toHaveCount(0)
+    await expect(page.getByTestId('due-details')).toHaveCount(0)
     await expect(page.locator('#root')).not.toHaveAttribute('inert')
     // The bar works.
     await tab(page, 'Accounts').click()

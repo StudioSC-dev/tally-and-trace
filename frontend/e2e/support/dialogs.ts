@@ -307,14 +307,14 @@ export const DIALOGS: readonly DialogCase[] = [
     starts: close,
   },
   {
-    name: 'payable detail',
-    source: 'payables/PayableDetailDialog.tsx',
+    name: 'due details, Home',
+    source: 'due/DueDetails.tsx',
     role: 'dialog',
     label: /./,
-    overlay: byId('payable-dialog-overlay'),
+    overlay: byId('due-details-overlay'),
     outside: true,
     ready: (page) => openPage(page, '/', 'Home'),
-    opener: (page) => page.getByTestId('payable-open').first(),
+    opener: (page) => page.getByTestId('due-row').locator('button[data-row-title]').first(),
     starts: close,
   },
   {

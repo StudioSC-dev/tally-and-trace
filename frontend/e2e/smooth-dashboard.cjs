@@ -100,7 +100,7 @@ const projectionGroup = (page) => page.locator(tid('projection')).locator('xpath
 // Home's lead: net worth loads with current liquidity, whose half says so once.
 const leadGroup = (page) => page.locator(`${tid('leading-figure')} [aria-busy]`).first()
 
-const WATCHED = ['net-worth', 'available-cash', 'period-income', 'period-expenses', 'period-net-flow', 'payables-count', 'payable-status']
+const WATCHED = ['net-worth', 'available-cash', 'period-income', 'period-expenses', 'period-net-flow', 'due-next-none']
 
 /**
  * A fresh page that records the dashboard's figures from its first document. `clockAt`
@@ -119,7 +119,7 @@ async function openPage(browser, { clockAt, timezoneId = 'Asia/Manila' } = {}) {
 
 // (a) The snapshot is held: no zero, no empty state for anything it feeds.
 async function scenarioA(browser) {
-  console.log('\n=== (a) snapshot held: balances and payables never flash zero or empty')
+  console.log('\n=== (a) snapshot held: balances and what is due never flash zero or empty')
   const u = await seed('a')
   const { ctx, page, requests } = await openPage(browser)
   let g
@@ -137,7 +137,7 @@ async function scenarioA(browser) {
     await h.check('a.net-worth-busy', 'B', () => heldBusy(leadGroup(page)))
     await h.check('a.projection-busy', 'B', () => heldBusy(projectionGroup(page)))
     await h.check('a.no-empty-payables', 'B', async () =>
-      (await h.expectAbsentFor(page, page.getByText('No upcoming payables in the next 30 days.'), 750)) || 'empty payables text shown while held')
+      (await h.expectAbsentFor(page, page.locator(tid('due-next-none')), 750)) || 'empty payables text shown while held')
     g.release({ disarm: true })
     await page.locator(tid('net-worth')).waitFor()
     await h.waitQuiet(page)
@@ -146,11 +146,11 @@ async function scenarioA(browser) {
     const texts = await h.readTexts(page)
     await h.check('a.net-worth-never-zero', 'B', async () => !shownTexts(texts, 'net-worth').includes(peso(0)) || `net-worth history ${JSON.stringify(shownTexts(texts, 'net-worth'))}`)
     await h.check('a.available-never-zero', 'B', async () => !shownTexts(texts, 'available-cash').includes(peso(0)) || `available-cash history ${JSON.stringify(shownTexts(texts, 'available-cash'))}`)
-    await h.check('a.count-never-zero', 'B', async () => !shownTexts(texts, 'payables-count').includes('0') || `payables-count history ${JSON.stringify(shownTexts(texts, 'payables-count'))}`)
-    await h.check('a.empty-never-shown', 'B', async () => (await h.expectAbsentFor(page, page.getByText('No upcoming payables in the next 30 days.'), 750)) || 'empty payables text after release')
+    await h.check('a.nothing-due-never-said', 'B', async () => !shownTexts(texts, 'due-next-none').length === 0 || `due-next-none history ${JSON.stringify(shownTexts(texts, 'due-next-none'))}`)
+    await h.check('a.empty-never-shown', 'B', async () => (await h.expectAbsentFor(page, page.locator(tid('due-next-none')), 750)) || 'empty payables text after release')
     await h.check('a.final-values', 'B', async () => {
-      const shown = [await textOf(page.locator(tid('net-worth'))), await textOf(page.locator(tid('available-cash'))), await textOf(page.locator(tid('payables-count')))]
-      const expected = [peso(balance.total), peso(balance.available_cash), String(snap.payables.length)]
+      const shown = [await textOf(page.locator(tid('net-worth'))), await textOf(page.locator(tid('available-cash')))]
+      const expected = [peso(balance.total), peso(balance.available_cash)]
       return JSON.stringify(shown) === JSON.stringify(expected) || `shown ${JSON.stringify(shown)} api ${JSON.stringify(expected)}`
     })
     await h.check('a.net-worth-settled', 'B', () => settledBusy(leadGroup(page)))
@@ -391,21 +391,18 @@ async function scenarioC(browser) {
   }
 }
 
-// (f) A payable reads its settlement from the snapshot row: no entries request.
+// (f) What is due is drawn from the snapshot alone: no entries request.
 async function scenarioF(browser) {
-  console.log('\n=== (f) a payable reads its settlement from the snapshot row')
+  console.log('\n=== (f) what is due is drawn from the snapshot alone')
   const u = await seed('f')
   const { ctx, page } = await openPage(browser)
   const entryRequests = []
   page.on('request', (req) => { if (isEntries(req)) entryRequests.push(req.url()) })
   try {
     await h.uiLogin(page, stack, u)
-    await page.locator(tid('payable-status')).first().waitFor()
+    await page.locator(`${tid('due-next')} ${tid('due-row')}`).first().waitFor()
     await h.waitQuiet(page)
-    await h.check('f.row-reads-manual', 'B', async () => {
-      const labels = await page.locator(tid('payable-status')).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
-      return (labels.includes('Pay manually') && !labels.includes('Autopay')) || `labels ${JSON.stringify(labels)}`
-    })
+    await h.check('f.row-is-not-autopay', 'B', async () => (await page.locator(`${tid('due-next')} ${tid('due-autopay')}`).count()) === 0 || 'a row says Autopay')
     await h.check('f.no-entries-request', 'B', async () => entryRequests.length === 0 || `requested ${JSON.stringify(entryRequests)}`)
   } finally {
     await ctx.close()

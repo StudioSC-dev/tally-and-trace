@@ -194,12 +194,6 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     ['a#quick-balance-tile (2)', 1182, 61],
     ['a#quick-balance-tile (3)', 1182, 61],
     ['a "Details"', 46, 20],
-    ['button#payable-open', 248, 60],
-    ['button#payable-open (2)', 248, 60],
-    ['button#payable-open (3)', 248, 60],
-    ['button#payable-open (4)', 254, 60],
-    ['button#payable-open (5)', 268, 60],
-    ['button#payable-open (6)', 248, 60],
   ],
   transactions: [
     ...DESKTOP_BAR,

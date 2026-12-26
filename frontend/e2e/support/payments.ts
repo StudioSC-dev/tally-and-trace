@@ -50,6 +50,8 @@ export interface Entry {
   listed?: number
   /** A payment moves the schedule on, so the day paid and those before it are off it, as on the server. */
   movesOn?: boolean
+  /** The reader may no longer record any of its days. */
+  readOnly?: boolean
   /** Its days before today stand in one row, as `missed` lists them. */
   missed?: boolean
   /** It has a last payment, of this amount: then each missed day is among the payables too. */
@@ -65,6 +67,8 @@ export interface Debt {
   items: { due_date: string | null; amount: number }[]
   /** Installment months the card form can post, each adding this much. */
   postable?: number
+  /** It is still listed, with nothing left that a payment of the card would clear. */
+  cleared?: boolean
   /** What the run posts instead of them: nothing, or another card's. */
   runPosts?: 'nothing' | 'another'
 }
@@ -87,6 +91,8 @@ export interface PayServer extends SaveServer {
   /** What there is to pay, which a test changes as someone else would. */
   books: Required<Books>
   recorded: Recorded[]
+  /** The due list as it is now. */
+  due: () => DashboardDue
   /** How often the due list was read. */
   dueReads: () => number
   /** Answers the due list's reads from now on with a 500. */
@@ -208,7 +214,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
             source_id: entry.id,
             occurrence_date: day.day,
             settlement: 'manual',
-            can_mark_paid: true,
+            can_mark_paid: !e.readOnly,
             ...(entry.kind ? { kind: entry.kind } : {}),
             ...marked(entry.transfer_to_account_id),
           })
@@ -228,7 +234,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
             account_name: accountName(entry.account_id),
             transfer_to_account_name: entry.transfer_to_account_id != null ? accountName(entry.transfer_to_account_id) : null,
             capped: false,
-            can_mark_paid: true,
+            can_mark_paid: !e.readOnly,
             recordable: true,
             auto_post: null,
             block_reason: null,
@@ -246,7 +252,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
         currency: 'PHP',
         close_date: '2026-02-20',
         due_date: d.items[0]?.due_date ?? '2026-03-13',
-        clear_through: total(d),
+        clear_through: d.cleared ? 0 : total(d),
         statement_count: 1,
         oldest_due: d.items[0]?.due_date ?? '2026-03-13',
         overdue: false,
@@ -288,7 +294,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
           unlinked_count: days.length,
           oldest_unlinked: days[0].day,
           pending_transaction_ids: [],
-          can_mark_paid: true,
+          can_mark_paid: !e.readOnly,
           auto_post: null,
           block_reason: null,
           can_review: false,
@@ -534,6 +540,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     api,
     books: own,
     recorded,
+    due: () => due(),
     dueReads: () => dueReads,
     dueDown: (value: boolean) => {
       down = value

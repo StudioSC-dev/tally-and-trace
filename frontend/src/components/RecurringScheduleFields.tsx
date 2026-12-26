@@ -91,7 +91,7 @@ export function RecurringScheduleFields({
   dateFixed = false,
   endDateBounds,
 }: RecurringScheduleFieldsProps) {
-  const control = touch ? 'mt-1 block w-full min-h-11 border border-line px-3 py-2' : 'mt-1 block w-full border border-line px-3 py-2'
+  const control = touch ? 'mt-1 block w-full min-h-11 border border-line px-3 py-2' : 'tap-target mt-1 block w-full border border-line px-3 py-2'
   const { chargedOnClose, cardCloseDay, cadence } = state
   const chooseDay = (day: DaySetting) =>
     onChange((prev) => ({

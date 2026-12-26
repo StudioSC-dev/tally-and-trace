@@ -5,8 +5,8 @@
 // `pnpm build`. Run steps: see ./README.md.
 //
 // Scenarios:
-//   (a) a card subscription is listed in the card section, not in the payables
-//       or "Also coming up" (nor is a foreign one, converted or not)
+//   (a) a card subscription is listed in the card section, not in the list of
+//       what is due (nor is a foreign one, converted or not)
 //   (b) "N missed" is plain text on the dashboard and counts only the months with no
 //       pending row (unlinked_count since oldest_unlinked); after Charged on the oldest
 //       missed month (b2) it counts one fewer; the missed row is on the card's Subscriptions
@@ -144,7 +144,7 @@ async function uiLogin(page, u) {
   await page.locator('#password').fill(u.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.waitForURL((url) => url.pathname === '/')
-  await page.locator('[data-testid="payables"], [data-onboarding="upcoming-expenses"]').first().waitFor()
+  await page.locator('[data-testid="due-next"]').first().waitFor()
 }
 
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500) }
@@ -165,18 +165,16 @@ const cardSection = (page, name) =>
   page.locator('[data-testid="card-charges-card"]').filter({ has: page.locator('[data-testid="card-charges-name"]', { hasText: name }) })
 const chargeRows = (section, name) =>
   section.locator('[data-testid="card-charge-row"]').filter({ has: section.page().getByText(name, { exact: true }) })
-const payableRows = (page, name) =>
-  page.locator('[data-testid="payable-row"]').filter({ has: page.getByText(name, { exact: true }) })
-const otherRows = (page, name) =>
-  page.locator('[data-testid="other-upcoming-row"]').filter({ has: page.getByText(name, { exact: true }) })
-async function expandPayables(page) {
-  const more = page.locator('[data-testid="payables-more"]')
+const homeRows = (page, name) =>
+  page.locator('[data-testid="due-next"] [data-testid="due-row"]').filter({ has: page.getByText(name, { exact: true }) })
+async function expandDueNext(page) {
+  const more = page.locator('[data-testid="due-next-more"]')
   if (await more.count() && (await more.getAttribute('aria-expanded')) === 'false') await more.click()
 }
 
-// (a) A card subscription: in the card section, not in payables or "Also coming up".
+// (a) A card subscription: in the card section, not in the list of what is due.
 async function subscriptionListedByCard(browser) {
-  console.log('\n=== (a) a card subscription is listed by card, not as a payable or under "Also coming up"')
+  console.log('\n=== (a) a card subscription is listed by card, not under "Due next"')
   const u = await makeUser('a')
   const bank = await checking(u)
   const today = manilaToday()
@@ -184,7 +182,7 @@ async function subscriptionListedByCard(browser) {
   const netflixDay = addDays(today, 5)
   const netflix = await expense(u, { name: 'Netflix', amount: 549, next_occurrence: wire(netflixDay), account_id: visa.id })
   // A foreign subscription: with no stored rate it is an unconverted row, which
-  // "Also coming up" would otherwise list.
+  // "Due next" would otherwise list.
   const yen = await expense(u, { name: 'Yen app', amount: 1000, currency: 'JPY', next_occurrence: wire(addDays(today, 8)), account_id: visa.id })
 
   const { ctx, page } = await newPage(browser)
@@ -192,7 +190,7 @@ async function subscriptionListedByCard(browser) {
   await uiLogin(page, u)
   const snapshot = await (await snapshotSeen).json()
   await settle(page)
-  await expandPayables(page)
+  await expandDueNext(page)
 
   const section = cardSection(page, 'Visa A')
   check('(a) the card has a section', await section.count(), 1)
@@ -204,12 +202,10 @@ async function subscriptionListedByCard(browser) {
   ], ['Subscription', true])
   check('(a) with its amount', (await netflixRow.locator('[data-testid="card-charge-amount"]').textContent())?.includes('549'), true)
   check('(a) and no Mark paid on the dashboard', await page.locator('[data-testid="card-charge-mark-paid"]').count(), 0)
-  check('(a) Netflix is not a payable', await payableRows(page, 'Netflix').count(), 0)
-  check('(a) Netflix is not under "Also coming up"', await otherRows(page, 'Netflix').count(), 0)
+  check('(a) Netflix is not under "Due next"', await homeRows(page, 'Netflix').count(), 0)
 
   check('(a) the foreign subscription is listed in the card section', await chargeRows(section, 'Yen app').count(), 1)
-  check('(a) the foreign subscription is not a payable', await payableRows(page, 'Yen app').count(), 0)
-  check('(a) the foreign subscription is not under "Also coming up"', await otherRows(page, 'Yen app').count(), 0)
+  check('(a) the foreign subscription is not under "Due next"', await homeRows(page, 'Yen app').count(), 0)
   const yenUpcoming = snapshot.upcoming_this_month.find((i) => i.source === 'budget_entry' && i.source_id === yen.id)
   console.log(`    the snapshot's upcoming row for "Yen app" is ${yenUpcoming?.unconverted ? 'unconverted (the exclusion is what keeps it out)' : 'converted'}`)
   const netflixCharge = snapshot.card_charges.find((c) => c.account_id === visa.id)?.charges.find((c) => c.source_id === netflix.id)

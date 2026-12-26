@@ -11,12 +11,6 @@ import { formatShortDate } from './date'
 /** What a new entry starts as. */
 export const DEFAULT_SETTLEMENT: Settlement = 'manual'
 
-/** The settlement words on a payable's detail line (" · Autopay"); empty when the row names none. */
-export function settlementDetail(settlement: Settlement | null | undefined): string {
-  if (settlement === 'autopay') return ' · Autopay'
-  return settlement === 'manual' ? ' · Manual' : ''
-}
-
 /** Plain wording for each reason autopay cannot be turned on or a payment did not post. */
 const REASON_TEXT: Record<string, string> = {
   not_cash: 'Only a cash expense can be paid by autopay.',

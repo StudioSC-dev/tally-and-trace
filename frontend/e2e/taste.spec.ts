@@ -103,9 +103,10 @@ test('captions are quiet: dashboard', async ({ page }) => {
   const owed = page.getByTestId('quick-balance-owed').first().locator('span').first()
   await expect(owed, 'the Owed line label').toHaveText('Owed')
   expect(quiet(await typeOf(owed)), 'the Owed line label').toEqual([])
-  const also = page.getByRole('heading', { level: 3, name: 'Also coming up' })
-  await expect(also).toBeVisible()
-  expect(quiet(await typeOf(also)), 'the Also coming up heading').toEqual([])
+  // STU-997: in place of the "Also coming up" heading, the line under a due row's name.
+  const facts = page.getByTestId('due-facts').first()
+  await expect(facts).toBeVisible()
+  expect(quiet(await typeOf(facts)), "a due row's date and account").toEqual([])
   await shot(page, 'captions-dashboard')
 })
 

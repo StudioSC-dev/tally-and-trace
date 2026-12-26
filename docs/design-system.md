@@ -319,12 +319,12 @@ approved motion: anything not on it is instant.
   | One icon turning into another: a fade, from half its size and 4px of blur | 360ms | standard | "Show password" and "Hide password" on sign-up |
   | The pulse of a save that worked: the button grows to 1.05, a toast's check to 1.3, and back | 480ms | standard | The entry form's Save, the main button of a due row, and a toast that says "Saved" |
   | A toast arriving: 12px up and a fade | 320ms | standard | Every toast, once |
-  | A card opening or closing in place | 480ms | standard | A budget's card |
+  | A card opening or closing in place | 480ms | standard | A budget's card, and the rest of Home's due rows |
   | A pull past the end springing back, 44px at most | 640ms | spring | A goal that is let go, from wherever it is |
   | The other rows moving aside while one is dragged | 360ms | standard | The goals in their order, and one moved by its buttons |
   | A sheet opening | 480ms | standard | Later |
   | A sheet closing | 400ms | standard | Later |
-  | Content wiped in | 400ms | standard | Forecast's chart, once for each visit |
+  | Content wiped in | 400ms | standard | Forecast's chart, once for each visit, and Home's other due rows as they open |
   | An account's row turning into its page, and back | 520ms | standard | From a row on Accounts, and back to it |
 
 - **Easings:** standard is `--ease`, `cubic-bezier(.3,0,.2,1)` (`ease-standard`). Spring is
@@ -750,6 +750,30 @@ when it is a year ago; before that the compared day ends the first month on reco
 A line shows only while the comparison and the balances on screen give the same figures, and its place is kept while
 there is nothing to say.
 
+## Home's parts
+
+Under the title and its pickers, from top to bottom: today's notice about figures that couldn't be refreshed, the lead,
+**Due next**, Quick balances, the cash-flow timeline, the financial snapshot (with Card charges beside it when there are
+some), and Budgets. The snapshot of the month feeds the lead, Due next and the parts after it, so a failed one is said by Due
+next in its own place, with Try again.
+
+**Due next** is "The next 30 days. Subscriptions are in Plans.", with "All due" going to Plans' Recurring tab. Its
+rows, their menu, details, forms and pulse are the due list's (see "The due list"), and a payment sends the same request
+from either page. `frontend/src/components/home/DueNext.tsx` builds them from the snapshot alone.
+
+- **What it lists,** once each and by day: what is overdue, bills, loans, money coming in, and moves between the
+  person's own accounts. Subscriptions are left out. A card's closed statements are one row, which says how many earlier
+  ones it holds and what its amount may leave out. A charge on a card is in Card charges.
+- **The first five rows** show. "3 more in the next 30 days" under them opens the rest in place, and then says "Show
+  fewer". The five don't move, the panel grows, and only the new rows are wiped in. Closing takes the button up and
+  keeps it on screen. A closed list can't be reached with Tab or by a screen reader.
+- **While it loads** a still outline holds the height of five rows.
+- **With no rows** it says which: "No bills yet" with "Add a bill", "Nothing due with this tag in the next 30 days.",
+  "Only subscriptions are due", or "Nothing left to pay".
+- **A payment autopay couldn't post** has its line above the rows until it posts, with a link to it in Activity.
+- **The forms and details** are a file of their own, fetched when a row is pointed at, focused or pressed. A press that
+  waits for them, or for the list, opens only what the row still offers by then, and never something else in its place.
+
 ## Accounts
 
 The title, with "Whose accounts" (Mine, Household) and "Add account" beside it, or under it on a phone. Then the tag
@@ -893,6 +917,8 @@ it is another year's). A name takes two lines at most, and is never cut on a row
 - **A press on the row** opens its details: the same name and states in full, what else is known as pairs, and a button for
   everything the row and its entry can do. A held or upcoming transaction opens its own dialog instead, an installment to
   review its review, and someone else's hidden row nothing.
+- **Open details follow the list.** When it is read again they show the row, and offer what it offers, as it is now. Once
+  the row has gone they stay to be read, and what pays it or moves its date is switched off.
 - **Nothing left:** "Nothing left to pay", with "You're clear for now".
 - **Between rules** a row is 56px from 768px and 64px on a phone. A name on two lines or a state under it makes it taller.
 
@@ -980,9 +1006,17 @@ Home (desktop)
 │ Current liquidity     Net worth      │ spine ground
 │ ₱315,000.40           ₱296,850.40    │
 │ Month to date    In    Out    Net    │
+└──────────────────────────────────────┘
+┌──────────────────────────────────────┐
+│ Due next                    All due >│
 ├──────────────────────────────────────┤ rule
-│ BPI Payroll              84,250.40   │ ruled rows, figures
-│ HSBC Red (owed)          18,742.30   │ on one right edge
+│ Rent      Mar 12     22,000.00 [Pay] │ ruled rows, figures
+│ Internet  Mar 15      1,899.00 [Pay] │ on one right edge
+│     3 more in the next 30 days       │
+└──────────────────────────────────────┘
+┌──────────────────────────────────────┐
+│ BPI Payroll              84,250.40   │
+│ HSBC Red (owed)          18,742.30   │
 │ GCash                     3,415.75   │
 └──────────────────────────────────────┘
 ```

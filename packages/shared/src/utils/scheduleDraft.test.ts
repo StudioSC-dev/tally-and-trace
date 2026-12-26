@@ -4,8 +4,6 @@ import { dateForWeekday } from './entryDayFields'
 import {
   bankKindOf,
   cadenceChoices,
-  formatCadenceLabel,
-  formatScheduleLabel,
   isLastWeekdayOfMonth,
   repeatFieldControl,
   repeatingRefusal,
@@ -19,6 +17,7 @@ import {
   type StoredSchedule,
 } from './scheduleDraft'
 import { cappedPaymentDays } from './scheduleDraft'
+import { formatCadenceLabel, formatScheduleLabel } from './scheduleLabel'
 
 const draft = (over: Partial<ScheduleDraft> = {}): ScheduleDraft => ({
   cadence: 'monthly',

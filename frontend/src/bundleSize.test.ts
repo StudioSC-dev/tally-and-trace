@@ -11,6 +11,9 @@ const HOME = 'src/pages/Home.tsx'
 /** The form for a new entry (STU-990), and what it is made of. */
 const ENTRY_FORM = 'src/components/transactions/NewEntryForm.tsx'
 const FORM_PARTS = [ENTRY_FORM, 'src/components/transactions/TransactionFormModal.tsx', 'src/components/transactions/useTransactionDialogs.ts']
+/** What Home's due rows open (STU-997): the forms, the details and what reads for them. */
+const DUE_WINDOWS = 'src/components/home/HomeDueWindows.tsx'
+const DUE_PARTS = [DUE_WINDOWS, 'src/components/home/homeDueDetails.ts', ...['due/DueDetails', 'due/DueEntryRead', 'due/useDueActions', 'MarkPaidDialog', 'CardPayDialog', 'EntryEditForm'].map((name) => `src/components/${name}.tsx`)]
 /** The forecast chart (STU-991), the only file that may hold Recharts and what it brings. */
 const CHART = 'src/components/forecast/BalanceChart.tsx'
 const FORECAST = 'src/pages/Forecast.tsx'
@@ -79,6 +82,17 @@ describe('what Home loads (STU-985)', () => {
     // It is a file of its own that the frame and the pages ask for, and never bring along.
     expect(manifest[ENTRY_FORM].isDynamicEntry).toBe(true)
     expect(modulesOf('index.html', ...PAGES)).not.toContain(ENTRY_FORM)
+  })
+
+  it('Home does not load the forms and details of what is due', () => {
+    const modulesOf = (...keys: string[]) => filesFor(...keys).flatMap((file) => chunks.get(file)!.moduleIds.map((id) => id.slice(ROOT.length)))
+    // The names are right: the windows' own file brings all of them, or asks for them in turn.
+    const later = [...new Set([DUE_WINDOWS, ...(manifest[DUE_WINDOWS].dynamicImports ?? [])])]
+    expect(modulesOf(...later)).toEqual(expect.arrayContaining(DUE_PARTS))
+    expect(modulesOf('index.html', HOME).filter((id) => DUE_PARTS.includes(id))).toEqual([])
+    // Home asks for it on demand, and is the only page that does.
+    expect(manifest[DUE_WINDOWS].isDynamicEntry).toBe(true)
+    expect(PAGES.filter((page) => manifest[page].dynamicImports?.includes(DUE_WINDOWS))).toEqual([HOME])
   })
 
   it('only a chart loads the chart package', () => {

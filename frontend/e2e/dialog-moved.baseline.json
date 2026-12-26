@@ -204,32 +204,6 @@
    "POST /api/v1/cards/15/payments {\"amount\":750,\"from_account_id\":11,\"payment_date\":\"2026-03-12\"}"
   ]
  },
- "desktop | payable detail": {
-  "boxes": [
-   [
-    "the pop-up",
-    496,
-    328,
-    448,
-    244
-   ],
-   [
-    "Emergency fund top-up",
-    521,
-    353,
-    197,
-    26
-   ],
-   [
-    "Close",
-    849,
-    353,
-    70,
-    38
-   ]
-  ],
-  "sent": []
- },
  "desktop | spending breakdown": {
   "boxes": [
    [
@@ -759,32 +733,6 @@
   "sent": [
    "POST /api/v1/cards/15/payments {\"amount\":750,\"from_account_id\":11,\"payment_date\":\"2026-03-12\"}"
   ]
- },
- "phone | payable detail": {
-  "boxes": [
-   [
-    "the pop-up",
-    16,
-    304,
-    358,
-    236
-   ],
-   [
-    "Emergency fund top-up",
-    37,
-    325,
-    197,
-    26
-   ],
-   [
-    "Close",
-    283,
-    325,
-    70,
-    44
-   ]
-  ],
-  "sent": []
  },
  "phone | spending breakdown": {
   "boxes": [
@@ -2371,7 +2319,7 @@
     16,
     24,
     358,
-    1914
+    1934
    ],
    [
     "Add recurring entry",
@@ -2420,131 +2368,131 @@
     40,
     428,
     310,
-    40
+    44
    ],
    [
     "None",
     40,
-    512,
+    516,
     310,
     44
    ],
    [
     "None (a payment)",
     40,
-    636,
+    640,
     310,
     44
    ],
    [
     "SELECT",
     40,
-    792,
+    796,
     310,
-    40
+    44
    ],
    [
     "INPUT",
     40,
-    876,
+    884,
     310,
     44
    ],
    [
     "SELECT",
     40,
-    963,
+    971,
     310,
-    40
+    44
    ],
    [
     "INPUT",
     40,
-    1043,
+    1055,
     310,
     46
    ],
    [
     "SELECT",
     40,
-    1133,
+    1145,
     310,
-    40
+    44
    ],
    [
     "INPUT",
     40,
-    1257,
+    1273,
     310,
     44
    ],
    [
     "SELECT",
     40,
-    1340,
+    1356,
     310,
-    40
+    44
    ],
    [
     "Keep running",
     40,
-    1424,
+    1444,
     110,
     44
    ],
    [
     "On date",
     158,
-    1424,
+    1444,
     74,
     44
    ],
    [
     "After runs",
     240,
-    1424,
+    1444,
     87,
     44
    ],
    [
     "Household",
     40,
-    1509,
+    1529,
     107,
     44
    ],
    [
     "Japan trip",
     155,
-    1509,
+    1529,
     102,
     44
    ],
    [
     "Active",
     241,
-    1586,
+    1606,
     92,
     44
    ],
    [
     "TEXTAREA",
     40,
-    1691,
+    1711,
     310,
     95
    ],
    [
     "Save recurring entry",
     40,
-    1814,
+    1834,
     310,
     44
    ],
    [
     "Cancel",
     40,
-    1870,
+    1890,
     310,
     44
    ]
@@ -4130,6 +4078,114 @@
   "sent": [
    "PUT /api/v1/forecast/estimate-settings/entries/504 {\"choice\":\"leave_out\"}"
   ]
+ },
+ "desktop | due details, Home": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    202,
+    448,
+    496
+   ],
+   [
+    "Emergency fund top-up",
+    521,
+    227,
+    197,
+    26
+   ],
+   [
+    "Close",
+    849,
+    227,
+    70,
+    38
+   ],
+   [
+    "Mark paid",
+    521,
+    589,
+    98,
+    38
+   ],
+   [
+    "Change amount or account",
+    627,
+    589,
+    201,
+    38
+   ],
+   [
+    "Change date",
+    521,
+    635,
+    112,
+    38
+   ],
+   [
+    "Edit recurring entry",
+    641,
+    635,
+    155,
+    38
+   ]
+  ],
+  "sent": []
+ },
+ "phone | due details, Home": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    172,
+    358,
+    500
+   ],
+   [
+    "Emergency fund top-up",
+    37,
+    193,
+    197,
+    26
+   ],
+   [
+    "Close",
+    283,
+    193,
+    70,
+    44
+   ],
+   [
+    "Mark paid",
+    37,
+    555,
+    98,
+    44
+   ],
+   [
+    "Change amount or account",
+    143,
+    555,
+    201,
+    44
+   ],
+   [
+    "Change date",
+    37,
+    607,
+    112,
+    44
+   ],
+   [
+    "Edit recurring entry",
+    157,
+    607,
+    155,
+    44
+   ]
+  ],
+  "sent": []
  },
  "desktop | activity filters": {
   "boxes": [

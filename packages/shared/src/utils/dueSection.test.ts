@@ -58,6 +58,8 @@ import {
   subscriptionPastRows,
   toPayBy,
 } from './dueSection'
+import { homeDueRows, type HomeDueEntry, type HomeDueRow } from './homeDue'
+import { RECURRING_ACTION_LABELS } from './recurringActions'
 import { pageWindow } from './transactionList'
 
 const TODAY = '2026-10-20'
@@ -1802,5 +1804,313 @@ describe('to pay by', () => {
   it('adds to the cent', () => {
     const list = snap({ payables: [0.1, 0.2, 1.1].map((amount, i) => payable({ name: `P${i}`, source_id: 30 + i, amount })) })
     expect(toPayBy(list, [], accountOf, TODAY, 'PHP').totals).toEqual(php(1.4))
+  })
+})
+
+// ─── Home's "Due next" (STU-997) ─────────────────────────────────────────────
+
+/** A card's row in `card_statements_due`. */
+const closedCard = (c: Partial<CardStatementDue> & Pick<CardStatementDue, 'account_id' | 'name' | 'clear_through'>): CardStatementDue => ({
+  currency: 'PHP',
+  close_date: '2026-03-01',
+  due_date: '2026-03-20',
+  statement_count: 1,
+  oldest_due: '2026-03-20',
+  overdue: false,
+  incomplete: false,
+  unposted_installments: 0,
+  unposted_postable: 0,
+  ...c,
+})
+
+const HOME_TODAY = '2026-03-18'
+
+const statementPayable = (cardId: number, name: string, close: string, due: string, amount: number, over: Partial<Payable> = {}): Payable => ({
+  ...payable({ name, source_id: cardId, source: 'statement', amount, due_date: due, statement_close: close, ...over }),
+  occurrence_date: undefined,
+  kind: undefined,
+  can_mark_paid: undefined,
+})
+
+/** A row of another source than an entry, without the fields that only entries have. */
+const plain = <T extends Payable | UpcomingItem>(row: T): T => ({ ...row, occurrence_date: undefined, kind: undefined, can_mark_paid: undefined })
+
+/** The upcoming item that the server sends beside a payable: the same event, in the list of every event. */
+const twin = (p: Payable, entry_type: string): UpcomingItem => ({
+  name: p.name,
+  amount: p.amount,
+  due_date: p.due_date,
+  entry_type,
+  source: p.source,
+  source_id: p.source_id,
+  currency: p.currency,
+  occurrence_date: p.occurrence_date,
+  loan_due_date: p.loan_due_date,
+  original_date: p.original_date,
+  overdue: p.overdue,
+  kind: p.kind,
+  plan_kind: p.plan_kind,
+  can_mark_paid: p.can_mark_paid,
+})
+
+/**
+ * What the server sends on Mar 18 for one of each kind of row. Written from `payables_by_currency` (only what takes cash
+ * out, each currency on its own row, an overdue one listed today with its real day in `original_date`),
+ * `currency_upcoming_items` (every event, the payables too, a move in two currencies once in each) and
+ * `recurring_missed` (the missed dates of an open-ended entry, which neither of the other lists has, unless its
+ * last payment is among them).
+ */
+function homeSnapshot(): DashboardSnapshot {
+  const rent = payable({ name: 'Rent', source_id: 1, amount: 15000, due_date: '2026-03-20', occurrence_date: '2026-03-20' })
+  const phone = payable({ name: 'Phone plan', source_id: 2, amount: 999, due_date: HOME_TODAY, original_date: '2026-03-12', occurrence_date: '2026-03-10', overdue: true, account_id: 4, account_name: 'Visa', kind: 'bill' })
+  const topUp = payable({ name: 'Wallet top-up', source_id: 3, amount: 500, due_date: '2026-03-21', occurrence_date: '2026-03-21', kind: null, overflow_account_id: 7, overflow_account_name: 'Savings' })
+  const loan = (day: string, scheduled: string) =>
+    plain(payable({ name: 'Housing loan', source_id: 40, source: 'loan', amount: 9850, due_date: day, loan_due_date: scheduled }))
+  const loans = [loan('2026-03-25', '2026-03-25'), loan('2026-04-13', '2026-04-10')]
+  const hidden = [1200, 1300].map((amount) => plain(payable({ name: 'Loan payment', source_id: null, source: 'transaction', amount, due_date: '2026-03-24' })))
+  const held = plain(payable({ name: 'Water', source_id: 501, source: 'transaction', amount: 640, due_date: HOME_TODAY, original_date: '2026-03-15', overdue: true }))
+  const plannedCard = plain(payable({ name: 'Pay Gold card', source_id: 502, source: 'transaction', amount: 2000, due_date: '2026-03-28' }))
+  const heldMissed = plain(payable({ name: 'Internet', source_id: 503, source: 'transaction', amount: 1500, due_date: HOME_TODAY, original_date: '2026-03-02', overdue: true }))
+  const dollars = payable({ name: 'Cloud storage', source_id: 6, amount: 580, due_date: '2026-03-22', occurrence_date: '2026-03-22', estimated: true, original_amount: 10, original_currency: 'USD', rate: 58, rate_as_of: '2026-03-17' })
+  const statements = [
+    // Gold: two closed, the first overdue, and a later one. A planned payment into it is on its own row.
+    statementPayable(10, 'Gold statement', '2026-02-01', HOME_TODAY, 1000.1, { original_date: '2026-02-20', overdue: true }),
+    statementPayable(10, 'Gold statement', '2026-03-01', '2026-03-20', 2000.2),
+    statementPayable(10, 'Gold statement', '2026-04-01', '2026-04-17', 300),
+    // Not one the reader manages, so it has no row in `card_statements_due`.
+    statementPayable(11, 'Family statement', '2026-03-02', '2026-03-21', 700),
+    // Above what is recorded: with months not posted, and without.
+    statementPayable(12, 'Red statement', '2026-03-01', '2026-03-23', 900),
+    statementPayable(13, 'Blue statement', '2026-03-01', '2026-03-23', 800),
+    // Above it too, but the two can't be compared.
+    statementPayable(14, 'Travel statement', '2026-03-01', '2026-03-23', 5800, { estimated: true, original_amount: 100, original_currency: 'USD', rate: 58 }),
+    statementPayable(15, 'Dollar statement', '2026-03-01', '2026-03-23', 850),
+    // Only months that aren't posted.
+    statementPayable(16, 'Gadget statement', '2026-03-01', '2026-03-23', 450),
+  ]
+  const out = [rent, phone, topUp, ...loans, dollars, ...statements]
+  const move = (currency: CurrencyCode, amount: number) =>
+    upcoming({ name: 'To dollar savings', source_id: 20, entry_type: 'transfer', amount, currency, due_date: '2026-03-26', occurrence_date: '2026-03-26' })
+  return snap({
+    payables: [phone, held, heldMissed, ...statements.slice(0, 1), rent, statements[1], topUp, statements[3], limitedEvent('exp-1'), dollars, ...statements.slice(4), ...hidden, loans[0], plannedCard, loans[1], statements[2]].flatMap((row) =>
+      row === undefined ? [] : [row.view === 'limited' ? { ...row, date: '2026-03-19' } : row],
+    ),
+    upcoming_this_month: [
+      ...out.map((row) => twin(row, row.source === 'budget_entry' ? (row.kind === null ? 'transfer' : 'expense') : 'debit')),
+      ...[...hidden, plannedCard].map((row) => twin(row, 'transfer')),
+      ...[held, heldMissed].map((row) => twin(row, 'debit')),
+      { ...limitedEvent('exp-1'), date: '2026-03-19' },
+      upcoming({ name: 'Salary', source_id: 21, entry_type: 'income', amount: 42000, due_date: '2026-03-20', occurrence_date: '2026-03-20' }),
+      upcoming({ name: 'Rent from tenant', source_id: 22, entry_type: 'income', amount: 8000, due_date: '2026-03-29', occurrence_date: '2026-03-29', can_mark_paid: false }),
+      plain(upcoming({ name: 'Refund', source_id: 504, source: 'transaction', entry_type: 'credit', amount: 250, due_date: '2026-03-30' })),
+      move('PHP', 5800),
+      move('USD', 100),
+      plain(upcoming({ name: 'Move to savings', source_id: 505, source: 'transaction', entry_type: 'transfer', amount: 3000, due_date: '2026-03-31' })),
+      upcoming({ name: 'Electricity', source_id: 23, entry_type: 'expense', kind: 'bill', amount: 2100, due_date: '2026-04-01', occurrence_date: '2026-04-01', household_occurrence: true }),
+      upcoming({ name: 'Hotel', source_id: 24, entry_type: 'expense', kind: 'cash', amount: null, unconverted: true, original_amount: 90, original_currency: 'EUR', currency: 'EUR', due_date: '2026-04-02', occurrence_date: '2026-04-02' }),
+      plain(upcoming({ name: 'Euro statement', source_id: 17, source: 'statement', entry_type: 'debit', amount: null, unconverted: true, original_amount: 60, original_currency: 'EUR', currency: 'EUR', due_date: '2026-04-03' })),
+      // Hidden, and no cash of the reader's: left out, as ever.
+      plain(upcoming({ name: 'Loan payment', source_id: null, source: 'transaction', entry_type: 'transfer', amount: 77, due_date: '2026-04-04' })),
+      // Among the card charges, so only there, with no exchange rate too.
+      upcoming({ name: 'Gym', source_id: 25, entry_type: 'expense', kind: 'bill', amount: null, unconverted: true, original_amount: 30, original_currency: 'USD', due_date: '2026-04-05', occurrence_date: '2026-04-05' }),
+      { ...limitedEvent('in-1'), kind: 'income', display_name: 'Income', cash_delta: 100, date: '2026-04-06' },
+      { ...limitedEvent('home-1'), kind: 'household', display_name: 'Household bill', cash_delta: 0, date: '2026-04-07' },
+      { ...limitedEvent('exp-2'), cash_delta: 0, kind: 'transfer', date: '2026-04-08' },
+    ],
+    missed: [
+      missed({ entry_id: 30, name: 'Internet', count: 3, oldest: '2026-03-02', oldest_effective: '2026-03-02', unlinked_count: 2, oldest_unlinked: '2026-03-09', pending_transaction_ids: [503] }),
+      // Each of its missed dates has a payment waiting.
+      missed({ entry_id: 31, name: 'Water', count: 1, oldest: '2026-03-15', unlinked_count: 0, oldest_unlinked: null, pending_transaction_ids: [501] }),
+    ],
+    card_charges: [card({ account_id: 4, charges: [charge({ name: 'Gym', source_id: 25, date: '2026-04-05', occurrence_date: '2026-04-05', amount: 1800, plan_kind: null, kind: 'bill' })] })],
+    card_statements_due: [
+      closedCard({ account_id: 10, name: 'Gold', clear_through: 3000.3, statement_count: 2, incomplete: true, due_marker: 'gold-1' }),
+      closedCard({ account_id: 12, name: 'Red', clear_through: 500, unposted_installments: 2 }),
+      closedCard({ account_id: 13, name: 'Blue', clear_through: 500 }),
+      closedCard({ account_id: 14, name: 'Travel', clear_through: 5500 }),
+      closedCard({ account_id: 15, name: 'Dollar', clear_through: 14, currency: 'USD' }),
+      closedCard({ account_id: 16, name: 'Gadget', clear_through: 0, statement_count: 0, unposted_installments: 1 }),
+      // All of it is covered by a payment into the card, so it is no payable.
+      closedCard({ account_id: 18, name: 'Covered', clear_through: 400 }),
+    ],
+  })
+}
+
+/** A row in one line: day, name, amount, then what it notes and what can be pressed. */
+function homeLine(row: HomeDueRow): string {
+  if (row.kind === 'missed') return [row.day, row.name, row.missed.text, ...row.missed.actions.slice(0, 1).map((action) => RECURRING_ACTION_LABELS[action])].join(' | ')
+  const sign = row.flow === 'in' ? '+' : row.flow === 'out' ? '-' : ''
+  const shown = row.amount === null ? 'no rate' : `${sign}${row.amount} ${row.currency}`
+  if (row.kind === 'limited') return [row.day, row.name, shown, 'shared', ...(row.household ? ['household'] : [])].join(' | ')
+  const s = row.statement
+  const notes = [
+    row.movedFrom === null ? '' : `moved from ${row.movedFrom}`,
+    row.overflowName === null ? '' : `overflow ${row.overflowName}`,
+    row.household ? 'household' : '',
+    row.transfer ? 'transfer' : '',
+    row.status ?? '',
+    s !== null && s.earlier > 0 ? `${s.earlier} earlier` : '',
+    s !== null && s.unposted > 0 ? `${s.unposted} unposted` : '',
+    s?.unrecorded === true ? 'unrecorded' : '',
+    s?.incomplete === true ? 'may be low' : '',
+  ].filter((note) => note !== '')
+  const buttons = [...row.actions.slice(0, 1).map((action) => RECURRING_ACTION_LABELS[action]), ...(s?.pay === true ? ['Pay'] : [])]
+  return [row.day, row.name, shown, ...notes, ...buttons].join(' | ')
+}
+
+describe('due next', () => {
+  it('due next', () => {
+    const { rows, subscriptions } = homeDueRows(homeSnapshot(), HOME_TODAY)
+    expect(rows.map(homeLine)).toEqual([
+      '2026-02-20 | Gold statement | -3000.3 PHP | 1 earlier | may be low | Pay',
+      '2026-03-02 | Internet | -1500 PHP | pending',
+      '2026-03-09 | Internet | 2 missed since Mar 9th, 2026 | Mark paid',
+      '2026-03-12 | Phone plan | -999 PHP | moved from 2026-03-10 | Charged',
+      '2026-03-15 | Water | -640 PHP | pending',
+      '2026-03-19 | Expense | -100 PHP | shared',
+      '2026-03-20 | Rent | -15000 PHP | Mark paid',
+      '2026-03-20 | Salary | +42000 PHP | Mark received',
+      '2026-03-21 | Wallet top-up | -500 PHP | overflow Savings | transfer | Mark paid',
+      '2026-03-21 | Family statement | -700 PHP',
+      '2026-03-22 | Cloud storage | -580 PHP | Mark paid',
+      '2026-03-23 | Red statement | -900 PHP | 2 unposted | Pay',
+      '2026-03-23 | Blue statement | -800 PHP | unrecorded | Pay',
+      '2026-03-23 | Travel statement | -5800 PHP | Pay',
+      '2026-03-23 | Dollar statement | -850 PHP | Pay',
+      '2026-03-23 | Gadget statement | -450 PHP | 1 unposted',
+      '2026-03-24 | Loan payment | -1200 PHP | transfer | planned',
+      '2026-03-24 | Loan payment | -1300 PHP | transfer | planned',
+      '2026-03-25 | Housing loan | -9850 PHP',
+      '2026-03-26 | To dollar savings | 5800 PHP | transfer | Mark paid',
+      '2026-03-28 | Pay Gold card | -2000 PHP | transfer | planned',
+      '2026-03-29 | Rent from tenant | +8000 PHP',
+      '2026-03-30 | Refund | +250 PHP | planned',
+      '2026-03-31 | Move to savings | 3000 PHP | transfer | planned',
+      '2026-04-01 | Electricity | 2100 PHP | household',
+      '2026-04-02 | Hotel | no rate | Mark paid',
+      '2026-04-03 | Euro statement | no rate',
+      '2026-04-06 | Income | +100 PHP | shared',
+      '2026-04-07 | Household bill | 100 PHP | shared | household',
+      '2026-04-13 | Housing loan | -9850 PHP | moved from 2026-04-10',
+      '2026-04-17 | Gold statement | -300 PHP',
+    ])
+    expect(subscriptions).toBe(false)
+  })
+
+  it('due next: a row carries what its details, its account and its payment need', () => {
+    const { rows } = homeDueRows(homeSnapshot(), HOME_TODAY)
+    const named = (name: string) => rows.find((row): row is HomeDueEntry => row.kind !== 'missed' && row.kind !== 'limited' && row.name === name)
+    expect(named('Rent')).toMatchObject({ kind: 'budget_entry', id: 1, occurrenceDate: '2026-03-20', accountId: 1, accountName: 'Checking', overdue: false })
+    expect(named('Phone plan')).toMatchObject({ occurrenceDate: '2026-03-10', accountName: 'Visa', overdue: true, recurringKind: 'bill' })
+    expect(named('Cloud storage')?.estimate).toEqual({ estimated: true, original_amount: 10, original_currency: 'USD', rate: 58, rate_as_of: '2026-03-17' })
+    expect(named('Hotel')).toMatchObject({ amount: null, estimate: { unconverted: true, original_amount: 90, original_currency: 'EUR' } })
+    expect(named('Gold statement')).toMatchObject({ kind: 'statement', id: 10, key: 'statement:10', overdue: true, occurrenceDate: null })
+    expect(named('Salary')).toMatchObject({ accountName: null, accountId: null })
+  })
+
+  it('due next: the statements of a card add up to the centavo, with one rate or none', () => {
+    const dollars = (amount: number, original: number, close: string, rate = 58): Payable =>
+      statementPayable(10, 'Gold statement', close, '2026-03-20', amount, { estimated: true, original_amount: original, original_currency: 'USD', rate })
+    const joined = (rows: Payable[]) =>
+      homeDueRows(snap({ payables: rows, card_statements_due: [closedCard({ account_id: 10, name: 'Gold', clear_through: 1, statement_count: 2 })] }), HOME_TODAY).rows
+    expect(joined([dollars(5.8, 0.1, '2026-02-01'), dollars(11.6, 0.2, '2026-03-01')])).toMatchObject([
+      { amount: 17.4, estimate: { estimated: true, original_amount: 0.3, original_currency: 'USD', rate: 58 } },
+    ])
+    expect(joined([dollars(5.8, 0.1, '2026-02-01'), dollars(11.8, 0.2, '2026-03-01', 59)])).toMatchObject([{ amount: 17.6, estimate: { estimated: true } }])
+    const cents = [0.1, 0.2, 4.35].map((amount, i) => statementPayable(10, 'Gold statement', `2026-0${i + 1}-01`, '2026-03-20', amount))
+    expect(joined(cents)).toMatchObject([{ amount: 4.65 }])
+    const [pesos, euros] = joined([statementPayable(10, 'Gold statement', '2026-02-01', '2026-03-20', 100), statementPayable(10, 'Gold statement', '2026-03-01', '2026-03-20', 7, { currency: 'EUR' })])
+    expect([pesos, euros], 'two currencies are not added up, and none is lost').toMatchObject([{ amount: 100, currency: 'PHP' }, { amount: 7, currency: 'EUR' }])
+    const [mixed] = joined([dollars(5.8, 0.1, '2026-02-01'), dollars(11.8, 0.2, '2026-03-01', 59)])
+    expect(mixed?.kind === 'statement' ? mixed.estimate : null, 'two rates are not one').toEqual({ estimated: true })
+  })
+
+  it('due next: missed dates stand for the rows of that entry from the oldest on, and for no others', () => {
+    const late = (name: string, id: number, day: string, original = day) =>
+      payable({ name, source_id: id, due_date: HOME_TODAY, original_date: original, occurrence_date: day, overdue: true })
+    const names = (parts: Parameters<typeof snap>[0]) => homeDueRows(snap(parts), HOME_TODAY).rows.map((row) => `${row.day} ${row.kind}`)
+    const plan = missed({ entry_id: 5, name: 'Course', capped: true, count: 2, oldest: '2026-03-03', oldest_effective: '2026-03-05', oldest_unlinked: '2026-03-03' })
+    const today = payable({ name: 'Course', source_id: 5, due_date: HOME_TODAY, occurrence_date: HOME_TODAY })
+    expect(names({ payables: [late('Course', 5, '2026-03-03', '2026-03-05'), late('Course', 5, '2026-03-10'), today], missed: [plan] })).toEqual(['2026-03-05 missed', '2026-03-18 budget_entry'])
+    expect(names({ payables: [late('Course', 5, '2026-02-03')], missed: [plan] }), 'an earlier one is not among them').toEqual(['2026-02-03 budget_entry', '2026-03-05 missed'])
+    expect(names({ payables: [late('Course', 5, '2026-03-10')], missed: [{ ...plan, unlinked_count: 0, oldest_unlinked: null }] }), 'no missed row, nothing replaced').toEqual(['2026-03-10 budget_entry'])
+  })
+})
+
+describe('nothing listed twice', () => {
+  it('nothing listed twice', () => {
+    const snapshot = homeSnapshot()
+    const { rows } = homeDueRows(snapshot, HOME_TODAY)
+    const keys = rows.map((row) => row.key)
+    expect(new Set(keys).size).toBe(keys.length)
+
+    // Every amount in centavos, so that nothing hides in a rounding.
+    const cents = (value: number) => Math.round(value * 100)
+    const due = snapshot.payables.reduce((sum, row) => sum + cents(row.view === 'limited' ? row.face_amount : row.amount), 0)
+    const own = rows.filter((row) => row.kind !== 'missed' && row.flow === 'out' && row.amount !== null)
+    expect(own.reduce((sum, row) => sum + (row.kind === 'missed' ? 0 : cents(row.amount ?? 0)), 0)).toBe(due)
+    // By hand: the 21 payables come to 56,319.30.
+    expect(due).toBe(5631930)
+  })
+
+  it('nothing listed twice: with subscriptions and missed dates the rest still adds up', () => {
+    const base = homeSnapshot()
+    const late = (day: string, amount: number) => payable({ name: 'Internet', source_id: 30, amount, due_date: HOME_TODAY, original_date: day, occurrence_date: day, overdue: true })
+    const snapshot: DashboardSnapshot = {
+      ...base,
+      payables: [...base.payables, late('2026-03-09', 1500), late('2026-03-16', 1500), payable({ name: 'Music', source_id: 60, amount: 149, due_date: '2026-03-27', occurrence_date: '2026-03-27', kind: 'subscription' })],
+    }
+    const { rows } = homeDueRows(snapshot, HOME_TODAY)
+    const total = rows.reduce((sum, row) => sum + (row.kind === 'missed' || row.flow !== 'out' ? 0 : Math.round((row.amount ?? 0) * 100)), 0)
+    expect(total, 'less 3,000.00 that the missed row replaces, and the 149.00 subscription').toBe(5631930)
+  })
+
+  it('nothing listed twice: the row in both lists is the payable', () => {
+    const own = payable({ name: 'Rent', source_id: 1, amount: 15000, account_name: 'Checking' })
+    const { rows } = homeDueRows(snap({ payables: [own], upcoming_this_month: [{ ...twin(own, 'income'), amount: 1, name: 'Other' }] }), TODAY)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ name: 'Rent', amount: 15000, accountName: 'Checking' })
+  })
+})
+
+describe('subscriptions stay out', () => {
+  it('subscriptions stay out', () => {
+    const held = plain(payable({ name: 'Held music payment', source_id: 701, source: 'transaction' }))
+    const snapshot = snap({
+      payables: [
+        payable({ name: 'By kind, from a bank account', source_id: 1, kind: 'subscription' }),
+        payable({ name: 'By plan', source_id: 2, plan_kind: 'subscription' }),
+        limitedEvent('exp-1'),
+        held,
+      ],
+      upcoming_this_month: [
+        upcoming({ name: 'Unconverted, by kind', source_id: 3, entry_type: 'expense', kind: 'subscription', amount: null, unconverted: true }),
+        upcoming({ name: 'Household, by plan', source_id: 4, entry_type: 'expense', kind: 'bill', plan_kind: 'subscription', household_occurrence: true }),
+      ],
+      missed: [
+        missed({ entry_id: 5, name: 'Missed, by kind', kind: 'subscription' }),
+        missed({ entry_id: 6, name: 'Missed, by plan', plan_kind: 'subscription' }),
+        missed({ entry_id: 7, name: 'Laptop, 12 months', plan_kind: 'installment' }),
+      ],
+    })
+    const due = homeDueRows(snapshot, TODAY)
+    expect(due.rows.map((row) => row.name).sort()).toEqual(['Expense', 'Held music payment'])
+    expect(due.subscriptions).toBe(true)
+  })
+
+  it('subscriptions stay out: any one of the three lists tells that there was one', () => {
+    const one = [
+      snap({ payables: [payable({ name: 'Music', source_id: 1, kind: 'subscription' })] }),
+      snap({ upcoming_this_month: [upcoming({ name: 'Music', source_id: 1, entry_type: 'expense', plan_kind: 'subscription' })] }),
+      snap({ missed: [missed({ entry_id: 1, name: 'Music', kind: 'subscription' })] }),
+    ]
+    for (const snapshot of one) expect(homeDueRows(snapshot, TODAY)).toEqual({ rows: [], subscriptions: true })
+    expect(homeDueRows(snap({ missed: [missed({ entry_id: 7, name: 'Laptop', plan_kind: 'installment' })] }), TODAY)).toEqual({ rows: [], subscriptions: false })
+  })
+
+  it('subscriptions stay out: missed installments replace no row', () => {
+    const month = payable({ name: 'Laptop', source_id: 7, due_date: TODAY, original_date: '2026-10-05', occurrence_date: '2026-10-05', overdue: true, plan_kind: 'installment', kind: 'installment' })
+    const { rows } = homeDueRows(snap({ payables: [month], missed: [missed({ entry_id: 7, name: 'Laptop', plan_kind: 'installment', oldest: '2026-09-05', oldest_unlinked: '2026-09-05' })] }), TODAY)
+    expect(rows.map((row) => row.kind)).toEqual(['budget_entry'])
   })
 })

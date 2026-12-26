@@ -30,6 +30,10 @@
 // Mark paid shows and sends the date and amount it confirms. Budgets and Savings were recorded again too: a budget's card
 // opens in place, so the actions dialog here is a goal's, over the numbered list.
 //
+// STU-997 puts Due next on Home in place of its payables, under the lead: Home, what sits below its rows, and the details
+// a row opens ('due-details', once 'payable-detail') were recorded again. So was the recurring entry form on a phone, whose
+// pickers became 44px tall.
+//
 // STU-996 rebuilt Activity's page, so its own entries were recorded again: the page, and the Spending breakdown window. The
 // dialogs that open over the page kept theirs. What their buttons do was recorded again only for the page behind them: its
 // buttons, its rows and its days, and the read of the bills after a save. What they send stayed the same.
@@ -421,12 +425,14 @@ const RESET_BALANCES: Saved = {
 const SETTINGS_CATEGORIES = household.categories.filter((c) => c.is_active)
 /** The accounts the dashboard's Quick balances show, in order. */
 const QUICK_BALANCES = household.quickBalances.tiles.map((t) => t.name)
+/** The buttons of Home's Due next: three of its first five rows are paid by hand, and money coming in posts by itself. */
+const DUE_NEXT = ['All due', 'Mark paid', 'Mark paid', 'Mark paid', '3 more in the next 30 days']
 
 /** The first savings goal, whose row opens its actions. */
 const GOAL = household.allocations.find((a) => a.allocation_type !== 'budget')?.name ?? ''
 
 const PAGES: Surface[] = [
-  { key: 'dashboard', dialog: false, open: (p) => openPage(p, '/', 'Home'), migrated: ['Edit'] },
+  { key: 'dashboard', dialog: false, open: (p) => openPage(p, '/', 'Home'), migrated: [...DUE_NEXT, 'Edit'] },
   {
     key: 'transactions',
     dialog: false,
@@ -498,7 +504,7 @@ const STATES: Surface[] = [
       await settle(p)
       return api
     },
-    migrated: ['Cancel', 'Save', ...QUICK_BALANCES.flatMap((name) => [`Move ${name} earlier`, `Move ${name} later`, `Remove ${name}`]), '+ Add account'],
+    migrated: [...DUE_NEXT, 'Cancel', 'Save', ...QUICK_BALANCES.flatMap((name) => [`Move ${name} earlier`, `Move ${name} later`, `Remove ${name}`]), '+ Add account'],
   },
   {
     key: 'quick-balances-editor-pinned',
@@ -510,7 +516,7 @@ const STATES: Surface[] = [
       await settle(p)
       return api
     },
-    migrated: ['Reset to defaults', 'Cancel', 'Save', ...PINNED_BALANCES.tiles.flatMap(({ name }) => [`Move ${name} earlier`, `Move ${name} later`, `Remove ${name}`]), '+ Add account'],
+    migrated: [...DUE_NEXT, 'Reset to defaults', 'Cancel', 'Save', ...PINNED_BALANCES.tiles.flatMap(({ name }) => [`Move ${name} earlier`, `Move ${name} later`, `Remove ${name}`]), '+ Add account'],
     saved: { 'Reset to defaults': RESET_BALANCES },
   },
 ]
@@ -714,10 +720,10 @@ const DIALOGS: Surface[] = [
     migrated: ['Pause allocation', 'Edit allocation', 'Delete allocation'],
   },
   {
-    key: 'payable-detail',
+    key: 'due-details',
     dialog: true,
-    open: (p) => openDialog(p, '/', 'Home', (q) => q.getByTestId('payable-open').first(), /./),
-    migrated: ['Close'],
+    open: (p) => openDialog(p, '/', 'Home', (q) => q.getByTestId('due-row').first().getByTestId('due-name'), /./),
+    migrated: ['Close', 'Mark paid', 'Change amount or account', 'Change date', 'Edit recurring entry'],
   },
 ]
 
@@ -1387,10 +1393,9 @@ test.describe('AC7: source has one button path', () => {
     )
   const BUTTON_FILE = 'src/components/Button.tsx'
   const CSS_FILE = 'src/assets/index.css'
-  /** `bg-ok` uses that are not actions: two status dots, a status icon and the mark for money in beside Forecast's chart. */
+  /** `bg-ok` uses that are not actions: a status dot, a status icon and the mark for money in beside Forecast's chart. */
   const OK_FILLS = [
     { file: 'src/pages/Settings.tsx', marker: "dot: 'bg-ok'" },
-    { file: 'src/pages/Home.tsx', marker: 'bg-ok' },
     { file: CSS_FILE, marker: '@apply bg-ok' },
     { file: 'src/components/forecast/ChartSpace.tsx', marker: '<Mark className="size-3 bg-ok" name="In" />' },
   ]

@@ -162,7 +162,7 @@ const tabBar = (page: Page): Locator => page.locator('nav.fixed.bottom-0')
 const navIcons = (page: Page): Locator => page.locator('nav.safe-area-top .nav-row a svg:visible, nav.fixed.bottom-0 a svg:visible')
 
 const SURFACES: Surface[] = [
-  { key: 'dashboard', page: true, open: (p) => openPage(p, '/', 'Home'), target: (p) => p.getByTestId('payable-status').locator('svg') },
+  { key: 'dashboard', page: true, open: (p) => openPage(p, '/', 'Home'), target: (p) => p.getByTestId('due-tile').locator('svg') },
   { key: 'transactions', page: true, open: (p) => openPage(p, '/transactions', 'Activity'), target: (p) => p.getByRole('button', { name: 'View previous month' }).locator('svg') },
   { key: 'allocations', page: true, open: (p) => openPage(p, '/allocations', 'Plans'), target: navIcons },
   { key: 'accounts', page: true, open: (p) => openPage(p, '/accounts', 'Accounts'), target: navIcons },

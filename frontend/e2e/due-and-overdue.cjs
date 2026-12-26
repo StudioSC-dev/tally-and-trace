@@ -5,9 +5,9 @@
 //
 // Scenarios (one owner is seeded with every kind of row; the steps use
 // different rows, so each can also run alone):
-//   (a) the dashboard is read-only: no Mark paid anywhere, a plain-text missed
-//       count, view-only detail dialogs; a recurring entry is still deletable
-//       from Allocations
+//   (a) the dashboard lists what is due with its actions (STU-997): Mark paid on a
+//       bill, whose details have no Delete, and Open on a held payment; the cards
+//       have a plain-text missed count; a recurring entry is deletable from Allocations
 //   (b) the section starts collapsed (STU-687) and lists recurring, missed and
 //       pending rows with the right buttons; a row due today is listed once
 //   (c) Mark paid on a cash expense records it and clears the row
@@ -106,6 +106,11 @@ const fmt = (day) => {
   const d = new Date(`${day}T00:00:00Z`)
   const month = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(d)
   return `${month} ${d.getUTCDate()}${suffix(d.getUTCDate())}, ${d.getUTCFullYear()}`
+}
+/** A day as a due row says it: "Mar 15", with the year when it is another one than today's. */
+const short = (day) => {
+  const year = day.slice(0, 4) === manilaToday().slice(0, 4) ? {} : { year: 'numeric' }
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', ...year, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
 }
 const wire = (day) => `${day}T00:00:00`
 
@@ -293,43 +298,39 @@ const missedFor = (snapshot, entryId) =>
   snapshot.missed.find((m) => m.entry_id === entryId) ??
   snapshot.card_charges.flatMap((c) => c.missed).find((m) => m.entry_id === entryId)
 
-// (a) The dashboard is read-only.
-async function dashboardReadOnly(browser) {
-  console.log('\n=== (a) the dashboard is read-only')
+// (a) What the dashboard lists and offers.
+async function dashboardRows(browser) {
+  console.log('\n=== (a) the dashboard lists what is due with its actions')
   const w = await seed()
-  // A future pending debit on a cash account is a "transaction" payable on the dashboard.
+  // A future pending debit on a cash account is a held payment on the dashboard.
   await unposted(w.u, w.checking, addDays(w.today, 6), 321, 'Pending Bill')
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, w.u)
-  await page.locator('[data-testid="payables"]').waitFor()
+  await page.locator('[data-testid="due-next"]').waitFor()
   await settle(page)
-  const more = page.locator('[data-testid="payables-more"]')
+  const more = page.locator('[data-testid="due-next-more"]')
   if (await more.count() && (await more.getAttribute('aria-expanded')) === 'false') await more.click()
-  check('(a) no payable Mark paid button', await page.locator('[data-testid="payable-mark-paid-button"]').count(), 0)
   check('(a) no card charge Mark paid button', await page.locator('[data-testid="card-charge-mark-paid"]').count(), 0)
   check('(a) no missed-count button', await page.locator('[data-testid="card-missed-button"]').count(), 0)
   const missedText = page.locator('[data-testid="card-missed-text"]')
   const missed = missedFor(await snapshotOf(w.u), w.spotify.id)
   check('(a) the missed count is plain text, with its oldest month', [await missedText.count() > 0, (await missedText.first().textContent())?.includes(`since ${fmt(missed.oldest)}`)], [true, true])
 
-  const payableRows = page.locator('[data-testid="payable-row"]')
+  // STU-997: Home's rows are Plans' own, so a payment is made from them. A held one opens in Activity.
+  const homeRows = page.locator('[data-testid="due-next"] [data-testid="due-row"]')
   // Rent is due today, so its next month can be listed too (within 30 days); open the first.
-  const rentOpens = payableRows.filter({ has: page.getByText('Rent', { exact: true }) }).locator('[data-testid="payable-open"]')
-  const rentOpen = rentOpens.first()
-  const pendingOpen = payableRows.filter({ has: page.getByText('Pending Bill', { exact: true }) }).locator('[data-testid="payable-open"]')
-  check('(a) Rent and the pending transaction are openable payables', [(await rentOpens.count()) >= 1, await pendingOpen.count()], [true, 1])
-  for (const [label, opener] of [['Rent', rentOpen], ['the pending transaction', pendingOpen]]) {
-    await opener.click()
-    const detail = page.locator('[data-testid="payable-dialog"]')
-    await detail.waitFor()
-    check(`(a) ${label}: the dialog has no Mark paid, Edit or Delete`,
-      await detail.locator('[data-testid="payable-mark-paid"], [data-testid="payable-edit"], [data-testid="payable-delete"]').count(), 0)
-    check(`(a) ${label}: the dialog points to Allocations and Transactions`,
-      (await detail.locator('[data-testid="payable-edit-hint"]').textContent())?.trim(),
-      'Edit recurring entries in Allocations and transactions on the Transactions page.')
-    await detail.getByRole('button', { name: 'Close' }).click()
-    await detail.waitFor({ state: 'detached' })
-  }
+  const rentRow = homeRows.filter({ has: page.getByText('Rent', { exact: true }) }).first()
+  const pendingRow = homeRows.filter({ has: page.getByText('Pending Bill', { exact: true }) })
+  check('(a) Rent and the pending transaction are listed', [await rentRow.count(), await pendingRow.count()], [1, 1])
+  check('(a) Rent can be marked paid here, and the pending transaction opens', [await rentRow.locator('[data-due-main]').textContent(), await pendingRow.locator('[data-due-main]').textContent()], ['Mark paid', 'Open'])
+  await rentRow.locator('[data-testid="due-name"]').click()
+  const detail = page.locator('[data-testid="due-details"]')
+  await detail.waitFor()
+  check('(a) Rent: its details offer Mark paid, and no Delete', [await detail.getByRole('button', { name: 'Mark paid', exact: true }).count(), await detail.getByRole('button', { name: /Delete/ }).count()], [1, 0])
+  await detail.getByRole('button', { name: 'Close' }).click()
+  await detail.waitFor({ state: 'detached' })
+  await pendingRow.locator('[data-due-main]').click()
+  await page.waitForURL((url) => url.pathname === '/transactions')
 
   await page.goto(`${stack.webUrl}/allocations`)
   await settle(page)
@@ -1088,7 +1089,7 @@ async function inAppRefetch(browser) {
   const w = await seed()
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, w.u)
-  await page.locator('[data-testid="payables"]').waitFor()
+  await page.locator('[data-testid="due-next"]').waitFor()
   await settle(page)
   const snap = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith('/api/v1/dashboard/snapshot'), { timeout: 15000 }).catch(() => null)
   await page.locator('a[data-onboarding="nav-allocations"]:visible').first().click()
@@ -1384,7 +1385,7 @@ async function inAppRefetchDue(browser) {
   const w = await seed()
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, w.u)
-  await page.locator('[data-testid="payables"]').waitFor()
+  await page.locator('[data-testid="due-next"]').waitFor()
   await settle(page)
   const due = page.waitForResponse((r) => isDueRequest(r.request()), { timeout: 15000 }).catch(() => null)
   await page.locator('a[data-onboarding="nav-allocations"]:visible').first().click()
@@ -1604,17 +1605,17 @@ async function overdueEverySource(browser) {
   const rows = async (u, name) => {
     const { ctx, page } = await newPage(browser)
     await uiLogin(page, u)
-    await page.locator('[data-testid="payables"]').waitFor()
+    await page.locator('[data-testid="due-next"]').waitFor()
     await settle(page)
-    const more = page.locator('[data-testid="payables-more"]')
+    const more = page.locator('[data-testid="due-next-more"]')
     if (await more.count() && (await more.getAttribute('aria-expanded')) === 'false') await more.click()
-    const text = (await page.locator('[data-testid="payable-row"]').allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim())
+    const text = (await page.locator('[data-testid="due-next"] [data-testid="due-row"]').allTextContents()).map((t) => t.replace(/\s+/g, ' ').trim())
     await ctx.close()
     return text.filter((t) => t.includes(name))
   }
   const [loan] = await rows(owner, 'S Car loan')
-  check('(s) the loan row reads its real day and Overdue, not Due today', [loan?.includes(fmt(due)), loan?.includes('Overdue'), loan?.includes('Due today')], [true, true, false])
-  const shared = (await rows(view, 'Shared')).filter((t) => t.includes(fmt(addDays(today, -4))))
+  check('(s) the loan row reads its real day and Overdue, not Due today', [loan?.includes(short(due)), loan?.includes('Overdue'), loan?.includes('Due today')], [true, true, false])
+  const shared = (await rows(view, 'Shared')).filter((t) => t.includes(short(addDays(today, -4))))
   check('(s) the shared viewer\'s Limited row reads its real day and Overdue', [shared.length, shared[0]?.includes('Overdue')], [1, true])
 }
 
@@ -1748,7 +1749,7 @@ async function statementLinePostedDay(browser) {
   API = `${stack.apiUrl}/api/v1`
   const browser = await chromium.launch()
   const run = (k) => !only || only === k
-  const steps = { a: dashboardReadOnly, b: listing, c: markPaidRent, d: chargedThenPosted, e: markPostedCoffee, e2: postingDateChecks, e3: statusOnlyPosting, e4: postingDateDisplay, e5: postingDefaultDay, e6: postedHintMarkPosted, e7: postedHintEditForm, e8: statementLinePostedDay, f: markReceivedSalary, g: gifts, h: viewer, i: pausedEntry, j: missedKinds, k: chargedMissed, l: endedInstallment, m: olderApi(manyLinkedIds), n: pagination, o: olderApi(inAppRefetch), r: pendingLinkedIncome, p: olderApi(loadMoreLive), q: olderApi(outOfOrderRefetch), s: overdueEverySource,
+  const steps = { a: dashboardRows, b: listing, c: markPaidRent, d: chargedThenPosted, e: markPostedCoffee, e2: postingDateChecks, e3: statusOnlyPosting, e4: postingDateDisplay, e5: postingDefaultDay, e6: postedHintMarkPosted, e7: postedHintEditForm, e8: statementLinePostedDay, f: markReceivedSalary, g: gifts, h: viewer, i: pausedEntry, j: missedKinds, k: chargedMissed, l: endedInstallment, m: olderApi(manyLinkedIds), n: pagination, o: olderApi(inAppRefetch), r: pendingLinkedIncome, p: olderApi(loadMoreLive), q: olderApi(outOfOrderRefetch), s: overdueEverySource,
     // The same four steps on the real /dashboard/due.
     m2: manyLinkedIdsDue, o2: inAppRefetchDue, p2: loadMoreLiveDue, q2: outOfOrderRefetchDue }
   for (const [k, fn] of Object.entries(steps)) if (run(k)) await fn(browser)

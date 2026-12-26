@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import type { DueItem } from './dueItem'
-import type { DueActions } from './useDueActions'
+import type { DueRowActions } from './useDueActions'
 import { EntryCreditWarningRow } from '../AllocationsCredit'
 import { CreditCheckBadge } from '../CreditSummary'
 import { Icon } from '../Icon'
+import { Spinner } from '../Loading'
 import { Menu, MenuAction } from '../Menu'
 import { StatusText } from '../StatusText'
 import type { StatusTone } from '../StatusText'
@@ -46,7 +47,7 @@ export function DueNotes({ item, className = '' }: { item: DueItem; className?: 
 
 interface Props {
   item: DueItem
-  actions: DueActions
+  actions: DueRowActions
   /** Marks on the row's element, for a list that has such rows. */
   paused?: boolean
   archived?: boolean
@@ -66,12 +67,14 @@ export function DueRow({ item, actions, paused = false, archived = false, childr
   const main = item.actions[0]
   const more = wide ? actions.moreOf(item) : []
   const [tag, ...otherTags] = item.tags
-  // Only what a press on the row shows in full is cut short: a transaction's dialog has its name and not its account. A
-  // row that opens again once its payment is through stays cut, so its height holds.
-  const cutsName = actions.opens(item)
+  // Only what a press on the row shows in full is cut short: a transaction's dialog has its name and not its account, and
+  // the page that lists a held payment isn't known to show either. A row that opens again once its payment is through
+  // stays cut, so its height holds.
+  const cutsName = actions.opens(item) && item.opens !== 'payment'
   const cutsAccount = cutsName && item.opens !== 'transaction'
   // Tags have no details to be in either, so all of them stand under the name.
   const tags = !cutsName && item.tags.length > 0 && <TagChips tags={item.tags} className="mt-1 flex" />
+  const opening = actions.opening?.(item) ?? false
   const showAccount = item.accountText !== null || hasRowMark(item.account)
 
   return (
@@ -89,7 +92,14 @@ export function DueRow({ item, actions, paused = false, archived = false, childr
       data-save={state.phase === 'ready' ? undefined : state.phase}
     >
       <span className="flex size-10 shrink-0 items-center justify-center self-start rounded bg-sunken text-body md:self-center" data-testid="due-tile">
-        <Icon name={item.icon} />
+        {opening && !main ? (
+          <>
+            <Spinner size="sm" />
+            <span role="status" className="sr-only">Opening…</span>
+          </>
+        ) : (
+          <Icon name={item.icon} />
+        )}
       </span>
 
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -140,7 +150,7 @@ export function DueRow({ item, actions, paused = false, archived = false, childr
       </div>
 
       <div className="flex justify-end">
-        {main && <DueButton label={actions.labelOf(main)} testId={main.testId} name={item.name} state={state} disabled={actions.offOf(item, main)} iconOnly={!wide} onPress={() => actions.run(item, main)} />}
+        {main && <DueButton label={actions.labelOf(main)} testId={main.testId} name={item.name} state={state} disabled={actions.offOf(item, main)} opening={opening} iconOnly={!wide} leads={main.does === 'open'} onPress={() => actions.run(item, main)} />}
       </div>
 
       {/* 44 px to press in a row of 56, whose padding leaves 40. */}

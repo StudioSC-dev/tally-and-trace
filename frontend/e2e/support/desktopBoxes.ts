@@ -42,7 +42,8 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   // 160px up since the cards are shorter (STU-995).
   // Accounts are rows since STU-995, so the list is shorter and this sits higher.
   'show and hide: inactive accounts': [[104, 1075, 139, 20]],
-  'show and hide: more payables': [[749, 2301, 158, 16]],
+  // STU-997: the button under Home's due rows, as high as a finger needs on every screen.
+  'show and hide: more of what is due': [[620.5, 876, 199, 44]],
   'show and hide: review notice': [[121, 361, 255, 20]],
   'skip onboarding': [[280, 17, 23, 16]],
   // Each row is 48px, with a rule between them (STU-996).
