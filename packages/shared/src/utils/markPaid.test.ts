@@ -12,7 +12,6 @@ import {
   markPaidWireDate,
   postAllDueRange,
   postedCycleHint,
-  readMaterializeHeaders,
   sameStatementCycle,
   skippedBefore,
   skippedNotice,
@@ -20,6 +19,7 @@ import {
   statementCycleClose,
   statementUsualClose,
 } from './markPaid'
+import { readMaterializeHeaders } from './materializeHeaders'
 
 const card24 = { billing_cycle_start: 24 }
 

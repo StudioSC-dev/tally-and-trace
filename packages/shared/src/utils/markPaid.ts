@@ -1,13 +1,12 @@
-import type { Account, EntryOccurrence, EntryOccurrences, MaterializeOutcome, OccurrenceOutcome, RecurringKind } from '../types/api'
+import type { Account, EntryOccurrence, EntryOccurrences, RecurringKind } from '../types/api'
 import { entryDay, formatEntryDate, parseEntryDate } from './entryDate'
 import { daysInMonth, generateOccurrences } from './recurrence'
 import type { RecurringSchedule } from './recurrence'
 import { wallDay } from './transactionList'
 
 /**
- * Mark paid: which day a payment defaults to, which statement cycle it lands in,
- * and how to read what the materialise endpoints report back. Days are
- * `YYYY-MM-DD` strings and all arithmetic goes through UTC components.
+ * Mark paid: which day a payment defaults to and which statement cycle it lands
+ * in. Days are `YYYY-MM-DD` strings and all arithmetic goes through UTC components.
  */
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -165,33 +164,6 @@ export function skippedNotice(skippedCount: number, skipped: readonly string[]):
   return oldest === undefined
     ? `Skipping ${skippedCount} earlier ${noun}`
     : `Skipping ${skippedCount} earlier ${noun}, the oldest on ${formatEntryDate(oldest)}`
-}
-
-/** Anything with a case-insensitive `get`, which is what `Headers` is. */
-export interface HeaderReader {
-  get(name: string): string | null
-}
-
-const OUTCOMES: readonly OccurrenceOutcome[] = ['created', 'posted_pending', 'already_posted']
-
-/**
- * The `X-Occurrence-*` headers of a materialise response. Absent headers read as
- * no outcome, no recorded day, nothing skipped; `X-Occurrences-Skipped` is a
- * comma-separated list of days.
- */
-export function readMaterializeHeaders(headers: HeaderReader): Omit<MaterializeOutcome, 'transaction'> {
-  const outcome = headers.get('X-Occurrence-Outcome')
-  const count = Number.parseInt(headers.get('X-Occurrences-Skipped-Count') ?? '', 10)
-  const skipped = (headers.get('X-Occurrences-Skipped') ?? '')
-    .split(',')
-    .map((value) => value.trim())
-    .filter((value) => value !== '')
-  return {
-    outcome: OUTCOMES.find((known) => known === outcome) ?? null,
-    recorded: headers.get('X-Occurrence-Recorded'),
-    skippedCount: Number.isFinite(count) && count > 0 ? count : 0,
-    skipped,
-  }
 }
 
 /**
