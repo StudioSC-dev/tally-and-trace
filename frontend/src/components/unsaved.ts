@@ -8,9 +8,10 @@ import type { RouterHistory } from '@tanstack/react-router'
 import type { ConfirmRequest } from '@tally-trace/shared'
 import { useConfirm } from '../hooks/useConfirm'
 import type { AskConfirm } from '../hooks/useConfirm'
-import { leaveWindows } from './windowMoves'
+import { PRESSES, awaitSecond, forgetPress, watchPresses } from './doublePress'
 import { guardWindows, topDialog } from './openDialogs'
 import { DOUBLE_PRESS_MS } from './secondPress'
+import { leaveWindows } from './windowMoves'
 
 const QUESTION: ConfirmRequest = {
   title: 'Close without saving?',
@@ -71,43 +72,6 @@ const USES = ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup', 'input', 
 const holding: Holding[] = []
 const unsaved = (): Holding[] => holding.filter((one) => one.isUnsaved())
 
-/** How far apart the two presses of a double one can be, in px. */
-const SAME_PLACE = 24
-/** What a press is made of, for whatever hears of it. */
-const PRESSES = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'keydown'] as const
-/** Where the last press was, unless a key, or Back or Forward, came after it. */
-let pressed: { x: number; y: number } | null = null
-/** Until when a press where the last one was is the second of a double one. */
-let doubleUntil = 0
-let isSecond = false
-
-/**
- * The second press of a double one lands on what the question covered, which may be Save, or on the question that the
- * first one brought, which may be "Discard changes". So it does nothing. A key or a screen reader makes a click of no
- * place, which counts.
- */
-function onPress(event: Event): void {
-  sameUntil = 0
-  if (event.type === 'keydown') {
-    pressed = null
-    return
-  }
-  if (event instanceof PointerEvent && event.type === 'pointerdown') {
-    isSecond = pressed !== null && event.timeStamp < doubleUntil && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < SAME_PLACE
-    if (!isSecond) {
-      pressed = { x: event.clientX, y: event.clientY }
-      // Two presses after this one are the person's own.
-      doubleUntil = 0
-    }
-  }
-  if (!isSecond || (event instanceof MouseEvent && event.type === 'click' && event.detail === 0)) return
-  event.stopImmediatePropagation()
-  event.preventDefault()
-}
-const awaitSecond = (): void => {
-  doubleUntil = performance.now() + DOUBLE_PRESS_MS
-}
-
 /** The windows that the open question is about. */
 const asking = new Set<Holding[]>()
 
@@ -162,6 +126,9 @@ interface Move {
 let lastMove: Move = { to: 0 }
 /** Until when another move is part of the last one, unless something is pressed. */
 let sameUntil = 0
+const onPress = (): void => {
+  sameUntil = 0
+}
 /** The one that is being put back. */
 let putBack: Move | null = null
 /** Hears of the next move while one is being put back. */
@@ -220,7 +187,7 @@ function onMove(event: PopStateEvent): void {
   if (!putBack && (steps === 0 || unsaved().length === 0)) return
   event.stopImmediatePropagation()
   if (!putBack) {
-    pressed = null
+    forgetPress()
     const isNew = performance.now() >= sameUntil
     const question = topDialog()?.cancel
     if (isNew) {
@@ -267,8 +234,9 @@ function hold(one: Holding): () => void {
     guardWindows((then) => void leaveFor(then), onMove)
     shown = one.history
     release = shown && guardMoves(shown)
-    // Kept after the last window has closed, for the second press on "Discard changes". There is only ever this one.
+    // Kept after the last window has closed, for the second press on "Discard changes". There is only ever one of each.
     for (const press of PRESSES) window.addEventListener(press, onPress, { capture: true })
+    watchPresses()
   }
   holding.push(one)
   return () => {
