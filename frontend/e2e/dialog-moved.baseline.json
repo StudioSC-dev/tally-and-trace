@@ -4504,5 +4504,215 @@
    ]
   ],
   "sent": []
+ },
+ "desktop | quick balances": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    234,
+    448,
+    433
+   ],
+   [
+    "Quick balances",
+    521,
+    256,
+    127,
+    26
+   ],
+   [
+    "Close",
+    849,
+    247,
+    70,
+    44
+   ],
+   [
+    "Move BPI Payroll earlier",
+    779,
+    347,
+    44,
+    44
+   ],
+   [
+    "Move BPI Payroll later",
+    827,
+    347,
+    44,
+    44
+   ],
+   [
+    "Remove BPI Payroll",
+    875,
+    347,
+    44,
+    44
+   ],
+   [
+    "Move HSBC Red Mastercard earlier",
+    779,
+    408,
+    44,
+    44
+   ],
+   [
+    "Move HSBC Red Mastercard later",
+    827,
+    408,
+    44,
+    44
+   ],
+   [
+    "Remove HSBC Red Mastercard",
+    875,
+    408,
+    44,
+    44
+   ],
+   [
+    "Move GCash earlier",
+    779,
+    469,
+    44,
+    44
+   ],
+   [
+    "Move GCash later",
+    827,
+    469,
+    44,
+    44
+   ],
+   [
+    "Remove GCash",
+    875,
+    469,
+    44,
+    44
+   ],
+   [
+    "Add account",
+    521,
+    537,
+    140,
+    44
+   ],
+   [
+    "Save",
+    521,
+    610,
+    398,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/dashboard/quick-balances {\"account_ids\":[11,15,13]}"
+  ]
+ },
+ "phone | quick balances": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    206,
+    358,
+    433
+   ],
+   [
+    "Quick balances",
+    33,
+    228,
+    127,
+    26
+   ],
+   [
+    "Close",
+    287,
+    219,
+    70,
+    44
+   ],
+   [
+    "Move BPI Payroll earlier",
+    217,
+    319,
+    44,
+    44
+   ],
+   [
+    "Move BPI Payroll later",
+    265,
+    319,
+    44,
+    44
+   ],
+   [
+    "Remove BPI Payroll",
+    313,
+    319,
+    44,
+    44
+   ],
+   [
+    "Move HSBC Red Mastercard earlier",
+    217,
+    380,
+    44,
+    44
+   ],
+   [
+    "Move HSBC Red Mastercard later",
+    265,
+    380,
+    44,
+    44
+   ],
+   [
+    "Remove HSBC Red Mastercard",
+    313,
+    380,
+    44,
+    44
+   ],
+   [
+    "Move GCash earlier",
+    217,
+    441,
+    44,
+    44
+   ],
+   [
+    "Move GCash later",
+    265,
+    441,
+    44,
+    44
+   ],
+   [
+    "Remove GCash",
+    313,
+    441,
+    44,
+    44
+   ],
+   [
+    "Add account",
+    33,
+    509,
+    140,
+    44
+   ],
+   [
+    "Save",
+    33,
+    582,
+    324,
+    44
+   ]
+  ],
+  "sent": [
+   "PUT /api/v1/dashboard/quick-balances {\"account_ids\":[11,15,13]}"
+  ]
  }
 }
