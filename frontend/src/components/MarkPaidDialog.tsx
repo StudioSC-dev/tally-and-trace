@@ -84,6 +84,7 @@ import { LoadFailed } from './Kept'
 import { OwedAmountPick, OwedNow } from './OwedNow'
 import { AccountSelect } from './AccountSelect'
 import { buildMarkPaidDraft } from './markPaidDraft'
+import { isLeftOverPress } from './doublePress'
 import { useUnsaved } from './unsaved'
 
 type EditableEntry = FullBudgetEntry | SharedFullBudgetEntry
@@ -184,6 +185,7 @@ const occurrenceLabel = (occurrence: EntryOccurrence, today: string): string => 
 export function MarkPaidDialog(props: Props) {
   const titleId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
+  const [came] = useState(() => performance.now())
   // Each refusal in the open form starts another attempt, which reads everything afresh.
   const [refused, setRefused] = useState<{ attempt: number; restore: MarkPaidRestore } | null>(null)
   const { entry, restore, ...rest } = props
@@ -215,6 +217,7 @@ export function MarkPaidDialog(props: Props) {
         {...(entry && !refused ? { entry } : {})}
         {...(from ? { restore: from } : {})}
         titleId={titleId}
+        came={came}
         closeRef={closeRef}
         holds={form}
         onCancel={held.close}
@@ -237,6 +240,8 @@ interface FormHolds {
 
 interface FormProps extends Props {
   titleId: string
+  /** When the window opened. */
+  came: number
   closeRef: RefObject<HTMLButtonElement | null>
   /** Where it says what it holds. */
   holds: RefObject<FormHolds>
@@ -248,7 +253,7 @@ interface FormProps extends Props {
   onRefused: (restore: MarkPaidRestore) => void
 }
 
-function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, onPaid, background = false, restore, due: givenDue, focusAmount = false, titleId, closeRef, holds, onCancel, inPlace, onRefused }: FormProps) {
+function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, onPaid, background = false, restore, due: givenDue, focusAmount = false, titleId, came, closeRef, holds, onCancel, inPlace, onRefused }: FormProps) {
   const dispatch = useDispatch<AppDispatch>()
   const changed = restore?.changed ?? null
   // A payment that was checked once is never sent again without the check.
@@ -960,7 +965,9 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
             <Button
               key={a}
               variant={index === 0 ? 'primary' : 'secondary'}
-              onClick={() => void handleSubmit(a)}
+              onClick={() => {
+                if (!isLeftOverPress(came)) void handleSubmit(a)
+              }}
               disabled={!canSubmit && !(submitting && submittingAction === a)}
               pending={submitting && submittingAction === a}
               pendingLabel="Posting…"
@@ -972,7 +979,9 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
           {showPostAll && dueRange && !changed && !gone && !(isFixed && edited) && (
             <Button
               variant="secondary"
-              onClick={() => void handlePostAll()}
+              onClick={() => {
+                if (!isLeftOverPress(came)) void handlePostAll()
+              }}
               disabled={busy}
               data-testid="mark-paid-post-all"
             >
