@@ -23,6 +23,8 @@ export function holdForPress(middle: HTMLElement): () => void {
     letGo()
 
     const { left, top, width, height } = frame.getBoundingClientRect()
+    // With animations off every change of size still takes one frame, starting from the whole window's width.
+    for (const { style } of [frame, panel]) style.transition = 'none'
     Object.assign(frame.style, { position: 'fixed', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, maxWidth: 'none' })
     Object.assign(panel.style, { height: '100%', maxHeight: 'none' })
     const toasts = document.querySelector<HTMLElement>('[data-toast-host]')
@@ -45,6 +47,7 @@ export function holdForPress(middle: HTMLElement): () => void {
       observer.disconnect()
       Object.assign(frame.style, { position: '', left: '', top: '', width: '', height: '', maxWidth: '' })
       Object.assign(panel.style, { height: '', maxHeight: '' })
+      for (const { style } of [frame, panel]) style.transition = ''
       if (toasts) toasts.style.pointerEvents = ''
     }
     window.addEventListener('click', () => letGo(), { capture: true, signal })

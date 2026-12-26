@@ -147,6 +147,20 @@ for (const way of ['mouse', 'finger'] as const) {
         await expect(DOES[name](page), 'the press counts').toHaveCount(1)
       })
 
+  // Then the page's own rule gives every change of size one frame of its own, and the press froze the window mid-change.
+  for (const name of Object.keys(DOES))
+    test(`a press held on the details by ${way}: with animations off, on ${name}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await openPage(page)
+      await openRow(page, SHORT.id)
+      const button = named(page, name)
+      const before = await placeOf(button)
+      const letGo = await pressOn(page, way, button)
+      expect(await placeOf(button), 'it stays under the press').toEqual(before)
+      await letGo()
+      await expect(DOES[name](page), 'the press counts').toHaveCount(1)
+    })
+
   test(`a press held on the details by ${way}: let go of over the name, the window takes its new place`, async ({ page }) => {
     await openPage(page)
     const meanwhile = await HELD[0].open(page)
