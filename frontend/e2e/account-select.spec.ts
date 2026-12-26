@@ -16,6 +16,7 @@ import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
 import { descriptionBox } from './support/entryForm'
+import { discard } from './support/unsaved'
 
 /** How long the first render may take: the preview server is cold on a spec's first visit. */
 const READY_MS = 15_000
@@ -416,11 +417,12 @@ test.describe('Nested in a dialog', () => {
     await expect(amount).toHaveValue('1234.5')
     await expect(trigger).toHaveAccessibleName('Pay from BPI Payroll Checking PHP')
 
-    // A pick changes the payer and keeps the draft; the next Escape closes the dialog.
+    // A pick changes the payer and keeps the draft; the next Escape closes the dialog, once it has asked.
     await chooseAccount(dialog, 'card-pay-from', 'GCash')
     await expect(trigger).toHaveAccessibleName('Pay from GCash E-wallet PHP')
     await expect(amount).toHaveValue('1234.5')
     await page.keyboard.press('Escape')
+    await discard(page)
     await expect(dialog).toBeHidden()
   })
 
@@ -716,6 +718,7 @@ test.describe('The Recent group', () => {
     await page.keyboard.press('Escape')
     // Closing the form without a save writes no recent.
     await page.getByRole('button', { name: 'Close', exact: true }).click()
+    await discard(page)
     await addButton(page).click()
     list = await openAccountList(formOf(page), 'account_id')
     expect(await recentIds(list)).toEqual([maya.id])

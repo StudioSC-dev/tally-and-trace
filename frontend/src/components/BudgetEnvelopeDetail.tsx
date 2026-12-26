@@ -133,6 +133,7 @@ export function BudgetEnvelopeDetail({ allocation, refresh, onClose }: Props) {
 
   return (
     <Dialog
+      values={null}
       onClose={onClose}
       closesOutside
       initialFocus={closeRef}

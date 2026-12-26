@@ -13,6 +13,7 @@ import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { labelOf } from './support/switch'
+import { discard } from './support/unsaved'
 import { adjustButton, CATEGORIES, categorySwitch, CHOSEN, FULL, openUsualWindow, pressCategory, SETTINGS, settingsWith, slider, total, usualServer, usualWindow, saveButton } from './support/usualWindow'
 import type { UsualServer } from './support/usualWindow'
 import { both, daily, DATA, day, FINE, inDollars, on, pair, RENT, SALARY, SENTENCES, SHORT, spread, TODAY, whole, withDollars, withItems } from './support/usualCases'
@@ -1311,8 +1312,10 @@ async function openWindow(page: Page, { estimate = windowed(), settings = settin
   return server
 }
 const changed = (server: UsualServer): string[] => server.sent().filter((s) => !s.startsWith('GET'))
-const closeWindow = async (page: Page): Promise<void> => {
+/** Close, and what was changed goes. */
+const dropWindow = async (page: Page): Promise<void> => {
   await usualWindow(page).getByRole('button', { name: 'Close', exact: true }).click()
+  await discard(page)
   await expect(usualWindow(page)).toHaveCount(0)
 }
 const EXACT = 'The exact total shows after you press Use this.'
@@ -1384,7 +1387,7 @@ test.describe('adjust and reset', () => {
       await expect(percent).toHaveText('12% more')
       await slider(page).press(key)
       await expect(percent).toHaveText(next)
-      await closeWindow(page)
+      await dropWindow(page)
       await openUsualWindow(page)
     }
     // From a step on, it goes in fives.
@@ -1419,7 +1422,7 @@ test.describe('adjust and reset', () => {
 
     await slider(page).press('ArrowLeft')
     await pressCategory(page, 'Travel')
-    await closeWindow(page)
+    await dropWindow(page)
     await expect(words(page).first()).toContainText('About ₱12,100 a month')
     await openUsualWindow(page)
     await expect(page.getByTestId('usual-percent')).toHaveText('As usual')
@@ -1886,7 +1889,7 @@ test.describe('partly saved', () => {
       server.answerWith(...answers)
       await saveButton(page).click()
       await expect(failed(page)).toHaveText(NOT_SAVED)
-      await closeWindow(page)
+      await dropWindow(page)
       await expect.poll(() => timelines.sent().length).toBe(1)
       await timelines.release()
       await expect(words(page).first()).toContainText('About ₱12,100 a month')

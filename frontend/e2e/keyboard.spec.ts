@@ -18,6 +18,7 @@ import { expandDue, onPhone } from './support/transactions'
 import { trackOf } from './support/switch'
 import { avatarButton } from './support/avatarMenu'
 import { EDIT_TITLE, descriptionBox, openMore } from './support/entryForm'
+import { asked, discard, keepEditing } from './support/unsaved'
 
 /** How long a page may take to first render. */
 const READY_MS = 15_000
@@ -453,11 +454,14 @@ const sourceFiles = (from = ''): string[] =>
   })
 
 test('dialog: the list has every pop-up that uses the shared dialog', () => {
-  const using = sourceFiles().flatMap((name) => (fs.readFileSync(`${SRC}${name}`, 'utf8').match(/<Dialog\s/g) ?? []).map(() => name.replace('components/', '')))
+  // Each with whether it holds something that can be lost: `values` is that, or null (STU-998).
+  const using = sourceFiles().flatMap((name) =>
+    fs.readFileSync(`${SRC}${name}`, 'utf8').split(/<Dialog\s/).slice(1).map((props) => `${name.replace('components/', '')} ${/\bvalues=\{(\w+)/.exec(props)?.[1] === 'null' ? 'holds nothing' : 'holds something'}`),
+  )
   // The review's edit step, while it loads or has failed, has its own test below.
   // Home's due details are the ones Plans opens (STU-997), so they are in the source once.
-  const sources = DIALOGS.filter((d) => d.name !== 'due details, Home').map((d) => d.source)
-  expect(using.sort()).toEqual([...sources, 'EntryEditForm.tsx'].sort())
+  const sources = DIALOGS.filter((d) => d.name !== 'due details, Home').map((d) => `${d.source} ${d.change ? 'holds something' : 'holds nothing'}`)
+  expect(using.sort()).toEqual([...sources, 'EntryEditForm.tsx holds nothing'].sort())
 })
 
 for (const d of DIALOGS) {
@@ -491,10 +495,11 @@ for (const d of DIALOGS) {
   })
 }
 
-/** Presses Escape, which must change nothing. */
-async function escapeDoesNothing(page: Page, panel: Locator): Promise<void> {
+/** Presses Escape, which asks first, and keeps what was changed. */
+async function escapeAsks(page: Page, panel: Locator): Promise<void> {
   await page.keyboard.press('Escape')
-  await page.waitForTimeout(300)
+  await asked(page)
+  await page.keyboard.press('Escape')
   await expect(panel, 'Escape leaves it open').toBeVisible()
 }
 
@@ -507,33 +512,42 @@ for (const d of DIALOGS) {
     await test.step('text typed', async () => {
       const panel = await openCase(page, d)
       await form.text(panel).pressSequentially('Pet')
-      await escapeDoesNothing(page, panel)
+      await escapeAsks(page, panel)
       await expect(form.text(panel)).toHaveValue('Pet')
+      await expect(form.text(panel)).toBeFocused()
       // With focus on nothing as well.
       await page.evaluate(() => (document.activeElement as HTMLElement).blur())
-      await escapeDoesNothing(page, panel)
-      // Changing it back doesn't bring Escape back.
-      await form.text(panel).fill('')
-      await escapeDoesNothing(page, panel)
+      await escapeAsks(page, panel)
       // The entry form has no Cancel: its Close is always in view.
       await panel.getByRole('button', { name: /^(Cancel|Close)$/ }).last().click()
+      await discard(page)
       await expect(panel, 'Cancel, or Close, closes it').toHaveCount(0)
+      await expect(returned(page, d), 'focus goes back').toBeFocused()
+    })
+
+    await test.step('text changed back', async () => {
+      const panel = await openCase(page, d)
+      await form.text(panel).pressSequentially('Pet')
+      await form.text(panel).fill('')
+      await page.keyboard.press('Escape')
+      await expect(panel, 'there is nothing to ask about').toHaveCount(0)
       await expect(returned(page, d), 'focus goes back').toBeFocused()
     })
 
     await test.step('a choice changed', async () => {
       const panel = await openCase(page, d)
       await form.choose(panel)
-      await escapeDoesNothing(page, panel)
+      await escapeAsks(page, panel)
       await form.chosen(panel)
       await pressOutside(page)
-      if (d.outside) await expect(panel, 'a press outside closes it').toHaveCount(0)
+      if (d.outside) await asked(page)
       else {
         await page.waitForTimeout(300)
         await expect(panel, 'a press outside leaves it open').toBeVisible()
         await panel.getByRole('button', { name: /^Close/ }).first().click()
-        await expect(panel, 'Close closes it').toHaveCount(0)
       }
+      await discard(page)
+      await expect(panel, 'a press outside, or Close, closes it').toHaveCount(0)
       await expect(returned(page, d), 'focus goes back').toBeFocused()
     })
 
@@ -570,7 +584,8 @@ test('dialog: a change made just before Escape is kept', async ({ page }) => {
     document.execCommand('insertText', false, 'x')
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
   })
-  await page.waitForTimeout(300)
+  await asked(page)
+  await keepEditing(page)
   await expect(panel).toBeVisible()
   await expect(field).toHaveValue('x')
 })
@@ -840,6 +855,7 @@ test('a question over a dialog closes on its own', async ({ page }) => {
   await expect(share.getByTestId('share-email')).toHaveValue('lia@example.com')
   await expect(remove).toBeFocused()
   await page.keyboard.press('Escape')
+  await discard(page)
   await expect(share).toHaveCount(0)
 })
 
@@ -1060,6 +1076,7 @@ test('Edit on a refused save reopens the draft', async ({ page }) => {
   await expect(form.getByPlaceholder('0.00').first()).toHaveValue('250')
   await expect(form.locator('[data-field="account_id"]')).toContainText('BPI Payroll')
   await page.keyboard.press('Escape')
+  await discard(page)
   await expect(form).toHaveCount(0)
   await pageIsFree(page)
 })

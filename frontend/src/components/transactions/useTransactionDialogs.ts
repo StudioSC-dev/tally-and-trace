@@ -22,6 +22,7 @@ import type { SaveButton } from './useEntrySave'
 import { heldReturn, onlyCloseLeft, readHeldPayment } from './heldPayment'
 import type { HeldReturn } from './heldPayment'
 import { amountField, amountsOnAccount, amountsOncePosted, plannedAbroad } from './entryAmount'
+import { anyOrder, useUnsaved } from '../unsaved'
 import { useConfirm } from '../../hooks/useConfirm'
 import { useLatestRef } from '../../hooks/useRequestGeneration'
 import { useAuth } from '../../contexts/AuthContext'
@@ -185,6 +186,9 @@ type TransactionFormState = {
   tag_ids: number[]
 }
 
+type PostingFigures = { amount: string; received: string; postedOn: string }
+const NO_FIGURES: PostingFigures = { amount: '', received: '', postedOn: '' }
+
 type PostingFormState = {
   visible: boolean
   amount: string
@@ -202,6 +206,8 @@ type PostingFormState = {
   statusOnly: boolean
   // The day it posted (YYYY-MM-DD), asked for unless the caller may only post.
   postedOn: string
+  /** What was in its fields as it opened. */
+  opened: PostingFigures
   dateError: string | null
 }
 
@@ -275,6 +281,7 @@ const emptyPostingForm = (currency: CurrencyCode): PostingFormState => ({
   received: '',
   statusOnly: false,
   postedOn: '',
+  opened: NO_FIGURES,
   dateError: null,
 })
 
@@ -343,6 +350,20 @@ interface SentForm {
   repeatDraft: RepeatDraft
   installment: InstallmentDraft
 }
+
+/** What of it a save sends: a closed Repeat or Installment, an end that isn't chosen and the card's cycle are not. */
+const entryValues = ({ formData, repeatOn, repeatDraft, installment }: SentForm) => ({
+  ...formData,
+  tag_ids: anyOrder(formData.tag_ids),
+  repeat: repeatOn
+    ? {
+        ...repeatDraft,
+        end_date: repeatDraft.end_mode === 'on_date' ? repeatDraft.end_date : null,
+        max_occurrences: repeatDraft.end_mode === 'after_occurrences' ? repeatDraft.max_occurrences : null,
+      }
+    : null,
+  installment: installment.on ? { ...installment, basis: null } : null,
+})
 
 /** Whether two values of the form, all plain data, hold the same. */
 const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b)
@@ -520,14 +541,14 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     },
     onRefusedAfterChange: () => {
       setNotice(null)
-      setNextEntry('typed')
+      setReopened(false)
+      if (sent.current !== null) heldEntry.restart(entryValues(sent.current))
     },
   })
   // What the form held at the last Save, to tell what has been changed since.
   const sent = useRef<SentForm | null>(null)
-  // The next entry in a form that stayed open: `typed` when it began before the last one was settled, else what the form
-  // held once `cleared`, to tell whether anything has been typed since.
-  const [nextEntry, setNextEntry] = useState<'typed' | 'cleared' | SentForm | null>(null)
+  // The form holds a refused save that its toast gave back (STU-998).
+  const [reopened, setReopened] = useState(false)
   const dispatch = useDispatch<AppDispatch>()
   const store = useStore<RootState>()
   // Read from the store itself: a second press can come before the first one's render.
@@ -562,6 +583,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     if (receiptUrl.current) URL.revokeObjectURL(receiptUrl.current)
     receiptUrl.current = null
   }, [])
+  /** The file that is being uploaded, or was. */
+  const receiptSent = useRef<File | null>(null)
   // A result that lands after the page unmounts must find no pending request.
   useEffect(() => () => {
     receiptFor.current = null
@@ -569,11 +592,36 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   }, [releaseReceiptUrl])
   const [postingFormState, setPostingFormState] = useState<PostingFormState>(emptyPostingForm(fallbackCurrency))
 
+  // What the action modal holds that can be lost (STU-998): what was changed in its posting form, and a receipt that was
+  // chosen and not sent. A payment that came back is nowhere else.
+  const heldDetails = useUnsaved({
+    get values() {
+      const { visible, opened, amount, received, postedOn } = postingFormState
+      const posting = visible && !same({ amount, received, postedOn }, opened) ? { amount, received, postedOn } : null
+      const unsent = receiptFile === receiptSent.current ? null : receiptFile
+      return { posting, receipt: unsent && [unsent.name, unsent.size] }
+    },
+    from: { posting: null, receipt: null },
+    onClose: () => closeActionModal(),
+    onLeave: () => putAway.current(),
+    refused: heldBack !== null && heldBack.error !== null,
+  })
   const resetPostingFormState = useCallback(() => {
     setPostingFormState(emptyPostingForm(fallbackCurrency))
   }, [fallbackCurrency])
 
   const [formData, setFormData] = useState<TransactionFormState>(() => createInitialFormState())
+  // What the form holds that can be lost (STU-998). While it stays open for a save, that is what isn't in what was sent.
+  const heldEntry = useUnsaved({
+    values: entryValues({ formData, repeatOn, repeatDraft, installment }),
+    onClose: () => closeForm(),
+    onLeave: () => putAway.current(),
+    get sent() {
+      return entrySave.save?.stays && sent.current !== null ? entryValues(sent.current) : undefined
+    },
+    safe: entrySave.save !== null && !entrySave.save.stays,
+    refused: reopened,
+  })
   // Description autofill (STU-626): the fields the user changed in this form, which autofill
   // never overwrites, and a key the Description field drops its suggestions on. Both reset with
   // the form, and on "Save and add another".
@@ -1162,6 +1210,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     }
     if (rowIsLocked(transactionId)) return
     dispatch(outboxActions.rowLocked(transactionId))
+    receiptSent.current = receiptFile
     setReceiptUploadError(null)
     setReceiptUploaded(false)
     const generation = currentSessionGeneration()
@@ -1189,6 +1238,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       setReceiptInputKey((key) => key + 1)
       setReceiptUploaded(true)
     } catch (error) {
+      receiptSent.current = null
       if (receiptFor.current === transactionId) {
         setReceiptUploadError(apiErrorMessage(error) || 'Could not upload the receipt.')
       }
@@ -1241,7 +1291,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setFieldErrors({})
     setFormError(null)
     setNotice(null)
-    setNextEntry(null)
+    setReopened(false)
+    heldEntry.restart()
     entrySave.letGo()
     opening.current += 1
     resetRepeat()
@@ -1847,14 +1898,14 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const clearSent = () => {
     if (sent.current === null) return
     const { formData: was, ...before } = sent.current
-    setNextEntry(changedSinceSent() ? 'typed' : 'cleared')
+    const changedSince = changedSinceSent()
     sent.current = null
     const fresh = createInitialFormState()
     // The amount moves between these three as Posted and Installment are switched: where it is now, it is still the old one.
     const figures = [was.amount, was.projected_amount, toFigure(before.installment.total)]
     const amountKept = (amount: number | undefined) => amount !== undefined && !figures.includes(amount)
     const postingDateKept = postingDateTouched && formData.posting_date !== was.posting_date
-    setFormData((prev) => {
+    const cleared = (prev: TransactionFormState, postingDateKept: boolean): TransactionFormState => {
       const next = { ...prev }
       const clear = <K extends keyof TransactionFormState>(...keys: K[]) => {
         for (const key of keys) if (same(prev[key], was[key])) next[key] = fresh[key]
@@ -1868,7 +1919,11 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       // unseen into the next posted entry. A pending run keeps its visible choice.
       if (prev.is_posted) next.projected_currency = accountCurrencyOf(prev)
       return next
-    })
+    }
+    setFormData((prev) => cleared(prev, postingDateKept))
+    // What was changed since the press is the next entry's, and only here.
+    setReopened(false)
+    heldEntry.restart(changedSince ? entryValues({ ...before, formData: cleared(was, false), repeatOn: false, installment: createInstallmentDraft() }) : undefined)
     if (formData.is_posted) setCurrencyPicked(false)
     if (!postingDateKept) setPostingDateTouched(false)
     // Repeat and its schedule reset with the form, unless they were changed since.
@@ -1884,21 +1939,6 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setFormError(null)
     focusAfterSave('#transaction-amount')
   }
-
-  useLayoutEffect(() => {
-    if (nextEntry === 'cleared') setNextEntry({ formData, repeatOn, repeatDraft, installment })
-  }, [nextEntry, formData, repeatOn, repeatDraft, installment])
-  // A toast's Edit would take the place of what is typed here, so meanwhile it waits (Toast.tsx).
-  const nextTyped =
-    isCreateModalOpen &&
-    nextEntry !== null &&
-    nextEntry !== 'cleared' &&
-    (nextEntry === 'typed' || !same({ formData, repeatOn, repeatDraft, installment }, nextEntry))
-  useEffect(() => {
-    if (!nextTyped) return
-    dispatch(outboxActions.nextTyped(true))
-    return () => void dispatch(outboxActions.nextTyped(false))
-  }, [nextTyped, dispatch])
 
   // The toast's Edit on a refused transaction save: the form reopens with what the user typed,
   // and the refusal is shown on its field as the dialog showed it before saves went background.
@@ -1944,6 +1984,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     }
     setOpensSet(true)
     setIsCreateModalOpen(true)
+    setReopened(true)
     setPendingRefusal(refusalOf(editEntry))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request; the form setters are stable
   }, [editRequest, editEntry, isAccountsLoading, isCategoriesLoading, dispatch, saveForm, openerAccountId, formShown, newEntries])
@@ -2014,6 +2055,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       return
     }
     setEditingTransaction(transaction)
+    setReopened(false)
+    heldEntry.restart()
     setPostedTouched(false)
     // A posted row keeps its stored posting day, or none: a transaction date change never moves it (STU-836).
     setPostingDateTouched(transaction.is_posted)
@@ -2293,13 +2336,20 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       (transaction.currency as CurrencyCode) ??
       accountCurrency
     const needsConversion = projectedCurrency !== accountCurrency
-    return {
-      ...emptyPostingForm(accountCurrency),
-      visible: true,
+    const opened: PostingFigures = {
       amount:
         !needsConversion && projectedAmount && projectedAmount > 0
           ? String(projectedAmount)
           : '',
+      received: needsReceived && transaction.received_amount != null ? String(transaction.received_amount) : '',
+      // Read now, not from the page's cached day, which can lag Manila midnight by a poll.
+      postedOn: manilaToday(),
+    }
+    return {
+      ...emptyPostingForm(accountCurrency),
+      ...opened,
+      opened,
+      visible: true,
       error: null,
       projectedAmount,
       projectedCurrency,
@@ -2307,10 +2357,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       needsConversion,
       needsReceived,
       destinationCurrency: destinationCurrency ?? accountCurrency,
-      received: needsReceived && transaction.received_amount != null ? String(transaction.received_amount) : '',
       statusOnly: false,
-      // Read now, not from the page's cached day, which can lag Manila midnight by a poll.
-      postedOn: manilaToday(),
     }
   }
 
@@ -2456,10 +2503,11 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each payment brought back
   }, [heldBack, actionTransaction, actionLoanStatus])
 
-  const openEditFromModal = (transaction: Transaction) => {
-    closeActionModal()
-    handleEdit(transaction)
-  }
+  const openEditFromModal = (transaction: Transaction) =>
+    heldDetails.ask(() => {
+      closeActionModal()
+      handleEdit(transaction)
+    })
 
   // Opens a row as a `?edit=<id>` link does: its form when the caller may edit it and it is classified, else its
   // action modal, which locks a pending or unavailable loan destination, or a row being changed outside the queue, and
@@ -2674,8 +2722,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     currencyOptions,
     writableAccounts,
     writableAccountGroups,
-    // All the form holds, for the dialog to tell whether the person has changed any of it.
-    formValues: { formData, repeatOn, repeatDraft, installment },
+    // What the form holds that can be lost, for its window.
+    heldEntry,
     transferDestinationOptions,
     transferDestinationGroups,
     matchingBudgetEntries,
@@ -2705,6 +2753,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     actionReverting,
     actionPermissions,
     heldBack,
+    heldDetails,
     actionOnlyClose,
     handleRetryHeldBack,
     destinationTransferFee,
@@ -2720,7 +2769,6 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     applyAutofill,
     handleTypeChange: unlessLocked(handleTypeChange),
     openActionModal,
-    closeActionModal,
     handleUploadReceipt,
     handleViewReceipt,
     setPostedState: unlessLocked(setPostedState),

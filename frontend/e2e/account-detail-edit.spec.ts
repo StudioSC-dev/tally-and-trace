@@ -12,6 +12,7 @@ import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { detailsWindow, expandDue, filterDue } from './support/transactions'
 import { slowReplies } from './support/saves'
+import { discard } from './support/unsaved'
 
 const PAYROLL = 11
 const SAVINGS = 12
@@ -616,6 +617,7 @@ test('refused transfer edit reopens on the receiving account', async ({ page }) 
   await expectReopened('6000')
   await shot(page, 'account-transfer-refused-from-sender')
   await editForm(page).getByRole('button', { name: 'Close', exact: true }).click()
+  await discard(page)
 
   // Refused again, Edit clicked on Transactions: back to the receiver too.
   await refuseFromSavings('7000')

@@ -11,6 +11,7 @@ import { Dialog } from './Dialog'
 import { Icon } from './Icon'
 import { Outline, RefreshNotice } from './Kept'
 import { FAILED_NOTE, PanelMessage } from './PanelMessage'
+import { useUnsaved } from './unsaved'
 
 const saveError = (error: unknown): string => {
   const detail = (error as { data?: { detail?: unknown } } | undefined)?.data?.detail
@@ -86,6 +87,7 @@ export function QuickBalancesEditor({ tiles, pinned, accounts: accountsView, onC
   const [error, setError] = useState<string | null>(null)
   const [put] = usePutQuickBalancesMutation()
   const { saving, save } = useSaving()
+  const held = useUnsaved({ values: draft, onClose, safe: saving })
   const [pressed, setPressed] = useState<'save' | 'reset'>('save')
   const panel = useRef<HTMLDivElement>(null)
   /** What takes the focus once a press has taken its own button away: the first of these that can. */
@@ -166,10 +168,10 @@ export function QuickBalancesEditor({ tiles, pinned, accounts: accountsView, onC
   }
 
   return (
-    <Dialog onClose={onClose} busy={saving} values={draft} aria-labelledby={titleId} className="dialog-fit flex flex-col" data-testid="quick-balances-editor">
+    <Dialog values={held} busy={saving} aria-labelledby={titleId} className="dialog-fit flex flex-col" data-testid="quick-balances-editor">
       <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <h2 id={titleId} className="text-lg font-semibold text-ink">Quick balances</h2>
-        <Button variant="secondary" onClick={onClose} disabled={saving} className="min-h-11" data-testid="quick-balances-close">Close</Button>
+        <Button variant="secondary" onClick={held.close} disabled={saving} className="min-h-11" data-testid="quick-balances-close">Close</Button>
       </div>
       {/* While it saves, the draft can't be changed. */}
       <div ref={panel} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6" inert={saving}>

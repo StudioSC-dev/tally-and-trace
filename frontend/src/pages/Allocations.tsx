@@ -53,6 +53,7 @@ import { Segment } from '../components/SegmentedControl'
 import { Switch } from '../components/Switch'
 import { Button } from '../components/Button'
 import { Icon } from '../components/Icon'
+import { anyOrder, useUnsaved } from '../components/unsaved'
 import { readAllocations } from '../addresses/allocations'
 import { useSaving } from '../hooks/useSaving'
 
@@ -593,6 +594,12 @@ export function AllocationsPage() {
     setSelectedBudgetAccountIds([])
     setSelectedSavingsAccountIds([])
   }, [activeTab, createAllocationDefaults])
+  const held = useUnsaved({
+    // The first account of a savings goal is its own.
+    values: [allocationForm, anyOrder(selectedBudgetCategoryIds), anyOrder(selectedBudgetAccountIds), selectedSavingsAccountIds],
+    onClose: closeModal,
+    safe: formSave.saving,
+  })
 
   const bindField = (key: AllocationFieldKey) => (el: HTMLElement | null) => {
     fieldRefs.current[key] = el
@@ -1170,8 +1177,7 @@ export function AllocationsPage() {
       {/* Create/Edit Modal */}
       {isCreateModalOpen && (
         <Dialog
-          onClose={closeModal}
-          values={[allocationForm, selectedBudgetCategoryIds, selectedBudgetAccountIds, selectedSavingsAccountIds]}
+          values={held}
           aria-labelledby={formTitleId}
           width="max-w-2xl"
           className="dialog-pad"
@@ -1192,7 +1198,7 @@ export function AllocationsPage() {
                 </p>
               </div>
               <button
-                onClick={closeModal}
+                onClick={held.close}
                 className="tap-target text-muted hover:text-body transition-colors duration-200"
                 aria-label="Close allocation modal"
               >
@@ -1670,7 +1676,7 @@ export function AllocationsPage() {
                 </Button>
                 <Button
                   variant="quiet"
-                  onClick={closeModal}
+                  onClick={held.close}
                   className="flex-1 min-h-10 py-1.5 px-4 text-base"
                 >
                   Cancel

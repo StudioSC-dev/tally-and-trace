@@ -20,6 +20,7 @@ import { CloseDayDialog } from '../CloseDayDialog'
 import { Dialog } from '../Dialog'
 import { Icon } from '../Icon'
 import { TagPicker } from '../TagPicker'
+import { anyOrder, useUnsaved } from '../unsaved'
 import { blankForm, defaultAmortization, LOAN_FIELDS, sameRule, todayInput } from './formRules'
 import type { LoanAmortization, LoanKind } from './formRules'
 import { MinimumDueRuleFields } from './MinimumDueRuleFields'
@@ -80,6 +81,7 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
   // Why the last save failed, shown in the form until the next attempt or close.
   const [saveError, setSaveError] = useState<string | null>(null)
   const formSave = useSaving()
+  const held = useUnsaved({ values: [{ ...formData, tag_ids: anyOrder(formData.tag_ids) }, ruleDraft], onClose, safe: formSave.saving })
   // The card whose closing day is being changed, and the day it is being changed to (STU-747).
   const [closeDayStep, setCloseDayStep] = useState<{ account: Account; day: number } | null>(null)
   const { data: presets } = useGetMinimumDuePresetsQuery(undefined, { skip: !isAuthenticated || formData.account_type !== 'credit' })
@@ -274,13 +276,13 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
 
   return (
     <>
-      <Dialog onClose={onClose} values={[formData, ruleDraft]} aria-labelledby={formTitleId} className="p-6">
+      <Dialog values={held} aria-labelledby={formTitleId} className="p-6">
           <div className="flex items-center justify-between mb-6">
             <h2 id={formTitleId} className="text-xl font-semibold text-ink">
               {editingAccount ? 'Edit account' : 'Create account'}
             </h2>
             <button
-              onClick={onClose}
+              onClick={held.close}
               className="tap-target text-muted hover:text-body transition-colors duration-200 w-full sm:w-auto"
               aria-label="Close account modal"
             >
@@ -802,7 +804,7 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
               </Button>
               <Button
                 variant="quiet"
-                onClick={onClose}
+                onClick={held.close}
                 className="flex-1 w-full sm:w-auto py-3 px-4 text-base"
               >
                 Cancel

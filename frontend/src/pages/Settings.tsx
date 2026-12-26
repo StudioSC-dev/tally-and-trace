@@ -33,6 +33,7 @@ import { AccountSelect } from '../components/AccountSelect'
 import { PageHeader } from '../components/PageHeader'
 import { DEFAULT_SWATCH_COLOR, displayColor, NO_COLOR, SWATCHES, swatchOf, tokenColor } from '../utils/palette'
 import { Button, buttonClass } from '../components/Button'
+import { useUnsaved } from '../components/unsaved'
 import { useSaving } from '../hooks/useSaving'
 
 /**
@@ -99,6 +100,7 @@ export function SettingsPage() {
   const [categoryForm, setCategoryForm] = useState(emptyCategory)
   const [categoryError, setCategoryError] = useState<string | null>(null)
   const categorySave = useSaving(categoryModal)
+  const heldCategory = useUnsaved({ values: categoryForm, onClose: () => setCategoryModal(false), safe: categorySave.saving })
 
   const tagsQuery = useGetTagsQuery(undefined, { skip: !isAuthenticated })
   const tags = tagsQuery.data
@@ -118,6 +120,7 @@ export function SettingsPage() {
   const [archivedOpen, setArchivedOpen] = useState(false)
   const [tagError, setTagError] = useState<string | null>(null)
   const tagSave = useSaving(tagModal)
+  const heldTag = useUnsaved({ values: tagForm, onClose: () => setTagModal(false), safe: tagSave.saving })
   const [tagListError, setTagListError] = useState<string | null>(null)
 
   const [downloading, setDownloading] = useState<string | null>(null)
@@ -463,7 +466,7 @@ export function SettingsPage() {
 
       {/* Tag modal */}
       {tagModal && (
-        <Dialog onClose={() => setTagModal(false)} closesOutside values={tagForm} aria-labelledby={formTitleId} className="p-6">
+        <Dialog values={heldTag} closesOutside aria-labelledby={formTitleId} className="p-6">
               <h2 id={formTitleId} className="text-xl font-semibold text-ink mb-6">{editingTag ? (editingTag.is_system ? 'Recolour tag' : 'Edit tag') : 'Add tag'}</h2>
               <form onSubmit={submitTag} className="space-y-5">
                 <div>
@@ -531,7 +534,7 @@ export function SettingsPage() {
                 {tagError && <p role="alert" className="text-sm text-danger">{tagError}</p>}
                 <div className="flex space-x-3 pt-6 border-t border-line">
                   <Button variant="primary" type="submit" pending={tagSave.saving} className="flex-1 py-3">{editingTag ? 'Update' : 'Create'}</Button>
-                  <Button variant="quiet" onClick={() => setTagModal(false)} className="flex-1 py-3">Cancel</Button>
+                  <Button variant="quiet" onClick={heldTag.close} className="flex-1 py-3">Cancel</Button>
                 </div>
               </form>
         </Dialog>
@@ -539,7 +542,7 @@ export function SettingsPage() {
 
       {/* Category modal */}
       {categoryModal && (
-        <Dialog onClose={() => setCategoryModal(false)} closesOutside values={categoryForm} aria-labelledby={formTitleId} className="p-6">
+        <Dialog values={heldCategory} closesOutside aria-labelledby={formTitleId} className="p-6">
               <h2 id={formTitleId} className="text-xl font-semibold text-ink mb-6">{editingCategory ? 'Edit category' : 'Add category'}</h2>
               <form onSubmit={submitCategory} className="space-y-5">
                 <div>
@@ -569,7 +572,7 @@ export function SettingsPage() {
                 {categoryError && <p role="alert" className="text-sm text-danger" data-testid="category-save-error">{categoryError}</p>}
                 <div className="flex space-x-3 pt-6 border-t border-line">
                   <Button variant="primary" type="submit" pending={categorySave.saving} className="flex-1 py-3">{editingCategory ? 'Update' : 'Create'}</Button>
-                  <Button variant="quiet" onClick={() => setCategoryModal(false)} className="flex-1 py-3">Cancel</Button>
+                  <Button variant="quiet" onClick={heldCategory.close} className="flex-1 py-3">Cancel</Button>
                 </div>
               </form>
         </Dialog>

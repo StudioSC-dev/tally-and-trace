@@ -24,6 +24,7 @@ import {
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { useUnsaved } from './unsaved'
 
 /** The occurrence or loan due date whose date is being changed. */
 export interface ForceDateTarget {
@@ -127,6 +128,8 @@ export function ForceDateDialog({ target, onClose, onChanged }: Props) {
   const [choiceDay, setChoiceDay] = useState('')
   const [cascadeDone, setCascadeDone] = useState<{ text: string; token: string } | null>(null)
   const optionsRequest = useRef(0)
+  const done = confirmation !== null || cascadeDone !== null
+  const held = useUnsaved({ values: day, onClose, safe: busy || done })
   const forced = isForced(target.occurrenceDate, effectiveDate)
 
   /** Asks what the refused `chosen` date can become; anything but a usable answer shows no choices. */
@@ -218,7 +221,7 @@ export function ForceDateDialog({ target, onClose, onChanged }: Props) {
 
   return (
     <Dialog
-      onClose={onClose}
+      values={held}
       closesOutside
       initialFocus={inputRef}
       aria-labelledby={titleId}
@@ -233,7 +236,7 @@ export function ForceDateDialog({ target, onClose, onChanged }: Props) {
             {forced && ` · now ${formatEntryDate(effectiveDate)}`}
           </p>
         </div>
-        <Button variant="secondary" onClick={onClose} data-testid="force-date-close">
+        <Button variant="secondary" onClick={held.close} data-testid="force-date-close">
           {confirmation ? 'Done' : 'Close'}
         </Button>
       </div>
@@ -254,7 +257,7 @@ export function ForceDateDialog({ target, onClose, onChanged }: Props) {
             >
               {undoing ? 'Undoing…' : 'Undo'}
             </Button>
-            <Button variant="primary" onClick={onClose} className="flex-1 min-h-11" data-testid="force-date-done">
+            <Button variant="primary" onClick={held.close} className="flex-1 min-h-11" data-testid="force-date-done">
               Done
             </Button>
           </div>
