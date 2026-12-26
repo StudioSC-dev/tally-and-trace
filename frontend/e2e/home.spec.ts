@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { CardCharges, FullBudgetEntry, FullCharge } from '@tally-trace/shared'
-import { HOUSEHOLD_NOW, household, householdDialogRoutes, housingLoan, mockHousehold, noAccountsHousehold, withDollars } from './support/fixtures/household'
+import { HOUSEHOLD_NOW, household, householdDialogRoutes, housingLoan, installmentReviewRoutes, mockHousehold, noAccountsHousehold, reviewPlanEntry, withDollars } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
@@ -14,7 +14,7 @@ import { moved, recordMotion } from './support/pageRules'
 import { DUE_CHANGED, entryOf, payServer, TODAY } from './support/payments'
 import type { Debt, Entry, PayServer } from './support/payments'
 import { recordWords, saveToast, stopClock, words } from './support/saves'
-import { chooseFromRow, DUE_URL, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './support/transactions'
+import { actionInside, chooseFromRow, DUE_URL, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './support/transactions'
 import type { DueFilter } from './support/transactions'
 
 test.use({ locale: 'en-US' })
@@ -486,9 +486,10 @@ for (const c of PAYMENTS)
       await expect(page.getByRole('dialog')).toHaveCount(0)
       await expect(saveToast(page)).toContainText('Saved')
       const { method, path, body, key } = server.tries[0]
+      expect(key, `${where}: a key to tell a second try by`).toBeTruthy()
       expect(body).toMatchObject(c.body)
       expect(server.recorded).toHaveLength(1)
-      seen.push({ form, method, path, body, key: typeof key, recorded: server.recorded, toast: await saveToast(page).innerText() })
+      seen.push({ form, method, path, body, recorded: server.recorded, toast: await saveToast(page).innerText() })
     }
     expect(seen[1]).toEqual(seen[0])
   })
@@ -763,8 +764,10 @@ async function holdSnapshot(page: Page): Promise<() => void> {
   })
   return release
 }
-/** Someone else pays "Bill `n`". */
-const paidElsewhere = (server: HomeServer, n: number): void => void (server.books.entries[n - 1].days[0].paid = true)
+/** Someone else pays the first date of the `n`th entry that is still to be paid. */
+const paidElsewhere = (server: HomeServer, n: number): void => void (server.books.entries[n - 1].days.find((day) => !day.paid)!.paid = true)
+/** Rent with two missed dates in one row, which is for the first of them. */
+const missedTwice = (): Books => books([{ ...rent(), days: [{ day: '2026-02-10' }, { day: '2026-02-20' }, { day: '2026-04-20' }], missed: true }])
 
 test('pays from Home: nothing is paid from a list that is being read again', async ({ page }) => {
   const server = await homeServer(page, seven())
@@ -781,9 +784,24 @@ test('pays from Home: nothing is paid from a list that is being read again', asy
   for (const n of [1, 3, 4, 5, 6]) await expect(mainOf(page, `Bill ${n}`)).toBeEnabled()
 })
 
-for (const gone of [false, true])
-  test(`pays from Home: a press that waits for its form and the list opens ${gone ? 'nothing once its row has gone' : 'when both are there'}`, async ({ page }) => {
-    const server = await homeServer(page, seven())
+/** Presses on a row that wait for the forms and for the list, which has changed by the time that both are there. */
+const WAITING: { name: string; made?: () => Books; row?: string; choice?: 'Change amount or account' | 'Change date'; change: (server: HomeServer) => void; opens?: string; offers: string | null }[] = [
+  { name: 'opens when both are there', change: (server) => paidElsewhere(server, 3), opens: 'Mark Bill 2 as paid', offers: 'Mark paid' },
+  { name: 'opens nothing once its row has gone', change: (server) => paidElsewhere(server, 2), offers: null },
+  { name: 'opens nothing once its row may not be paid', change: ({ books: b }) => void (b.entries[1].readOnly = true), offers: null },
+  { name: 'opens nothing once its row is for another date', made: missedTwice, row: 'Rent', change: (server) => paidElsewhere(server, 1), offers: 'Mark paid' },
+  { name: 'opens nothing once the card has nothing to clear', made: () => books([], [statement()]), row: STATEMENT, change: ({ books: b }) => void (b.debts[0].cleared = true), offers: null },
+  { name: 'Change amount or account opens when both are there', choice: 'Change amount or account', change: (server) => paidElsewhere(server, 3), opens: 'Mark Bill 2 as paid', offers: 'Mark paid' },
+  { name: 'Change amount or account opens nothing once its row may not be paid', choice: 'Change amount or account', change: ({ books: b }) => void (b.entries[1].readOnly = true), offers: null },
+  { name: 'Change amount or account opens nothing once its row is for another date', made: missedTwice, row: 'Rent', choice: 'Change amount or account', change: (server) => paidElsewhere(server, 1), offers: 'Mark paid' },
+  { name: 'Change date opens when both are there', choice: 'Change date', change: (server) => paidElsewhere(server, 3), opens: 'Change date', offers: 'Mark paid' },
+  { name: 'Change date opens nothing once its row may not be paid', choice: 'Change date', change: ({ books: b }) => void (b.entries[1].readOnly = true), offers: null },
+  { name: 'Change date opens nothing once its row is for another date', made: missedTwice, row: 'Rent', choice: 'Change date', change: (server) => paidElsewhere(server, 1), offers: 'Mark paid' },
+]
+for (const c of WAITING)
+  test(`pays from Home: a press that waits for its form and the list ${c.name}`, async ({ page }) => {
+    test.skip(c.choice !== undefined && onPhone(page), 'a phone has these in the details')
+    const server = await homeServer(page, (c.made ?? seven)())
     let release = (): void => undefined
     const file = new Promise<void>((resolve) => (release = resolve))
     let url = ''
@@ -795,16 +813,18 @@ for (const gone of [false, true])
     await page.goto('/')
     // The tag's rows have been here before, so they show again at once while they are read.
     const tag = page.getByTestId('tag-filter')
-    const button = mainOf(page, 'Bill 2')
+    const pressed = row(page, c.row ?? 'Bill 2')
+    const button = pressed.locator('[data-due-main]')
     for (const of of [{ value: '41' }, { index: 0 }]) {
       await tag.selectOption(of)
       await expect(button).toBeEnabled()
     }
-    await button.click()
+    await (c.choice ? chooseFromRow(pressed, c.choice) : button.click())
     await expect(button).toHaveAccessibleName('Opening…')
     const answer = await holdSnapshot(page)
+    const reads = server.snapshotReads()
     await tag.selectOption('41')
-    await expect(mainOf(page, 'Bill 3')).toBeDisabled()
+    if (c.made === undefined) await expect(mainOf(page, 'Bill 3')).toBeDisabled()
     // The form is there now, and the list is not.
     release()
     await page.evaluate(async (from) => {
@@ -813,12 +833,37 @@ for (const gone of [false, true])
     }, url)
     await expect(button).toHaveAccessibleName('Opening…')
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    paidElsewhere(server, gone ? 2 : 3)
+    c.change(server)
     answer()
-    await expect(row(page, `Bill ${gone ? 2 : 3}`)).toHaveCount(0)
-    if (gone) await expect(mainOf(page, 'Bill 3')).toBeEnabled()
-    await expect(page.getByRole('dialog', { name: 'Mark Bill 2 as paid' })).toHaveCount(gone ? 0 : 1)
+    await expect.poll(server.snapshotReads).toBeGreaterThan(reads)
+    // The row, if it is still there, shows what it can do now.
+    if (c.offers === null) await expect(button).toHaveCount(0)
+    else if (c.opens === undefined) await expect(button).toBeEnabled()
+    await expect(panel(page)).toBeVisible()
+    if (c.opens === undefined) return expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: c.opens })).toBeVisible()
+    await expect(button).toHaveAccessibleName(said(page, c.offers!, c.row ?? 'Bill 2'))
   })
+
+test('pays from Home: no answer, and Retry sends the same once more', async ({ page }) => {
+  const c = PAYMENTS.find(({ name }) => name === 'Posted at another amount')!
+  const server = await openPayment(page, HOME, c, c.books())
+  await c.fill!(page)
+  server.reply = 'dropped'
+  await submit(page).click()
+  await expect(saveToast(page)).toContainText('Not confirmed')
+  expect(server.recorded).toEqual([])
+  server.reply = 'saved'
+  await saveToast(page).getByTestId('save-toast-retry').click()
+  await expect(saveToast(page)).toContainText('Saved')
+  await expect(row(page, c.row)).toHaveCount(0)
+  const sent = server.tries.map(({ method, path, body, key }) => ({ method, path, body, key }))
+  expect(sent).toHaveLength(2)
+  expect(sent[0].key).toBeTruthy()
+  expect(sent[0].body).toMatchObject(c.body)
+  expect(sent[1]).toEqual(sent[0])
+  expect(server.recorded).toEqual([{ what: c.row, amount: 1622.4 }])
+})
 
 // ─── AC10: the details, and who may do what ──────────────────────────────────────────────────────
 
@@ -826,6 +871,81 @@ const factsIn = (page: Page): Promise<Record<string, string>> =>
   details(page).locator('[data-fact]').evaluateAll((all) => Object.fromEntries(all.map((el) => [(el as HTMLElement).dataset.fact!, el.querySelector('dd')!.innerText.replace(/\s+/g, ' ').trim()])))
 const buttonsIn = (page: Page): Promise<string[]> => details(page).getByTestId('due-details-actions').getByRole('button').allInnerTexts()
 const BPI = { Account: PAYROLL }
+
+/** Every choice in the open details, and whether it can be pressed. */
+const choicesIn = (page: Page): Promise<Record<string, boolean>> =>
+  details(page).getByTestId('due-details-actions').getByRole('button').evaluateAll((all) => Object.fromEntries(all.map((el) => [(el as HTMLElement).innerText, !(el as HTMLButtonElement).disabled])))
+const [ON, OFF] = [true, false] as const
+const PAYS = { 'Mark paid': ON, 'Change amount or account': ON, 'Change date': ON }
+const EDITS = { 'Edit recurring entry': ON }
+
+/** What comes with the next read of the list while a row's details are open. */
+const WHILE_OPEN: { name: string; made: () => Books; row: string; change: (server: HomeServer) => void; gone?: true; due: string; choices: Record<string, boolean> }[] = [
+  { name: 'another row has gone', made: seven, row: 'Bill 2', change: (server) => paidElsewhere(server, 3), due: 'Mar 14th, 2026', choices: { ...PAYS, ...EDITS } },
+  { name: 'the row has gone', made: seven, row: 'Bill 2', change: (server) => paidElsewhere(server, 2), gone: true, due: 'Mar 14th, 2026', choices: { 'Mark paid': OFF, 'Change amount or account': OFF, 'Change date': OFF, ...EDITS } },
+  { name: 'the row may not be paid', made: seven, row: 'Bill 2', change: ({ books: b }) => void (b.entries[1].readOnly = true), due: 'Mar 14th, 2026', choices: EDITS },
+  { name: 'the row is for another date', made: missedTwice, row: 'Rent', change: (server) => paidElsewhere(server, 1), due: 'Feb 20th, 2026', choices: { ...PAYS, ...EDITS } },
+  { name: 'the card has been paid', made: () => books([rent()], [statement()]), row: STATEMENT, change: ({ books: b }) => void (b.debts[0].items = []), gone: true, due: 'Mar 13th, 2026', choices: { Pay: OFF, 'View account': ON } },
+  { name: 'the card has nothing to clear', made: () => books([rent()], [statement()]), row: STATEMENT, change: ({ books: b }) => void (b.debts[0].cleared = true), due: 'Mar 13th, 2026', choices: { 'View account': ON } },
+]
+for (const c of WHILE_OPEN)
+  test(`details on Home: open while the list is read again, and ${c.name}`, async ({ page }) => {
+    const server = await homeServer(page, c.made())
+    await page.goto('/')
+    await expect(row(page, c.row).locator('[data-due-main]')).toBeEnabled()
+    await page.locator('nav').getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+    await expect(panel(page)).toHaveCount(0)
+    const answer = await holdSnapshot(page)
+    await page.locator('nav').getByRole('link', { name: 'Home', exact: true }).filter({ visible: true }).first().click()
+    await openDetails(row(page, c.row))
+    await expect(page.getByTestId('due-details-rest-loading')).toHaveCount(0)
+    const before = await choicesIn(page)
+    for (const name of ['Mark paid', 'Change amount or account', 'Change date', 'Pay']) expect(before[name] ?? OFF, `${name}, while it is read`).toBe(OFF)
+    c.change(server)
+    answer()
+    await expect(row(page, c.row)).toHaveCount(c.gone ? 0 : 1)
+    // Another row can be paid again, so the list is there.
+    await expect(mainOf(page, c.made === seven ? 'Bill 1' : 'Rent')).toBeEnabled()
+    expect(await choicesIn(page)).toEqual(c.choices)
+    // What it says stays to be read, and is the row's as it is now.
+    await expect(details(page).getByTestId('due-details-title')).toHaveText(c.row)
+    expect((await factsIn(page)).Due).toBe(c.due)
+    if (c.due === 'Feb 20th, 2026') {
+      await actionInside(page, 'due-mark-paid').click()
+      await submit(page).click()
+      await expect.poll(() => server.tries.map((t) => t.body)).toMatchObject([{ occurrence_date: wire('2026-02-20'), confirmed_due_date: '2026-02-20' }])
+      return
+    }
+    await page.keyboard.press('Escape')
+    await expect(details(page)).toHaveCount(0)
+    expect(server.tries).toEqual([])
+  })
+
+for (const gone of [true, false])
+  test(`details on Home: a review that is open while the list is read again ${gone ? 'pays nothing once its row has gone' : 'pays its row that is still there'}`, async ({ page }) => {
+    const plan = reviewPlanEntry
+    const [listed, other] = [missedOf(plan, '2026-02-20', 1, { auto_post: 'unreviewed', can_review: true }), entryOf('Rent', 1500, '2026-03-13')]
+    const parts: DueParts = { payables: [payableOf('Rent', other.id, '2026-03-13', 1500)], missed: [listed] }
+    const data = { ...homeWith(parts, household), entries: [plan, other] }
+    await openHome(page, data)
+    await addRoutes(page, [...installmentReviewRoutes(), snapshotRoute(() => parts, data)])
+    await page.locator('nav').getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+    await expect(panel(page)).toHaveCount(0)
+    const answer = await holdSnapshot(page)
+    await page.locator('nav').getByRole('link', { name: 'Home', exact: true }).filter({ visible: true }).first().click()
+    await openDetails(row(page, plan.name))
+    await actionInside(page, 'edit-entry').waitFor()
+    await actionInside(page, 'due-review').click()
+    await expect(page.getByTestId('installment-review-submit')).toBeVisible()
+    const pays = ['due-charged', 'due-posted', 'change-amount', 'change-date']
+    for (const id of pays) await expect(actionInside(page, id), `${id}, while the list is read`).toBeDisabled()
+    if (gone) parts.missed = []
+    answer()
+    await expect(row(page, plan.name)).toHaveCount(gone ? 0 : 1)
+    await expect(mainOf(page, 'Rent')).toBeEnabled()
+    for (const id of pays) await expect(actionInside(page, id), id).toBeEnabled({ enabled: !gone })
+    await expect(actionInside(page, 'edit-entry')).toBeEnabled()
+  })
 
 /** Every row whose details open: what they say, and offer, once the recurring entry has been read. */
 const DETAILS: { row: string; when: string; notes?: string; tip?: string; facts: Record<string, string>; buttons: string[] }[] = [
