@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Account, BudgetEntry, FullBudgetEntry, PaginatedResponse, Tag } from '@tally-trace/shared'
 import { a11y } from './support/a11y'
+import { accountTrigger, chooseAccount } from './support/accountSelect'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import { forecastOf, planned, timelineRoute } from './support/forecast'
 import { HOUSEHOLD_NOW, household, tripTag } from './support/fixtures/household'
@@ -326,11 +327,13 @@ test('a tag on the recurring list', async ({ page }) => {
   await page.getByTestId('recurring-search').fill('Bill')
   await page.getByTestId('recurring-status').selectOption('active')
   await page.getByTestId('recurring-sort').selectOption('amount')
+  await chooseAccount(page.locator('main'), 'recurring-account', 'BPI Payroll')
   const kept = async (): Promise<void> => {
     await expect(page.getByTestId('recurring-search')).toHaveValue('Bill')
     await expect(page.getByTestId('recurring-status')).toHaveValue('active')
     await expect(page.getByTestId('recurring-sort')).toHaveValue('amount')
-    await expect(page.getByTestId('recurring-account')).toContainText('All acc')
+    await expect(accountTrigger(page.locator('main'), 'recurring-account')).toContainText('BPI Payroll')
+    expect(new URL(page.url()).searchParams.get('account')).toBe('11')
     expect(await due.innerText(), 'the due list above').toBe(before)
   }
   await toSecond(24)
@@ -603,6 +606,29 @@ for (const at of PLACES)
     await openTagFilter(page)
     await expect(tagWindow(page)).toHaveCount(1)
     await showsTag(page, HOME_TAG.name)
+  })
+
+for (const at of PLACES)
+  test(`the window's file is slow or fails: ${at.name}, it comes before a press`, async ({ page }) => {
+    await start(page)
+    const file = await windowFile(page)
+    await page.goto(at.path)
+    await settled(page, at.title)
+    const button = tagFilters(page)
+    const came = page.waitForResponse(/TagFilterWindow-[^/]+\.js$/)
+    if (onPhone(page)) await button.focus()
+    else await button.hover()
+    await expect.poll(file.asked).toBe(1)
+    file.answer()
+    await (await came).finished()
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 300)))
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(button).toHaveAttribute('aria-expanded', 'false')
+    await expect(button).toHaveAccessibleName('Filters')
+    // And a press opens it, with nothing left to fetch.
+    await openTagFilter(page)
+    await expect(button).toHaveAttribute('aria-expanded', 'true')
+    expect(file.asked()).toBe(1)
   })
 
 test("the window's file is slow or fails: the focus comes back to the button from wherever it was", async ({ page }) => {
