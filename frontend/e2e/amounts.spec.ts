@@ -12,7 +12,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { BudgetEntry, PaginatedResponse } from '@tally-trace/shared'
 import { shot } from './support/shot'
-import { detailsWindow, expandDue, filterDue, entryRows } from './support/transactions'
+import { detailsWindow, expandDue, filterDue, entryRows, pressAtOnce } from './support/transactions'
 import { switchTheme } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -193,7 +193,7 @@ test.describe('amount colours (STU-680)', () => {
     const id = await row.getAttribute('data-transaction-id')
     await addRoutes(page, [errorRoute('PUT', `/transactions/${id}`, 500, 'Could not save this change.')])
     await row.click()
-    await page.getByRole('button', { name: 'Mark as not posted' }).click()
+    await pressAtOnce(page.getByRole('button', { name: 'Mark as not posted' }))
     const alert = page.getByTestId('transaction-action-error')
     await expect(alert).toBeVisible()
     expect(await colourOf(alert), 'the failed-save alert').toBe(LIGHT.danger)

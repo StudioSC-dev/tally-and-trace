@@ -65,4 +65,4 @@ interface Buffer extends Uint8Array {
   toString(encoding?: 'utf8' | 'base64' | 'latin1'): string
   equals(other: Uint8Array): boolean
 }
-declare const Buffer: { from(text: string, encoding?: 'utf8' | 'base64'): Buffer }
+declare const Buffer: { from(text: string, encoding?: 'utf8' | 'base64' | 'latin1'): Buffer }

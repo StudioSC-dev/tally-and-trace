@@ -16,7 +16,7 @@ import { DUE_CHANGED, entryOf, heldInto, heldOf, payServer, TODAY } from './supp
 import type { Debt, PayServer } from './support/payments'
 import { recordWords, REFUSED, saveToast, stopClock, words } from './support/saves'
 import type { Try } from './support/saves'
-import { actionInside, detailsWindow, DUE_URL, dueCount, entryRow, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './support/transactions'
+import { actionInside, detailsWindow, DUE_URL, dueCount, entryRow, expandDue, filterDue, onPhone, openDetails, pressAtOnce, pressRowAction } from './support/transactions'
 import { discard } from './support/unsaved'
 
 test.use({ locale: 'en-US' })
@@ -862,7 +862,7 @@ test('changed since: a held payment that takes one press', async ({ page }) => {
   await editFailed(page)
   await expectOwed(page, ['Mar 13 ₱4,200.00'], '₱4,200.00')
   await expect(page.getByTestId('transaction-action-error')).toHaveText(DUE_CHANGED)
-  await actions(page).getByRole('button', { name: 'Mark as posted' }).click()
+  await pressAtOnce(actions(page).getByRole('button', { name: 'Mark as posted' }))
   await expect(saveToast(page)).toContainText('Saved')
   expect(bodies(server).map((b) => b.due_marker)).toEqual(['card-1', 'card-2'])
   expect(server.recorded).toHaveLength(1)

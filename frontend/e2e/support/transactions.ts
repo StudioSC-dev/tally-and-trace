@@ -113,3 +113,13 @@ export async function expectDueLogo(row: Locator, logo: Locator): Promise<void> 
 
 /** An entry's details, on whichever page it was opened (STU-996). Its title is the entry's name. */
 export const detailsWindow = (page: Page): Locator => page.getByTestId('transaction-details-overlay')
+
+/**
+ * Presses a button of the details that is sent at once. It takes no press by mouse or finger until a double press's time
+ * after the window opened (secondPress.ts), so this waits that long first.
+ */
+export async function pressAtOnce(button: Locator): Promise<void> {
+  await button.waitFor()
+  await button.page().evaluate(() => new Promise((done) => setTimeout(done, 510)))
+  await button.click()
+}

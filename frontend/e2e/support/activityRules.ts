@@ -62,12 +62,11 @@ async function openChange(page: Page): Promise<void> {
   await openMore(await openEdit(page, row.id))
 }
 
-/** An entry with all there is to say and to do, one to look at, and one that isn't posted. */
+/** An entry with all there is to say and to do, and one that isn't posted. */
 const ALL = detailsCase(9601).row as FullTransaction
-const LOOK = detailsCase(9621).row
 const UNPOSTED = detailsCase(9604).row as FullTransaction
 async function openEntries(page: Page): Promise<void> {
-  await mockEntries(page, [LOOK, ALL, UNPOSTED])
+  await mockEntries(page, [ALL, UNPOSTED])
   await addRoutes(page, [apiRoute<Transaction>('PUT', `/transactions/${ALL.id}`, { ...ALL, is_posted: false })])
   await openActivity(page)
   await page.waitForLoadState('networkidle')
@@ -105,17 +104,8 @@ export const ACTIVITY_RULES: readonly RuleCase[] = [
         await openTransactionFilters(page)
         return page.getByTestId('tag-filter')
       }, { press: async (page) => void (await page.getByTestId('tag-filter').selectOption('41')) }),
-      // One the reader can only look at: a second press meets the window that opened, and with others what is there.
-      {
-        name: 'open a row',
-        method: 'GET',
-        path: ANY,
-        sends: 0,
-        open: async (page) => {
-          await openEntries(page)
-          return rowById(page, LOOK.id).getByTestId('row-open')
-        },
-      },
+      // On a phone the second press meets the window's "Mark as not posted".
+      act('open a row', ANY, async (page) => rowById(page, FACTS[0].row.id).getByTestId('row-open'), { sends: 0 }),
       {
         name: 'Mark as not posted',
         method: 'PUT',

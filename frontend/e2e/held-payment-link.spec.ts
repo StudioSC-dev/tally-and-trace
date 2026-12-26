@@ -6,9 +6,11 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { AutopayDueRow, FullTransaction, Payable, RecordPermissions } from '@tally-trace/shared'
-import { HOUSEHOLD_TODAY, household, housingLoan, loanScheduleRoute, mockHousehold, withLoan } from './support/fixtures/household'
+import { HOUSEHOLD_NOW, HOUSEHOLD_TODAY, household, housingLoan, loanScheduleRoute, mockHousehold, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
+import { pressAt } from './support/press'
+import { stopClock } from './support/saves'
 import { shot } from './support/shot'
 import { detailsWindow } from './support/transactions'
 
@@ -142,3 +144,51 @@ for (const { when, day, view } of [
       expect(asked[0], way).toBe(`/transactions?edit=${txn.id}${view}`)
     }
   })
+
+// STU-996: someone who may post it but not change it is asked nothing by "Mark as posted", so the second press of a
+// double one on Home must not reach it. Activity's file is held, so both are on Home, and the button is then pressed as it comes.
+for (const way of ['mouse', 'finger'] as const)
+  for (const from of ['its line', "its row's button"] as const)
+    test(`a double press by ${way} on ${from} opens a held payment and posts nothing`, async ({ page }) => {
+      const txn = planned(98821, HOUSEHOLD_TODAY, { ...READ_ONLY, can_post: true })
+      const base = withLoan(household)
+      const row: Payable = { name: 'Car Insurance', source: 'transaction', source_id: txn.id, due_date: HOUSEHOLD_TODAY, original_date: HOUSEHOLD_TODAY, overdue: false, amount: 36803.29, currency: 'PHP', account_id: PAYROLL_ID, account_name: 'BPI Payroll', overflow_account_id: null, overflow_account_name: null }
+      await page.clock.install({ time: HOUSEHOLD_NOW })
+      await mockHousehold(page, { ...base, snapshot: { ...base.snapshot, payables: [row], upcoming_this_month: [], autopay_due: [heldRow(txn)] } })
+      await addRoutes(page, [apiRoute<FullTransaction>('GET', `/transactions/${txn.id}`, txn), loanScheduleRoute()])
+      const sent: string[] = []
+      await page.route('**/api/v1/**', (route) => {
+        const request = route.request()
+        if (request.method() === 'GET') return route.fallback()
+        sent.push(`${request.method()} ${new URL(request.url()).pathname.replace('/api/v1', '')}`)
+        return route.fulfill({ json: { ...txn, is_posted: true } })
+      })
+      await page.goto('/')
+      const press = from === 'its line' ? page.getByTestId('autopay-notice').getByRole('link', { name: 'Open Car Insurance' }) : page.getByTestId('due-row').filter({ hasText: 'Car Insurance' }).locator('[data-due-main]')
+      await press.scrollIntoViewIfNeeded()
+      await page.waitForLoadState('networkidle')
+      const at = await press.evaluate((el) => { const box = el.getClientRects()[0]; return { x: box.left + box.width / 2, y: box.top + box.height / 2 } })
+      let come: () => void = () => undefined
+      const held = new Promise<void>((go) => (come = go))
+      await page.route('**/assets/Transactions-*.js', async (route) => {
+        await held
+        await route.continue()
+      })
+      const asked = page.waitForRequest(/\/assets\/Transactions-.*\.js$/)
+      await stopClock(page)
+      await pressAt(page, way, at)
+      await pressAt(page, way, at)
+      await asked
+      come()
+      const button = detailsWindow(page).getByRole('button', { name: 'Mark as posted' })
+      // The change of page needs time to go on. It opens within the last tenth of a second.
+      await expect.poll(async () => { await page.clock.runFor(100); return button.count() }, { timeout: 15_000 }).toBe(1)
+      // Had the second come only now, on the button itself.
+      const over = await button.evaluate((el) => { const box = el.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 } })
+      await page.clock.runFor(300)
+      await pressAt(page, way, over)
+      await page.clock.runFor(200)
+      expect(sent).toEqual([])
+      await pressAt(page, way, over)
+      await expect.poll(() => sent.length, 'one after that counts').toBe(1)
+    })

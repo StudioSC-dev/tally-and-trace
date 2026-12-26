@@ -9,7 +9,7 @@ import { accountAmount } from './transactions/accountAmount'
 import { entryFacts } from './transactions/entryFacts'
 import type { RowSources } from './transactions/entryFacts'
 import {
-  DAY_ROW_CLASS, EntryTitle, GIVES, OPENER_CLASS, ScheduleLine, Second, TABLE_CELL_CLASS as CELL, TABLE_HEAD_CLASS as HEAD, TABLE_OPENER_CLASS, TABLE_ROW_CLASS, TILE_COLUMNS_CLASS, Under,
+  DAY_ROW_CLASS, EntryTitle, GIVES, OPENER_CLASS, Reconciled, ScheduleLine, Second, TABLE_CELL_CLASS as CELL, TABLE_HEAD_CLASS as HEAD, TABLE_OPENER_CLASS, TABLE_ROW_CLASS, TILE_COLUMNS_CLASS, Under,
 } from './transactions/EntryParts'
 
 interface Reading {
@@ -101,6 +101,7 @@ function TableRow({ row, pending, onOpen, openDisabled, ...reading }: RowProps) 
 function PhoneRow({ row, pending, onOpen, openDisabled, ...reading }: RowProps) {
   const { money, other, direction, ...facts } = accountFacts(row, reading)
   const notesId = useId()
+  const checked = facts.posted !== null || facts.reconciled
   const locked = openDisabled || pending !== undefined
   return (
     <li className={`${DAY_ROW_CLASS} ${TILE_COLUMNS_CLASS} ${locked ? 'row-opener relative' : OPENER_CLASS}`} {...dataOf(row, pending, direction)}>
@@ -117,9 +118,25 @@ function PhoneRow({ row, pending, onOpen, openDisabled, ...reading }: RowProps) 
           </span>
         </Second>
       </EntryTitle>
-      <Amount money={money} notes={hasNotes(money) ? notesId : undefined} />
-      {/* Too long to stand beside the name, so they have the row's width under both. */}
-      {hasNotes(money) && <div id={notesId} className="col-span-2 col-start-2 text-right text-sm text-muted"><Notes money={money} /></div>}
+      <div className="text-right">
+        <Amount money={money} notes={hasNotes(money) ? notesId : undefined} />
+        {facts.original && <Under name="original">{facts.original}</Under>}
+        {facts.projected && <Under name="projected">{facts.projected}</Under>}
+      </div>
+      {/* Too long to stand beside the name, or not to be cut on its second line, so they have the row's width under both.
+          When it was posted and that it is reconciled are said here because the form that a press opens may not say them. */}
+      {(checked || hasNotes(money)) && (
+        <div className="col-span-2 col-start-2 flex flex-wrap justify-between gap-x-3 text-sm text-muted">
+          {checked && (
+            <p data-testid="row-checked">
+              {facts.posted && <span data-fact="posted">{facts.posted}</span>}
+              {facts.posted && facts.reconciled && ' · '}
+              {facts.reconciled && <Reconciled />}
+            </p>
+          )}
+          {hasNotes(money) && <div id={notesId} className="ml-auto text-right"><Notes money={money} /></div>}
+        </div>
+      )}
     </li>
   )
 }

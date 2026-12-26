@@ -150,3 +150,7 @@ export const readDetails = (panel: Locator): Promise<Omit<DetailsCase, 'kind' | 
       readOnly: text(root, '[data-testid="read-only-note"]'),
     }
   })
+
+/** Which part of an open window scrolls: all of it on a short screen, or what is between its title and its buttons. */
+export const scrolls = (page: Page): Promise<string> =>
+  detailsWindow(page).locator('[data-window-scrolls]').evaluateAll((all) => all.map((one) => (one.querySelector('[data-testid="details-footer"]') ? 'all of it' : 'the part between')).join())

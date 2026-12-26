@@ -10,9 +10,9 @@ const PRESSED = 'button, a, input, label'
  * For `Dialog`'s `moves`, given what holds the panel. From the press to its click the panel keeps its place and size, a
  * toast that comes up can't get between, and what is pressed keeps its place in the part that scrolls
  * (`data-window-scrolls`). It takes its new place after. Only the first finger down clicks, so the others neither hold
- * it nor let it go. Returns what ends it.
+ * it nor let it go. `after` is called once it is let go of. Returns what ends it.
  */
-export function holdForPress(middle: HTMLElement): () => void {
+export function holdForPress(middle: HTMLElement, after: () => void): () => void {
   let letGo = (): void => undefined
 
   const hold = ({ isPrimary, button, target }: PointerEvent) => {
@@ -49,6 +49,7 @@ export function holdForPress(middle: HTMLElement): () => void {
       Object.assign(panel.style, { height: '', maxHeight: '' })
       for (const { style } of [frame, panel]) style.transition = ''
       if (toasts) toasts.style.pointerEvents = ''
+      after()
     }
     window.addEventListener('click', () => letGo(), { capture: true, signal })
     window.addEventListener('pointerup', (event) => {
