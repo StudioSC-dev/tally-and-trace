@@ -807,7 +807,7 @@ async function scenarioF(browser) {
     await rowFor(page, 'Edit me').waitFor()
     await h.waitQuiet(page)
     await rowFor(page, 'Edit me').click()
-    const actions = formModal(page, 'Transaction actions')
+    const actions = page.getByTestId('transaction-details-overlay')
     await actions.waitFor()
     await h.waitQuiet(page)
     await actions.getByRole('button', { name: 'Edit transaction', exact: true }).click()

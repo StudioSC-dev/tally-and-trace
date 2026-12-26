@@ -794,7 +794,7 @@ async function upcomingTabPlacement(browser) {
 
   const target = await showRow(page, page.locator('[data-testid="due-row"][data-kind="upcoming"]').filter({ hasText: 'M Row 1' }))
   await target.locator('[data-testid="upcoming-transaction"]').click()
-  const modal = page.locator('div.fixed').filter({ has: page.getByRole('heading', { name: 'Transaction actions', exact: true }) })
+  const modal = page.getByTestId('transaction-details-overlay')
   const modalShown = await modal.waitFor({ timeout: 10000 }).then(() => true, () => false)
   check('(m) tapping a row opens the action modal', modalShown, true)
   if (modalShown) {

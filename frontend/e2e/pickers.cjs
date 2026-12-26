@@ -417,7 +417,7 @@ async function scenario6(browser) {
     await h.check('6.creates', 'S', async () => creates.length === 3 || `${creates.length} POST(s)`)
     // An edit that moves the row to another account.
     await page.locator('[data-transaction-id]').filter({ hasText: 'Picker refused' }).first().click()
-    const actions = formModal(page, 'Transaction actions')
+    const actions = page.getByTestId('transaction-details-overlay')
     await actions.waitFor()
     await h.waitQuiet(page)
     await actions.getByRole('button', { name: 'Edit transaction', exact: true }).click()
