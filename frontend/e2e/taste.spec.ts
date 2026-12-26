@@ -426,8 +426,8 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
     })
   })
 
-/** How many panels each page shows on its background, at the least, so a check that finds too few fails. Recurring has two: what is due, and every entry. */
-const PANELS: Record<string, number> = { home: 6, accounts: 5, 'one account': 9, transactions: 1, allocations: 2, budgets: 5, forecast: 3, settings: 5, household: 3 }
+/** How many panels each page shows on its background, at the least, so a check that finds too few fails. An account's page has three: its balance, its terms and its list (STU-996). Recurring has two: what is due, and every entry. */
+const PANELS: Record<string, number> = { home: 6, accounts: 5, 'one account': 3, transactions: 1, allocations: 2, budgets: 5, forecast: 3, settings: 5, household: 3 }
 
 for (const p of [...PAGES, { name: 'household', url: '/household', title: 'Accounts' }]) {
   test(`shadows only where named: ${p.name}`, async ({ page }) => {
