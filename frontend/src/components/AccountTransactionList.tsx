@@ -1,172 +1,159 @@
-import {
-  accountLeg,
-  formatEntryDate,
-  postingDay,
-  transactionCategoryName,
-  transactionDate,
-  transactionStatus,
-} from '@tally-trace/shared'
-import type { OutboxKind, TransactionStatus } from '@tally-trace/shared'
 import { useId } from 'react'
+import { accountLeg } from '@tally-trace/shared'
+import type { OutboxKind } from '@tally-trace/shared'
+import { useTopBar } from '../hooks/useTopBar'
 import type { CurrencyCode, Transaction } from '../store/api'
-import { formatCurrency } from '../utils/currency'
+import { CategoryTile } from './CategoryTile'
+import { ListSheet } from './ListSheet'
 import { accountAmount } from './transactions/accountAmount'
-import { entryName } from './transactions/entryFacts'
-import { TagChips } from './TagChips'
-import { Spinner } from './Loading'
+import { entryFacts } from './transactions/entryFacts'
+import type { RowSources } from './transactions/entryFacts'
+import {
+  DAY_ROW_CLASS, EntryTitle, GIVES, OPENER_CLASS, ScheduleLine, Second, TABLE_CELL_CLASS as CELL, TABLE_HEAD_CLASS as HEAD, TABLE_OPENER_CLASS, TABLE_ROW_CLASS, TILE_COLUMNS_CLASS, Under,
+} from './transactions/EntryParts'
 
-// Copied from the Transactions page; a follow-up extracts the row and removes the copy.
-const STATUS_LABELS: Record<TransactionStatus, string> = { posted: 'Posted', pending: 'Pending', planned: 'Planned' }
-const STATUS_BADGE_CLASSES: Record<TransactionStatus, string> = {
-  posted: 'text-ink',
-  pending: 'bg-sunken text-warn',
-  planned: 'bg-sunken text-body',
-}
-
-const TYPE_LABELS: Record<Transaction['transaction_type'], string> = {
-  credit: 'Income',
-  debit: 'Expense',
-  transfer: 'Transfer',
-}
-
-interface RowProps {
-  row: Transaction
+interface Reading {
   accountId: number
   accountCurrency: CurrencyCode
-  accountNames: ReadonlyMap<number, string>
-  categoryNames: ReadonlyMap<number, string>
-  today: string
-  /**
-   * Opens the row (STU-894): its description becomes a button named after it, whose hit area stretches over the row
-   * (`.row-open`), so a click anywhere on it, Enter or Space opens it.
-   */
-  onOpen?: (row: Transaction) => void
-  /** A save of the row's own that is pending (it reads "Saving…" or "Deleting…" and cannot be opened). */
-  pending?: OutboxKind
-  /** The row cannot be opened for now (its list is being fetched again). */
-  openDisabled?: boolean
+  sources: RowSources
+}
+interface RowProps extends Reading {
+  row: Transaction
+  /** A save of the row's own that is under way. It says so, and the row can't be opened. */
+  pending: OutboxKind | undefined
+  onOpen: (row: Transaction) => void
+  /** No row can be opened for now (the list is being read again). */
+  openDisabled: boolean
 }
 
-/** One transaction as it touches one account. */
-export function AccountTransactionRow({ row, accountId, accountCurrency, accountNames, categoryNames, today, onOpen, pending, openDisabled = false }: RowProps) {
+/** What a row says of the account it is listed for: its amount there with the notes under it, and a transfer's other account. */
+function accountFacts(row: Transaction, { accountId, accountCurrency, sources }: Reading) {
+  const facts = entryFacts(row, sources)
   const leg = accountLeg(row, accountId, accountCurrency)
-  const status = transactionStatus(row, today)
-  const date = transactionDate(row)
-  const description = entryName(row)
-  const isTransfer = row.transaction_type === 'transfer'
-  const counterpart =
-    leg.counterpartName ?? (leg.counterpartId !== null ? accountNames.get(leg.counterpartId) : undefined) ?? 'Other account'
-  const category = transactionCategoryName(row, categoryNames)
-  const postingDate = row.view !== 'limited' ? row.posting_date : undefined
-  const postedDay = postingDate ? postingDay(postingDate) : null
+  const money = accountAmount(row, leg)
+  const other = leg.counterpartName ?? sources.accountOf(leg.counterpartId)?.name ?? 'Other account'
+  return {
+    ...facts,
+    direction: leg.direction ?? 'none',
+    money,
+    other: row.transaction_type === 'transfer' && leg.direction !== null ? `${leg.direction === 'out' ? 'To' : 'From'} ${other}` : null,
+    // The account that pays the fee has it in its amount, and the note there says so.
+    fee: money.fee === null ? facts.fee : null,
+  }
+}
 
-  const { amountText, effectNote, amountClassName, fee } = accountAmount(row, leg)
-  const effectNoteId = useId()
-  const locked = pending !== undefined || openDisabled
+const dataOf = (row: Transaction, pending: OutboxKind | undefined, direction: string) => ({
+  'data-testid': 'account-transaction', 'data-transaction-id': row.id, 'data-pending': pending, 'data-view': row.view, 'data-direction': direction,
+})
 
+type Money = ReturnType<typeof accountAmount>
+
+/** The account's amount, never cut or wrapped. */
+const Amount = ({ money: { amountText, amountClassName }, notes }: { money: Money; notes: string | undefined }) => (
+  <span className={`tnum text-right text-base font-semibold whitespace-nowrap ${amountClassName}`} data-testid="account-transaction-amount" aria-describedby={notes}>
+    {amountText}
+  </span>
+)
+
+const hasNotes = ({ effectNote, fee }: Money): boolean => effectNote !== null || fee !== null
+/** What the amount leaves unsaid: what it is an estimate of, and the fee in it. */
+const Notes = ({ money: { effectNote, fee } }: { money: Money }) => (
+  <>
+    {effectNote && <span className="block" data-testid="account-transaction-effect-note">{effectNote}</span>}
+    {fee && <Under name="fee">{fee}</Under>}
+  </>
+)
+
+function TableRow({ row, pending, onOpen, openDisabled, ...reading }: RowProps) {
+  const { money, other, direction, ...facts } = accountFacts(row, reading)
+  const notesId = useId()
+  const locked = openDisabled || pending !== undefined
   return (
-    <li
-      className={`card p-4 sm:p-5 ${row.is_posted ? '' : 'bg-sunken border border-line'} ${onOpen ? `row-opener relative ${locked ? '' : 'cursor-pointer hover:bg-sunken'}` : ''} ${pending === 'delete' ? 'opacity-50' : ''}`}
-      data-testid="account-transaction"
-      data-transaction-id={row.id}
-      data-pending={pending}
-      data-view={row.view}
-      data-direction={leg.direction ?? 'none'}
-    >
-      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted">
-            <span>{formatEntryDate(date)}</span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {onOpen ? (
-              <button
-                type="button"
-                className={`row-open focus-ring text-left text-base font-semibold text-ink ${locked ? 'cursor-default' : ''}`}
-                data-testid="account-transaction-open"
-                aria-disabled={locked ? 'true' : undefined}
-                onClick={() => {
-                  if (!locked) onOpen(row)
-                }}
-              >
-                {description}
-              </button>
-            ) : (
-              <p className="text-base font-semibold text-ink">{description}</p>
-            )}
-            {pending !== undefined && (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-muted" data-testid="row-saving">
-                <Spinner size="xs" />
-                {pending === 'delete' ? 'Deleting…' : 'Saving…'}
-              </span>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2 text-xs text-body">
-            {isTransfer && leg.direction !== null && (
-              <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1" data-testid="account-transaction-counterpart">
-                {leg.direction === 'out' ? 'To' : 'From'} {counterpart}
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1">
-              {isTransfer ? category || 'Transfer' : category || 'Uncategorized'}
-            </span>
-            {row.created_by && (
-              <span className="inline-flex items-center gap-1 rounded bg-sunken px-2 py-1" data-testid="created-by">
-                by {row.created_by}
-              </span>
-            )}
-            <TagChips tags={row.tags} />
-          </div>
+    <tr className={`${TABLE_ROW_CLASS} ${locked ? 'row-opener' : TABLE_OPENER_CLASS}`} {...dataOf(row, pending, direction)}>
+      <td className={`${CELL} text-sm whitespace-nowrap text-muted`} data-col="date">
+        {facts.date}
+        {facts.posted && <Under name="posted">{facts.posted}</Under>}
+      </td>
+      <td className={`${CELL} max-w-0`} data-col="what">
+        <div className="flex items-center gap-3">
+          <CategoryTile type={row.transaction_type} color={facts.color} />
+          <EntryTitle transaction={row} facts={facts} save={pending} onOpen={onOpen} locked={openDisabled}>
+            {other && <p className="text-sm wrap-anywhere text-body" data-testid="account-transaction-counterpart">{other}</p>}
+            <ScheduleLine facts={facts} />
+            {facts.by && <p className="truncate text-sm text-muted" data-testid="created-by">{facts.by}</p>}
+          </EntryTitle>
         </div>
-        <div className="space-y-2 md:text-right">
-          <p
-            className={`text-lg font-bold ${amountClassName}`}
-            data-testid="account-transaction-amount"
-            aria-describedby={effectNote ? effectNoteId : undefined}
-          >
-            {amountText}
-          </p>
-          {effectNote && (
-            <p id={effectNoteId} className="text-xs text-muted" data-testid="account-transaction-effect-note">
-              {effectNote}
-            </p>
-          )}
-          {fee && <p className="text-xs text-muted">{fee}</p>}
-          {row.view !== 'limited' && row.original_amount != null && row.original_currency && (
-            <p className="text-xs text-muted">
-              Original {formatCurrency(row.original_amount, row.original_currency)}
-            </p>
-          )}
-          {postedDay && <p className="text-xs text-muted">Posted {formatEntryDate(postedDay)}</p>}
-          <div className="flex flex-wrap gap-2 md:justify-end">
-            <span className="inline-flex rounded px-2 py-1 text-xs font-semibold text-ink">
-              {TYPE_LABELS[row.transaction_type]}
-            </span>
-            <span className={`inline-flex rounded px-2 py-1 text-xs font-semibold ${STATUS_BADGE_CLASSES[status]}`}>
-              {STATUS_LABELS[status]}
-            </span>
-            {row.view !== 'limited' && row.is_reconciled && (
-              <span className="inline-flex rounded px-2 py-1 text-xs font-semibold text-ok">Reconciled</span>
-            )}
-          </div>
-        </div>
-      </div>
+      </td>
+      <td className={`${CELL} max-w-0 text-sm wrap-anywhere text-muted`} data-col="category">
+        {facts.category}
+        {facts.fee && <Under name="fee">{facts.fee}</Under>}
+      </td>
+      <td className={`${CELL} text-right whitespace-nowrap`} data-col="amount">
+        <Amount money={money} notes={hasNotes(money) ? notesId : undefined} />
+        {hasNotes(money) && <div id={notesId} className="ml-auto w-36 text-sm text-balance whitespace-normal text-muted lg:w-64"><Notes money={money} /></div>}
+        {facts.original && <Under name="original">{facts.original}</Under>}
+        {facts.projected && <Under name="projected">{facts.projected}</Under>}
+      </td>
+    </tr>
+  )
+}
+
+function PhoneRow({ row, pending, onOpen, openDisabled, ...reading }: RowProps) {
+  const { money, other, direction, ...facts } = accountFacts(row, reading)
+  const notesId = useId()
+  const locked = openDisabled || pending !== undefined
+  return (
+    <li className={`${DAY_ROW_CLASS} ${TILE_COLUMNS_CLASS} ${locked ? 'row-opener relative' : OPENER_CLASS}`} {...dataOf(row, pending, direction)}>
+      <CategoryTile type={row.transaction_type} color={facts.color} />
+      <EntryTitle transaction={row} facts={facts} save={pending} onOpen={onOpen} locked={openDisabled}>
+        <Second>
+          <span className="shrink-0">{facts.date}</span>
+          <span className={GIVES}>
+            {other && <> · <span data-testid="account-transaction-counterpart">{other}</span></>}
+            {facts.by && <> · <span data-testid="created-by">{facts.by}</span></>}
+            {' · '}
+            <span data-fact="category">{facts.category}</span>
+            {facts.fee && <> · <span data-fact="fee">{facts.fee}</span></>}
+          </span>
+        </Second>
+      </EntryTitle>
+      <Amount money={money} notes={hasNotes(money) ? notesId : undefined} />
+      {/* Too long to stand beside the name, so they have the row's width under both. */}
+      {hasNotes(money) && <div id={notesId} className="col-span-2 col-start-2 text-right text-sm text-muted"><Notes money={money} /></div>}
     </li>
   )
 }
 
 interface ListProps extends Omit<RowProps, 'row' | 'pending'> {
   items: Transaction[]
-  /** The rows with a save of their own pending, by id. */
-  pendingTargets?: ReadonlyMap<number, OutboxKind>
+  /** The rows with a save of their own under way, by id. */
+  pendingTargets: ReadonlyMap<number, OutboxKind>
 }
 
+/**
+ * What touched one account, as that account's side of it (docs/design-system.md, "A list of entries"): a table from
+ * 768 px, and rows with their date on the second line on a phone. No day has a heading or a total here.
+ */
 export function AccountTransactionList({ items, pendingTargets, ...rest }: ListProps) {
+  const Row = useTopBar() ? TableRow : PhoneRow
+  const rows = items.map((row) => <Row key={row.id} row={row} pending={pendingTargets.get(row.id)} {...rest} />)
   return (
-    <ul className="grid grid-cols-1 gap-3" data-testid="account-transaction-list">
-      {items.map((row) => (
-        <AccountTransactionRow key={row.id} row={row} pending={pendingTargets?.get(row.id)} {...rest} />
-      ))}
-    </ul>
+    <ListSheet>
+      {Row === PhoneRow ? (
+        <ul data-without-days data-testid="account-transaction-list">{rows}</ul>
+      ) : (
+        <table className="w-full" aria-label="Transactions" data-testid="account-transaction-list">
+          <thead className="border-b border-line">
+            <tr>
+              <th scope="col" className={HEAD}>Date</th>
+              <th scope="col" className={`${HEAD} w-3/5`}>What</th>
+              <th scope="col" className={`${HEAD} w-1/4`}>Category</th>
+              <th scope="col" className={`${HEAD} text-right`}>Amount</th>
+            </tr>
+          </thead>
+          <tbody>{rows}</tbody>
+        </table>
+      )}
+    </ListSheet>
   )
 }

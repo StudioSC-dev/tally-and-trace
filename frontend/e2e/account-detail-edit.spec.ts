@@ -502,7 +502,7 @@ test('post and delete from actions update list and balance', async ({ page }) =>
   await expect(balance(page)).toHaveText('₱84,250.40')
   await expect(rowOf(page, 'Expressway toll')).toContainText('Pending')
 
-  // Post: the row turns Posted and the balance takes its 320.00.
+  // Post: the row is no longer Pending (a posted one says nothing, STU-996) and the balance takes its 320.00.
   await opener(page, 'Expressway toll').click()
   await expect(actionModal(page)).toHaveCount(1)
   // The caller may post but not edit: the status alone is sent, with no posting form.
@@ -510,7 +510,7 @@ test('post and delete from actions update list and balance', async ({ page }) =>
   await expect(actionModal(page)).toHaveCount(0)
   await expect.poll(() => ledger.puts.map((p) => p.path)).toEqual([`/transactions/${toll.id}`])
   expect(ledger.puts[0].body.is_posted).toBe(true)
-  await expect(rowOf(page, 'Expressway toll')).toContainText('Posted')
+  await expect(rowOf(page, 'Expressway toll')).not.toContainText('Pending')
   await expect(balance(page)).toHaveText('₱83,930.40')
 
   // Delete: the row leaves the list and its 80.00 comes back.

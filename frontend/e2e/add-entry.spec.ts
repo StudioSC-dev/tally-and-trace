@@ -715,7 +715,7 @@ test.describe('one form answers Edit', () => {
   test('in place of a change open on an account, and the page stays', async ({ page }) => {
     await withDraft(page)
     await page.goto(`/accounts/${row.account_id}`)
-    await page.getByTestId('account-transactions').locator(`[data-transaction-id="${row.id}"]`).getByTestId('account-transaction-open').click({ timeout: 15_000 })
+    await page.getByTestId('account-transactions').locator(`[data-transaction-id="${row.id}"]`).getByTestId('row-open').click({ timeout: 15_000 })
     await expect(editForm(page)).toHaveCount(1)
     await editToast(page).click()
     await expect(anyForm(page)).toHaveCount(1)

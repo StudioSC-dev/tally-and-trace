@@ -30,6 +30,7 @@ import {
 import type { CurrencyCode, Transaction } from '../store/api'
 import { lastChoices } from '../store/places'
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
+import { viewerDisplayName } from '../utils/createdBy'
 import { dayText } from '../utils/calendarDay'
 import { Button } from '../components/Button'
 
@@ -82,31 +83,25 @@ export function AccountDetailPage() {
   const accountList = accountListView.data
   const categoriesView = useKept(viewKey('categories', {}), useGetCategoriesQuery({}, revalidate))
   const categories = categoriesView.data
-  const accountListPhase = accountListView.phase
-  const categoriesPhase = categoriesView.phase
-  // Rows wait for both name lookups, so a transfer never reads "Other account" and a
-  // category never reads "Uncategorized" before the real name lands.
-  const namesPending = accountListPhase === 'pending' || categoriesPhase === 'pending'
-  const namesError = accountListPhase === 'error' || categoriesPhase === 'error'
+  const budgetEntriesArgs = { is_active: true, limit: 200 }
+  const budgetEntriesView = useKept(viewKey('budget-entries', budgetEntriesArgs), useGetBudgetEntriesQuery(budgetEntriesArgs, { skip }))
+  const budgetEntriesData = budgetEntriesView.data
+  // Rows wait for what they are read with, so a transfer never reads "Other account", a category never reads
+  // "Uncategorized" before the real name lands, and no line comes into a row later.
+  const namesPending = [accountListView, categoriesView, budgetEntriesView].some((view) => view.phase === 'pending')
+  const namesError = accountListView.phase === 'error' || categoriesView.phase === 'error'
   const transactionsArgs = { account_ids: id === null ? [] : [id], end_date: end, limit: PAGE_SIZE, offset }
   const transactionsQuery = useGetTransactionsQuery(transactionsArgs, revalidate)
   const { error: transactionsError, isFetching: transactionsFetching, refetch: refetchTransactions } = transactionsQuery
   const transactionsView = useKept(`${prefix}${viewKey('transactions', transactionsArgs)}`, transactionsQuery, { dropPrefix: prefix })
   const transactions = accountView.refused ? undefined : transactionsView.data
 
-  const accountNames = useMemo(
-    () => new Map((accountList?.items ?? []).map((item) => [item.id, item.name] as const)),
-    [accountList],
-  )
-
   // The transaction dialogs (STU-894) read what the Transactions page reads for them, from the same cache entries
   // the dialogs themselves ask for, so opening a row sends no extra request: the account picker's list, the active
   // categories and the caller's own recurring entries.
   const pickerAccountsQuery = useGetAccountsQuery({ is_active: true, limit: 100, forSelector: true }, { skip })
   const pickerAccounts = useMemo(() => pickerAccountsQuery.data?.items ?? [], [pickerAccountsQuery.data])
-  const { data: activeCategoriesData } = useGetCategoriesQuery({ is_active: true }, { skip })
-  const activeCategories = useMemo(() => activeCategoriesData ?? [], [activeCategoriesData])
-  const { data: budgetEntriesData } = useGetBudgetEntriesQuery({ is_active: true, limit: 200 }, { skip })
+  useGetCategoriesQuery({ is_active: true }, { skip })
   const budgetEntries = useMemo(() => (budgetEntriesData?.items ?? []).filter(isOwnerFull), [budgetEntriesData])
   const fallbackCurrency = (user?.default_currency as CurrencyCode) || 'PHP'
   const recentAccounts = useRecentPicks('account')
@@ -117,9 +112,21 @@ export function AccountDetailPage() {
   )
   const getTransactionMeta = useCallback(
     (transaction: Transaction) =>
-      transactionMeta(transaction, { accounts: pickerAccounts, categories: activeCategories, budgetEntries, fallbackCurrency }),
-    [pickerAccounts, activeCategories, budgetEntries, fallbackCurrency],
+      transactionMeta(transaction, { accounts: pickerAccounts, categories: categories ?? [], budgetEntries, fallbackCurrency }),
+    [pickerAccounts, categories, budgetEntries, fallbackCurrency],
   )
+  const listedAccounts = accountList?.items
+  const rowSources = useMemo(() => {
+    const byId = new Map(listedAccounts?.map((item) => [item.id, item] as const))
+    return {
+      accounts: listedAccounts ?? [],
+      categories: categories ?? [],
+      accountOf: (one: number | null | undefined) => (one == null ? undefined : byId.get(one)),
+      getMeta: getTransactionMeta,
+      viewerName: viewerDisplayName(user),
+      today,
+    }
+  }, [listedAccounts, categories, getTransactionMeta, user, today])
 
   // Focus after a dialog closes: back on the row it was opened from, or on the list heading once that row has left
   // this page (deleted, moved, or the list moved back a page). `watchedRow` is the row focus went back to, watched
@@ -128,7 +135,7 @@ export function AccountDetailPage() {
   const [watchedRow, setWatchedRow] = useState<number | null>(null)
   const rowButton = (rowId: number) =>
     document.querySelector<HTMLButtonElement>(
-      `[data-testid="account-transaction"][data-transaction-id="${rowId}"] [data-testid="account-transaction-open"]`,
+      `[data-testid="account-transaction"][data-transaction-id="${rowId}"] [data-testid="row-open"]`,
     )
   const onDialogsClosed = () => {
     const rowId = openedRow.current
@@ -197,11 +204,6 @@ export function AccountDetailPage() {
     // The row is listed, settled and still focused: done.
     if (!rowTargets.has(watchedRow) && !transactionsFetching && active === button) setWatchedRow(null)
   }, [watchedRow, listedRows, deletedRows, rowTargets, transactionsFetching])
-  const categoryNames = useMemo(
-    () => new Map((categories ?? []).map((category) => [category.id, category.name] as const)),
-    [categories],
-  )
-
   const total = transactions?.total
   useEffect(() => {
     if (total === undefined || total <= 0 || offset < total) return
@@ -275,7 +277,8 @@ export function AccountDetailPage() {
       <section className="space-y-3" data-testid="account-transactions">
         <div>
           <h2 ref={headingRef} tabIndex={-1} className="scroll-below-nav text-xl font-semibold text-ink focus:outline-hidden">Activity</h2>
-          <p className="text-sm text-muted">Up to {dayText(manilaDay, manilaDay)}, newest first</p>
+          {/* At the end of a line that is there anyway, so that it moves nothing. */}
+          <p className="text-sm text-muted">Up to {dayText(manilaDay, manilaDay)}, newest first<span role="status" data-testid="account-transactions-updating">{transactions !== undefined && transactionsFetching && ' · Updating...'}</span></p>
         </div>
 
         {!transactions && transactionsView.phase === 'error' ? (
@@ -312,19 +315,15 @@ export function AccountDetailPage() {
                 Account or category names could not be loaded, so some rows show a generic name.
               </p>
             )}
-            <div className={transactionsFetching ? 'opacity-60' : ''}>
-              <AccountTransactionList
-                items={transactions.items}
-                accountId={account.id}
-                accountCurrency={currency}
-                accountNames={accountNames}
-                categoryNames={categoryNames}
-                today={today}
-                onOpen={openRow}
-                pendingTargets={rowTargets}
-                openDisabled={transactionsFetching}
-              />
-            </div>
+            <AccountTransactionList
+              items={transactions.items}
+              accountId={account.id}
+              accountCurrency={currency}
+              sources={rowSources}
+              onOpen={openRow}
+              pendingTargets={rowTargets}
+              openDisabled={transactionsFetching}
+            />
             <Pager
               total={transactions.total}
               page={page}
