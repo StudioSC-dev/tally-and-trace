@@ -42,6 +42,7 @@ from app.core import locking
 from app.core.access import (
     MANAGE_ROLES, RecordAccess, access_map, account_role, record_access_for, record_account_ids,
 )
+from app.core.redaction import FULL, Redactor
 from app.core.record_dates import refuse_record_date
 from app.core.tags import copy_explicit_tags
 from app.core.time import manila_today, utc_now
@@ -1051,6 +1052,24 @@ def paid_elsewhere(db: Session, entry, actor: User, days: Iterable[date]
     access = RecordAccess(db, actor)
     return {day: next((txn for txn in paying if access.readable(txn)), None)
             for day, paying in payments_by_day(entry, rows, linked).items() if day in open_days}
+
+
+def own_links(db: Session, entries: Iterable, uid: int,
+              wanted: Collection[Tuple[int, date]]) -> Dict[int, Tuple[int, date]]:
+    """``{transaction id: (entry id, day)}``: the rows on the ``wanted`` days of the
+    ``entries`` that user ``uid`` made and that count whatever account they are paid from
+    (``paid_from_any_account``). On any account, posted or held; ``own_payment`` says which of
+    them pay their day. Only for what is told to that user."""
+    own = [e.id for e in entries if e.user_id == uid and paid_from_any_account(e)]
+    keyed = {txn_id: (entry_id, _naive(when).date()) for entry_id, when, txn_id, _ in
+             _linked_rows(db, own, any_account=True)}
+    return {txn_id: key for txn_id, key in keyed.items() if key in wanted}
+
+
+def own_payment(entry, txn: Transaction, redactor: Redactor) -> bool:
+    """Whether ``txn``, one of ``own_links``, pays its day for the person who made it: of the
+    kind that pays the entry, and one they see in full."""
+    return can_stand_for(entry, txn) and redactor.view(txn) == FULL
 
 
 def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,

@@ -127,30 +127,25 @@ def dates_to_pay(db: Session, entries, unrecorded: Dict[int, List[datetime]],
     counts by the projection's rule (``_linked_rows`` with ``occurrence_match``), whoever
     made it, so everyone who sees it in the list counts it once; or, for an expense that is
     no transfer, a row of their own on any account, pending or posted, of the kind that pays
-    the entry and in full view. The number names no row, unlike ``pending_transaction_ids``,
+    the entry and in full view (``posting.own_links`` and ``own_payment``). The number names no row, unlike ``pending_transaction_ids``,
     and a payment on an account the caller can't see never changes it."""
     entries = {e.id: e for e in entries}
     access = redactor.access
     missed = {(entry_id, occ.date()) for entry_id in entries
               for occ in unrecorded.get(entry_id, [])}
-    own = [e.id for e in entries.values()
-           if e.user_id == access.uid and posting_svc.paid_from_any_account(e)]
-
-    def on_missed_days(linked) -> Dict[int, tuple]:
-        keyed = {txn_id: (entry_id, fc._naive(when).date()) for entry_id, when, txn_id in linked}
-        return {txn_id: key for txn_id, key in keyed.items() if key in missed}
-
-    pending = on_missed_days(row[:3] for row in fc._linked_rows(
-        db, list(entries), occurrence_match=True) if not row[3])
-    mine = on_missed_days(row[:3] for row in fc._linked_rows(db, own, any_account=True))
+    counted = {txn_id: (entry_id, fc._naive(when).date())
+               for entry_id, when, txn_id, is_posted in fc._linked_rows(
+                   db, list(entries), occurrence_match=True) if not is_posted}
+    pending = {txn_id: key for txn_id, key in counted.items() if key in missed}
+    mine = posting_svc.own_links(db, entries.values(), access.uid, missed)
     txns = _transactions(db, {**pending, **mine})
     for txn in txns.values():
         access.load(record_account_ids(txn))
     stood_for = {key for txn_id, key in pending.items()
                  if txn_id in txns and access.readable(txns[txn_id])}
     stood_for |= {key for txn_id, key in mine.items()
-                  if txn_id in txns and posting_svc.can_stand_for(entries[key[0]], txns[txn_id])
-                  and redactor.view(txns[txn_id]) == FULL}
+                  if txn_id in txns
+                  and posting_svc.own_payment(entries[key[0]], txns[txn_id], redactor)}
     left = Counter(entry_id for entry_id, _ in missed - stood_for)
     return {entry_id: left[entry_id] for entry_id in entries}
 
