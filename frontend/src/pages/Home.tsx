@@ -30,6 +30,9 @@ import { readHome } from '../addresses/home'
 
 type HomePeriod = 'week' | 'month' | 'year'
 
+/** Two parts side by side from 1024px, and as far apart as any two on the page where they are one column. */
+const PAIR = 'grid gap-8 lg:grid-cols-2 lg:gap-6'
+
 export function Dashboard() {
   const { isAuthenticated, isLoading: authLoading } = useAuth()
   const navigate = useNavigate()
@@ -132,15 +135,17 @@ export function Dashboard() {
 
       <DueNext snapshot={snapshot} pending={snapshotPhase === 'pending'} failed={snapshotFailed} view={snapshotView} read={snapshotQuery} tag={selectedTag} manilaDay={manilaDay} />
 
-      <QuickBalances />
+      <div className={PAIR}>
+        <QuickBalances />
+        <Budgets view={allocationsView} />
+      </div>
 
       <NextDays tag={selectedTag} currency={currencyReady || snapshotFailed ? currency : null} />
 
-      <MonthEnd view={snapshotView} currency={currency} tagged={selectedTag !== undefined} />
-
-      <Budgets view={allocationsView} />
-
-      <CardChargesPanel view={snapshotView} />
+      <div className={PAIR}>
+        <MonthEnd view={snapshotView} currency={currency} tagged={selectedTag !== undefined} />
+        <CardChargesPanel view={snapshotView} />
+      </div>
     </div>
   )
 }
