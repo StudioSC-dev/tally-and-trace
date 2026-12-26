@@ -1,3 +1,4 @@
+import { owedWords } from '@tally-trace/shared'
 import type { Account } from '../store/api'
 import { formatBalance } from './amount'
 import type { CurrencyCode } from './currency'
@@ -15,11 +16,8 @@ export interface BalanceWords {
  * shows its balance with its sign.
  */
 export function balanceWords({ account_type: type, balance, currency }: Pick<Account, 'account_type' | 'balance' | 'currency'>): BalanceWords {
-  const signed = formatBalance(balance, currency as CurrencyCode)
-  const below = signed.startsWith('−')
-  if (type !== 'credit' && type !== 'loan') return { label: 'Balance', text: signed, negative: below }
-  const text = formatBalance(Math.abs(balance), currency as CurrencyCode)
-  // An amount that rounds to zero is written as zero, so it is owed like zero.
-  const ahead = balance > 0 && text !== formatBalance(0, currency as CurrencyCode)
-  return { label: ahead ? 'Paid ahead' : 'Owed', text, negative: false }
+  const money = (amount: number) => formatBalance(amount, currency as CurrencyCode)
+  if (type === 'credit' || type === 'loan') return { ...owedWords(balance, money), negative: false }
+  const text = money(balance)
+  return { label: 'Balance', text, negative: text.startsWith('−') }
 }
