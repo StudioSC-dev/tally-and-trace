@@ -7,7 +7,7 @@ import type { Account, BudgetEntry, FullBudgetEntry, PaginatedResponse, Tag } fr
 import { a11y } from './support/a11y'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import { forecastOf, planned, timelineRoute } from './support/forecast'
-import { household, tripTag } from './support/fixtures/household'
+import { HOUSEHOLD_NOW, household, tripTag } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { mockEveryPage } from './support/everyPage'
 import { chooseTag, closeTagFilter, hasTag, openTagFilter, pickTag, showsTag, tagChip, tagField, tagFilters, tagWindow } from './support/tagFilter'
@@ -468,6 +468,63 @@ test('a tag in the address: Activity', async ({ page }) => {
   expect(tagIn(page)).toBe(String(GONE))
   expect(asked.filter((path) => path.startsWith('/transactions/?')).pop(), 'the list is not filtered').not.toContain('tag=')
 })
+
+/** A page that reads no tags, and long enough there for the last list of them to be dropped. */
+const AWAY = '/accounts/household'
+const CACHE_GONE_MS = 61_000
+const goTo = (page: Page, path: string): Promise<void> => page.evaluate((to) => window.history.pushState({}, '', to), path)
+
+const SINCE = { made: 'one made since the last visit', deleted: 'one deleted since the last visit', unread: 'one made since, and the tags fail' } as const
+for (const at of [...PLACES, ACTIVITY])
+  for (const how of ['made', 'deleted', 'unread'] as const)
+    test(`a tag in the address: ${at.name}, ${SINCE[how]}`, async ({ page }) => {
+      const list = (tags: Tag[]): Promise<unknown> => addRoutes(page, [apiRoute<Tag[]>('GET', '/tags/', tags)])
+      const feed = PLACES.find(({ name }) => name === at.name)?.sends[0] ?? /^\/transactions\/\?/
+      await page.clock.install({ time: HOUSEHOLD_NOW })
+      await start(page)
+      await list([tripTag])
+      await page.goto(at.path)
+      await settled(page, at.title)
+      if (at.name === 'Activity') {
+        // It reads the tags only when its window or its address asks for them.
+        await openTransactionFilters(page)
+        await expect(tagField(page).locator('option', { hasText: tripTag.name })).toHaveCount(1)
+        await page.keyboard.press('Escape')
+      }
+      await goTo(page, AWAY)
+      await expect(tagFilters(page)).toHaveCount(0)
+      await page.waitForLoadState('networkidle')
+      await page.clock.fastForward(CACHE_GONE_MS)
+
+      if (how === 'made') await list([HOME_TAG, tripTag])
+      if (how === 'unread') await addRoutes(page, [errorRoute('GET', '/tags/', 500, 'Made-up failure')])
+      const release = await holdTags(page)
+      const asked = requestsOf(page)
+      const last = (): string | undefined => asked.filter((path) => feed.test(path)).pop()
+      const has = `tag=${HOME_TAG.id}`
+      await goTo(page, withTag(at, HOME_TAG.id))
+      await expect(heading(page)).toHaveText(at.title)
+      await expect(tagChip(page), 'nobody has said that there is no such tag').toHaveText('Tag')
+      await expect(page.getByRole('button', { name: 'Filters', exact: true }), 'the list of the earlier visit is here').toBeVisible()
+      await expect.poll(() => asked.filter((path) => path.startsWith('/tags/')).length, 'and read again').toBe(1)
+      expect(page.url()).toContain(has)
+      await expect.poll(last, 'the page has the tag').toContain(has)
+      const answered = page.waitForResponse(/\/tags\/$/)
+      release()
+      await (await answered).finished()
+      if (how === 'deleted') {
+        await expect(tagChip(page)).toHaveCount(0)
+        if (at.name !== 'Activity') await expect.poll(() => tagIn(page)).toBeNull()
+        await expect.poll(last, 'the page is whole again').not.toContain('tag=')
+        return
+      }
+      // Long enough for a wrong page to have dropped the tag.
+      await page.waitForTimeout(500)
+      await page.waitForLoadState('networkidle')
+      await expect(tagChip(page)).toHaveText(how === 'made' ? HOME_TAG.name : 'Tag')
+      expect(page.url()).toContain(has)
+      expect(last()).toContain(has)
+    })
 
 // ─── AC8 ─────────────────────────────────────────────────────────────────────────────────────────────────────
 

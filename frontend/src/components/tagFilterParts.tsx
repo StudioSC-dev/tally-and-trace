@@ -37,13 +37,14 @@ export function TagChip({ name, onRemove }: { name: string | undefined; onRemove
 // eslint-disable-next-line react-refresh/only-export-components -- the chip is drawn by it, and by Activity alone
 export function useTagFilter(value: number | undefined, onChange: (tag: number | undefined) => void, heading?: RefObject<HTMLElement | null>) {
   const { isAuthenticated } = useAuth()
-  const { data: tags, failed, refused } = useKept(viewKey('tags'), useGetTagsQuery(undefined, { skip: !isAuthenticated }))
+  const { data: tags, failed, refused, retrying } = useKept(viewKey('tags'), useGetTagsQuery(undefined, { skip: !isAuthenticated }))
   const { Window, opening, fetch, show, close } = useWindowCode(windowCode)
   const button = useRef<HTMLButtonElement>(null)
 
   const tag = tags?.find(({ id }) => id === value)
-  // A tag deleted since it was chosen must not leave the page filtered by an id that no longer shows anywhere.
-  const gone = value !== undefined && tags !== undefined && !tag
+  // A tag deleted since it was chosen must not leave the page filtered by an id that no longer shows anywhere. Only an
+  // answer says that: the list kept from an earlier visit doesn't have the tags made since.
+  const gone = value !== undefined && tags && !tag && !retrying && !failed
   useEffect(() => {
     if (gone) onChange(undefined)
   }, [gone, onChange])
