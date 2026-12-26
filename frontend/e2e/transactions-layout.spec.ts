@@ -848,6 +848,42 @@ for (const [how, answer] of [
   })
 }
 
+test('due soon links to Plans: soon is counted from the day of the snapshot', async ({ page }) => {
+  // The server is a day ahead of the browser: its three days end on the 16th, and the browser's on the 15th.
+  const last = bill('Water', '2026-03-16')
+  const data = withBills(household, [LATE_BILL, last, bill('Rent', '2026-03-17')])
+  await mockHousehold(page, { ...data, snapshot: { ...data.snapshot, today: '2026-03-13' } })
+  await openActivity(page)
+  await expect(page.getByTestId('bills-line-text')).toHaveText('1 due soon, 1 overdue')
+  // On the browser's own day it isn't due soon yet.
+  await mockHousehold(page, { ...data, snapshot: { ...data.snapshot, today: '2026-03-12' } })
+  await openActivity(page)
+  await expect(page.getByTestId('bills-line-text')).toHaveText('1 overdue')
+})
+
+test('due soon links to Plans: a good read after a failed one brings the count back, and moves nothing', async ({ page }) => {
+  await mockHousehold(page, withBills(household, [LATE_BILL, TODAY_BILL]))
+  let failing = true
+  await page.route('**/api/v1/dashboard/snapshot*', (route) => (failing ? route.fulfill({ status: 500, json: { detail: 'Internal Server Error' } }) : route.fallback()))
+  await openActivity(page)
+  await expect(listRows(page)).toHaveCount(MARCH_IDS.length)
+  await page.waitForLoadState('networkidle')
+  expect(await billsLineOf(page)).toEqual([PLAIN_LINE, 'false', DUE_LINK])
+  failing = false
+  const { replies, open: letAll } = await holdReads(page, (asked) => asked === '/dashboard/snapshot')
+  // Another page and back reads it again.
+  await goTo(page, 'Forecast')
+  await goTo(page, 'Activity')
+  await expect.poll(() => replies.length).toBe(1)
+  await expect(listRows(page)).toHaveCount(MARCH_IDS.length)
+  await page.evaluate(() => document.fonts.ready)
+  expect(await billsLineOf(page), 'until the reply').toEqual([PLAIN_LINE, 'false', DUE_LINK])
+  const before = await boxesOn(page)
+  letAll()
+  await expect.poll(() => billsLineOf(page)).toEqual(['1 due soon, 1 overdue', 'true', DUE_LINK])
+  expect(await boxesOn(page), 'every part stands where it stood').toEqual(before)
+})
+
 test('due soon links to Plans: what Home kept, and after a saved change', async ({ page }) => {
   await page.clock.install({ time: HOUSEHOLD_NOW })
   await mockHousehold(page, withBills(household, [LATE_BILL, TODAY_BILL]))
