@@ -330,6 +330,7 @@ for (const { name, patch, what } of AT_ONCE) {
       await page.clock.runFor(DOUBLE_MS - 1)
       await pressAt(page, way, at)
       expect(await looksOf(page, name), 'it looks as before').toEqual(looks)
+      await expect(named(page, name), 'nor has it the focus').not.toBeFocused()
       expect(sent).toEqual([])
       await page.clock.runFor(1)
       await pressAt(page, way, at)

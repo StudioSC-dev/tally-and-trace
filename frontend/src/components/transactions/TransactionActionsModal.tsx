@@ -62,9 +62,9 @@ function DetailsFooter({ transaction, dialogs }: { transaction: Transaction; dia
     openEditFromModal,
   } = dialogs
   // What is sent at once, over what may have been the row that opened the window. Who may edit is asked for the amount first.
-  const { onPointerDownCapture, onPressStart, isSecond } = useSecondPress()
+  const { around, onPressStart, isSecond } = useSecondPress()
   return (
-    <div className="shrink-0 space-y-3 border-t border-line px-5 py-4 sm:px-6" data-testid="details-footer" onPointerDownCapture={onPointerDownCapture}>
+    <div className="shrink-0 space-y-3 border-t border-line px-5 py-4 sm:px-6" data-testid="details-footer" {...around}>
       <DestinationNote status={actionLoanStatus} />
       {!can_post && !can_revert && !can_edit && !can_delete && (
         <p className="text-sm text-muted" data-testid="read-only-note">You can view this transaction but not change it.</p>
