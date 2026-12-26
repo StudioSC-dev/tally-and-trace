@@ -312,6 +312,71 @@ for (const lists of [true, false])
     })
   }
 
+for (const lists of [true, false])
+  for (const [times, drops] of [['once', 1], ['every time', 99]] as const)
+    test(`leaving the page: the move back is dropped ${times}${lists ? '' : ', in a browser without a list of its pages'}, and a fresh Back works`, async ({ page }) => {
+      const questions = await recordQuestions(page)
+      await page.clock.install({ time: HOUSEHOLD_NOW })
+      await page.addInitScript((has) => {
+        const at = window as unknown as { __drops: number; navigation?: { traverseTo: (key: string) => unknown } }
+        at.__drops = 0
+        if (!has) Object.defineProperty(window, 'navigation', { value: undefined })
+        const go = window.history.go.bind(window.history)
+        window.history.go = (steps) => {
+          if (at.__drops > 0) at.__drops -= 1
+          else go(steps)
+        }
+        if (!at.navigation) return
+        const to = at.navigation.traverseTo.bind(at.navigation)
+        at.navigation.traverseTo = (key) => {
+          if (at.__drops === 0) return to(key)
+          at.__drops -= 1
+          // The one that is dropped is never answered, and each of the many is refused.
+          const answer = at.__drops === 0 ? new Promise(() => undefined) : Promise.reject(new Error('refused'))
+          return { committed: answer, finished: answer }
+        }
+      }, lists)
+      await amongPages(page)
+      const before = await visited(page)
+      const field = await typeEntry(page)
+      await endMoves(page)
+      await stopClock(page)
+      /** Lets a little time pass, again and again, so that what the browser does comes between. */
+      const comes = (): Promise<void> =>
+        expect
+          .poll(async () => {
+            await page.clock.runFor(100)
+            return question(page).count()
+          }, { intervals: [50], timeout: READY_MS })
+          .toBe(1)
+      // The person's own move, and then the drops.
+      await page.evaluate((n) => {
+        window.history.go(-1)
+        Object.assign(window, { __drops: n })
+      }, drops)
+      await expect.poll(async () => (await visited(page)).at).toBe(Number(before.at) - 1)
+      if (drops === 1) {
+        await comes()
+        await asked(page)
+        expect(await visited(page)).toEqual(before)
+        await keepEditing(page)
+        expect(await questions.titles()).toEqual([ASKS])
+      } else {
+        // More than all the moves back may take together.
+        await page.clock.runFor(10_000)
+        await page.evaluate(() => void Object.assign(window, { __drops: 0 }))
+      }
+      expect(await questions.titles()).toEqual([])
+      await expect(field).toHaveValue('Pet')
+      await go(page, -1)
+      await comes()
+      await asked(page)
+      expect(await visited(page)).toEqual(before)
+      expect(await questions.titles()).toEqual([ASKS])
+      await discard(page)
+      await expect(heading(page)).toHaveText(drops === 1 ? 'Accounts' : 'Home')
+    })
+
 test('leaving the page: with nothing changed it goes at once', async ({ page }) => {
   const questions = await recordQuestions(page)
   await amongPages(page)

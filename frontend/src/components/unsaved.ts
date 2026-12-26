@@ -182,19 +182,23 @@ interface VisitedPages {
 }
 /** For a browser without that list: how long the moves that were asked for may take to come, in ms. */
 const MOVES_COME_MS = 100
+/** How long one move back may take to land, in ms, and how many are made before it is left where it is. */
+const LANDS_MS = 1000
+const MOST_MOVES_BACK = 5
+const inTime = <T>(landing: Promise<T>): Promise<T | undefined> => Promise.race([landing, new Promise<undefined>((late) => setTimeout(late, LANDS_MS))])
 
 /**
- * One move back to the page on the screen, done once it has landed or another took its place. By its name that page is
- * the right one whatever moves came meanwhile. By a number of steps it is only once no other is on its way.
+ * One move back to the page on the screen, done once it has landed, another took its place or it is late. By its name
+ * that page is the right one whatever moves came meanwhile. By a number of steps it is only once no other is on its way.
  */
 async function moveBack(): Promise<void> {
   const { navigation } = window as Window & { navigation?: VisitedPages }
   const page = navigation?.entries()[(navigation.currentEntry?.index ?? NaN) + stepsBack()]
   if (navigation && page) {
     const { committed, finished } = navigation.traverseTo(page.key)
-    const [landed] = await Promise.allSettled([committed, finished])
+    const landed = await inTime(Promise.allSettled([committed, finished]))
     // Another took its place: that one is heard of first.
-    if (landed.status === 'rejected') await new Promise((next) => setTimeout(next))
+    if (landed?.[0].status === 'rejected') await new Promise((next) => setTimeout(next))
     return
   }
   await new Promise((next) => setTimeout(next, MOVES_COME_MS))
@@ -202,7 +206,7 @@ async function moveBack(): Promise<void> {
   if (steps === 0) return
   const landed = new Promise<void>((done) => (heard = done))
   window.history.go(steps)
-  await landed
+  await inTime(landed)
 }
 
 /**
@@ -230,8 +234,14 @@ function onMove(event: PopStateEvent): void {
   heard()
 }
 async function returnAndAsk(move: Move, asks: boolean): Promise<void> {
-  while (stepsBack() !== 0) await moveBack()
-  putBack = null
+  try {
+    for (let moves = 0; stepsBack() !== 0 && moves < MOST_MOVES_BACK; moves += 1) await moveBack()
+  } finally {
+    // Also when it never landed: the next Back is heard of as ever.
+    putBack = null
+    heard = () => undefined
+  }
+  if (stepsBack() !== 0) return
   sameUntil = performance.now() + DOUBLE_PRESS_MS
   if (asks) void leaveFor(() => window.history.go(move.to))
 }
