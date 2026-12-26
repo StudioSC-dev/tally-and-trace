@@ -88,9 +88,9 @@ export function NextDays({ tag, currency }: { tag: number | undefined; currency:
     void Promise.resolve(figuresCode.ask()).then(() => setAsking(false))
   }
   const failed = readFailed || codeFailed
-  // It waits for the accounts, which have the logo: one that came later would push the name along.
-  const named = accounts.data !== undefined || accounts.failed || accounts.refused
-  const name = named ? account?.name ?? data?.account?.account_name ?? (data || failed ? 'Your main account' : undefined) : undefined
+  // From whichever read comes first. Without one from either it still says whose the forecast is.
+  const settled = (accounts.data !== undefined || accounts.failed || accounts.refused) && (data !== undefined || failed)
+  const name = data?.account?.account_name ?? account?.name ?? (settled ? 'Your main account' : undefined)
 
   return (
     <section className="card" aria-labelledby={titleId} data-testid="next-days">
@@ -100,9 +100,9 @@ export function NextDays({ tag, currency }: { tag: number | undefined; currency:
           <p className="flex min-h-5 items-center gap-2 text-sm text-muted" data-testid="next-days-account">
             {accountId === undefined ? 'All cash accounts' : name === undefined ? <Skeleton className="h-3 w-32 rounded" /> : (
               <>
-                {/* The name beside it says whose logo it is. */}
-                <span aria-hidden="true" className="contents"><AccountMark account={account} size="meta" /></span>
                 <span className="min-w-0 wrap-anywhere">{name}</span>
+                {/* Its room is there before it is, so it moves nothing when it comes. The name says whose logo it is. */}
+                <span aria-hidden="true" className="flex w-11 shrink-0"><AccountMark account={account} size="meta" /></span>
               </>
             )}
           </p>

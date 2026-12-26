@@ -1529,15 +1529,47 @@ test('small chart: under or beside its figures', async ({ page }) => {
 test('small chart: the main account has its logo and its name', async ({ page }) => {
   const data = withMainAccount(DATA)
   await answerWith(page, { ...data, accounts: data.accounts.map((a) => (a.id === 11 ? { ...a, bank: 'bpi' as const } : a)) }, FINE)
-  const accounts = await holdRead(page, '/accounts/')
-  await openNext(page)
   const line = page.getByTestId('next-days-account')
-  // The name waits for its logo, which would push it along.
-  await expect(line).toHaveText('')
-  await accounts.release()
-  await expect(line).toHaveText('BPI Payroll')
-  await expect(line.locator('img[data-bank="bpi"]')).toBeVisible()
+  const logo = line.locator('img[data-bank="bpi"]')
+
+  // The accounts have it before the forecast does.
+  const timeline = await holdRead(page, '/forecast/timeline')
+  await page.goto('/')
+  await expect(line).toHaveText('BPI Payroll', { timeout: READY_MS })
+  await expect(logo).toBeVisible()
+  await expect(page.getByTestId('next-days-outline')).toBeVisible()
+  await timeline.release()
   await expect(next(page).getByTestId('forecast-sentence-account')).toHaveText('This is BPI Payroll alone, before overflow.')
+})
+
+test('late replies move nothing in the next 60 days: the logo beside the name', async ({ page }) => {
+  for (const name of ['BPI Payroll', 'BPI Payroll and savings for the trip to Japan next spring, with Lia']) {
+    for (const width of [360, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      const data = withMainAccount(DATA)
+      await answerWith(page, { ...data, accounts: data.accounts.map((a) => (a.id === 11 ? { ...a, name, bank: 'bpi' as const } : a)) }, FINE)
+      const accounts = await holdRead(page, '/accounts/')
+      await openNext(page)
+      const line = page.getByTestId('next-days-account')
+      // The forecast has the name before the accounts do.
+      await expect(line).toHaveText(name)
+      await expect(line.locator('img')).toHaveCount(0)
+      const places = (): Promise<number[][]> =>
+        next(page).evaluate((section) =>
+          [section, ...section.querySelectorAll('h2, [data-testid="next-days-account"], [data-testid="next-days-account"] > span:first-child, a, [data-testid="forecast-sentence"], [data-testid="next-days-chart"]')].map((el) => {
+            const { x, y, width: w, height: h } = el.getBoundingClientRect()
+            return [x, y - section.getBoundingClientRect().y, w, h]
+          }),
+        )
+      const before = await places()
+      await accounts.release()
+      const logo = line.locator('img[data-bank="bpi"]')
+      await expect(logo).toBeVisible()
+      expect(await places(), `${name}, ${width} px`).toEqual(before)
+      const [named, mark] = [(await line.locator('> span').first().boundingBox())!, (await logo.boundingBox())!]
+      expect(mark.x, 'beside the name').toBeGreaterThan(named.x + named.width)
+    }
+  }
 })
 
 test('late replies move nothing in the next 60 days', async ({ page }) => {
@@ -1692,8 +1724,9 @@ for (const read of Object.keys(PARTS) as Read[]) {
   })
 
   test(`no part waits: ${read}`, async ({ page }) => {
-    await mockHousehold(page, homeDue)
-    await addRoutes(page, householdDialogRoutes(homeDue))
+    const data = withMainAccount(homeDue)
+    await mockHousehold(page, data)
+    await addRoutes(page, householdDialogRoutes(data))
     let release = (): void => undefined
     const held = new Promise<void>((resolve) => (release = resolve))
     await page.route(isRead(read), async (route) => {
@@ -1701,8 +1734,10 @@ for (const read of Object.keys(PARTS) as Read[]) {
       return route.fallback()
     })
     await page.goto('/')
-    // The budgets still wait for the snapshot (STU-997's last part ends that), and the forecast for its currency.
-    await expectShown(page, read === '/dashboard/snapshot' ? [read, '/allocations/', '/forecast/timeline'] : [read])
+    // The budgets still wait for the snapshot (STU-997's last part ends that).
+    await expectShown(page, read === '/dashboard/snapshot' ? [read, '/allocations/'] : [read])
+    // The forecast and the accounts both have the name.
+    await expect(page.getByTestId('next-days-account')).toHaveText('BPI Payroll')
     for (const id of ALL_FAILED) await expect(page.getByTestId(id), id).toHaveCount(0)
     if (read === '/dashboard/snapshot') {
       // As high as five rows, so nothing below moves when they come.
