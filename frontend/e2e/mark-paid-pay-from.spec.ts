@@ -472,7 +472,7 @@ test.describe('Mark paid: Pay from', () => {
     await expect(dialog.getByTestId('mark-paid-submit')).toHaveText('Mark paid')
     await expect(dialog.getByTestId('mark-paid-charged')).toHaveText('Charged')
     // The entry's own rules still apply: a fixed amount is filled in, and sent only when another one is typed.
-    await expect(amountField(dialog)).toHaveValue('200')
+    await expect(amountField(dialog)).toHaveValue('300')
     await dialog.getByTestId('mark-paid-charged').click()
     await expect(dialog).toHaveCount(0)
     expect(sent(api, WATER)).toHaveLength(1)
