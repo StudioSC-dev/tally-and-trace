@@ -21,10 +21,7 @@ export function fitParts(middle: HTMLElement, parts: HTMLElement): { fit: () => 
   const panel = parts.parentElement
   const view = window.visualViewport
   let highest = Infinity
-  /** Where what is between stood in the window when it was last read, and how high the window was. */
-  let read = { place: 0, height: 0 }
 
-  const placeOf = (part: Element | null | undefined): number => (part && panel ? part.getBoundingClientRect().top - panel.getBoundingClientRect().top : 0)
   const setScroller = (whole: boolean) => {
     const [title, between, buttons] = parts.children
     const [from, to] = whole ? [between, parts] : [parts, between]
@@ -33,12 +30,11 @@ export function fitParts(middle: HTMLElement, parts: HTMLElement): { fit: () => 
     const content = between?.firstElementChild
     const focused = document.activeElement
     const anchor = whole && focused && focused !== parts && parts.contains(focused) && !title?.contains(focused) ? focused : content
-    // A window that grew may have scrolled back by itself already, for want of more to show.
-    const place = whole ? placeOf(anchor) : read.place
+    const place = anchor?.getBoundingClientRect().top ?? 0
     from.removeAttribute(SCROLLS)
     from.scrollTop = 0
     to.setAttribute(SCROLLS, '')
-    to.scrollTop += placeOf(anchor) - place
+    to.scrollTop += (anchor?.getBoundingClientRect().top ?? 0) - place
     // A refusal by the buttons may be why there is no room, and it has to be seen.
     if (whole && buttons?.querySelector('[role="alert"]')) buttons.scrollIntoView({ block: 'nearest' })
   }
@@ -55,10 +51,6 @@ export function fitParts(middle: HTMLElement, parts: HTMLElement): { fit: () => 
     const field = document.activeElement
     if (height < highest && between?.contains(field) && field?.matches('input, select, textarea')) field.scrollIntoView({ block: 'nearest' })
     highest = height
-    read = { place: placeOf(between?.firstElementChild), height: panel.offsetHeight }
-  }
-  const onScroll = () => {
-    if (panel?.offsetHeight === read.height) read.place = placeOf(parts.children[1]?.firstElementChild)
   }
 
   /** The keyboard is over the bottom of the window, and may have pushed the page up. */
@@ -73,8 +65,6 @@ export function fitParts(middle: HTMLElement, parts: HTMLElement): { fit: () => 
 
   const observer = new ResizeObserver(fit)
   if (panel) observer.observe(panel)
-  // A scroll doesn't bubble.
-  parts.addEventListener('scroll', onScroll, true)
   view?.addEventListener('resize', fitView)
   view?.addEventListener('scroll', fitView)
   fitView()
@@ -82,7 +72,6 @@ export function fitParts(middle: HTMLElement, parts: HTMLElement): { fit: () => 
     fit,
     end: () => {
       observer.disconnect()
-      parts.removeEventListener('scroll', onScroll, true)
       view?.removeEventListener('resize', fitView)
       view?.removeEventListener('scroll', fitView)
     },
