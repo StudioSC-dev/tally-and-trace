@@ -357,7 +357,7 @@ test('the rule checks catch a bad page', async ({ page }) => {
     await page.unrouteAll()
     return actionProblems(page, madeUpCase({ ...FINE, ...parts }), HOUSEHOLD_NOW)
   }
-  const form = '<div class="modal-backdrop" data-moves><button aria-label="Close transaction modal"></button></div>'
+  const form = '<div class="entry-overlay" data-moves><button aria-label="Close"></button></div>'
   for (const [html, ms, listed] of [
     ['<div data-account-move><i data-moves></i></div>', 520, true],
     ['<div data-account-move><i data-moves></i></div>', 260, false],
@@ -481,6 +481,14 @@ test('the documents hold the rules', () => {
   const percent = (part: number): string => `${part * 100}%`
   const { opening, closing } = MOTION.account
   for (const words of [`fades in from ${percent(opening.rest)} of the time`, `in one step at ${percent(opening.colour)}.`, `gone by ${percent(closing.rest)}`, `the colour changes at ${percent(closing.colour)}`]) expect(times.replace(/\s+/g, ' ')).toContain(words)
+  // The entry form (STU-996): its order, its panel, and what stays in view.
+  const form = design.split('\n## The entry form\n')[1].split('\n## ')[0].replace(/\s+/g, ' ')
+  for (const words of ['1. Expense, Income, Transfer 2. Amount', '4. What was it? 5. Paid with', '7. Date and tags, side by side on desktop 8. More options', 'the number stays', 'What it doesn\'t show is never sent', '"More options, 2 set"', 'at the right edge, 480px wide', 'at most 92% as high', 'stay in view, and only the fields between them scroll', 'no field moves under a finger']) expect(form).toContain(words)
+  expect(design).not.toContain('Save and add another')
+  expect(row(4)).toContain('No sheet can be dragged yet, the entry form on a phone included')
+  expect(row(7)).toContain('Its recent entries come in without moving a field')
+  expect(row(8)).toContain("The entry form's Save is always in view")
+  expect(row(9)).toContain('keeps the rest under More options, which says how many are set')
   expect(row(1)).toContain('says "Saved" and pulses once the server has the entry')
   expect(row(10)).toContain('at 400 ms it closes and a toast goes on')
   for (const words of ['**Saved within 400ms:**', '**No reply after 400ms:**', '**Refused within 400ms:**', '**No answer within 400ms**']) expect(design).toContain(words)
@@ -495,7 +503,7 @@ test('the documents hold the rules', () => {
   expect(row(2)).toContain("A budget's card opens in place")
   expect(row(2).split('|').at(-2)).not.toContain('udget')
   expect(row(4)).toContain(`to ${MOTION.pull.most} px at most, and springs back`)
-  expect(row(4).split('|').at(-2)).toBe(' No sheet can be dragged yet. It comes with its own step ')
+  expect(row(4).split('|').at(-2)).toBe(' No sheet can be dragged yet, the entry form on a phone included. It comes with its own step (STU-998) ')
   expect(row(8)).toContain("A savings goal's handle and its two buttons are 44 px")
   expect(row(9)).toContain("a goal's Up and Down")
   const moves = times.split('\n')

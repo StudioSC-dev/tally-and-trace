@@ -17,6 +17,7 @@ import { shot } from './support/shot'
 import { expandDue, onPhone } from './support/transactions'
 import { trackOf } from './support/switch'
 import { avatarButton } from './support/avatarMenu'
+import { EDIT_TITLE, descriptionBox, openMore } from './support/entryForm'
 
 /** How long a page may take to first render. */
 const READY_MS = 15_000
@@ -40,7 +41,7 @@ async function openForm(page: Page): Promise<{ api: ApiMock; form: Locator }> {
   await addButton(page).click()
   const form = page.locator('.modal-backdrop form')
   await expect(form).toBeVisible()
-  await form.getByPlaceholder('Add notes about this transaction').fill('Laptop stand')
+  await descriptionBox(form).fill('Laptop stand')
   await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
   // The field starts folded to one line, on Uncategorized; choosing a category folds it again.
   await reopenPicker(form)
@@ -60,6 +61,7 @@ async function reopenPicker(form: Locator): Promise<void> {
 test.describe('outside press on a button closes the picker and the tooltip', () => {
   test('outside press on a button closes the picker and the tooltip: the picker, and the form stays', async ({ page }) => {
     const { form } = await openForm(page)
+    await openMore(form)
     await form.getByTestId('installment-toggle').check()
     await form.getByRole('textbox', { name: 'Purchase total' }).fill('12000')
     await form.getByTestId('installment-months-3').click()
@@ -77,7 +79,7 @@ test.describe('outside press on a button closes the picker and the tooltip', () 
     const { api, form } = await openForm(page)
     await form.locator('input[type="number"][placeholder="0.00"]').first().fill('120')
     await reopenPicker(form)
-    await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(form).toHaveCount(0)
     await expect.poll(() => api.count('POST', '/transactions/'), { message: 'transactions saved' }).toBe(1)
     await page.waitForLoadState('networkidle')
@@ -181,7 +183,7 @@ test('user menu keeps Settings and sign-out', async ({ page }) => {
   await mockApi(page, [apiRoute('POST', '/auth/logout', {})])
   await page.route('**/api/v1/transactions/', (route) => (route.request().method() === 'POST' ? undefined : route.fallback()))
   await form.getByPlaceholder('0.00').first().fill('250')
-  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await form.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(form).toHaveCount(0)
 
   await menuButton(page).click()
@@ -452,10 +454,10 @@ const sourceFiles = (from = ''): string[] =>
 
 test('dialog: the list has every pop-up that uses the shared dialog', () => {
   const using = sourceFiles().flatMap((name) => (fs.readFileSync(`${SRC}${name}`, 'utf8').match(/<Dialog\s/g) ?? []).map(() => name.replace('components/', '')))
-  // The review's edit step, while it loads or has failed, has its own test below. The wait for the form Add opens has its own in add-entry.spec.ts.
+  // The review's edit step, while it loads or has failed, has its own test below.
   // Home's due details are the ones Plans opens (STU-997), so they are in the source once.
   const sources = DIALOGS.filter((d) => d.name !== 'due details, Home').map((d) => d.source)
-  expect(using.sort()).toEqual([...sources, 'EntryFormWait.tsx', 'EntryEditForm.tsx'].sort())
+  expect(using.sort()).toEqual([...sources, 'EntryEditForm.tsx'].sort())
 })
 
 for (const d of DIALOGS) {
@@ -513,8 +515,9 @@ for (const d of DIALOGS) {
       // Changing it back doesn't bring Escape back.
       await form.text(panel).fill('')
       await escapeDoesNothing(page, panel)
-      await panel.getByRole('button', { name: 'Cancel', exact: true }).click()
-      await expect(panel, 'Cancel closes it').toHaveCount(0)
+      // The entry form has no Cancel: its Close is always in view.
+      await panel.getByRole('button', { name: /^(Cancel|Close)$/ }).last().click()
+      await expect(panel, 'Cancel, or Close, closes it').toHaveCount(0)
       await expect(returned(page, d), 'focus goes back').toBeFocused()
     })
 
@@ -601,7 +604,7 @@ test('dialog: Escape in a suggestions list closes the list alone', async ({ page
   const ride = { description: 'Grab to Makati', transaction_type: 'debit', account_id: null, category_id: null, tag_ids: [], transfer_from_account_id: null, transfer_to_account_id: null } satisfies DescriptionSuggestion
   await mockApi(page, [apiRoute('GET', '/transactions/description-suggestions', { items: [ride] })])
   const panel = await openCase(page, d)
-  const field = panel.getByPlaceholder('Add notes about this transaction')
+  const field = descriptionBox(panel)
   await field.pressSequentially('Gra')
   const list = page.getByRole('listbox')
   await expect(list).toBeVisible()
@@ -612,14 +615,14 @@ test('dialog: Escape in a suggestions list closes the list alone', async ({ page
   await expect(field).toBeFocused()
 })
 
-for (const [actions, edit, title] of [
-  ['transaction actions', 'Edit transaction', 'Edit transaction'],
-  ['allocation actions', 'Edit allocation', 'Edit allocation'],
+for (const [actions, edit, title, close] of [
+  ['transaction actions', 'Edit transaction', EDIT_TITLE, 'Close'],
+  ['allocation actions', 'Edit allocation', 'Edit allocation', 'Cancel'],
 ] as const) {
   test(`dialog: ${edit.toLowerCase()} opens over the page and gives focus back to the row`, async ({ page }) => {
     const d = dialogCase(actions)
     await d.ready(page)
-    for (const how of ['Escape', 'Cancel'] as const) {
+    for (const how of ['Escape', close] as const) {
       const panel = await openCase(page, d)
       await panel.getByRole('button', { name: edit, exact: true }).click()
       const form = page.getByRole('dialog', { name: title, exact: true })
@@ -629,7 +632,7 @@ for (const [actions, edit, title] of [
       await page.waitForLoadState('networkidle')
       // Its starting values are not a change.
       if (how === 'Escape') await page.keyboard.press('Escape')
-      else await form.getByRole('button', { name: 'Cancel', exact: true }).click()
+      else await form.getByRole('button', { name: how, exact: true }).click()
       await expect(form).toHaveCount(0)
       await expect(returned(page, d), `${how} gives focus back`).toBeFocused()
       await pageIsFree(page)
@@ -964,10 +967,10 @@ async function withWaitingSave(page: Page): Promise<{ refuse: () => void; form: 
   })
   await addButton(page).click()
   const form = page.locator('.modal-backdrop form')
-  await form.getByPlaceholder('Add notes about this transaction').fill('Typed before the refusal')
+  await descriptionBox(form).fill('Typed before the refusal')
   await chooseAccount(form, 'account_id', 'BPI Payroll')
   await form.getByPlaceholder('0.00').first().fill('250')
-  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await form.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(form).toHaveCount(0)
   await expect(page.getByTestId('save-toast')).toHaveAttribute('data-state', 'pending')
   return { refuse, form }
@@ -1053,7 +1056,7 @@ test('Edit on a refused save reopens the draft', async ({ page }) => {
   await expect(form).toHaveCount(1)
   expect(new URL(page.url()).pathname).toBe('/accounts')
   await expect.poll(() => focusIsIn(page.locator('.modal-backdrop')), 'focus goes into the form').toBe(true)
-  await expect(form.getByPlaceholder('Add notes about this transaction')).toHaveValue('Typed before the refusal')
+  await expect(descriptionBox(form)).toHaveValue('Typed before the refusal')
   await expect(form.getByPlaceholder('0.00').first()).toHaveValue('250')
   await expect(form.locator('[data-field="account_id"]')).toContainText('BPI Payroll')
   await page.keyboard.press('Escape')

@@ -91,7 +91,7 @@ test('a future planned payment the caller can edit: the link keeps the Scheduled
   await shot(page, 'notice')
 
   await link.click()
-  const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+  const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
   await expect(form).toHaveCount(1, { timeout: 15_000 })
   await expect(form.locator('input[value="Car Insurance"]')).toHaveCount(1)
   await expect(actionModal(page)).toHaveCount(0)
@@ -108,7 +108,7 @@ test('a planned payment dated today the caller cannot edit: the link opens its a
   await expect(actionModal(page)).toHaveCount(1, { timeout: 15_000 })
   await expect(actionModal(page)).toContainText('Car Insurance')
   await shot(page, 'action-dialog')
-  await expect(page.getByRole('heading', { level: 2, name: 'Edit transaction' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 2, name: 'Edit entry' })).toHaveCount(0)
 })
 
 // STU-997: the payment's own row under Due next opens it in Activity too, on the same side of today as the line does.
@@ -136,7 +136,7 @@ for (const { when, day, view } of [
       await expect(held).toHaveCount(1)
       asked.length = 0
       await press.click()
-      const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+      const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
       await expect(form.locator('input[value="Car Insurance"]'), way).toHaveCount(1, { timeout: 15_000 })
       expect(asked[0], way).toBe(`/transactions?edit=${txn.id}${view}`)
     }

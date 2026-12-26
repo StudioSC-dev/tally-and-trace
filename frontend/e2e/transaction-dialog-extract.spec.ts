@@ -35,7 +35,7 @@ const expense = (id: number, description: string, permissions: RecordPermissions
 })
 
 const editForm = (page: Page): Locator =>
-  page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+  page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
 const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
 
 async function expectDashboard(page: Page): Promise<void> {
@@ -59,7 +59,7 @@ test('dashboard edit link returns on close', async ({ page }) => {
   await expect(actionModal(page)).toHaveCount(0)
   await expect(page).toHaveURL(/\/transactions$/)
   await shot(page, 'edit-form')
-  await editForm(page).getByRole('button', { name: 'Close transaction modal' }).click()
+  await editForm(page).getByRole('button', { name: 'Close', exact: true }).click()
   await expect(editForm(page)).toHaveCount(0)
   await expectDashboard(page)
 

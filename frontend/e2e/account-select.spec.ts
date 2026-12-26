@@ -15,6 +15,7 @@ import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
+import { descriptionBox } from './support/entryForm'
 
 /** How long the first render may take: the preview server is cold on a spec's first visit. */
 const READY_MS = 15_000
@@ -81,12 +82,12 @@ async function openTransactions(page: Page, data: HouseholdData = world): Promis
   return api
 }
 
-const formOf = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
+const formOf = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Save', exact: true }) })
 
 async function openForm(page: Page, data: HouseholdData = world): Promise<{ api: ApiMock; form: Locator }> {
   const api = await openTransactions(page, data)
   await addButton(page).click()
-  await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Add entry' })).toBeVisible()
   return { api, form: formOf(page) }
 }
 
@@ -103,9 +104,9 @@ async function openCardPay(page: Page): Promise<Locator> {
 /** Fills the rest of Add transaction, saves it and returns what was sent. */
 async function save(form: Locator, api: ApiMock, description: string): Promise<TransactionInput> {
   const before = api.bodies('POST', '/transactions/').length
-  await form.getByPlaceholder('Add notes about this transaction').fill(description)
+  await descriptionBox(form).fill(description)
   await form.locator('input[type="number"][placeholder="0.00"]').first().fill('120')
-  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await form.getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(() => api.bodies('POST', '/transactions/').length).toBe(before + 1)
   await expect(form).toBeHidden()
   return api.bodies('POST', '/transactions/')[before] as TransactionInput
@@ -342,14 +343,14 @@ test.describe('The desktop keyboard sequence', () => {
     await page.keyboard.press('Enter')
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await expect(trigger).toBeFocused()
-    await expect(trigger).toHaveAccessibleName('Account Maya Maya · E-wallet PHP')
+    await expect(trigger).toHaveAccessibleName('Paid with Maya Maya · E-wallet PHP')
   })
 
   test('Escape closes without change; Tab and Shift+Tab close without change and move on as if the list were not there', async ({ page }) => {
     const { form } = await openForm(page)
     const trigger = accountTrigger(form, 'account_id')
     await chooseAccount(form, 'account_id', 'GCash')
-    const name = 'Account GCash E-wallet PHP'
+    const name = 'Paid with GCash E-wallet PHP'
     await expect(trigger).toHaveAccessibleName(name)
 
     // Where Tab and Shift+Tab go from the closed trigger.
@@ -377,7 +378,7 @@ test.describe('The desktop keyboard sequence', () => {
     }
     expect(after, 'Tab left the trigger').not.toBe(await trigger.getAttribute('id'))
     // The form is still open: one Escape closed only the list.
-    await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Add entry' })).toBeVisible()
   })
 
   test('axe reports no violations with the list open', async ({ page }) => {
@@ -507,14 +508,14 @@ test.describe('Nested in a dialog', () => {
 
   test('transaction form: the list opens over the form, Escape closes only the list, and the draft survives', async ({ page }) => {
     const { form } = await openForm(page)
-    await form.getByPlaceholder('Add notes about this transaction').fill('Draft survives')
+    await descriptionBox(form).fill('Draft survives')
     const trigger = accountTrigger(form, 'account_id')
     await trigger.click()
     const list = await accountListOf(trigger)
     await expect(page.locator('[data-overlay-host]').locator(isPhone(page) ? '[data-account-select-sheet]' : '[data-account-select-popup]')).toHaveCount(1)
     await expect(list.getByRole('option').first()).toBeVisible()
     if (isPhone(page)) {
-      const sheet = page.getByRole('dialog', { name: 'Account' })
+      const sheet = page.getByRole('dialog', { name: 'Paid with' })
       await expect(sheet).toBeVisible()
       expect(await form.evaluate((el) => el.closest('[inert]') !== null), 'the form behind the sheet is inert').toBe(true)
       await page.keyboard.press('Shift+Tab')
@@ -529,8 +530,8 @@ test.describe('Nested in a dialog', () => {
     await page.keyboard.press('Escape')
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await expect(trigger).toBeFocused()
-    await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
-    await expect(form.getByPlaceholder('Add notes about this transaction')).toHaveValue('Draft survives')
+    await expect(page.getByRole('heading', { name: 'Add entry' })).toBeVisible()
+    await expect(descriptionBox(form)).toHaveValue('Draft survives')
     expect(await form.evaluate((el) => el.closest('[inert]') !== null), 'inert is lifted').toBe(false)
   })
 })
@@ -566,7 +567,8 @@ test('the closed trigger is an underlined field showing the logo, name, bank lin
     }))
   const [p, d] = [await style(popup), await style(panel)]
   expect(p.shadow, 'the overlay shadow, as the dialog has').toBe(d.shadow)
-  expect(p.radius, 'the radius, as the dialog has').toBe(d.radius)
+  // The form's panel is at the window's edge, where it has no corners to round (STU-996).
+  expect(p.radius, 'the radius of what opens over the page').toBe('12px')
   expect(p.shadow).not.toBe('none')
 })
 
@@ -582,16 +584,16 @@ test('the trigger says what it opens and controls it: the listbox popup on deskt
   const controls = await trigger.getAttribute('aria-controls')
   expect(controls, 'the open trigger names what it controls').toBeTruthy()
   const controlled = page.locator(`[id="${controls}"]`)
-  const listbox = page.getByRole('listbox', { name: 'Account', exact: true })
+  const listbox = page.getByRole('listbox', { name: 'Paid with', exact: true })
   if (phone) {
     // The sheet: a modal dialog named for the field, holding the list.
     await expect(controlled).toHaveRole('dialog')
     await expect(controlled).toHaveAttribute('aria-modal', 'true')
-    await expect(controlled).toHaveAccessibleName('Account')
-    await expect(controlled.getByRole('listbox', { name: 'Account', exact: true })).toHaveCount(1)
+    await expect(controlled).toHaveAccessibleName('Paid with')
+    await expect(controlled.getByRole('listbox', { name: 'Paid with', exact: true })).toHaveCount(1)
   } else {
     await expect(controlled).toHaveRole('listbox')
-    await expect(controlled).toHaveAccessibleName('Account')
+    await expect(controlled).toHaveAccessibleName('Paid with')
   }
   // Either way the search box drives the listbox.
   await expect(searchOf(page)).toHaveAttribute('aria-controls', (await listbox.getAttribute('id')) ?? 'missing')
@@ -612,7 +614,7 @@ test('at 390 px on a touch device the list is a bottom sheet whose trigger, rows
   }
   await big(trigger, 'the trigger')
   await trigger.click()
-  const sheet = page.getByRole('dialog', { name: 'Account' })
+  const sheet = page.getByRole('dialog', { name: 'Paid with' })
   await expect(sheet).toHaveAttribute('aria-modal', 'true')
   // At the bottom of the viewport.
   const s = await sheet.boundingBox()
@@ -626,7 +628,7 @@ test('at 390 px on a touch device the list is a bottom sheet whose trigger, rows
   // A pick closes the sheet.
   await sheet.getByRole('option', { name: /^Maya,/ }).last().click()
   await expect(sheet).toHaveCount(0)
-  await expect(trigger).toHaveAccessibleName('Account Maya Maya · E-wallet PHP')
+  await expect(trigger).toHaveAccessibleName('Paid with Maya Maya · E-wallet PHP')
 })
 
 // ─── AC8: saved values and validation ───────────────────────────────────────────────────────────
@@ -635,9 +637,9 @@ test.describe('The transaction form keeps its values and validation', () => {
   test('Account: an error with focus and describe, cleared by a valid pick, and the same value saved', async ({ page }) => {
     const { api, form } = await openForm(page)
     const trigger = accountTrigger(form, 'account_id')
-    await form.getByPlaceholder('Add notes about this transaction').fill('No account yet')
+    await descriptionBox(form).fill('No account yet')
     await form.locator('input[type="number"][placeholder="0.00"]').first().fill('50')
-    await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
     const error = form.getByText('Please select an account for this transaction.')
     await expect(error).toBeVisible()
     await expect(trigger).toBeFocused()
@@ -662,20 +664,20 @@ test.describe('The transaction form keeps its values and validation', () => {
     await page.keyboard.press('Escape')
 
     // Saved with no destination: the error, focus and describe; a pick clears it.
-    await form.getByPlaceholder('Add notes about this transaction').fill('Transfer')
+    await descriptionBox(form).fill('Transfer')
     for (const input of await form.locator('input[data-field="amount"]:visible, input[data-field="projected_amount"]:visible').all()) await input.fill('500')
-    await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
     const error = form.getByText('Please select a destination account for this transfer.')
     await expect(error).toBeVisible()
     await expect(destination).toBeFocused()
     await expect(destination).toHaveAttribute('aria-describedby', (await error.getAttribute('id')) ?? 'missing')
     await chooseAccount(form, 'transfer_to_account_id', 'Maya')
     await expect(error).toHaveCount(0)
-    await expect(destination).toHaveAccessibleName('Destination account Maya Maya · E-wallet PHP')
+    await expect(destination).toHaveAccessibleName('To Maya Maya · E-wallet PHP')
 
     // Picking the chosen account again clears it.
     await chooseAccount(form, 'transfer_to_account_id', 'Maya')
-    await expect(destination).toHaveAccessibleName('Destination account Choose an account')
+    await expect(destination).toHaveAccessibleName('To Choose an account')
     await chooseAccount(form, 'transfer_to_account_id', 'Peso savings')
     const sent = await save(form, api, 'Transfer saved')
     expect([sent.account_id, sent.transfer_to_account_id]).toEqual([PAYROLL.id, pesoSavings.id])
@@ -713,7 +715,7 @@ test.describe('The Recent group', () => {
     await expect(list.locator('[data-account-group="recent"]')).toHaveCount(0)
     await page.keyboard.press('Escape')
     // Closing the form without a save writes no recent.
-    await page.getByRole('button', { name: 'Close transaction modal' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await addButton(page).click()
     list = await openAccountList(formOf(page), 'account_id')
     expect(await recentIds(list)).toEqual([maya.id])

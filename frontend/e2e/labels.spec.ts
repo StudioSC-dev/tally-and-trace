@@ -12,6 +12,7 @@ import { shot } from './support/shot'
 import { entryRow, expandDue, onPhone, openDetails, openTransactionFilters } from './support/transactions'
 import { allUpcomingHousehold, household, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
+import { openMore } from './support/entryForm'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -39,11 +40,11 @@ async function viewportShot(page: Page, name: string): Promise<void> {
 }
 
 /** The overlay of the open dialog (the shared `fixed inset-0` scrim around it). */
-const overlay = (page: Page): Locator => page.locator('.fixed.inset-0.overflow-y-auto').last()
+const overlay = (page: Page): Locator => page.locator('.modal-backdrop').last()
 async function openAddTransaction(page: Page): Promise<Locator> {
   await open(page, '/transactions')
   await addButton(page).click()
-  await expect(overlay(page).getByText('Transaction type')).toBeVisible()
+  await expect(overlay(page).getByRole('group', { name: 'Transaction type' })).toBeVisible()
   return overlay(page)
 }
 
@@ -171,16 +172,16 @@ const RECURRING_LABELS = [
 ]
 const SIGN_UP_LABELS = ['First name', 'Last name', 'Email address', 'Default currency', 'Password', 'Confirm password']
 
-const ADD_TRANSACTION_LABELS = [
-  'Description',
-  'Account',
-  'Category',
-  'Transaction type',
+// Those under More options are read too: they are in the form while it is closed.
+const ADD_ENTRY_LABELS = [
   'Amount',
-  'Transaction date',
-  'Posting date (optional)',
+  'What was it?',
+  'Paid with',
+  'Category',
+  'Date',
   'Tags (optional)',
-  'Recurring entry (optional)',
+  'Posting date',
+  'Recurring entry',
 ]
 
 test.describe('Labels, counts and chrome (STU-677)', () => {
@@ -208,8 +209,9 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
   test('labels are sentence case: add transaction dialog', async ({ page }) => {
     const dialog = await openAddTransaction(page)
+    await openMore(dialog)
     const labels = await labelsIn(dialog)
-    expect.soft(labels.map((l) => l.text), 'the dialog .label texts').toEqual(ADD_TRANSACTION_LABELS.filter((t) => t !== 'Mark as posted'))
+    expect.soft(labels.map((l) => l.text), 'the dialog .label texts').toEqual(ADD_ENTRY_LABELS)
     for (const l of labels) {
       expect.soft(l.transform, `"${l.text}" text-transform`).toBe('none')
       expect.soft(['normal', '0px'], `"${l.text}" letter-spacing ${l.spacing}`).toContain(l.spacing)
@@ -341,7 +343,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     // STU-687: the Date range line lives only inside the open Filters window.
     { name: 'transactions', anchor: 'Date range:', text: async (p) => (await open(p, '/transactions'), await openTransactionFilters(p), `${await p.locator('main').innerText()}\n${await p.getByTestId('transactions-filters').innerText()}`) },
     { name: 'allocations', anchor: 'All recurring entries', text: async (p) => (await open(p, '/allocations?tab=recurring'), p.locator('main').innerText()) },
-    { name: 'add transaction dialog', anchor: 'Transaction type', text: async (p) => (await openAddTransaction(p)).innerText() },
+    { name: 'add transaction dialog', anchor: 'What was it?', text: async (p) => { const dialog = await openAddTransaction(p); await openMore(dialog); return dialog.innerText() } },
     { name: 'recurring entry dialog', anchor: 'Add recurring entry', text: async (p) => (await openRecurringEntry(p)).innerText() },
     {
       // A credit-card account adds the Kind select, whose choices read "Automatic (Utilities to bill)".
@@ -487,7 +489,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     await expect.soft(overlay(page).getByText('Transaction actions'), 'a row opens its action dialog').toBeVisible()
     await expect.soft(overlay(page).getByText('Grab to Makati'), 'the dialog is for that row').toBeVisible()
     await overlay(page).getByRole('button', { name: 'Edit transaction' }).click()
-    await expect.soft(overlay(page).getByRole('heading', { name: 'Edit transaction' }), 'Edit opens the edit form').toBeVisible()
+    await expect.soft(overlay(page).getByRole('heading', { name: 'Edit entry' }), 'Edit opens the edit form').toBeVisible()
     await expect.soft(overlay(page).getByTestId('transaction-date'), 'the form holds that row date').toHaveValue('2026-03-11')
     expect.soft(await overlay(page).locator('input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value)), 'the form holds that row description').toContain('Grab to Makati')
     await viewportShot(page, 'facts-row-action')

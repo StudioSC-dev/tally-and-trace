@@ -25,6 +25,7 @@ import { expandDue, filterDue, onPhone } from './transactions'
 import { addButton } from './add'
 import { balanceWith, estimateOf, forecastOf, timelineRoute } from './forecast'
 import { adjustButton, FULL, usualServer } from './usualWindow'
+import { amountBox, descriptionBox } from './entryForm'
 
 /** How long a page may take to first render. */
 const READY_MS = 15_000
@@ -437,15 +438,16 @@ export const DIALOGS: readonly DialogCase[] = [
   },
   {
     name: 'transaction form',
-    source: 'transactions/TransactionFormModal.tsx',
+    // The form and the outline that holds its place are in the same panel.
+    source: 'EntryPanel.tsx',
     role: 'dialog',
-    label: 'Add transaction',
-    overlay: titled('Add transaction'),
+    label: 'Add entry',
+    overlay: titled('Add entry'),
     outside: false,
     ready: (page) => openPage(page, '/transactions', 'Activity'),
     opener: (page) => addButton(page),
-    starts: close,
-    form: { text: (panel) => panel.getByPlaceholder('Add notes about this transaction'), ...accountChoice },
+    starts: (panel) => amountBox(panel),
+    form: { text: (panel) => descriptionBox(panel), ...accountChoice },
   },
   {
     name: 'recurring entry form',

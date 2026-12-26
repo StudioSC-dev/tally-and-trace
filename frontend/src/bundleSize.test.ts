@@ -7,7 +7,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 /** Three quarters of the 1,327,921 bytes the single file held before the pages were split. */
 const LIMIT = 995_940
 /** The same with the figures of the next 60 days, which Home asks for on every visit: what they came to when the rest of Home was done (STU-997). */
-const LIMIT_WITH_FIGURES = 1_017_715
+// The entry form's frame (STU-996) is part of it, which is there when Add is pressed.
+const LIMIT_WITH_FIGURES = 1_021_445
 const ROOT = new URL('..', import.meta.url).pathname
 const HOME = 'src/pages/Home.tsx'
 /** The form for a new entry (STU-990), and what it is made of. */

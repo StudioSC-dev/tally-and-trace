@@ -40,6 +40,8 @@
 // STU-996 rebuilt Activity's page, so its own entries were recorded again: the page, and the Spending breakdown window. The
 // dialogs that open over the page kept theirs. What their buttons do was recorded again only for the page behind them: its
 // buttons, its rows and its days, and the read of the bills after a save. What they send stayed the same.
+// Its entry form then got a new order, a panel at the edge and two buttons that stay in view, so the two entries for the form
+// and the press that opens it for a change were recorded again. Its saves send what they sent.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -86,6 +88,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
 import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton } from './support/avatarMenu'
+import { descriptionBox, openMore } from './support/entryForm'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -315,12 +318,12 @@ async function pickAccount(page: Page, name: string): Promise<void> {
 
 /** Valid forms for the saves AC6 clicks: each fills only what its form requires. */
 const fillTransaction = async (page: Page): Promise<void> => {
-  await dialogOf(page).getByPlaceholder('Add notes about this transaction').fill('Button check')
+  await descriptionBox(dialogOf(page)).fill('Button check')
   await pickAccount(page, 'BPI Payroll')
   await dialogOf(page).locator('input[type="number"][placeholder="0.00"]').first().fill('120')
 }
 const fillInstallment = async (page: Page): Promise<void> => {
-  await dialogOf(page).getByPlaceholder('Add notes about this transaction').fill('Button check laptop')
+  await descriptionBox(dialogOf(page)).fill('Button check laptop')
   // An installment asks for the purchase total, split over the months picked.
   await dialogOf(page).getByRole('textbox', { name: 'Purchase total' }).fill('12000')
 }
@@ -528,10 +531,10 @@ const DIALOGS: Surface[] = [
   {
     key: 'transaction-create',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => addButton(q), 'Add transaction'),
-    migrated: ['Add transaction', 'Save and add another', 'Cancel'],
-    fill: { 'Add transaction': fillTransaction, 'Save and add another': fillTransaction },
-    saved: { 'Add transaction': SAVED_TRANSACTION, 'Save and add another': SAVED_TRANSACTION },
+    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => addButton(q), 'Add entry'),
+    migrated: ['Close', 'Puregold weekly groceries ₱3,184.50', 'Lunch, Kanto Freestyle ₱420.00', 'Grab to Makati ₱286.00', 'More options', 'Save', 'Save, add another'],
+    fill: { 'Save': fillTransaction, 'Save, add another': fillTransaction },
+    saved: { 'Save': SAVED_TRANSACTION, 'Save, add another': SAVED_TRANSACTION },
   },
   {
     key: 'transaction-create-installment',
@@ -539,17 +542,18 @@ const DIALOGS: Surface[] = [
     open: async (p) => {
       const api = await surface('transaction-create').open(p)
       await pickAccount(p, 'HSBC Red Mastercard')
+      await openMore(p)
       await p.getByTestId('installment-toggle').check()
       await p.getByTestId('installment-months-6').click()
       await expect(p.getByTestId('installment-change')).toBeVisible()
       await settle(p)
       return api
     },
-    migrated: ['Change', 'Add transaction', 'Save and add another', 'Cancel'],
+    migrated: ['Close', 'More options', 'Change', 'Save', 'Save, add another'],
     // The Category field shows a "Change" of its own; this case is the installment's.
     targets: { Change: 'installment-change' },
-    fill: { 'Add transaction': fillInstallment, 'Save and add another': fillInstallment },
-    saved: { 'Add transaction': SAVED_INSTALLMENT, 'Save and add another': SAVED_INSTALLMENT },
+    fill: { 'Save': fillInstallment, 'Save, add another': fillInstallment },
+    saved: { 'Save': SAVED_INSTALLMENT, 'Save, add another': SAVED_INSTALLMENT },
   },
   {
     key: 'transaction-actions',
@@ -1013,7 +1017,7 @@ const EXAMPLES: { variant: string; open: (page: Page) => Promise<Locator> }[] = 
   {
     variant: 'quiet',
     open: async (p) => {
-      await surface('transaction-create').open(p)
+      await surface('recurring-create').open(p)
       return dialogOf(p).getByRole('button', { name: 'Cancel', exact: true })
     },
   },

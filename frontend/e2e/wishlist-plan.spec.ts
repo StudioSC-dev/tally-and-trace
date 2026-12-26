@@ -44,6 +44,7 @@ import { addRoutes, apiRoute, errorRoute, queryRoute, sequenceRoute } from './su
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { purchase } from './support/wishlist'
+import { descriptionBox } from './support/entryForm'
 
 // STU-791: the wishlist panel shows where its dates come from. The "Assuming..." sentence is three monthly figures per
 // currency (net flow, for saving, free for the wishlist) and, when the history is under 12 months, "based on your
@@ -765,11 +766,11 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await goTo(page, 'nav-transactions', 'Activity')
     await addButton(page).click()
     const dialog = page.locator('.fixed.inset-0.overflow-y-auto').last()
-    await expect(dialog.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
-    await dialog.getByPlaceholder('Add notes about this transaction').fill('Desk deposit')
+    await expect(dialog.getByRole('heading', { name: 'Add entry' })).toBeVisible()
+    await descriptionBox(dialog).fill('Desk deposit')
     await chooseAccount(dialog, 'account_id', 'BPI Payroll')
     await dialog.locator('input[type="number"][placeholder="0.00"]').first().fill('120')
-    await dialog.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
     await expect.poll(() => api.count('POST', '/transactions/')).toBe(1)
     // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
     // answer is on screen. The web has no

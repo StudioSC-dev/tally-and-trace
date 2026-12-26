@@ -14,6 +14,7 @@ import { moved, recordMotion } from './support/pageRules'
 import { trackOf } from './support/switch'
 import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, words } from './support/saves'
 import type { Reply, SaveServer } from './support/saves'
+import { descriptionBox, openMore } from './support/entryForm'
 
 const READY_MS = 15_000
 const OPEN_MS = 520
@@ -665,9 +666,9 @@ const FORM_DATA: HouseholdData = {
   transactions: household.transactions.map((t) => (t.id === EDITABLE.id ? { ...EDITABLE, updated_at: '2026-03-01T00:00:00', permissions: { can_post: true, can_edit: true, can_delete: true, can_revert: false, can_tag: true } } : t)),
 }
 /** The entry form, or what holds its place. */
-const entryForm = (page: Page): Locator => page.locator('.modal-backdrop').filter({ has: page.getByRole('button', { name: 'Close transaction modal' }) })
-const description = (page: Page): Locator => entryForm(page).getByPlaceholder('Add notes about this transaction')
-const closeForm = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close transaction modal' }).click()
+const entryForm = (page: Page): Locator => page.locator('.entry-overlay')
+const description = (page: Page): Locator => descriptionBox(entryForm(page))
+const closeForm = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close', exact: true }).click()
 const picture = (page: Page): Locator => page.locator('[data-form-picture]')
 
 async function openForForm(page: Page, path = '/transactions', data = FORM_DATA, more?: () => Promise<unknown>): Promise<void> {
@@ -689,18 +690,33 @@ const formLook = (page: Page, of: 'form' | 'picture'): Promise<Rect & { opacity:
   }, of)
 
 const IN_AND_OUT = 'cubic-bezier(0.4, 0, 0.2, 1)'
-/** The form moved, once: its panel rose as it faded in, over a page that dimmed. */
+/** Where the form comes from and goes to: the right on desktop, and below on a phone. */
+const sideways = (page: Page): boolean => (page.viewportSize()?.width ?? 0) >= 768
+const awayFrame = (page: Page): string => (sideways(page) ? '40px' : '0px 40px')
+/** It stands at the right edge, 480 px wide and as high as the window, or at the bottom, at most 92% as high. */
+function expectAtItsEdge(page: Page, look: Rect): void {
+  const window = page.viewportSize() ?? { width: 0, height: 0 }
+  if (sideways(page)) expect(look).toMatchObject({ left: window.width - 480, top: 0, width: 480, height: window.height })
+  else {
+    expect(look).toMatchObject({ left: 0, width: window.width })
+    expect(look.top + look.height, 'at the bottom').toBeCloseTo(window.height, 0)
+    expect(look.height).toBeLessThanOrEqual(0.92 * window.height + 0.5)
+  }
+}
+/** The form moved, once: its panel came from its edge as it faded in, over a page that dimmed. */
 async function expectRise(page: Page, why: string): Promise<void> {
   const ran = await begunMoves(page)
   expect(ran.map(({ ms, easing }) => [ms, easing]), why).toEqual([[400, IN_AND_OUT], [400, IN_AND_OUT], [300, IN_AND_OUT]])
-  expect(ran[0].frames).toEqual([{ translate: '0px 40px' }, { translate: '0px' }])
+  expect(ran[0].frames).toEqual([{ translate: awayFrame(page) }, { translate: '0px' }])
   expect(ran[1].frames).toEqual([{ opacity: '0' }, { opacity: '1' }])
   const held = await formLook(page, 'form')
   expect({ opacity: held.opacity, dim: held.dim }, 'held at its first frame').toEqual({ opacity: 0, dim: 0 })
   await letGo(page)
   const shown = await formLook(page, 'form')
-  expect(held.top - shown.top, 'it rises 40px').toBeCloseTo(40, 0)
-  expect(shown, 'and moves no other way').toMatchObject({ left: held.left, width: held.width, opacity: 1, dim: 0.6 })
+  const [along, across] = sideways(page) ? (['left', 'top'] as const) : (['top', 'left'] as const)
+  expect(held[along] - shown[along], 'it comes 40px').toBeCloseTo(40, 0)
+  expect(shown, 'and moves no other way').toMatchObject({ [across]: held[across], width: held.width, height: held.height, opacity: 1, dim: 0.6 })
+  expectAtItsEdge(page, shown)
 }
 /** Has the server turn down new entries and changes, and asks for the refused one back. */
 async function refuseSaves(page: Page): Promise<void> {
@@ -711,10 +727,12 @@ async function refuseSaves(page: Page): Promise<void> {
 async function openChange(page: Page): Promise<void> {
   await page.locator(`[data-transaction-id="${EDITABLE.id}"]`).first().click()
   await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit transaction' }).click()
-  await expect(entryForm(page).getByRole('heading', { name: 'Edit transaction' })).toHaveCount(1)
+  await expect(entryForm(page).getByRole('heading', { name: 'Edit entry' })).toHaveCount(1)
 }
 
 test('add opens', async ({ page }) => {
+  // The narrowest phone.
+  if (!sideways(page)) await page.setViewportSize({ width: 360, height: 640 })
   await openForForm(page)
   await refuseSaves(page)
   await slowReplies(page)
@@ -736,7 +754,7 @@ test('add opens', async ({ page }) => {
 
   // From a toast, on the page it was made on and from another.
   await description(page).fill('Changed')
-  await entryForm(page).getByRole('button', { name: 'Save changes' }).click()
+  await entryForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   const edit = page.getByTestId('save-toast-edit')
   await expect(edit).toBeVisible()
   await letGo(page)
@@ -744,7 +762,7 @@ test('add opens', async ({ page }) => {
   await edit.click()
   await expect(description(page)).toHaveValue('Changed')
   await expectRise(page, "from a toast's Edit")
-  await entryForm(page).getByRole('button', { name: 'Save changes' }).click()
+  await entryForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(edit).toBeVisible()
   await letGo(page)
   await navTab(page, 'Forecast').click()
@@ -791,7 +809,7 @@ for (const [what, address] of [
     await expect(description(page)).toHaveCount(1)
     const now = await formLook(page, 'form')
     expect({ opacity: now.opacity, dim: now.dim }, 'the form goes on from there').toEqual({ opacity: begun.opacity, dim: begun.dim })
-    if (what === 'the outline') expect(Math.abs(now.top - begun.top)).toBeLessThanOrEqual(1)
+    expect([now.left, now.top, now.width, now.height], 'in the same place, at the same size').toEqual([begun.left, begun.top, begun.width, begun.height])
     expect(await begunMoves(page), 'with no move of its own').toEqual([])
     await letGo(page)
     expect(await formLook(page, 'form')).toMatchObject({ opacity: 1, dim: 0.6 })
@@ -803,7 +821,7 @@ for (const [what, address] of [
 test('a form the page loads with is just there', async ({ page }) => {
   await recordMotion(page)
   await openForForm(page, `/transactions?edit=${EDITABLE.id}`)
-  await expect(entryForm(page).getByRole('heading', { name: 'Edit transaction' })).toBeVisible()
+  await expect(entryForm(page).getByRole('heading', { name: 'Edit entry' })).toBeVisible()
   expect((await moved(page)).filter((m) => m.what === 'move')).toEqual([])
   expect(await formLook(page, 'form')).toMatchObject({ opacity: 1, dim: 0.6 })
 })
@@ -829,7 +847,7 @@ test('never blocks', async ({ page }) => {
   // The picture is held too, and nothing but the eye finds it.
   expect(await begunMoves(page)).toEqual([
     { ms: 300, easing: IN_AND_OUT, frames: [{ backgroundColor: expect.any(String) }, { backgroundColor: 'transparent' }] },
-    { ms: 400, easing: IN_AND_OUT, frames: [{ opacity: '1', translate: '0px' }, { opacity: '0', translate: '0px 40px' }] },
+    { ms: 400, easing: IN_AND_OUT, frames: [{ opacity: '1', translate: '0px' }, { opacity: '0', translate: awayFrame(page) }] },
   ])
   await expect(picture(page)).toHaveCount(1)
   await expect(entryForm(page)).toHaveCount(0)
@@ -850,12 +868,12 @@ test('never blocks', async ({ page }) => {
     ([x, right, y, bottom]) => {
       const row = [...document.querySelectorAll('[data-transaction-id]')].find((el) => {
         const box = el.getBoundingClientRect()
-        const [midX, midY] = [box.left + box.width / 2, box.top + box.height / 2]
-        return midX > x && midX < right && midY > Math.max(y, 100) && midY < Math.min(bottom, window.innerHeight - 120)
+        const midY = box.top + box.height / 2
+        return Math.min(box.right, right) - Math.max(box.left, x) > 40 && midY > Math.max(y, 100) && midY < Math.min(bottom, window.innerHeight - 120)
       })
       if (!row) throw new Error('no row where the panel was')
       const box = row.getBoundingClientRect()
-      return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+      return { x: (Math.max(box.left, x) + Math.min(box.right, right)) / 2, y: box.top + box.height / 2 }
     },
     [left, left + width, top, top + height],
   )
@@ -887,7 +905,8 @@ test('interrupted: the entry form', async ({ page }) => {
   // Opened on the picture's way out.
   await holdAt(page, 0.4)
   const sinking = await formLook(page, 'picture')
-  expect(sinking.top).toBeGreaterThan(left.top)
+  const along = sideways(page) ? 'left' : 'top'
+  expect(sinking[along]).toBeGreaterThan(left[along])
   expect(sinking.opacity).toBeLessThan(left.opacity)
   await addButton(page).click()
   await expect(description(page)).toHaveCount(1)
@@ -920,6 +939,7 @@ test('the picture shows what was typed', async ({ page }) => {
   await description(page).fill('Two flat whites')
   await form.getByRole('button', { name: 'Income', exact: true }).click()
   await form.locator('input[type="number"]').first().fill('412.5')
+  await openMore(form)
   await form.getByTestId('repeat-toggle').check()
   await form.locator('select').first().selectOption({ index: 1 })
   // The parts a copy could lose are the ones on screen.
@@ -932,7 +952,7 @@ test('the picture shows what was typed', async ({ page }) => {
   const clip = { x: left, y: Math.max(top, 0), width, height: Math.min(height, (page.viewportSize()?.height ?? 0) - Math.max(top, 0)) }
   const before = await page.screenshot({ clip })
   await holdMoves(page)
-  await page.getByRole('button', { name: 'Close transaction modal' }).evaluate((button: HTMLElement) => button.click())
+  await page.getByRole('button', { name: 'Close', exact: true }).evaluate((button: HTMLElement) => button.click())
   await expect(entryForm(page)).toHaveCount(0)
   const after = await page.screenshot({ clip })
   await test.info().attach('before', { body: before, contentType: 'image/png' })
@@ -1023,7 +1043,7 @@ async function saveChange(page: Page, server: SaveServer, text: string, reply: R
   await pulses(page)
   server.reply = reply
   const answer = server.hold()
-  await entryForm(page).getByRole('button', { name: 'Save changes' }).click()
+  await entryForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(() => server.tries.at(-1)?.body).toMatchObject({ description: text })
   return answer
 }
@@ -1064,11 +1084,11 @@ test('pulse after success only', async ({ page }) => {
   await reply()
   await expect(entryForm(page).getByText(REFUSED)).toBeVisible()
   server.reply = 'dropped'
-  await entryForm(page).getByRole('button', { name: 'Save changes' }).click()
+  await entryForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(entryForm(page).getByText(/^Couldn't confirm/)).toBeVisible()
   expect(await pulses(page)).toEqual([])
   server.reply = 'saved'
-  await entryForm(page).getByRole('button', { name: 'Save changes' }).click()
+  await entryForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(entryForm(page).getByText('Saved', { exact: true })).toBeVisible()
   expect(await pulses(page)).toEqual(['button 480ms'])
   await page.clock.runFor(480)
@@ -1640,7 +1660,7 @@ for (const cause of ['nothing', 'the setting', 'the device'] as const) {
     for (const [how, name] of [['refused', 'Refused'], ['dropped', 'Dropped']] as const) {
       reply = await saveChange(page, server, name, how)
       await reply()
-      await say(['save: Saving…', 'reply', 'save: Save changes'])
+      await say(['save: Saving…', 'reply', 'save: Save'])
       await page.clock.runFor(1_000)
       await closeForm(page)
       await expect(entryForm(page)).toHaveCount(0)

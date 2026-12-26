@@ -261,8 +261,10 @@ test('reduced motion stops motion: button, dialog panel, selection rule and stri
   await expect(pill).toBeVisible()
   await expect(pill).toHaveCSS('transition-property', 'none')
   await add.click()
-  const panel = page.locator('.modal-backdrop').last().locator('.bg-surface').first()
-  await expect(panel).toBeVisible()
+  // The form itself, not the outline that holds its place and goes as the form comes.
+  await expect(page.locator('#transaction-amount')).toBeVisible()
+  const panel = page.locator('.modal-backdrop').getByRole('dialog')
+  await expect(panel).toHaveCount(1)
   expect(await longestTransition(panel), 'dialog panel transition-duration (s)').toBeLessThanOrEqual(0.001)
   await expect.poll(() => runningMotion(page), { message: 'running non-spinner animations with the dialog open' }).toEqual([])
   await viewportShot(page, 'reduced-motion-dialog')
@@ -566,7 +568,7 @@ for (const [who, data, buttons] of [
     await expect(add).toHaveCount(buttons)
     if (buttons === 0) return
     await add.click()
-    await expect(page.getByRole('heading', { name: 'Add transaction', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Add entry', exact: true })).toBeVisible()
     await expect(page.locator('#transaction-amount')).toBeVisible()
   })
 }
