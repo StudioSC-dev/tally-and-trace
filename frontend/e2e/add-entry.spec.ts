@@ -4023,53 +4023,186 @@ for (const way of ['mouse', 'finger'] as const) {
   // The form's moves take 400 ms: how far the one before had gone as this one opens.
   for (const [what, gone] of [['the form comes in', 400], ['the form comes in over the one that goes', 200]] as const) {
     test(`a press held on Save by ${way}: ${what}`, async ({ page }) => {
-      // They take minutes here, so that they are under way at the press however fast the machine is.
-      await page.addInitScript(() => {
-        const animate = Element.prototype.animate
-        Element.prototype.animate = function (...args) {
-          const made = animate.apply(this, args)
-          if (this.closest('.entry-overlay, [data-form-picture]')) made.playbackRate = 0.001
-          return made
-        }
-      })
-      const server = await openForSaves(page)
-      server.reply = 'refused'
-      const reply = server.hold()
-      await KINDS[0].fill(await openForm(page))
-      await saveButton(formOf(page)).click()
-      await expect(anyForm(page)).toHaveCount(0)
-      await reply()
-      await expect(editToast(page)).toBeVisible()
-      await stopClock(page)
-      server.reply = 'saved'
-      await page.evaluate((ms) => {
-        for (const move of document.getAnimations()) if (Number(move.effect?.getTiming().duration) <= 400 && move.playbackRate < 1) move.currentTime = ms
-      }, gone)
-      await expect(page.locator('[data-form-picture]')).toHaveCount(gone === 400 ? 0 : 1)
-      await editToast(page).click()
-      await expect(saveButton(formOf(page))).toBeEnabled()
-      const away = (): Promise<number> =>
-        entryPanel(page).evaluate((el) => {
-          const panel = el.closest('.min-h-full')?.firstElementChild ?? el
-          return Math.round(Math.max(...getComputedStyle(panel).translate.split(' ').map((part) => Math.abs(parseFloat(part) || 0))))
-        })
-      expect(await away(), 'it is on its way').toBeGreaterThan(10)
-      const moving = (): Promise<string[]> =>
-        page.locator('.entry-overlay').evaluate((el) => [...new Set(el.getAnimations({ subtree: true }).filter((move) => move.playbackRate < 1).map((move) => move.playState))])
+      const server = await openComingIn(page, gone)
       // It waits for a press on anything in it, and goes on after.
-      const letGo = await pressOn(page, way, entryPanel(page).getByRole('heading', { level: 2 }))
-      await expect.poll(moving).toEqual(['paused'])
+      const letGo = await pressOn(page, way, headingOf(page))
+      await expect.poll(() => comingIn(page)).toEqual(['paused'])
       await letGo()
-      await expect.poll(moving).toEqual(['running'])
-      // The time passes: whatever still moves is at its end.
-      await heldPress(page, server, way, () =>
-        page.evaluate(() => {
-          for (const move of document.getAnimations()) if (move.playState === 'running' && move.effect?.getComputedTiming().endTime !== Infinity) move.finish()
-        }),
-      )
+      await expect.poll(() => comingIn(page)).toEqual(['running'])
+      await heldPress(page, server, way, () => comeToEnd(page))
     })
   }
+
+  test(`a press by ${way} whose release the page never hears of: the form still comes in`, async ({ page }) => {
+    await openComingIn(page, 400)
+    await pressOn(page, way, headingOf(page))
+    await expect.poll(() => comingIn(page)).toEqual(['paused'])
+    // The browser of a test always has the focus, so this is what the page hears when a window loses it.
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+    await expect.poll(() => comingIn(page)).toEqual(['running'])
+    await comeToEnd(page)
+    expect(await away(page), 'it is in its place').toBe(0)
+  })
+
+  test(`a press held by ${way} on the outline: the form that takes its place comes in`, async ({ page }) => {
+    await slowForms(page)
+    await openForSaves(page)
+    const file = await hold(page, FORM_FILE)
+    await addButton(page).click()
+    await expect(outline(page)).toHaveCount(1)
+    const letGo = await pressOn(page, way, headingOf(page))
+    await expect.poll(() => comingIn(page)).toEqual(['paused'])
+    await file()
+    await expect(formOf(page)).toHaveCount(1)
+    await expect.poll(() => comingIn(page), 'before the release').toEqual(['running'])
+    await letGo()
+    // The next press is its own.
+    const again = await pressOn(page, way, headingOf(page))
+    await expect.poll(() => comingIn(page)).toEqual(['paused'])
+    await again()
+    await expect.poll(() => comingIn(page)).toEqual(['running'])
+  })
 }
+
+/** Makes the form's moves take minutes, so that they are under way at a press however fast the machine is. */
+const slowForms = (page: Page): Promise<unknown> =>
+  page.addInitScript(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const made = animate.apply(this, args)
+      if (this.closest('.entry-overlay, [data-form-picture]')) made.playbackRate = 0.001
+      return made
+    }
+  })
+
+/** A refused entry that Edit opens again, on its way in. The form it was saved from had gone for `gone` ms. */
+async function openComingIn(page: Page, gone: 200 | 400): Promise<SaveServer> {
+  await slowForms(page)
+  const server = await openForSaves(page)
+  server.reply = 'refused'
+  const reply = server.hold()
+  await KINDS[0].fill(await openForm(page))
+  await saveButton(formOf(page)).click()
+  await expect(anyForm(page)).toHaveCount(0)
+  await reply()
+  await expect(editToast(page)).toBeVisible()
+  await stopClock(page)
+  server.reply = 'saved'
+  await page.evaluate((ms) => {
+    for (const move of document.getAnimations()) if (Number(move.effect?.getTiming().duration) <= 400 && move.playbackRate < 1) move.currentTime = ms
+  }, gone)
+  await expect(page.locator('[data-form-picture]')).toHaveCount(gone === 400 ? 0 : 1)
+  await editToast(page).click()
+  await expect(saveButton(formOf(page))).toBeEnabled()
+  expect(await away(page), 'it is on its way').toBeGreaterThan(10)
+  return server
+}
+
+const headingOf = (page: Page): Locator => entryPanel(page).getByRole('heading', { level: 2 })
+/** How far the form's panel still is from its place. */
+const away = (page: Page): Promise<number> =>
+  entryPanel(page).evaluate((el) => {
+    const panel = el.closest('.min-h-full')?.firstElementChild ?? el
+    return Math.round(Math.max(...getComputedStyle(panel).translate.split(' ').map((part) => Math.abs(parseFloat(part) || 0))))
+  })
+/** The states of the moves that `slowForms` slowed. */
+const comingIn = (page: Page): Promise<string[]> =>
+  anyForm(page).evaluate((el) => [...new Set(el.getAnimations({ subtree: true }).filter((move) => move.playbackRate < 1).map((move) => move.playState))])
+/** The time passes: whatever still moves is at its end. */
+const comeToEnd = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    for (const move of document.getAnimations()) if (move.playState === 'running' && move.effect?.getComputedTiming().endTime !== Infinity) move.finish()
+  })
+
+interface Finger {
+  down: () => Promise<unknown>
+  up: () => Promise<unknown>
+}
+/** Two fingers for the screen: the first goes to Save, the second to the form's heading. Each comes down and goes up by itself, and `cancel` ends both. */
+async function twoFingers(page: Page): Promise<{ first: Finger; second: Finger; cancel: () => Promise<unknown> }> {
+  const screen = await page.context().newCDPSession(page)
+  const middleOf = async (part: Locator): Promise<{ x: number; y: number }> => {
+    const box = await boxOf(part)
+    return { x: box.left + box.width / 2, y: Math.min(box.top + box.height / 2, page.viewportSize()!.height - 6) }
+  }
+  const at = [{ ...(await middleOf(mainButton(page))), id: 1 }, { ...(await middleOf(headingOf(page))), id: 2 }]
+  const finger = (nth: 0 | 1): Finger => ({
+    // A start names all that are down, an end the one that goes.
+    down: () => screen.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at.slice(0, nth + 1) }),
+    up: () => screen.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [at[nth]] }),
+  })
+  return { first: finger(0), second: finger(1), cancel: () => screen.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }) }
+}
+
+/** Has the page hear this of a second finger. A browser under test cancels all fingers or none. */
+const madeUp = (page: Page, type: 'pointerdown' | 'pointercancel'): Promise<unknown> =>
+  headingOf(page).evaluate((el, what) => el.dispatchEvent(new PointerEvent(what, { bubbles: true, isPrimary: false, pointerId: 99, pointerType: 'touch' })), type)
+
+/** Notes what the page hears of each finger, the first or another. */
+const recordFingers = (page: Page): Promise<unknown> =>
+  page.evaluate(() => {
+    const heard: string[] = []
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel'] as const)
+      window.addEventListener(type, (event) => heard.push(`${event.isPrimary ? 'first' : 'second'} ${type.slice(7)}`), true)
+    Object.assign(window, { fingersHeard: heard })
+  })
+const fingersHeard = (page: Page): Promise<string[]> => page.evaluate(() => (window as unknown as { fingersHeard: string[] }).fingersHeard)
+
+for (const ends of ['up', 'cancel'] as const) {
+  test(`a second finger while the first holds Save: ${ends === 'up' ? 'it goes up first' : 'it is cancelled'}`, async ({ page }) => {
+    await openComingIn(page, 400)
+    await recordFingers(page)
+    const place = await boxOf(mainButton(page))
+    const { first, second } = await twoFingers(page)
+    await first.down()
+    await expect.poll(() => comingIn(page)).toEqual(['paused'])
+    await second.down()
+    if (ends === 'up') await second.up()
+    else await madeUp(page, 'pointercancel')
+    await expect.poll(() => fingersHeard(page)).toEqual(['first down', 'second down', `second ${ends}`])
+    await comeToEnd(page)
+    expect(await comingIn(page), 'the first still holds it').toEqual(['paused'])
+    expect(await boxOf(mainButton(page)), 'Save stays under the first').toEqual(place)
+    await first.up()
+    await expect.poll(() => comingIn(page)).toEqual(['running'])
+    await comeToEnd(page)
+    expect(await away(page), 'it is in its place').toBe(0)
+  })
+}
+
+test('a second finger while the first holds Save: the first goes up first', async ({ page }) => {
+  await openComingIn(page, 400)
+  await recordFingers(page)
+  const { first, second } = await twoFingers(page)
+  await first.down()
+  await second.down()
+  await expect.poll(() => comingIn(page)).toEqual(['paused'])
+  await first.up()
+  await expect.poll(() => fingersHeard(page)).toEqual(['first down', 'second down', 'first up'])
+  await expect.poll(() => comingIn(page), 'nothing holds Save now').toEqual(['running'])
+  await second.up()
+  await expect.poll(() => fingersHeard(page)).toEqual(['first down', 'second down', 'first up', 'second up'])
+  await comeToEnd(page)
+  expect(await away(page), 'it is in its place').toBe(0)
+})
+
+test('a second finger alone on the form does not hold it', async ({ page }) => {
+  // The first was down somewhere else before the form came, and may stay there.
+  await openComingIn(page, 400)
+  await madeUp(page, 'pointerdown')
+  expect(await comingIn(page)).toEqual(['running'])
+})
+
+test('a finger on Save that is cancelled: the form still comes in', async ({ page }) => {
+  await openComingIn(page, 400)
+  const { first, cancel } = await twoFingers(page)
+  await first.down()
+  await expect.poll(() => comingIn(page)).toEqual(['paused'])
+  await cancel()
+  await expect.poll(() => comingIn(page)).toEqual(['running'])
+  await comeToEnd(page)
+  expect(await away(page), 'it is in its place').toBe(0)
+})
 
 /** Puts a made-up `visualViewport` in, before the page loads, or none. `showing` then says what is seen of the window. */
 async function standInView(page: Page, view: { height: number; offsetTop: number } | null): Promise<(next: { height: number; offsetTop: number }) => Promise<void>> {

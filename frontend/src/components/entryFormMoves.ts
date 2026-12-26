@@ -128,19 +128,26 @@ export function showEntryForm(middle: HTMLElement): () => void {
   middle.addEventListener('keydown', settle, true)
 
   // It waits while something in it is pressed. A button that moved on under the pointer would miss the release, and with
-  // it the click.
-  let held: Moves = []
-  const letGo = () => {
-    for (const { animation } of held) if (animation.playState === 'paused') animation.play()
-    held = []
-  }
-  const hold = () => {
-    for (const each of moves) {
-      if (each.animation.playState !== 'running') continue
-      each.animation.pause()
-      held.push(each)
-      for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, letGo, { capture: true, once: true })
+  // it the click. Only the first finger down clicks, so the others neither hold it nor let it go.
+  let letGo = (): void => undefined
+  const hold = ({ isPrimary }: PointerEvent) => {
+    const held = moves.filter(({ animation }) => animation.playState === 'running')
+    if (!isPrimary || held.length === 0) return
+    const listening = new AbortController()
+    const { signal } = listening
+    letGo = () => {
+      if (signal.aborted) return
+      listening.abort()
+      for (const { animation } of held) if (animation.playState === 'paused') animation.play()
     }
+    const onEnd = (event: PointerEvent) => {
+      if (event.isPrimary) letGo()
+    }
+    for (const { animation } of held) animation.pause()
+    window.addEventListener('pointerup', onEnd, { capture: true, signal })
+    window.addEventListener('pointercancel', onEnd, { capture: true, signal })
+    // A window that loses the focus may never hear of the release. A field's blur doesn't come here.
+    window.addEventListener('blur', letGo, { signal })
   }
   middle.addEventListener('pointerdown', hold, true)
 
