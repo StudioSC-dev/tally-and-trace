@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { QuickBalanceCard, QuickBalanceCredit, QuickBalanceTile } from '../types/api'
-import { canAddPin, MAX_QUICK_BALANCE_PINS, movePin, owedWords, shortDate, tileGroupLabel, tileHasNoLimit, tileLines } from './quickBalances'
+import { canAddPin, MAX_QUICK_BALANCE_PINS, movePin, owedWords, shortDate, tileHasNoLimit, tileLines } from './quickBalances'
 
 function tile(over: Partial<QuickBalanceTile> = {}): QuickBalanceTile {
   return { account_id: 1, name: 'Security Bank', account_type: 'checking', currency: 'PHP', balance: 84210.55, slot: 'debit', ...over }
@@ -167,15 +167,6 @@ describe('shortDate', () => {
     expect(shortDate('2026-11-25')).toBe('Nov 25')
     expect(shortDate('2027-01-01')).toBe('Jan 1')
     expect(shortDate('2026-11-25T00:00:00')).toBe('Nov 25')
-  })
-})
-
-describe('tileGroupLabel', () => {
-  it('labels a tile by its account group', () => {
-    expect(tileGroupLabel(tile({ account_type: 'savings' }))).toBe('Debit')
-    expect(tileGroupLabel(tile({ account_type: 'credit' }))).toBe('Credit')
-    expect(tileGroupLabel(tile({ account_type: 'e_wallet' }))).toBe('E-wallet')
-    expect(tileGroupLabel(tile({ account_type: 'loan' }))).toBe('Loan')
   })
 })
 

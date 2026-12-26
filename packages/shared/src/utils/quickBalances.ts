@@ -1,5 +1,4 @@
 import type { Account, QuickBalanceTile } from '../types/api'
-import { ACCOUNT_GROUPS, ACCOUNT_TYPE_GROUP } from './accountGroups'
 import { formatCurrency } from './currency'
 import type { CurrencyCode } from './currency'
 import { joinNames } from './cardCredit'
@@ -39,12 +38,6 @@ export function shortDate(day: string): string {
 export function owedWords(balance: number, money: (amount: number) => string): { label: 'Owed' | 'Paid ahead'; text: string } {
   const text = money(Math.abs(balance))
   return { label: balance > 0 && text !== money(0) ? 'Paid ahead' : 'Owed', text }
-}
-
-/** The group a tile sits in, as the Accounts page labels it: Debit, Credit, E-wallet, Cash or Loan. */
-export function tileGroupLabel(tile: Pick<QuickBalanceTile, 'account_type'>): string {
-  const group = ACCOUNT_TYPE_GROUP[tile.account_type]
-  return ACCOUNT_GROUPS.find((g) => g.group === group)?.label ?? ''
 }
 
 /**
