@@ -1104,14 +1104,14 @@ GONE_MESSAGE = "Transaction no longer exists; resend with a new key"
 SKIPPED_HEADER_LIMIT = 60  # the most skipped dates ``X-Occurrences-Skipped`` lists
 
 
-def _lock_entry_to_post(db: Session, current_user: User, entry_id: int) -> BudgetEntry:
-    """The entry, locked in the ledger's order and checked for posting.
+def _lock_entry_to_change(db: Session, current_user: User, entry_id: int) -> BudgetEntry:
+    """The entry, locked in the ledger's order and checked for the write rule.
 
     The owner's budget lock, then the entry (``FOR NO KEY UPDATE``), before
     anything is checked (``app.core.locking``): two payments of one entry then
     queue here and the second sees the first's advance; a payment queued behind
     a delete of the entry finds it gone. The caller needs the write rule on the
-    entry (404 otherwise), and the entry needs an account to post to.
+    entry (404 otherwise).
 
     The session is expired after the owner lock (nothing is pending: every
     caller calls this first), so the entry, its accounts and their shares are
@@ -1126,6 +1126,12 @@ def _lock_entry_to_post(db: Session, current_user: User, entry_id: int) -> Budge
         raise HTTPException(status_code=404, detail="Budget entry not found")
     if not RecordAccess(db, current_user).permissions(entry)["can_edit"]:
         raise HTTPException(status_code=404, detail="Budget entry not found")
+    return entry
+
+
+def _lock_entry_to_post(db: Session, current_user: User, entry_id: int) -> BudgetEntry:
+    """``_lock_entry_to_change``, for an entry that also needs an account to post to."""
+    entry = _lock_entry_to_change(db, current_user, entry_id)
     if not entry.account_id:
         raise HTTPException(status_code=400, detail=NO_ACCOUNT_MESSAGE)
     return entry
