@@ -475,9 +475,19 @@ list, `NAV_TABS`, and only one shows at a time.
 - **Shared dialog (`Dialog`):** the one pop-up, a panel over the dimmed page, drawn on `<body>`. Every form,
   question and actions pop-up uses it, and none has focus, Escape or backdrop code of its own. Its rules:
   - It has a role and a name. Focus goes in, stays in and returns to what opened it.
-  - Escape acts on the top layer only, once. In a form, the first change the person makes stops Escape from
-    closing it until it is opened again. The form hands what it holds to `values`: starting values, loading data and
-    opening a list don't count. Close, Cancel and the outside rule still work. A question that is working ignores Escape and an outside press.
+  - Escape acts on the top layer only, once. A question that is working ignores Escape and an outside press.
+  - **`values` is what it holds that can be lost**, from `useUnsaved` (`frontend/src/components/unsaved.ts`), or `null`
+    for a window that holds nothing. It is required, so no window can forget it. The window's own Close and Cancel call
+    its `close`, a button that opens another window in its place goes through its `ask`, and `onClose` is for the app
+    alone and never asks.
+  - **It asks before a change is lost:** "Close without saving?", "What you changed here isn't saved.", with "Keep
+    editing", which has the focus, and "Discard changes". Close, Cancel, Escape, an outside press where that closes the
+    window, another window in its place, Back, Forward, a link, and View or Edit in a toast all ask, once for each try.
+    For reloading or closing the tab the browser asks in its own words.
+  - **A change** is something the person did that leaves the window holding something else than before it. Starting
+    values, loading data, an opened list or section, a search and a tick that confirms don't count, and neither does a
+    change taken back by hand. A refused entry or payment opened again from its toast counts from the start.
+  - It doesn't ask about what has been sent, after a save, when the app closes the window itself, or when the session ends.
   - Whether an outside press closes it is set for each pop-up.
   - The page behind cannot be reached or scrolled, and keeps its place. Leaving the page closes the pop-up.
   - Layers: dialogs above the bar, toasts above dialogs, a question above both. A toast stays readable and
@@ -500,7 +510,7 @@ list, `NAV_TABS`, and only one shows at a time.
     sent, keeps what was typed since, and says "Saved" on its own button for 1.6 seconds.
   - **Refused after something was changed for the next entry:** the form keeps the next entry and says nothing of the
     last one, which goes to a toast, "Not saved", with Edit and Discard. While a next entry is in the form, Edit in a
-    toast opens nothing: the toast asks to save or close that entry first.
+    toast asks before it takes that entry's place.
   - With animations off the words are the same, and the form closes as soon as the reply is there.
 - **Toast (`Toaster`):** one for each save. The first line is its state ("Saving…", "Saved", "Deleting…", "Deleted", "Not
   saved" or "Not confirmed", and "Installment plan saved" for a plan) with a spinner, a check or a warning icon. The
