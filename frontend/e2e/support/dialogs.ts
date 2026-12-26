@@ -365,7 +365,7 @@ export const DIALOGS: readonly DialogCase[] = [
     change: null,
     ready: (page) => openPage(page, '/transactions', 'Activity'),
     opener: (page) => page.getByTestId('transactions-filters-toggle'),
-    starts: (panel) => panel.locator('button:not([disabled])').first(),
+    starts: (panel) => panel.locator('button:not([disabled], [data-sheet-close])').first(),
   },
   {
     name: 'mark paid',
@@ -623,7 +623,7 @@ export async function openCase(page: Page, d: DialogCase): Promise<Locator> {
   return panel
 }
 
-/** Presses the dark area, off the pop-up: by its left edge, halfway down. */
+/** Presses the dark area, off the pop-up: by its left edge, halfway down, or on a phone over the sheet, which is as wide as the screen. */
 export async function pressOutside(page: Page): Promise<void> {
-  await page.mouse.click(5, Math.round((page.viewportSize()?.height ?? 0) / 2))
+  await page.mouse.click(5, onPhone(page) ? 5 : Math.round((page.viewportSize()?.height ?? 0) / 2))
 }

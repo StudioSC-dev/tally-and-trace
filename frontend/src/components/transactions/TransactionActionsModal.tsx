@@ -169,7 +169,7 @@ function DetailsWindow({ transaction, dialogs }: { transaction: Transaction; dia
       data-testid="transaction-details"
     >
       <div ref={partsRef} className={WINDOW_PARTS}>
-        <DialogHead className="flex shrink-0 items-start justify-between gap-4 px-5 pt-5 pb-3 sm:px-6">
+        <DialogHead className="flex shrink-0 items-start justify-between gap-4 px-5 pb-3 sm:px-6 md:pt-5">
           {/* A name of any length: a very long one scrolls in its own place. */}
           <h2 id={titleId} className="max-h-35 min-w-0 overflow-y-auto text-xl font-semibold wrap-anywhere text-ink">{entryName(transaction)}</h2>
           {actionOnlyClose ? (

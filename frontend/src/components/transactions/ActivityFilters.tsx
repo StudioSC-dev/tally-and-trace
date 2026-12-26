@@ -7,6 +7,7 @@ import { MAX_CATEGORY_NAMES } from '../../addresses/transactions'
 import { AccountMultiSelect } from '../AccountMultiSelect'
 import { Button, buttonClass } from '../Button'
 import { Dialog } from '../Dialog'
+import { DialogHead } from '../DialogHead'
 import { CategoryPicker } from '../GroupedPicker'
 import { Segment, SegmentedControl } from '../SegmentedControl'
 import { TagFilter } from '../TagFilter'
@@ -84,8 +85,10 @@ export function ActivityFilters({ filters, accounts, categories, scheduled, rece
 
   return (
     <Dialog values={null} onClose={onClose} closesOutside aria-labelledby={titleId} width="max-w-xl" className="dialog-fit flex flex-col" data-testid="transactions-filters">
-      <div className="space-y-2 px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
+      <DialogHead className="flex items-start justify-between gap-4 px-5 sm:px-6 md:pt-6" onClose={onClose}>
         <h2 id={titleId} className="text-lg font-semibold text-ink">Filters</h2>
+      </DialogHead>
+      <div className="px-5 pt-2 pb-4 sm:px-6">
         <div>
           <p className="text-sm font-medium text-body">Date range: {dateRangeSummary}</p>
           <p className="text-xs text-muted">

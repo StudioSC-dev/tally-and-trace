@@ -699,7 +699,14 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
       if (!base) return
       // Visible text loses only the icon characters (and the emoji before the account-type words).
       // STU-1004: a toast says its state on one line, and the name and amount on the next.
-      expect(normalise(text), 'the visible text, icon characters aside').toBe(normalise(base.text.replace('Saved "Icon check"', 'Saved Icon check · ₱120.00')))
+      // STU-998: on a phone the filters are a sheet, with a "Close" by its title.
+      const closes = project === 'phone' && s.key === 'transaction filters'
+      if (closes) {
+        expect(names).toContain('Close')
+        names.splice(names.indexOf('Close'), 1)
+      }
+      const before = base.text.replace('Saved "Icon check"', 'Saved Icon check · ₱120.00')
+      expect(normalise(text), 'the visible text, icon characters aside').toBe(normalise(closes ? before.replace(/Filters\s+Date range:/, 'Filters Close Date range:') : before))
       // Every control keeps its name; one that had none (an icon-only close) may now have one.
       expect(names.length, 'the same controls').toBe(base.names.length)
       const changed = names.flatMap((name, i) => (normalise(base.names[i]) === '' || normalise(name) === normalise(base.names[i]) ? [] : [`${base.names[i]} -> ${name}`]))

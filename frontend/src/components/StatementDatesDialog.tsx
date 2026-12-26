@@ -3,6 +3,7 @@ import { addDays, datesBounds, needsHistoryAck, previewLines } from '@tally-trac
 import type { StatementDatesReport } from '@tally-trace/shared'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 import { useUnsaved } from './unsaved'
 import { useStatementDatesMutation } from '../store/api'
 import { newOutboxId } from '../store/outbox'
@@ -84,7 +85,9 @@ export function StatementDatesView(props: ViewProps) {
   )
   return (
     <>
-      <h2 id={titleId} className="text-lg font-semibold text-ink">Edit dates</h2>
+      <DialogHead onClose={props.onCancel} closeDisabled={busy}>
+        <h2 id={titleId} className="text-lg font-semibold text-ink">Edit dates</h2>
+      </DialogHead>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
           <label className="text-sm font-semibold text-ink" htmlFor={`${titleId}-start`}>

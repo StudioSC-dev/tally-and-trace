@@ -12,5 +12,5 @@ export const onWidth = (changed: () => void): (() => void) => {
   return () => media.removeEventListener('change', changed)
 }
 
-/** Whether the window is wide enough for the top bar. Only for what exists once and has to move (the avatar menu): both bars themselves show and hide by CSS. */
+/** Whether the window is wide enough for the top bar, and for a window in its middle in place of a sheet. Only for what exists once and has to move (the avatar menu): both bars themselves show and hide by CSS. */
 export const useTopBar = (): boolean => useSyncExternalStore(onWidth, isWide, () => true)

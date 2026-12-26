@@ -8,7 +8,7 @@ import type { FullTransaction } from '@tally-trace/shared'
 import { expense, holdReads, openActivity, rowById } from './support/activity'
 import { endMoves } from './support/add'
 import { pressAt } from './support/press'
-import { mockEntries, only, scrolls } from './support/entryDetails'
+import { bringIntoView, mockEntries, only, scrolls } from './support/entryDetails'
 import { HOUSEHOLD_NOW } from './support/fixtures/household'
 import { stopClock } from './support/saves'
 import { standInView } from './support/seenView'
@@ -176,7 +176,7 @@ for (const way of ['mouse', 'finger'] as const) {
         const meanwhile = await open(page)
         expect(await scrolls(page)).toBe('all of it')
         const button = named(page, name)
-        await button.scrollIntoViewIfNeeded()
+        await bringIntoView(button)
         await endMoves(page)
         const before = await placeOf(button)
         const letGo = await pressOn(page, way, button)
@@ -197,7 +197,7 @@ for (const way of ['mouse', 'finger'] as const) {
       const [first, then] = from === 740 ? ['the part between', 'all of it'] : ['all of it', 'the part between']
       await expect.poll(() => scrolls(page)).toBe(first)
       const button = named(page, 'Edit transaction')
-      await button.scrollIntoViewIfNeeded()
+      await bringIntoView(button)
       await endMoves(page)
       const before = await placeOf(button)
       const letGo = await pressOn(page, way, button)
@@ -219,7 +219,8 @@ for (const way of ['mouse', 'finger'] as const) {
     })
 
   test(`a press held on the details by ${way}: a refusal takes the room there was`, async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 520 })
+    // As high as leaves a little more than the least room before the refusal, and less after it.
+    await page.setViewportSize({ width: 360, height: 600 })
     await openPage(page)
     let answer: () => void = () => undefined
     const held = new Promise<void>((go) => (answer = go))
@@ -252,7 +253,8 @@ for (const way of ['mouse', 'finger'] as const) {
 
   test(`a press held on the details by ${way}: let go of over the name, the window takes its new place`, async ({ page }) => {
     await openPage(page)
-    const meanwhile = await HELD[0].open(page)
+    // A sheet keeps a toast's room until it closes, so on a phone it is one more that comes.
+    const meanwhile = await HELD[page.viewportSize()!.width < 768 ? 1 : 0].open(page)
     await endMoves(page)
     const button = named(page, 'Edit transaction')
     const before = await placeOf(button)
@@ -263,7 +265,7 @@ for (const way of ['mouse', 'finger'] as const) {
     await page.clock.runFor(CLICK_MS)
     await expect(detailsWindow(page)).toHaveCount(1)
     await expect(DOES['Edit transaction'](page)).toHaveCount(0)
-    expect(await placeOf(button), 'there is more room without the toast').not.toEqual(before)
+    expect(await placeOf(button), 'there is more room without the toast, or less with it').not.toEqual(before)
     // The place it has when it is opened anew.
     const after = await placeOf(button)
     await named(page, 'Close actions modal').click()
@@ -280,7 +282,9 @@ const POST = 'Mark as posted'
 
 /** Fills Activity with entries alike, and opens the first to learn where its button stands. Gives that place, on a row. */
 async function rowUnder(page: Page, name: string, patch: Partial<FullTransaction>): Promise<{ at: { x: number; y: number }; id: number; sent: string[] }> {
-  const rows = Array.from({ length: 24 }, (_, i) => expense(9870 + i, '2026-03-12', 'Printer ink', patch))
+  // At the bottom of a phone the tab bar would be under the last button of a sheet, so there it has one more.
+  const more = page.viewportSize()!.width < 768 && patch.permissions ? { permissions: { ...patch.permissions, can_delete: true } } : {}
+  const rows = Array.from({ length: 24 }, (_, i) => expense(9870 + i, '2026-03-12', 'Printer ink', { ...patch, ...more }))
   await page.clock.install({ time: HOUSEHOLD_NOW })
   await mockEntries(page, rows)
   const sent: string[] = []

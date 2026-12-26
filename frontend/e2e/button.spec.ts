@@ -44,6 +44,10 @@
 // and the press that opens it for a change were recorded again. Its saves send what they sent.
 // The details of an entry ('transaction-actions') are named after it and have their buttons in a place of their own under the
 // pairs, so they were recorded again with what a press leaves open. What each button sends is as it was.
+//
+// STU-998 gives every window on a phone a button to close at its top, so there the tag's and the category's forms, and what
+// opens those, a loan's payment and Filters, were recorded again: each has one "Close" more, and nothing else is different.
+// Where the controls of every window on a phone stand was recorded again too: they are at the bottom of the screen there.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -53,7 +57,7 @@ import type { Account, Category, EntryOccurrences, QuickBalances, Tag, WishlistI
 import { goalRow } from './support/budgets'
 import { chooseAction, openFromList } from './support/accountPage'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -219,6 +223,8 @@ async function settle(page: Page): Promise<void> {
   // A pointer left on a control would show its hover colour; park it in the corner.
   await page.mouse.move(0, 0)
   await transitionsDone(page)
+  // A sheet or the entry form on its way in.
+  await endMoves(page)
 }
 
 const style = (el: Locator, prop: string): Promise<string> => el.evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), prop)
@@ -293,6 +299,8 @@ interface Surface {
    * with that name.
    */
   migrated: string[]
+  /** Whether a phone's sheet has a "Close" before them, for a window with nothing at its top that closes it (STU-998). */
+  phoneClose?: boolean
   /**
    * Fills the surface's form so the named control submits a valid one: AC6 then compares a real save (its request,
    * arguments and result) rather than the form's validation.
@@ -683,6 +691,7 @@ const DIALOGS: Surface[] = [
     dialog: true,
     open: (p) => openDialog(p, '/settings', 'Settings', (q) => q.getByRole('button', { name: 'Add category', exact: true }), 'Add category'),
     migrated: ['Create', 'Cancel'],
+    phoneClose: true,
     fill: { Create: fillName },
     saved: { Create: SAVED_CATEGORY },
   },
@@ -691,6 +700,7 @@ const DIALOGS: Surface[] = [
     dialog: true,
     open: (p) => openDialog(p, '/settings', 'Settings', (q) => rowsWith(q, FIRST_CATEGORY.name).getByRole('button', { name: 'Edit', exact: true }).first(), 'Edit category'),
     migrated: ['Update', 'Cancel'],
+    phoneClose: true,
     fill: { Update: fillName },
     saved: { Update: UPDATED_CATEGORY },
   },
@@ -699,6 +709,7 @@ const DIALOGS: Surface[] = [
     dialog: true,
     open: (p) => openDialog(p, '/settings', 'Settings', (q) => q.getByRole('button', { name: 'Add tag', exact: true }), 'Add tag'),
     migrated: ['Create', 'Cancel'],
+    phoneClose: true,
     fill: { Create: fillName },
     saved: { Create: SAVED_TAG },
   },
@@ -707,6 +718,7 @@ const DIALOGS: Surface[] = [
     dialog: true,
     open: (p) => openDialog(p, '/settings', 'Settings', (q) => q.getByRole('button', { name: `Edit tag ${TRIP_TAG}`, exact: true }), 'Edit tag'),
     migrated: ['Update', 'Cancel'],
+    phoneClose: true,
     fill: { Update: fillName },
     saved: { Update: UPDATED_TAG },
   },
@@ -1261,7 +1273,7 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
       const base = readBaseline()[project]?.layout[s.key]
       expect(base, `the baseline has ${s.key} for ${project}`).toBeDefined()
       if (!base) return
-      expect(controls.filter((c) => c.variant !== null).map((c) => c.name), 'the migrated controls on the surface').toEqual(s.migrated)
+      expect(controls.filter((c) => c.variant !== null).map((c) => c.name), 'the migrated controls on the surface').toEqual(project === 'phone' && s.phoneClose ? ['Close', ...s.migrated] : s.migrated)
       expect(controls.map((c) => c.name), 'every button and link keeps its accessible name, in order').toEqual(base.controls.map((c) => c.name))
       const migrated = controls.flatMap((c, i) => (c.variant === null ? [] : [{ c, b: base.controls[i] }]))
       expect(migrated.map(({ c }) => `${c.name}: ${c.icons}`), 'migrated controls keep their icons').toEqual(migrated.map(({ b }) => `${b.name}: ${b.icons}`))

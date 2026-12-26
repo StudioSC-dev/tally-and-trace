@@ -1,5 +1,6 @@
 // A window whose title and buttons keep their place while what is between them scrolls (STU-996). On a short screen, or
 // over a phone's keyboard, those two can leave nothing between them. Then all of it scrolls, the buttons too.
+import { isWide } from '../hooks/useTopBar'
 
 /** The least room between the title and the buttons that is still of use. */
 const LEAST = 200
@@ -45,7 +46,7 @@ export function fitParts(middle: HTMLElement, parts: HTMLElement): { fit: () => 
     const height = parseFloat(getComputedStyle(panel).maxHeight)
     if (Number.isNaN(height)) return
     const [title, between, buttons] = parts.children
-    const taken = [title, buttons].reduce((sum, part) => sum + (part instanceof HTMLElement ? part.offsetHeight : 0), panel.offsetHeight - panel.clientHeight)
+    const taken = [title, buttons].reduce((sum, part) => sum + (part instanceof HTMLElement ? part.offsetHeight : 0), panel.offsetHeight - panel.clientHeight + parseFloat(getComputedStyle(panel).paddingBottom))
     setScroller(height - taken < LEAST)
     // Less of it is seen than before, so what is typed in may be out of sight.
     const field = document.activeElement
@@ -57,7 +58,8 @@ export function fitParts(middle: HTMLElement, parts: HTMLElement): { fit: () => 
   const fitView = () => {
     // Pinched larger, the reader looks around in it.
     if (!view || view.scale > 1) return
-    const covered = view.height + 1 < document.documentElement.clientHeight
+    // A phone's sheet keeps itself over it (sheetPlace.ts).
+    const covered = isWide() && view.height + 1 < document.documentElement.clientHeight
     middle.style.marginTop = covered ? `${Math.max(0, view.offsetTop)}px` : ''
     middle.style.minHeight = covered ? `calc(${view.height}px - 3rem)` : ''
     fit()

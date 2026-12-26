@@ -10,6 +10,7 @@ import type { CurrencyCode } from '../../utils/currency'
 import { AccountSelect } from '../AccountSelect'
 import { Button } from '../Button'
 import { Dialog } from '../Dialog'
+import { DialogHead } from '../DialogHead'
 import { useUnsaved } from '../unsaved'
 
 export type LoanPaymentKind = 'payment' | 'prepayment'
@@ -141,7 +142,9 @@ export function LoanPaymentDialog({ account, kind, proposed, fundingAccounts, on
 
   return (
     <Dialog values={held} busy={saving} aria-labelledby={`${id}-title`} data-testid="loan-payment-dialog">
-      <h2 id={`${id}-title`} className="text-xl font-semibold text-ink">{isPayment ? 'Record payment' : 'Extra principal'}</h2>
+      <DialogHead onClose={held.close} closeDisabled={saving}>
+        <h2 id={`${id}-title`} className="text-xl font-semibold text-ink">{isPayment ? 'Record payment' : 'Extra principal'}</h2>
+      </DialogHead>
       <form onSubmit={submit} className="space-y-4">
         {amountField(
           'amount',

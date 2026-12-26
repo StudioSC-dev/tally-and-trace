@@ -300,7 +300,7 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
             </h2>
             <button
               onClick={held.close}
-              className="tap-target text-muted hover:text-body transition-colors duration-200 w-full sm:w-auto"
+              className="tap-target text-muted hover:text-body transition-colors duration-200"
               aria-label="Close account modal"
             >
               <Icon name="close" />

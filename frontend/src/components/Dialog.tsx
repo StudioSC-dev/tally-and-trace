@@ -3,9 +3,9 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 import { Dialog as AriaDialog } from 'react-aria-components/Dialog'
 import { Modal, ModalOverlay } from 'react-aria-components/Modal'
 import { focusablesIn } from './accountOverlay'
-import { fitToView } from './entryPlace'
 import { addOpenDialog, topDialog } from './openDialogs'
 import { OverlayHostContext, useOverlayHostSurface } from './OverlayHost'
+import { sheetCode } from './sheetCode'
 import type { Unsaved } from './unsaved'
 
 type Named =
@@ -31,7 +31,7 @@ type DialogProps = Named & Holds & {
   'aria-busy'?: 'true' | undefined
   /** A question: above the toasts too, which wait until it is answered. */
   question?: boolean
-  /** How it comes and goes, for one that moves (windowMoves.ts): called with what holds the panel as it opens, and what it returns as it closes. */
+  /** What else it does while it is open, and how it comes and goes, for one that moves (windowMoves.ts): called with what holds the panel as it opens, and what it returns as it closes. */
   moves?: (middle: HTMLElement) => () => void
   /** The entry form's (STU-996): at the right edge on desktop and at the bottom on a phone, as high as `.entry-overlay` says. */
   atEdge?: boolean
@@ -86,11 +86,6 @@ export function Dialog({
   const onLeave = useRef<(() => void) | null>(null)
 
   useLayoutEffect(() => {
-    if (atEdge && middle.current) return fitToView(middle.current)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
-  }, [])
-
-  useLayoutEffect(() => {
     if (panel.current) return values?.attach(panel.current)
   }, [values])
 
@@ -102,7 +97,9 @@ export function Dialog({
     const opener = document.activeElement
     const focusInside = () => {
       const wanted = initialFocus === 'panel' ? shown : initialFocus?.current
-      if (!takesFocus(wanted) && !takesFocus(focusablesIn(shown)[0])) shown.focus()
+      // Not a sheet's "Close": the first field, as in the middle of the window.
+      const first = focusablesIn(shown).find((control) => control.dataset.sheetClose === undefined)
+      if (!takesFocus(wanted) && !takesFocus(first)) shown.focus()
     }
     focusInside()
     const remove = addOpenDialog({ panel: shown, focusInside, cancel: question ? () => latestDismiss.current() : undefined })
@@ -132,6 +129,22 @@ export function Dialog({
   // After the first focus, which would scroll to a panel that is not in its place yet.
   useLayoutEffect(() => {
     if (middle.current) return moves?.(middle.current)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
+  }, [])
+
+  useLayoutEffect(() => {
+    if (question) return
+    let end: (() => void) | undefined
+    const attach = () => {
+      if (middle.current) end ??= sheetCode.snapshot().page?.attachSheet(middle.current, atEdge)
+    }
+    const stop = sheetCode.subscribe(attach)
+    void sheetCode.ask()
+    attach()
+    return () => {
+      stop()
+      end?.()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
   }, [])
 
@@ -175,17 +188,17 @@ export function Dialog({
     <ModalOverlay
       isOpen
       onOpenChange={dismiss}
-      className={`modal-backdrop fixed inset-0 ${question ? 'z-[100]' : 'z-[60]'} overflow-y-auto bg-scrim/60 ${unseen ? 'invisible' : ''} ${atEdge ? 'entry-overlay' : ''}`}
+      className={`modal-backdrop fixed inset-0 ${question ? 'z-[100]' : 'z-[60]'} overflow-y-auto bg-scrim/60 ${unseen ? 'invisible' : ''} ${question ? '' : 'sheet-overlay'} ${atEdge ? 'entry-overlay' : ''}`}
       onClick={onOutside}
       data-testid={overlayTestId}
     >
       <div ref={middle} className="flex min-h-full items-center justify-center" onKeyDown={onKeyDown}>
-        <Modal className={atEdge ? undefined : `w-full ${width}`}>
+        <Modal className={question ? `w-full ${width}` : atEdge ? 'sheet-frame' : `sheet-frame w-full ${width}`}>
           <AriaDialog
             {...panelProps}
             ref={panel}
             role={role}
-            className={atEdge ? 'flex h-full flex-col border-line bg-surface outline-hidden max-md:rounded-t max-md:border-t md:border-l' : `rounded border border-line bg-surface outline-hidden ${className}`}
+            className={atEdge ? 'sheet-panel entry-panel flex h-full flex-col border-line bg-surface outline-hidden md:border-l' : `${question ? '' : 'sheet-panel '}rounded border border-line bg-surface outline-hidden ${className}`}
             render={(props) => <section {...props} aria-busy={ariaBusy} />}
           >
             <OverlayHostContext.Provider value={host.value}>{children}</OverlayHostContext.Provider>

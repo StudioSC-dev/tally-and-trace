@@ -458,7 +458,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
                     </span>
                   </label>
                   <div className={`rounded border p-3 space-y-2 ${form.priority !== 'critical' ? 'border-ink' : 'border-line'}`}>
-                    <label className="flex items-start gap-3">
+                    <label className="flex items-start gap-3 max-md:min-h-11">
                       <input
                         type="radio"
                         name="wishlist-priority"

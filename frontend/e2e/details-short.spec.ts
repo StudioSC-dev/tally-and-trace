@@ -6,7 +6,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { FullTransaction, Transaction } from '@tally-trace/shared'
 import { expense, LONG_NAME, openActivity, rowById } from './support/activity'
 import { endMoves } from './support/add'
-import { mockEntries, only, scrolls } from './support/entryDetails'
+import { bringIntoView, mockEntries, only, scrolls } from './support/entryDetails'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { standInView } from './support/seenView'
 import { detailsWindow, pressAtOnce } from './support/transactions'
@@ -49,14 +49,15 @@ async function reachAll(page: Page, { width, seen, pushed = 0 }: Screen): Promis
   const reached: string[] = []
   for (const control of await controls.all()) {
     const name = await control.evaluate((el) => el.getAttribute('aria-label') ?? ((el as HTMLElement).innerText.trim() || el.id || el.getAttribute('placeholder') || el.tagName))
-    await control.scrollIntoViewIfNeeded()
+    await bringIntoView(control)
     const at = await control.evaluate((el) => {
       const { left, top, right, bottom } = el.getBoundingClientRect()
       const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
       return { left, top, right, bottom, own: hit !== null && (el.contains(hit) || (hit instanceof HTMLLabelElement && hit.control === el)) }
     })
     expect.soft(at.own, `${name}: a press on it is its own`).toBe(true)
-    expect.soft([at.left >= 0, at.top >= pushed, at.right <= width, at.bottom <= pushed + seen], `${name}: seen whole`).toEqual([true, true, true, true])
+    // A sheet ends with the screen, where a scroll stops at a whole pixel.
+    expect.soft([at.left >= 0, at.top >= pushed, at.right <= width, at.bottom < pushed + seen + 1], `${name}: seen whole`).toEqual([true, true, true, true])
     reached.push(name)
   }
   return reached
@@ -112,7 +113,8 @@ test('details on a short screen: back to a longer one, the line being read and t
   const button = named(page, 'Edit transaction')
   await button.focus()
   const line = detailsWindow(page).getByText('Verify the received amount', { exact: false })
-  const placeOf = async (): Promise<number> => (await line.boundingBox())!.y
+  // The window is a sheet, whose top moves: the line keeps its place in it.
+  const placeOf = async (): Promise<number> => (await line.boundingBox())!.y - (await detailsWindow(page).getByTestId('transaction-details').boundingBox())!.y
   // As a reader scrolls, with the focus on the button.
   await line.evaluate((el) => el.closest('[data-window-scrolls]')!.scrollBy(0, el.getBoundingClientRect().top - 250))
   await endMoves(page)
@@ -123,6 +125,7 @@ test('details on a short screen: back to a longer one, the line being read and t
   await endMoves(page)
   expect(Math.abs((await placeOf()) - before), 'the line is where it was').toBeLessThanOrEqual(2)
   await expect(line).toBeInViewport({ ratio: 1 })
+  expect(await line.evaluate((el) => el.getBoundingClientRect().top - document.querySelector('.dialog-head')!.getBoundingClientRect().bottom), 'clear of the title').toBeGreaterThan(0)
   await expect(button).toBeFocused()
 })
 

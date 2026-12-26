@@ -151,6 +151,12 @@ export const readDetails = (panel: Locator): Promise<Omit<DetailsCase, 'kind' | 
     }
   })
 
+/** Scrolls a control to where it is seen, and clear of a sheet's title, which stays over what scrolls on a short phone. */
+export async function bringIntoView(control: Locator): Promise<void> {
+  await control.scrollIntoViewIfNeeded()
+  await control.evaluate((el) => el.scrollIntoView({ block: 'nearest', behavior: 'instant' }))
+}
+
 /** Which part of an open window scrolls: all of it on a short screen, or what is between its title and its buttons. */
 export const scrolls = (page: Page): Promise<string> =>
   detailsWindow(page).locator('[data-window-scrolls]').evaluateAll((all) => all.map((one) => (one.querySelector('[data-testid="details-footer"]') ? 'all of it' : 'the part between')).join())

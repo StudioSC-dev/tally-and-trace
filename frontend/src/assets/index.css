@@ -1238,10 +1238,13 @@ a:active > .nav-press {
   the viewport (unset when there are no toasts). Every dialog overlay is `fixed inset-0
   overflow-y-auto bg-scrim/60 py-6`: padding its bottom by that room lets the dialog scroll, and
   centre, above the stack, so its buttons are never under a toast. The confirm dialog (z-100) sits
-  above the stack, so it needs no room. Outside @layer so it wins over the py-6 utility.
+  above the stack, so it needs no room, and a phone's sheet keeps it inside (below). Outside @layer so it wins over the
+  py-6 utility.
 */
-.fixed.inset-0.overflow-y-auto.bg-scrim\/60:not(.z-\[100\], .entry-overlay) {
-  padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 0px), var(--toast-room, 0px));
+@media (min-width: 768px) {
+  .fixed.inset-0.overflow-y-auto.bg-scrim\/60:not(.z-\[100\], .entry-overlay) {
+    padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 0px), var(--toast-room, 0px));
+  }
 }
 
 /*
@@ -1255,27 +1258,131 @@ a:active > .nav-press {
 }
 
 /*
-  The entry form's panel (STU-996) is held by an edge of the window: the right one from 768px, at its full height, and
-  the bottom one on a phone, at 92% of it. What holds it is as high as what is seen of the window (entryPlace.ts), so a
-  phone's keyboard never covers its buttons. Nothing here scrolls but the form's own fields.
+  On a phone every dialog but a question is a sheet (STU-998), and the entry form is held by an edge from 768px too: the
+  right one, at its full height (STU-996). What holds the panel is as high as what is seen of the window (sheetPlace.ts),
+  so a phone's keyboard covers nothing. Until that file is here, it is as high as the library says.
 */
-.modal-backdrop.entry-overlay {
-  padding: 0;
-  overflow: clip;
+.sheet-handle {
+  display: none;
 }
 
-.entry-overlay > .min-h-full {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 100%;
-  min-height: 0;
-  align-items: flex-end;
-}
+@media (max-width: 767.98px) {
+  .modal-backdrop.sheet-overlay {
+    padding: 0;
+    overflow: clip;
+  }
 
-.fixed.inset-0.overflow-y-auto.bg-scrim\/60.entry-overlay > .min-h-full > * {
-  width: 100%;
-  height: 92%;
-  border-radius: var(--radius) var(--radius) 0 0;
+  .sheet-overlay > .min-h-full {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--visual-viewport-height, 100%);
+    min-height: 0;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+
+  .fixed.inset-0.overflow-y-auto.bg-scrim\/60 > .min-h-full > .sheet-frame {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    max-width: none;
+    padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+    border-radius: var(--radius) var(--radius) 0 0;
+    background: rgb(var(--surface));
+    pointer-events: auto;
+  }
+
+  /*
+    The content scrolls in here, under the head, and ends clear of the toasts and the home indicator. `--view` is the
+    height that is seen of the window, `--below` how far that is from its bottom, `--head` the head's height, and
+    `--sheet-room` the room that the toasts have taken since the sheet opened.
+  */
+  .sheet-panel.sheet-panel {
+    --end: 1.25rem;
+    max-height: calc(var(--view, var(--visual-viewport-height, 100dvh)) * 0.92);
+    min-height: 0;
+    padding-top: 0;
+    padding-bottom: max(
+      var(--end),
+      env(safe-area-inset-bottom, 0px),
+      var(--sheet-room, var(--toast-room, 0px)) - var(--below, 0px)
+    );
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding: var(--head, 7rem) 0 var(--end);
+    border-width: 1px 0 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  .sheet-panel.sheet-panel.dialog-fit {
+    --end: 0px;
+  }
+
+  /* Its colour goes on over the panel's own space at the sides, and a little under it. */
+  .dialog-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    flex-shrink: 0;
+    background: rgb(var(--surface));
+    border-image: conic-gradient(rgb(var(--surface)) 0 0) fill 0 / 0 / 0 100vmax 0.5rem;
+  }
+
+  /* An entry's details on a short screen, where all of the window scrolls. */
+  .sheet-panel [data-window-scrolls]:has(> .dialog-head) {
+    scroll-padding-top: var(--head, 7rem);
+  }
+
+  /* In these only what is between the head and the buttons scrolls. */
+  :is(.entry-panel, .dialog-fit) .dialog-head {
+    border-image: none;
+  }
+
+  .sheet-handle {
+    display: flex;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sheet-handle::before {
+    content: '';
+    width: 2.25rem;
+    height: 0.25rem;
+    border-radius: 999px;
+    background: rgb(var(--line-strong));
+  }
+
+  .dialog-head button {
+    flex-shrink: 0;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  /* A name of any length: a very long one scrolls in its own place. */
+  .dialog-head h2 {
+    max-height: min(8.75rem, var(--view, var(--visual-viewport-height, 100dvh)) * 0.25);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+  }
+
+  /* A high stack of toasts leaves room over it for a sheet's head and one of its buttons. The rest of it scrolls. */
+  :root:has(.sheet-overlay:not(.entry-overlay)) .toast-stack {
+    max-height: min(70vh, max(8rem, 92dvh - 6rem - env(safe-area-inset-bottom, 0px) - 13rem));
+  }
+
+  .fixed.inset-0.overflow-y-auto.bg-scrim\/60.entry-overlay > .min-h-full > .sheet-frame {
+    width: 100%;
+    height: 92%;
+  }
+
+  .sheet-panel.entry-panel {
+    height: 100%;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+  }
 }
 
 /* The toasts leave its buttons free: over them on a phone, and beside the panel on desktop. */
@@ -1292,7 +1399,17 @@ a:active > .nav-press {
 }
 
 @media (min-width: 768px) {
+  .modal-backdrop.entry-overlay {
+    padding: 0;
+    overflow: clip;
+  }
+
   .entry-overlay > .min-h-full {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--visual-viewport-height, 100%);
+    min-height: 0;
+    align-items: flex-end;
     justify-content: flex-end;
   }
 
