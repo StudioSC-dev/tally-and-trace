@@ -45,7 +45,8 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   // STU-997: the button under Home's due rows, as high as a finger needs on every screen.
   'show and hide: more of what is due': [[620.5, 876, 199, 44]],
   'show and hide: review notice': [[121, 361, 255, 20]],
-  'skip onboarding': [[280, 17, 23, 16]],
+  // STU-997: the tour's Skip is the shared button, which can say that it saves. The word is where it was.
+  'skip onboarding': [[266, 9, 49, 32]],
   // Each row is 48px, with a rule between them (STU-996).
   'spending breakdown rows': [[269, 107, 378, 48], [269, 156, 378, 48], [269, 205, 378, 48], [269, 254, 378, 48], [269, 303, 378, 48], [269, 352, 378, 48], [269, 401, 378, 48], [269, 450, 378, 48]],
   'switch to transfer': [[65, 529.2, 99, 16]],
