@@ -7,7 +7,7 @@ import { HOUSEHOLD_NOW, household, householdDialogRoutes, housingLoan, mockHouse
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
-import { dueOnHome, HOME_ROWS, homeDue, homeServer, limitedOf, missedOf, payableOf, snapshotRoute, upcomingOf } from './support/homeDue'
+import { dueOnHome, HOME_ROWS, homeDue, homeParts, homeServer, limitedOf, missedOf, payableOf, snapshotRoute, upcomingOf } from './support/homeDue'
 import type { DueParts, HomeServer } from './support/homeDue'
 import { endMoves, movesOf, seekMoves, stopMoves } from './support/moves'
 import { moved, recordMotion } from './support/pageRules'
@@ -140,6 +140,14 @@ test('more opens in place: pressed midway it goes on from the height on screen',
   const closed = await heightOf(page)
   const near = async (height: number, why: string) => expect(Math.abs((await heightOf(page)) - height), why).toBeLessThanOrEqual(1)
   const wipedTo = () => page.evaluate(() => Number(document.querySelector('[data-testid="due-next-rest"]')!.getAnimations()[0].currentTime))
+  const takesFocus = () =>
+    page.getByTestId('due-next-rest').locator('[data-due-main]').first().evaluate((el: HTMLElement) => {
+      const before = document.activeElement as HTMLElement
+      el.focus()
+      const took = document.activeElement === el
+      before.focus()
+      return took
+    })
   await more(page).press('Enter')
   await seekMoves(page, 200)
   const opening = await heightOf(page)
@@ -149,6 +157,7 @@ test('more opens in place: pressed midway it goes on from the height on screen',
   // The rows go on being uncovered while the box closes over them, and are not wiped in again below.
   expect(await underWay(page)).toEqual([WIPE, HEIGHT])
   expect(await wipedTo(), 'the same wipe').toBe(200)
+  expect(await takesFocus(), 'a row that is going takes no press').toBe(false)
   await near(opening, 'closing')
   await seekMoves(page, 120)
   const closing = await heightOf(page)
@@ -157,6 +166,7 @@ test('more opens in place: pressed midway it goes on from the height on screen',
   await expect(more(page)).toHaveText('Show fewer')
   expect(await underWay(page)).toEqual([WIPE, HEIGHT])
   expect(await wipedTo(), 'still that one').toBe(120)
+  expect(await takesFocus(), 'one that is back does').toBe(true)
   await near(closing, 'opening again')
   await endMoves(page)
   await expect(rows(page)).toHaveCount(12)
@@ -628,6 +638,29 @@ for (const c of AWAY)
     expect(await pulses(page), 'one, on the toast').toEqual(['check 480ms'])
   })
 
+test('paid pulse on Home: the word stays, and nothing else is paid, until the list has been read again', async ({ page }) => {
+  const server = await openToPay(page, seven())
+  await pressRowAction(row(page, 'Bill 2'), 'due-mark-paid')
+  const answer = await pressHeld(page, server, submit(page))
+  let [asked, release] = [0, (): void => undefined]
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(isRead('/dashboard/snapshot'), async (route) => {
+    asked += 1
+    await held
+    return route.fallback()
+  })
+  await answer()
+  await expect.poll(() => asked).toBe(1)
+  await page.clock.runFor(5_000)
+  await expect(mainOf(page, 'Bill 2')).toHaveAccessibleName('Paid')
+  for (const other of ['Bill 1', 'Bill 3', 'Bill 5']) await expect(mainOf(page, other), other).toBeDisabled()
+  const reads = server.snapshotReads()
+  release()
+  await snapshotRead(page, server, reads)
+  await expect(row(page, 'Bill 2')).toHaveCount(0)
+  await expect(mainOf(page, 'Bill 3')).toBeEnabled()
+})
+
 test('paid pulse on Home: another date than the row stands for is said on the message', async ({ page }) => {
   // A later date than the one its row is for, while an older one is missed.
   const server = await openToPay(page, books([{ ...rent(), days: [{ day: '2026-02-10' }, { day: '2026-04-20' }], missed: true }]))
@@ -719,6 +752,73 @@ test('paid pulse on Home: a press waits for the forms, says so once, and a file 
   await expect(page.getByRole('dialog')).toContainText('Bill 2')
   await expect(button).toHaveAccessibleName(said(page, 'Mark paid', 'Bill 2'))
 })
+
+/** Holds the snapshot's reads from now on. What it returns answers them, with the books as they are by then. */
+async function holdSnapshot(page: Page): Promise<() => void> {
+  let release = (): void => undefined
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(isRead('/dashboard/snapshot'), async (route) => {
+    await held
+    return route.fallback()
+  })
+  return release
+}
+/** Someone else pays "Bill `n`". */
+const paidElsewhere = (server: HomeServer, n: number): void => void (server.books.entries[n - 1].days[0].paid = true)
+
+test('pays from Home: nothing is paid from a list that is being read again', async ({ page }) => {
+  const server = await homeServer(page, seven())
+  await page.goto('/')
+  await expect(mainOf(page, 'Bill 2')).toBeEnabled()
+  await page.locator('nav').getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+  await expect(panel(page)).toHaveCount(0)
+  const answer = await holdSnapshot(page)
+  paidElsewhere(server, 2)
+  await page.locator('nav').getByRole('link', { name: 'Home', exact: true }).filter({ visible: true }).first().click()
+  for (const n of [1, 2, 3, 4, 5]) await expect(mainOf(page, `Bill ${n}`)).toBeDisabled()
+  answer()
+  await expect(row(page, 'Bill 2')).toHaveCount(0)
+  for (const n of [1, 3, 4, 5, 6]) await expect(mainOf(page, `Bill ${n}`)).toBeEnabled()
+})
+
+for (const gone of [false, true])
+  test(`pays from Home: a press that waits for its form and the list opens ${gone ? 'nothing once its row has gone' : 'when both are there'}`, async ({ page }) => {
+    const server = await homeServer(page, seven())
+    let release = (): void => undefined
+    const file = new Promise<void>((resolve) => (release = resolve))
+    let url = ''
+    await page.route(/\/assets\/HomeDueWindows-[^/]*\.js/, async (route) => {
+      url = route.request().url()
+      await file
+      return route.fallback()
+    })
+    await page.goto('/')
+    // The tag's rows have been here before, so they show again at once while they are read.
+    const tag = page.getByTestId('tag-filter')
+    const button = mainOf(page, 'Bill 2')
+    for (const of of [{ value: '41' }, { index: 0 }]) {
+      await tag.selectOption(of)
+      await expect(button).toBeEnabled()
+    }
+    await button.click()
+    await expect(button).toHaveAccessibleName('Opening…')
+    const answer = await holdSnapshot(page)
+    await tag.selectOption('41')
+    await expect(mainOf(page, 'Bill 3')).toBeDisabled()
+    // The form is there now, and the list is not.
+    release()
+    await page.evaluate(async (from) => {
+      await import(from)
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    }, url)
+    await expect(button).toHaveAccessibleName('Opening…')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    paidElsewhere(server, gone ? 2 : 3)
+    answer()
+    await expect(row(page, `Bill ${gone ? 2 : 3}`)).toHaveCount(0)
+    if (gone) await expect(mainOf(page, 'Bill 3')).toBeEnabled()
+    await expect(page.getByRole('dialog', { name: 'Mark Bill 2 as paid' })).toHaveCount(gone ? 0 : 1)
+  })
 
 // ─── AC10: the details, and who may do what ──────────────────────────────────────────────────────
 
@@ -823,6 +923,20 @@ test('details on Home: with the entry on its way or failed they say what the row
   expect(reads).toBe(before + 1)
 })
 
+test('details on Home: missed dates whose amount only the entry has say none until it is read', async ({ page }) => {
+  await openHome(page)
+  const water = homeDue.entries.find((e) => e.view !== 'limited' && e.name === 'Maynilad water')!
+  let fails = true
+  await page.route((url) => url.pathname === `/api/v1/budget-entries/${water.id}`, (route) => (fails ? route.fulfill({ status: 500, json: { detail: 'Made-up failure' } }) : route.fallback()))
+  await openDetails(row(page, 'Maynilad water'))
+  const failed = page.getByTestId('due-details-rest-failed')
+  await expect(failed).toBeVisible()
+  expect(Object.keys(await factsIn(page))).toEqual(['Due', 'Kind', 'Account', 'Fixed or estimate'])
+  fails = false
+  await failed.getByRole('button').click()
+  await expect(details(page).locator('[data-fact="Amount"]')).toContainText('₱720.00 for each date')
+})
+
 test('details on Home: Edit opens the form here and leaves the address alone', async ({ page }) => {
   await openHome(page)
   await openDetails(row(page, 'Rent'))
@@ -885,7 +999,8 @@ test('roles on Home: auto-post off and Archive say so once, and the details go w
   for (const [entry, press, busy] of [[plan, 'Turn off auto-post', 'Saving…'], [over, 'Archive', 'Archiving…']] as const) {
     const before = sent.length
     await openDetails(row(page, entry.name))
-    await details(page).getByRole('button', { name: press }).click()
+    // Twice at once, before the button can say anything.
+    await details(page).getByRole('button', { name: press }).evaluate((button: HTMLElement) => [button.click(), button.click()])
     const working = details(page).getByRole('button', { name: busy })
     await expect(working).toBeVisible()
     await working.click({ force: true })
@@ -898,9 +1013,12 @@ test('roles on Home: auto-post off and Archive say so once, and the details go w
 })
 
 test('roles on Home: what opens nothing takes no press', async ({ page }) => {
-  await openHome(page)
+  // The household's own bill, seen in full by someone whose cash doesn't pay it.
+  const joint = upcomingOf('Joint internet', 8795, '2026-03-14', 1700, 'expense', { household_occurrence: true })
+  await openHome(page, dueOnHome({ ...homeParts, upcoming_this_month: [...(homeParts.upcoming_this_month ?? []), joint] }, homeDue))
   await more(page).click()
-  for (const name of ['Expense', 'Loan payment', 'Household bill']) {
+  await expect(row(page, joint.name).getByTestId('due-notes')).toHaveText('Household bill, not paid from your cash')
+  for (const name of ['Expense', 'Loan payment', 'Household bill', joint.name]) {
     const one = row(page, name)
     await expect(one).toHaveCount(1)
     await expect(one.getByRole('button'), name).toHaveCount(0)
