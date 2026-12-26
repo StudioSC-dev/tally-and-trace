@@ -154,3 +154,18 @@ export function AccountName({ of: { account, name }, nameClassName }: { of: RowA
     </>
   )
 }
+
+/** A line under what a table's cell says. */
+export const Under = ({ children, name }: { children: ReactNode; name: string }) => (
+  <span className="block text-sm text-muted" data-fact={name}>{children}</span>
+)
+
+/** The one line under a name. It is cut at its end. */
+export const Second = ({ children }: { children: ReactNode }) => (
+  <p className="flex min-w-0 text-sm whitespace-pre text-muted" data-testid="row-meta">{children}</p>
+)
+/**
+ * What gives way on that line: the words after the accounts, then the accounts' names. Their logos never do. `truncate`
+ * would drop the space each part starts with.
+ */
+export const GIVES = 'min-w-0 overflow-hidden text-ellipsis'

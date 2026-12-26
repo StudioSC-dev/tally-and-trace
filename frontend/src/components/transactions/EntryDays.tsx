@@ -3,23 +3,13 @@ import type { CurrencyCode, Transaction } from '@tally-trace/shared'
 import { dayHeading, dayTotalText, dayTotals } from '../../utils/dayTotals'
 import { CategoryTile } from '../CategoryTile'
 import { ListSheet } from '../ListSheet'
-import { AccountName, DAY_ROW_CLASS as ROW, EntryTitle, MARKED_CLASS, OPENER_CLASS, PendingTitle, TILE_COLUMNS_CLASS } from './EntryParts'
+import { AccountName, DAY_ROW_CLASS as ROW, EntryTitle, GIVES, MARKED_CLASS, OPENER_CLASS, PendingTitle, Second, TILE_COLUMNS_CLASS } from './EntryParts'
 import type { RowSave } from './EntryParts'
 import type { EntryRowsProps } from './EntryTable'
 import { entryFacts } from './entryFacts'
 import type { RowSources } from './entryFacts'
 import { itemDay } from './pendingEntries'
 import type { ListItem, PendingListRow } from './pendingEntries'
-
-/** The one line under a name. It is cut at its end. */
-const Second = ({ children }: { children: ReactNode }) => (
-  <p className="flex min-w-0 text-sm whitespace-pre text-muted" data-testid="row-meta">{children}</p>
-)
-/**
- * What gives way on that line: the words after the accounts, then the accounts' names. Their logos never do. `truncate`
- * would drop the space each part starts with.
- */
-const GIVES = 'min-w-0 overflow-hidden text-ellipsis'
 
 function TransactionRow({ transaction, sources, save, marked, onOpen }: { transaction: Transaction; sources: RowSources; save: RowSave; marked: boolean; onOpen: (transaction: Transaction) => void }) {
   const facts = entryFacts(transaction, sources)
