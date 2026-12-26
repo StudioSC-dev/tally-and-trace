@@ -11,9 +11,9 @@ import { addButton } from './support/add'
 import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { detailsWindow, expandDue, filterDue, pressAtOnce } from './support/transactions'
+import { detailsWindow, expandDue, filterDue, pastDouble, pressAtOnce } from './support/transactions'
 import { slowReplies } from './support/saves'
-import { descriptionBox, openMore } from './support/entryForm'
+import { descriptionBox, moreOptions, openMore } from './support/entryForm'
 import { discard } from './support/unsaved'
 
 const PAYROLL = 11
@@ -338,6 +338,8 @@ async function remove(page: Page): Promise<void> {
 async function makeRepeat(page: Page): Promise<void> {
   await openForm(page)
   await editForm(page).locator('#transaction-amount').fill('1000')
+  // On a phone it is where Edit was.
+  await pastDouble(moreOptions(editForm(page)))
   await openMore(editForm(page))
   await editForm(page).getByTestId('repeat-toggle').check()
   await saveForm(page)

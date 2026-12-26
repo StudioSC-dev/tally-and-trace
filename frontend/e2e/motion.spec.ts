@@ -745,13 +745,15 @@ test('add opens', async ({ page }) => {
   await letGo(page)
   await begunMoves(page)
 
-  // From a row. The dialog of its actions, like every other, is just there.
+  // From a row. The dialog of its actions is just there on desktop. On a phone it is a sheet, and the form takes its place.
   await page.locator(`[data-transaction-id="${EDITABLE.id}"]`).first().click()
   await expect(page.locator('.modal-backdrop')).toHaveCount(1)
-  expect(await begunMoves(page), 'another dialog').toEqual([])
+  expect((await begunMoves(page)).map(({ ms }) => ms), 'another dialog').toEqual(sideways(page) ? [] : [480, 480])
+  await letGo(page)
   await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit transaction' }).click()
   await expect(description(page)).toHaveCount(1)
-  await expectRise(page, "from a row's Edit")
+  if (sideways(page)) await expectRise(page, "from a row's Edit")
+  else expect(await begunMoves(page), "from a row's Edit").toEqual([])
 
   // From a toast, on the page it was made on and from another.
   await description(page).fill('Changed')
@@ -881,7 +883,8 @@ test('never blocks', async ({ page }) => {
   )
   await page.mouse.click(pressed.x, pressed.y)
   await expect(page.getByTestId('transaction-details')).toBeVisible()
-  await expect(picture(page), 'the picture is still there').toHaveCount(1)
+  // A phone's is a sheet, which starts from where the picture is.
+  await expect(picture(page), 'the picture is still there').toHaveCount(sideways(page) ? 1 : 0)
   await letGo(page)
   await expect(picture(page)).toHaveCount(0)
 })
@@ -1877,7 +1880,13 @@ test('dialog after a move', async ({ page }) => {
   await navTab(page, 'Accounts').click()
   await page.getByRole('button', { name: 'Add account', exact: true }).click()
   await expect(page.locator('.modal-backdrop')).toBeVisible()
-  await expectNoMove(page, '/accounts')
+  // On a phone the dialog itself comes up, and nothing else moves.
+  if (sideways(page)) await expectNoMove(page, '/accounts')
+  else {
+    await expectSettled(page)
+    const sheet = { on: 'other', duration: 480 }
+    expect((await moves(page)).moves).toEqual([sheet, sheet])
+  }
   expect(await onTop()).toEqual({ rect: [0, 0, width], above: [], moving: 0 })
   await page.locator('.modal-backdrop').getByRole('button', { name: 'Cancel', exact: true }).click()
 

@@ -1,12 +1,21 @@
 // STU-998: on a phone every window but a question is a sheet, held by the bottom of the screen.
+// Moves are read from the page's own list and stopped where a test looks at them, so nothing here depends on how fast the
+// machine is.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import type { FullTransaction } from '@tally-trace/shared'
 import { endMoves } from './support/add'
-import { DIALOGS, openCase, openPage, panelOf } from './support/dialogs'
+import { DIALOGS, RIDE_ID, openCase, openPage, panelOf, pressOutside } from './support/dialogs'
 import type { DialogCase } from './support/dialogs'
-import { frameOf, headOf, sheetMoves } from './support/drag'
+import { dimOf, frameOf, headOf, sheetMoves } from './support/drag'
+import type { SheetMove } from './support/drag'
+import { household } from './support/fixtures/household'
+import { addRoutes, apiRoute } from './support/mockApi'
+import { seekMoves, stopMovesNow } from './support/moves'
+import { pressAt } from './support/press'
+import { stopClock } from './support/saves'
 import { standInView } from './support/seenView'
-import { asked, keepEditing } from './support/unsaved'
+import { asked, discard, keepEditing } from './support/unsaved'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
 
@@ -337,6 +346,352 @@ test('turning the phone: before the browser says what is seen', async ({ page })
   await turn(768)
   await drawn(page)
   expect(await boxOf(frameOf(panel)), 'the place it had').toEqual(place)
+})
+
+// ─── Opening and closing ────────────────────────────────────────────────────────────────────────
+
+const STANDARD = 'cubic-bezier(0.3, 0, 0.2, 1)'
+const DIM = 0.6
+/** The dim of the window that the panel is in. */
+const dimBehind = (panel: Locator): Locator => panel.locator('xpath=ancestor::*[contains(@class, "modal-backdrop")]')
+const picture = (page: Page): Locator => page.locator('[data-form-picture]')
+const kinds = (moves: SheetMove[]): [string, number, string][] => moves.map(({ on, ms, easing }) => [on, ms, easing])
+const topOf = async (panel: Locator): Promise<number> => (await boxOf(frameOf(panel))).top
+/** How far down a move goes, from its first frame to its last, in px. */
+const downBy = ({ frames }: SheetMove): number[] => frames.map(({ translate }) => Number(/^\S+ ([-\d.]+)px$/.exec(translate)?.[1] ?? 0))
+
+async function openStopped(page: Page, name: string): Promise<{ d: DialogCase; panel: Locator }> {
+  await onPhone(page)
+  const d = caseOf(name)
+  await d.ready(page)
+  await endMoves(page)
+  await stopMovesNow(page)
+  return { d, panel: await openCase(page, d) }
+}
+
+/** It is at the first frame of its way up, with its dim. Puts it in its place, and gives where that is. */
+async function expectUp(page: Page, panel: Locator): Promise<number> {
+  expect(kinds(await sheetMoves(page))).toEqual([['sheet', 480, STANDARD], ['dim', 480, STANDARD]])
+  expect(await topOf(panel), 'from below the screen').toBeCloseTo(HEIGHT, 0)
+  expect(await dimOf(dimBehind(panel))).toBe(0)
+  await seekMoves(page, 200)
+  const [midway, dim] = [await topOf(panel), await dimOf(dimBehind(panel))]
+  await endMoves(page)
+  const top = await topOf(panel)
+  expect(midway).toBeGreaterThan(top)
+  expect(midway).toBeLessThan(HEIGHT)
+  expect(dim).toBeGreaterThan(0)
+  expect(dim).toBeLessThan(DIM)
+  expect((await boxOf(frameOf(panel))).bottom).toBeCloseTo(HEIGHT, 0)
+  expect(await dimOf(dimBehind(panel))).toBeCloseTo(DIM, 2)
+  expect(await frameOf(panel).evaluate((el) => [getComputedStyle(el).translate, getComputedStyle(el).transform]), 'at rest nothing moves it').toEqual(['none', 'none'])
+  return top
+}
+
+/** A picture of it, where it was, is at the first frame of its way down. */
+async function expectDown(page: Page, from: number): Promise<void> {
+  await expect(picture(page)).toHaveCount(1)
+  const moves = await sheetMoves(page)
+  expect(kinds(moves)).toEqual([['picture dim', 400, STANDARD], ['picture', 400, STANDARD]])
+  const card = picture(page).locator('> *')
+  expect((await boxOf(card)).top, 'from where it was').toBeCloseTo(from, 0)
+  expect(moves[1].frames.map(({ opacity }) => opacity), 'it does not fade').toEqual(['1', '1'])
+  expect(downBy(moves[1])[0]).toBe(0)
+  expect(from + downBy(moves[1])[1], 'until it is out of the screen').toBeCloseTo(HEIGHT, 0)
+  await seekMoves(page, 200)
+  expect((await boxOf(card)).top).toBeGreaterThan(from)
+  expect(await dimOf(picture(page))).toBeLessThan(DIM)
+  await endMoves(page)
+  await expect(picture(page)).toHaveCount(0)
+}
+
+/** Every way to close a window but a change of page, and what comes before it. */
+const CLOSINGS: readonly { how: string; name: string; first?: (panel: Locator) => Promise<void>; close: (page: Page, panel: Locator) => Promise<void> }[] = [
+  { how: 'its button at the top', name: 'transaction actions', close: (_, panel) => closeOf(panel).click() },
+  { how: 'Escape', name: 'activity filters', close: (page) => page.keyboard.press('Escape') },
+  { how: 'a press outside', name: 'spending breakdown', close: (page) => pressOutside(page) },
+  { how: 'Cancel', name: 'mark paid', close: (_, panel) => panel.getByRole('button', { name: 'Cancel', exact: true }).click() },
+  { how: 'a save', name: 'quick balances', first: (panel) => caseOf('quick balances').change!(panel), close: (_, panel) => panel.getByRole('button', { name: 'Save', exact: true }).click() },
+  { how: 'Discard changes', name: 'tag form', first: (panel) => caseOf('tag form').form!.text(panel).fill('Typed'), close: async (page, panel) => {
+    await closeOf(panel).click()
+    await discard(page)
+  } },
+]
+for (const { how, name, first, close } of CLOSINGS) {
+  test(`opens and closes: by ${how}`, async ({ page }) => {
+    const { panel } = await openStopped(page, name)
+    await expectUp(page, panel)
+    await first?.(panel)
+    const top = await topOf(panel)
+    await close(page, panel)
+    await expect(panel).toHaveCount(0)
+    await expectDown(page, top)
+  })
+}
+
+test('opens and closes: one that is on its way up goes down from there', async ({ page }) => {
+  const { panel } = await openStopped(page, 'transaction actions')
+  await seekMoves(page, 200)
+  const [from, dim] = [await topOf(panel), await dimOf(dimBehind(panel))]
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  expect(await dimOf(picture(page))).toBeCloseTo(dim, 2)
+  await expectDown(page, from)
+})
+
+test('opens and closes: the entry form', async ({ page }) => {
+  const IN_AND_OUT = 'cubic-bezier(0.4, 0, 0.2, 1)'
+  const { panel } = await openStopped(page, 'transaction form')
+  const up = await sheetMoves(page)
+  expect(kinds(up)).toEqual([['sheet', 400, IN_AND_OUT], ['fade', 400, IN_AND_OUT], ['dim', 300, IN_AND_OUT]])
+  expect(downBy(up[0])).toEqual([40, 0])
+  await endMoves(page)
+  await attached(panel)
+  await closeOf(panel).click()
+  await expect(panel).toHaveCount(0)
+  const down = await sheetMoves(page)
+  expect(kinds(down)).toEqual([['picture dim', 300, IN_AND_OUT], ['picture', 400, IN_AND_OUT]])
+  expect(downBy(down[1])).toEqual([0, 40])
+  expect(down[1].frames.map(({ opacity }) => opacity)).toEqual(['1', '0'])
+  await endMoves(page)
+  await expect(picture(page)).toHaveCount(0)
+})
+
+test('opens and closes: not yet shown', async ({ page }) => {
+  // The closing-day step is open while it looks for what would change, and shows once that takes long.
+  await onPhone(page)
+  await page.clock.install()
+  const d = caseOf('closing day')
+  await d.ready(page)
+  await endMoves(page)
+  await stopMovesNow(page)
+  await page.route(/\/closing-day$/, () => undefined)
+  await stopClock(page)
+  const step = page.locator(d.overlay)
+  for (const shows of [false, true]) {
+    await d.opener(page).click()
+    await expect(step).toHaveCount(1)
+    await expect(step).toHaveCSS('visibility', 'hidden')
+    expect(await sheetMoves(page)).toEqual([])
+    if (shows) {
+      await page.clock.runFor(2000)
+      await expect(step).toHaveCSS('visibility', 'visible')
+      expect(kinds(await sheetMoves(page))).toEqual([['sheet', 480, STANDARD], ['dim', 480, STANDARD]])
+      continue
+    }
+    await page.keyboard.press('Escape')
+    await expect(step).toHaveCount(0)
+    await expect(picture(page), 'it leaves no picture').toHaveCount(0)
+    expect(await sheetMoves(page)).toEqual([])
+  }
+})
+
+test('never blocks', async ({ page }) => {
+  const { d, panel } = await openStopped(page, 'transaction actions')
+  // On its way up it takes a press and typing.
+  await seekMoves(page, 100)
+  await panel.getByTestId('receipt-file').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: Buffer.from('made up') })
+  await expect(panel.getByTestId('upload-receipt')).toBeEnabled()
+  await closeOf(panel).click()
+  await discard(page)
+  await expect(panel).toHaveCount(0)
+
+  // The picture is still leaving.
+  await seekMoves(page, 120)
+  await expect(picture(page)).toHaveCount(1)
+  await expect(picture(page)).toHaveAttribute('inert', '')
+  await expect(picture(page)).toHaveAttribute('aria-hidden', 'true')
+  await expect(d.opener(page), 'the focus is back').toBeFocused()
+  const search = page.getByRole('searchbox').or(page.getByPlaceholder(/search/i)).first()
+  await search.click()
+  await search.pressSequentially('Grab')
+  await expect(search).toHaveValue('Grab')
+  await expect(picture(page)).toHaveCount(1)
+
+  // Another one starts from where the picture is.
+  const card = picture(page).locator('> *')
+  const [from, dim] = [(await boxOf(card)).top, await dimOf(picture(page))]
+  await caseOf('activity filters').opener(page).click()
+  const filters = panelOf(page, caseOf('activity filters'))
+  await expect(filters).toBeVisible()
+  await expect(picture(page)).toHaveCount(0)
+  expect(Math.abs((await topOf(filters)) - from)).toBeLessThanOrEqual(1)
+  expect(await dimOf(dimBehind(filters))).toBeCloseTo(dim, 2)
+  await endMoves(page)
+  expect((await boxOf(frameOf(filters))).bottom).toBeCloseTo(HEIGHT, 0)
+  await page.keyboard.press('Escape')
+  await expect(filters).toHaveCount(0)
+
+  // Ten times in a row, none of which waits for the last.
+  for (let press = 0; press < 10; press += 1) {
+    await caseOf('activity filters').opener(page).evaluate((el: HTMLElement) => el.click())
+    await expect(filters).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(filters).toHaveCount(0)
+    expect(await picture(page).count()).toBeLessThanOrEqual(1)
+  }
+  await endMoves(page)
+  await expect(picture(page)).toHaveCount(0)
+})
+
+test('never blocks: typing while it comes up', async ({ page }) => {
+  const { d, panel } = await openStopped(page, 'tag form')
+  await seekMoves(page, 260)
+  const field = d.form!.text(panel)
+  await field.click()
+  await page.keyboard.type('Bills')
+  await expect(field).toHaveValue('Bills')
+  expect(kinds(await sheetMoves(page)), 'it is still on its way').toHaveLength(2)
+})
+
+test('never blocks: a press held while it comes up', async ({ page }) => {
+  const { panel } = await openStopped(page, 'transaction actions')
+  await attached(panel)
+  await seekMoves(page, 200)
+  const close = closeOf(panel)
+  const before = await boxOf(close)
+  expect((await boxOf(frameOf(panel))).bottom, 'it is still on its way').toBeGreaterThan(HEIGHT + 10)
+  await page.mouse.move(before.left + before.width / 2, before.top + before.height / 2)
+  await page.mouse.down()
+  await drawn(page)
+  const after = await boxOf(close)
+  expect([Math.abs(after.left - before.left), Math.abs(after.top - before.top)].every((by) => by < 1), 'it stays under the press').toBe(true)
+  await page.mouse.up()
+  await expect(panel, 'the press counts').toHaveCount(0)
+})
+
+test('never blocks: the second press of a double one on a sheet that is coming up', async ({ page }) => {
+  await onPhone(page)
+  await page.clock.install()
+  const d = caseOf('activity filters')
+  await d.ready(page)
+  await stopMovesNow(page)
+  // Its place on the page is where a choice of the sheet will be.
+  const panel = await openCase(page, d)
+  await attached(panel)
+  await endMoves(page)
+  const choice = panel.getByRole('button', { name: 'Expense', exact: true }).or(panel.getByRole('radio', { name: 'Expense', exact: true })).first()
+  const { left, top, width, height } = await boxOf(choice)
+  const at = { x: left + width / 2, y: top + height / 2 }
+  const looks = (): Promise<string | null> => choice.getAttribute('aria-pressed')
+  const before = await looks()
+  await closeOf(panel).click()
+  await expect(panel).toHaveCount(0)
+  await endMoves(page)
+  await stopClock(page)
+  // The opener is brought under the finger.
+  await d.opener(page).evaluate((el, { x, y }) => {
+    const box = el.getBoundingClientRect()
+    Object.assign((el as HTMLElement).style, { position: 'relative', zIndex: '50', left: `${x - box.left - box.width / 2}px`, top: `${y - box.top - box.height / 2}px` })
+  }, at)
+  await pressAt(page, 'mouse', at)
+  await expect(panel).toHaveCount(1)
+  await seekMoves(page, 479)
+  await pressAt(page, 'mouse', at)
+  expect(await looks(), 'the second does nothing').toBe(before)
+  await page.clock.runFor(499)
+  await pressAt(page, 'mouse', at)
+  expect(await looks(), 'nor does one just within the time').toBe(before)
+  // Another place is another press, however soon.
+  await page.clock.runFor(1)
+  await pressAt(page, 'mouse', at)
+  expect(await looks(), 'and the next one counts').not.toBe(before)
+})
+
+test('one after another: in the place of another', async ({ page }) => {
+  const { panel } = await openStopped(page, 'transaction actions')
+  await endMoves(page)
+  // Read in the same moment, before anything is drawn.
+  const dims = await panel.getByRole('button', { name: 'Edit transaction' }).evaluate((button: HTMLElement) => {
+    const colours: string[] = [getComputedStyle(document.querySelector('.modal-backdrop')!).backgroundColor]
+    button.click()
+    const over = document.querySelector('.modal-backdrop')
+    colours.push(over ? getComputedStyle(over).backgroundColor : 'none')
+    return colours
+  })
+  expect(dims[1], 'the dim stays').toBe(dims[0])
+  const form = page.locator('.entry-overlay')
+  await expect(form.getByRole('heading', { name: 'Edit entry' })).toBeVisible()
+  expect(await sheetMoves(page)).toEqual([])
+  await expect(picture(page)).toHaveCount(0)
+  expect(await dimOf(form)).toBeCloseTo(DIM, 2)
+  expect((await boxOf(form.locator('.sheet-frame'))).bottom).toBeCloseTo(HEIGHT, 0)
+})
+
+test('one after another: a sheet in the place of a lower or higher one', async ({ page }) => {
+  // Change date takes the place of the details it is opened from.
+  await onPhone(page)
+  const d = caseOf('change date')
+  await d.ready(page)
+  await d.menu!(page).click()
+  await endMoves(page)
+  await stopMovesNow(page)
+  const count = page.locator('.modal-backdrop')
+  await expect(count).toHaveCount(1)
+  await d.opener(page).click()
+  const panel = panelOf(page, d)
+  await expect(panel).toBeVisible()
+  await expect(count, 'the details are gone').toHaveCount(1)
+  expect(await sheetMoves(page)).toEqual([])
+  await expect(picture(page)).toHaveCount(0)
+  expect(await dimOf(dimBehind(panel))).toBeCloseTo(DIM, 2)
+  expect((await boxOf(frameOf(panel))).bottom).toBeCloseTo(HEIGHT, 0)
+})
+
+test('one after another: over another', async ({ page }) => {
+  const { panel } = await openStopped(page, 'closing day')
+  const lower = page.locator('.modal-backdrop').first()
+  const form = lower.locator('.sheet-frame').first()
+  const before = await boxOf(form)
+  expect(kinds(await sheetMoves(page)), 'one sheet moves').toEqual([['sheet', 480, STANDARD], ['dim', 480, STANDARD]])
+  expect(await topOf(panel)).toBeCloseTo(HEIGHT, 0)
+  await endMoves(page)
+  expect(await boxOf(form), 'the one under it stays').toEqual(before)
+  await closeOf(panel).click()
+  await expect(panel).toHaveCount(0)
+  await expect(picture(page)).toHaveCount(1)
+  expect(await boxOf(form)).toEqual(before)
+  // It can be used while the other one is still leaving.
+  const name = lower.locator('input[type="text"]').first()
+  await name.fill('Another name')
+  await expect(name).toHaveValue('Another name')
+  await endMoves(page)
+  await expect(picture(page)).toHaveCount(0)
+})
+
+test('one after another: with the page, and gone with it', async ({ page }) => {
+  await onPhone(page)
+  await page.addInitScript(() => {
+    const seen = { moves: 0, pictures: 0 }
+    Object.assign(window, { __seen: seen })
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      if (this.matches('.sheet-overlay, .sheet-overlay *, [data-form-picture], [data-form-picture] *')) seen.moves += 1
+      return animate.apply(this, args)
+    }
+    const look = (): void => {
+      seen.pictures += document.querySelectorAll('[data-form-picture]').length
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  const seen = (): Promise<unknown> => page.evaluate(() => (window as unknown as { __seen: unknown }).__seen)
+  await openPage(page, '/', 'Home')
+  // One that can't be changed opens its details.
+  const ride = household.transactions.find((t) => t.id === RIDE_ID) as FullTransaction
+  await addRoutes(page, [apiRoute<FullTransaction>('GET', `/transactions/${RIDE_ID}`, { ...ride, permissions: { ...ride.permissions, can_edit: false } })])
+  await page.goto(`/transactions?edit=${RIDE_ID}`)
+  const details = page.getByTestId('transaction-details')
+  await expect(details).toBeVisible()
+  expect((await boxOf(frameOf(details))).bottom).toBeCloseTo(HEIGHT, 0)
+  expect(await seen(), 'it is just there').toEqual({ moves: 0, pictures: 0 })
+
+  // Left by a change of page.
+  await page.getByRole('link', { name: 'Plans', exact: true }).filter({ visible: true }).first().evaluate((el: HTMLElement) => el.click())
+  await expect(page.getByRole('heading', { level: 1, name: 'Plans' })).toBeVisible()
+  await expect(details).toHaveCount(0)
+  await page.waitForLoadState('networkidle')
+  expect(await seen(), 'it is just gone').toEqual({ moves: 0, pictures: 0 })
 })
 
 // ─── A press that is held ───────────────────────────────────────────────────────────────────────

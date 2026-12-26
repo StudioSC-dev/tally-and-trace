@@ -30,3 +30,11 @@ export const sheetMoves = (page: Page): Promise<SheetMove[]> =>
         }
       }),
   )
+
+/** How dark a dim is, of 1: the open window's, or the picture's. */
+export const dimOf = (dim: Locator): Promise<number> =>
+  dim.evaluate((el) => {
+    const drawn = getComputedStyle(el).backgroundColor
+    const alpha = /\/ ([\d.e-]+)\)$|rgba\(.*, ([\d.]+)\)$/.exec(drawn)
+    return Number(alpha?.[1] ?? alpha?.[2] ?? 1)
+  })

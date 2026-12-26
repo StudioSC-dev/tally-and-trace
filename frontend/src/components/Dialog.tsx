@@ -7,6 +7,7 @@ import { addOpenDialog, topDialog } from './openDialogs'
 import { OverlayHostContext, useOverlayHostSurface } from './OverlayHost'
 import { sheetCode } from './sheetCode'
 import type { Unsaved } from './unsaved'
+import { showWindow } from './windowMoves'
 
 type Named =
   | { 'aria-label': string; 'aria-labelledby'?: undefined }
@@ -31,7 +32,7 @@ type DialogProps = Named & Holds & {
   'aria-busy'?: 'true' | undefined
   /** A question: above the toasts too, which wait until it is answered. */
   question?: boolean
-  /** What else it does while it is open, and how it comes and goes, for one that moves (windowMoves.ts): called with what holds the panel as it opens, and what it returns as it closes. */
+  /** What else it does while it is open: called with what holds the panel as it opens, and what it returns as it closes. */
   moves?: (middle: HTMLElement) => () => void
   /** The entry form's (STU-996): at the right edge on desktop and at the bottom on a phone, as high as `.entry-overlay` says. */
   atEdge?: boolean
@@ -127,6 +128,10 @@ export function Dialog({
   }, [])
 
   // After the first focus, which would scroll to a panel that is not in its place yet.
+  useLayoutEffect(() => {
+    if (!question && !unseen && middle.current) return showWindow(middle.current, atEdge)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it is first seen
+  }, [unseen])
   useLayoutEffect(() => {
     if (middle.current) return moves?.(middle.current)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens

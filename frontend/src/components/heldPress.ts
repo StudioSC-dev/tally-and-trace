@@ -1,6 +1,7 @@
 // Keeps a window in its place while something in it is pressed (STU-996). A window is centred over the toasts, or stands
 // on a phone's keyboard, so it moves when one comes or goes, and what it says can change while it is open. A button that
 // moved on under the pointer would miss the release, and with it the click.
+import { awayBy } from './windowMoves'
 
 /** A finger's click comes a moment after its release. */
 const CLICK_MS = 500
@@ -28,9 +29,11 @@ export function holdForPress(middle: HTMLElement, after?: () => void): () => voi
     letGo()
 
     const { left, top, width, height } = frame.getBoundingClientRect()
+    // A sheet that is still coming up is drawn away from its place.
+    const [right, down] = awayBy(frame)
     // With animations off every change of size still takes one frame, starting from the whole window's width.
     for (const { style } of [frame, panel]) style.transition = 'none'
-    Object.assign(frame.style, { position: 'fixed', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, maxWidth: 'none' })
+    Object.assign(frame.style, { position: 'fixed', left: `${left - right}px`, top: `${top - down}px`, width: `${width}px`, height: `${height}px`, maxWidth: 'none' })
     // A sheet ends with the toasts' room, which can grow.
     Object.assign(panel.style, { height: '100%', maxHeight: 'none', paddingBottom: getComputedStyle(panel).paddingBottom })
     const toasts = document.querySelector<HTMLElement>('[data-toast-host]')

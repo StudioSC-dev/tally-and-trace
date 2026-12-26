@@ -34,7 +34,8 @@ import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
 import { slowReplies } from './support/saves'
-import { descriptionBox, openMore } from './support/entryForm'
+import { descriptionBox, moreOptions, openMore } from './support/entryForm'
+import { pastDouble } from './support/transactions'
 import { discard } from './support/unsaved'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
@@ -279,6 +280,8 @@ async function openEdit(page: Page, description: string): Promise<Locator> {
   await actions.getByRole('button', { name: 'Edit transaction', exact: true }).click()
   const dialog = dialogNamed(page, 'Edit entry')
   await expect(dialog).toBeVisible()
+  // On a phone it is where Edit was.
+  await pastDouble(moreOptions(dialog))
   await openMore(dialog)
   return dialog
 }

@@ -116,10 +116,15 @@ export const detailsWindow = (page: Page): Locator => page.getByTestId('transact
 
 /**
  * Presses a button of the details that is sent at once. It takes no press by mouse or finger until a double press's time
- * after the window opened (secondPress.ts), so this waits that long first.
+ * after the window opened (secondPress.ts), so this waits that long first. So does any button of a phone's sheet that comes
+ * up right where the press was that opened it (doublePress.ts).
  */
 export async function pressAtOnce(button: Locator): Promise<void> {
-  await button.waitFor()
-  await button.page().evaluate(() => new Promise((done) => setTimeout(done, 510)))
+  await pastDouble(button)
   await button.click()
+}
+/** Waits until a press on what has just come isn't the second of a double one. */
+export async function pastDouble(control: Locator): Promise<void> {
+  await control.waitFor()
+  await control.page().evaluate(() => new Promise((done) => setTimeout(done, 510)))
 }

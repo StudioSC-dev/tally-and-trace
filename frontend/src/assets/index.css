@@ -1292,6 +1292,15 @@ a:active > .nav-press {
     pointer-events: auto;
   }
 
+  /* Drawn over its place as it comes from where a higher one was, it shows no gap under it. */
+  .sheet-frame::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 100vh;
+    background: inherit;
+  }
+
   /*
     The content scrolls in here, under the head, and ends clear of the toasts and the home indicator. `--view` is the
     height that is seen of the window, `--below` how far that is from its bottom, `--head` the head's height, and
