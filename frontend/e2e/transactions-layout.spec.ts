@@ -671,15 +671,15 @@ test('days on a phone', async ({ page }) => {
 
 test('days on a phone: a row being saved, refused or deleted', async ({ page }) => {
   await setWidth(page, 360)
-  await openWith(page, [expense(9821, '2026-03-12', 'Coffee', { amount: 60 }), expense(9822, '2026-03-12', 'Bread', { amount: 40 })])
-  await page.route('**/api/v1/transactions/*', (route) => (route.request().method() === 'DELETE' ? undefined : route.fallback()))
-  await rowById(page, 9821).getByRole('button').click()
-  await page.locator('.modal-backdrop').getByRole('button', { name: 'Delete transaction' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction', exact: true }).click()
-  await expect(rowById(page, 9821).getByTestId('row-saving')).toHaveText('Deleting…')
-  expect(await daysOn(page), 'a row being deleted counts until it is gone').toEqual([['Today', '−₱100.00', 2]])
-  // A new entry's save is never answered.
-  await page.route('**/api/v1/transactions/', (route) => (route.request().method() === 'POST' ? undefined : route.fallback()))
+  await openWith(page, [expense(9821, '2026-03-12', 'Coffee', { amount: 60 }), expense(9822, '2026-03-12', 'Bread', { amount: 40 }), expense(9823, '2026-03-11', 'Fare', { amount: 15 })])
+  // A new entry's save is held, then refused.
+  let refuse: () => void = () => undefined
+  const held = new Promise<void>((go) => (refuse = go))
+  await page.route('**/api/v1/transactions/', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await held
+    await route.fulfill({ status: 400, json: { detail: 'Made-up refusal' } })
+  })
   await addButton(page).click()
   const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
   await form.locator('input[placeholder="Add notes about this transaction"]').fill('Lunch')
@@ -689,7 +689,26 @@ test('days on a phone: a row being saved, refused or deleted', async ({ page }) 
   const pending = listRows(page).filter({ hasText: 'Lunch' })
   await expect(pending.getByTestId('row-saving')).toHaveText('Saving…')
   await expect(page.locator('.modal-backdrop')).toHaveCount(0)
-  expect(await daysOn(page), 'a new entry counts once it is there').toEqual([['Today', '−₱100.00', 3]])
+  const days = [['Today', '−₱100.00', 3], ['Yesterday', '−₱15.00', 1]]
+  expect(await daysOn(page), 'a new entry counts once it is there').toEqual(days)
+  const names = (): Promise<string[]> => listRows(page).locator('[data-row-title]').allInnerTexts()
+  const order = ['Bread', 'Coffee', 'Lunch', 'Fare']
+  expect(await names()).toEqual(order)
+  refuse()
+  await expect(pending).toHaveAttribute('data-state', 'failed')
+  await expect(pending.getByTestId('row-saving')).toHaveCount(0)
+  await expect(pending).toContainText('Not saved, tap to edit')
+  await expect(pending.getByTestId('row-amount')).toHaveText('₱777.00')
+  expect(await names(), 'a refused entry stays where it stood').toEqual(order)
+  expect(await daysOn(page), 'and counts for nothing').toEqual(days)
+
+  // A delete is never answered.
+  await page.route('**/api/v1/transactions/*', (route) => (route.request().method() === 'DELETE' ? undefined : route.fallback()))
+  await rowById(page, 9821).getByRole('button').click()
+  await page.locator('.modal-backdrop').getByRole('button', { name: 'Delete transaction' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction', exact: true }).click()
+  await expect(rowById(page, 9821).getByTestId('row-saving')).toHaveText('Deleting…')
+  expect(await daysOn(page), 'a row being deleted counts until it is gone').toEqual(days)
 })
 
 test('no total for part of a day', async ({ page }) => {
