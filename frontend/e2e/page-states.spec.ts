@@ -23,6 +23,7 @@ import { HOME_DUE_RULES, HOME_FULL } from './support/homeRules'
 import { BUDGETS_CASE, BUDGETS_FULL, PLANS_CASES, PLANS_RULES, SAVINGS_CASE, SAVINGS_FULL, WISHLIST_CASE, WISHLIST_FULL } from './support/plansRules'
 import { SETTINGS_RULES } from './support/settingsRules'
 import { shot } from './support/shot'
+import { chooseTag, openTagFilter, tagField, tagFilterRule } from './support/tagFilter'
 
 /** The lists Settings loads: its two states each. */
 const SETTINGS_LISTS = ['/categories/', '/tags/'] as const
@@ -41,7 +42,7 @@ const openHome = async (page: Page): Promise<void> => {
 }
 
 /** A pick on Home: the reads it sends are held, and the leading panel stays still. */
-const homePick = (name: string, path: RegExp, sends: number, picker: (page: Page) => Locator, press?: (page: Page) => Promise<void>): ActionRule => ({
+const homePick = (name: string, path: RegExp, sends: number, picker: (page: Page) => Locator, press?: (page: Page) => Promise<void>, first?: (page: Page) => Promise<void>): ActionRule => ({
   name,
   method: 'GET',
   path,
@@ -49,13 +50,13 @@ const homePick = (name: string, path: RegExp, sends: number, picker: (page: Page
   still: (page) => page.getByTestId('leading-figure'),
   open: async (page) => {
     await openHome(page)
+    await first?.(page)
     return picker(page)
   },
   press,
 })
 
 const periodPicker = (page: Page): Locator => page.getByRole('group', { name: 'Period for actual totals' }).getByRole('button', { name: 'year' })
-const tagPicker = (page: Page): Locator => page.getByTestId('tag-filter')
 const currencyPicker = (page: Page): Locator => page.getByRole('group', { name: 'Currency' }).getByRole('button', { name: /USD/ })
 
 const openBalances = async (page: Page): Promise<void> => {
@@ -68,6 +69,7 @@ const HOME_RULES: RuleCase = {
   name: 'home',
   open: openHome,
   dialogs: [
+    tagFilterRule(openHome),
     { name: 'quick balances', open: openHome, show: openBalances, panel: (page) => page.getByRole('dialog', { name: 'Quick balances', exact: true }), close: (page) => page.keyboard.press('Escape') },
   ],
   menus: [
@@ -78,9 +80,7 @@ const HOME_RULES: RuleCase = {
   actions: [
     homePick('period', /\/transactions\/summary\/period$/, 1, periodPicker),
     // The tag's snapshot, totals and timeline.
-    homePick('tag', /\/(dashboard\/snapshot|transactions\/summary\/period|forecast\/timeline)$/, 3, tagPicker, async (page) => {
-      await tagPicker(page).selectOption('41')
-    }),
+    homePick('tag', /\/(dashboard\/snapshot|transactions\/summary\/period|forecast\/timeline)$/, 3, tagField, (page) => chooseTag(page, 'Household'), openTagFilter),
     // A currency is picked from figures already read: it sends nothing.
     homePick('currency', /\/api\/v1\//, 0, currencyPicker),
     {

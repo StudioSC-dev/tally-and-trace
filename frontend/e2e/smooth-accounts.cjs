@@ -77,7 +77,13 @@ async function openAccounts(page) {
   await h.waitQuiet(page)
 }
 
-/** Picks `tag` in the TagFilter with the keyboard (type-ahead on the focused select). */
+/** Opens the Filters window, which holds the TagFilter (STU-1019). */
+async function openFilters(page) {
+  await page.locator(tid('tag-filters-toggle')).click()
+  await page.locator(tid('tag-filter')).waitFor()
+}
+
+/** Picks `tag` in the open window's TagFilter with the keyboard (type-ahead on the focused select). */
 async function pickTagByKeyboard(page) {
   const select = page.locator(tid('tag-filter'))
   await select.focus()
@@ -123,6 +129,7 @@ async function scenarioA(browser) {
   let gate = null
   try {
     await openAccounts(page)
+    await openFilters(page)
     await page.evaluate((sel) => { document.querySelector(sel).__stu335Mark = true }, tid('tag-filter'))
     gate = await h.gate(page, isList({ tagged: true }))
     const request = page.waitForRequest(isList({ tagged: true }), { timeout: 5000 }).catch(() => null)
@@ -194,7 +201,9 @@ async function scenarioE(browser) {
     await openAccounts(page)
     fail = await h.failWith(page, isList({ tagged: true }), 500, { times: 1 })
     const request = page.waitForRequest(isList({ tagged: true }), { timeout: 5000 }).catch(() => null)
+    await openFilters(page)
     await pickTagByKeyboard(page)
+    await page.locator(tid('show-results')).click()
     await h.check('e.tag-picked', 'S', () => tagRequested(request))
     await page.locator(tid('accounts-load-error')).waitFor({ timeout: 5000 }).catch(() => null)
     await h.waitQuiet(page)
