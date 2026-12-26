@@ -266,6 +266,8 @@ test('every filter is still reachable', async ({ page }) => {
   await kept()
   await panel.getByRole('link', { name: 'View summary', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/tags/${TRIP_TAG?.id}$`))
+  // The address changes before the next page is drawn, and until then this one is still open.
+  await expect(panel).toHaveCount(0)
   await page.goBack()
   await kept()
   await panel.getByRole('button', { name: 'Show results', exact: true }).click()
