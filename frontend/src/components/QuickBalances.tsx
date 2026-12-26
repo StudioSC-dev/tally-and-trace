@@ -90,10 +90,12 @@ function Tile({ tile, defaultCurrency, noLimit, account }: { tile: QuickBalanceT
           {tile.account_type !== 'cash' && <span className="flex h-4 w-11 shrink-0"><AccountMark account={mark} size="meta" /></span>}
         </p>
       </div>
-      <div className="max-w-[60%] shrink-0 sm:max-w-[54%] space-y-0.5 text-right" data-testid="quick-balance-figures">
+      <div className="max-w-[60%] shrink-0 space-y-0.5 sm:max-w-[54%] text-right" data-testid="quick-balance-figures">
         {/* The logo's room is there before it is, before the words, so nothing moves when it comes. */}
         <LeadLine line={first} network={tile.account_type === 'credit' ? <span className="flex h-4 w-6.25 shrink-0"><AccountNetworkMark account={mark} size="meta" /></span> : null} />
         {rest.map((line) => <RestLine key={line.id} line={line} />)}
+        {/* "No limit set" is only known once the accounts are there, so a card without a limit on its tile keeps the line for it. */}
+        {tile.card !== undefined && tile.credit === undefined && !noLimit && <p className="h-4" />}
       </div>
     </Link>
   )
