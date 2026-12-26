@@ -763,8 +763,8 @@ test('not a change: recurring entry form, the last payment written another way',
 })
 
 /** The form of a card with a rule for its minimum. */
-async function openCardForm(page: Page): Promise<Locator> {
-  const accounts = household.accounts.map((one) => (one.id === CARD_ID ? { ...one, minimum_due_rule: minimumDuePreset.rule } : one))
+async function openCardForm(page: Page, rule = minimumDuePreset.rule): Promise<Locator> {
+  const accounts = household.accounts.map((one) => (one.id === CARD_ID ? { ...one, minimum_due_rule: rule } : one))
   await openPage(page, '/accounts', 'Accounts', { ...household, accounts })
   await openFromList(page, accounts.find(({ id }) => id === CARD_ID)!.name)
   await chooseAction(page, 'Edit account')
@@ -775,6 +775,18 @@ test("not a change: account form, a card's least payment written another way", a
   const panel = await openCardForm(page)
   await panel.getByRole('button', { name: 'Show details' }).click()
   await writtenAnotherWay(panel.getByTestId('minimum-due-floor'))
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  expect(await questions.titles()).toEqual([])
+})
+test("not a change: account form, a card's least payment changed and changed back, with one in another currency", async ({ page }) => {
+  const questions = await recordQuestions(page)
+  const panel = await openCardForm(page, { ...minimumDuePreset.rule, floor: { PHP: '500', USD: '10' } })
+  await panel.getByRole('button', { name: 'Show details' }).click()
+  const least = panel.getByTestId('minimum-due-floor')
+  await expect(least).toHaveValue('500')
+  await least.fill('600')
+  await least.fill('500')
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
   expect(await questions.titles()).toEqual([])

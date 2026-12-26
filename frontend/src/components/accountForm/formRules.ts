@@ -17,10 +17,10 @@ export const copyRule = (rule: MinimumDueRule): MinimumDueRule => ({
 export const sameRule = (a: MinimumDueRule | null, b: MinimumDueRule | null): boolean =>
   JSON.stringify(a) === JSON.stringify(b)
 
-/** A rule with its amounts as numbers, to tell a change from another way to write one. */
+/** A rule with its amounts as numbers and its currencies in order, to tell a change from another way to write one. */
 export const ruleFigures = (rule: MinimumDueRule) => ({
   ...rule,
-  floor: Object.fromEntries(Object.entries(rule.floor).map(([currency, least]) => [currency, asFigure(least)])),
+  floor: Object.fromEntries(Object.entries(rule.floor).map(([currency, least]) => [currency, asFigure(least)] as const).sort(([a], [b]) => (a < b ? -1 : 1))),
   annual_fee: rule.annual_fee === null ? null : asFigure(rule.annual_fee),
 })
 
