@@ -2016,6 +2016,7 @@ def test_outbox_endpoints_tuple_is_unchanged():
         ("POST", "/budget-entries/"),
         ("POST", "/budget-entries/{entry_id}/materialize"),
         ("POST", "/budget-entries/{entry_id}/materialize-due"),
+        ("POST", "/budget-entries/{entry_id}/materialize/undo"),  # STU-1020
     )
 
 

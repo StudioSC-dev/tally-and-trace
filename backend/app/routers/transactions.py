@@ -2008,6 +2008,58 @@ def apply_transaction_update(db: Session, current_user: User, txn: Transaction,
         replace_own_tags(db, Transaction, db_transaction.id, current_user, tag_ids)
     return db_transaction
 
+
+def apply_transaction_delete(db: Session, db_transaction: Transaction) -> None:
+    """Delete a row with its balance, loan and budget effects, uncommitted.
+
+    The caller holds the owner's budget lock and the row (``FOR UPDATE``), and has checked
+    that the actor may delete it. Its accounts are locked here, before their balances. The
+    caller commits, and only then removes a stored receipt.
+    """
+    locking.lock_accounts(db, [db_transaction.account_id,
+                               db_transaction.transfer_from_account_id,
+                               db_transaction.transfer_to_account_id])
+    
+    # Update account balances if posted
+    if db_transaction.is_posted:
+        if db_transaction.transaction_type == TransactionType.CREDIT:
+            account = db.query(Account).filter(Account.id == db_transaction.account_id).first()
+            if account:
+                account.balance = _D(account.balance) - _D(db_transaction.amount)
+        elif db_transaction.transaction_type == TransactionType.DEBIT:
+            account = db.query(Account).filter(Account.id == db_transaction.account_id).first()
+            if account:
+                account.balance = _D(account.balance) + _D(db_transaction.amount)
+        elif db_transaction.transaction_type == TransactionType.TRANSFER:
+            out, received = transfer_sides(db_transaction)
+            if db_transaction.transfer_from_account_id:
+                from_account = db.query(Account).filter(Account.id == db_transaction.transfer_from_account_id).first()
+                if from_account:
+                    from_account.balance = _D(from_account.balance) + out
+            if db_transaction.transfer_to_account_id:
+                to_account = db.query(Account).filter(Account.id == db_transaction.transfer_to_account_id).first()
+                if to_account:
+                    to_account.balance = _D(to_account.balance) - received
+    if loan_svc.planned_cover(db_transaction) is not None:
+        loan_svc.stop_autopay(db, db_transaction.transfer_to_account_id)
+    for account_id in (db_transaction.account_id, db_transaction.transfer_to_account_id):
+        if loan_svc.cash_paid(db_transaction, account_id) > 0:
+            loan_svc.stop_autopay(db, account_id)
+
+    # The budgets the row counted toward, found before it goes and recomputed at
+    # its date once the delete is flushed (STU-222).
+    counted = _counted_allocations(
+        db, user_id=db_transaction.user_id, transaction_type=db_transaction.transaction_type,
+        amount=db_transaction.amount, is_posted=db_transaction.is_posted,
+        allocation_id=db_transaction.allocation_id, category_id=db_transaction.category_id,
+        account_id=db_transaction.account_id)
+    old_transaction_date = db_transaction.transaction_date
+    db.delete(db_transaction)
+    db.flush()
+    for allocation in _lock_allocations(db, counted):
+        _recompute_budget_total(db, allocation, [old_transaction_date])
+
+
 @router.delete("/{transaction_id}",
                responses={200: {"model": Annotated[TransactionDeleted, OrOutcome()]}})
 def delete_transaction(
@@ -2049,51 +2101,10 @@ def delete_transaction(
     if expected_updated_at is not None:
         refuse_stale_copy(None if expected_updated_at == "null" else expected_updated_at,
                           db_transaction.updated_at)
-    locking.lock_accounts(db, [db_transaction.account_id,
-                               db_transaction.transfer_from_account_id,
-                               db_transaction.transfer_to_account_id])
-    
-    # Update account balances if posted
-    if db_transaction.is_posted:
-        if db_transaction.transaction_type == TransactionType.CREDIT:
-            account = db.query(Account).filter(Account.id == db_transaction.account_id).first()
-            if account:
-                account.balance = _D(account.balance) - _D(db_transaction.amount)
-        elif db_transaction.transaction_type == TransactionType.DEBIT:
-            account = db.query(Account).filter(Account.id == db_transaction.account_id).first()
-            if account:
-                account.balance = _D(account.balance) + _D(db_transaction.amount)
-        elif db_transaction.transaction_type == TransactionType.TRANSFER:
-            out, received = transfer_sides(db_transaction)
-            if db_transaction.transfer_from_account_id:
-                from_account = db.query(Account).filter(Account.id == db_transaction.transfer_from_account_id).first()
-                if from_account:
-                    from_account.balance = _D(from_account.balance) + out
-            if db_transaction.transfer_to_account_id:
-                to_account = db.query(Account).filter(Account.id == db_transaction.transfer_to_account_id).first()
-                if to_account:
-                    to_account.balance = _D(to_account.balance) - received
-    if loan_svc.planned_cover(db_transaction) is not None:
-        loan_svc.stop_autopay(db, db_transaction.transfer_to_account_id)
-    for account_id in (db_transaction.account_id, db_transaction.transfer_to_account_id):
-        if loan_svc.cash_paid(db_transaction, account_id) > 0:
-            loan_svc.stop_autopay(db, account_id)
-
-    # The budgets the row counted toward, found before it goes and recomputed at
-    # its date once the delete is flushed (STU-222).
-    counted = _counted_allocations(
-        db, user_id=db_transaction.user_id, transaction_type=db_transaction.transaction_type,
-        amount=db_transaction.amount, is_posted=db_transaction.is_posted,
-        allocation_id=db_transaction.allocation_id, category_id=db_transaction.category_id,
-        account_id=db_transaction.account_id)
-    old_transaction_date = db_transaction.transaction_date
     old_receipt = db_transaction.receipt_url
     outcome = ChangeOutcome(outcome="deleted", id=transaction_id,
                             updated_at=db_transaction.updated_at)
-    db.delete(db_transaction)
-    db.flush()
-    for allocation in _lock_allocations(db, counted):
-        _recompute_budget_total(db, allocation, [old_transaction_date])
+    apply_transaction_delete(db, db_transaction)
     finish_change(idem, db, outcome)
     # Only once the row is gone for good: a rolled-back delete keeps its file.
     remove_stored_receipt(transaction_id, old_receipt)

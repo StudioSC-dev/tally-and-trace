@@ -22,6 +22,7 @@ that save. The routes that honour it are listed in `OUTBOX_ENDPOINTS` (`core/ide
 | `POST /budget-entries/` | add a recurring entry |
 | `POST /budget-entries/{id}/materialize` | Mark paid, Charged (Due card Record) |
 | `POST /budget-entries/{id}/materialize-due` | Post N due |
+| `POST /budget-entries/{id}/materialize/undo` | undo a Mark paid (see "Undo of a Mark paid") |
 
 The due list's Post of a pending row, in Plans, is `PUT /transactions/{id}` with `{"is_posted": true}`, and its row's
 `due_marker` when it pays a card or loan (see "Payments from the due list"). The web
@@ -98,6 +99,29 @@ changed since the list was read.
   or from Activity's Scheduled view, whose rows have none. After a
   `due_changed`, Edit reads the list again and shows `items` as "What is owed now", and the next press sends the new values
   with a new key. A payment that went with a marker is never sent again without one.
+
+### Undo of a Mark paid (STU-1020)
+
+Deleting a payment gives the balance back and leaves the bill's schedule moved on. `POST
+/budget-entries/{id}/materialize/undo` deletes the payment and gives the bill its next date, its count of payments
+left and its active state from before, in one commit. Code: `backend/app/services/payment_undo.py`.
+
+- **Send** `{"payment_key": <the Idempotency-Key the payment was sent with>}`, and an `Idempotency-Key` of its own.
+  The reply is `{"entry_id", "transaction_id"}`, the payment that is gone.
+- **What can be undone:** a posted payment that `materialize` created, of an expense that isn't a transfer, on the
+  bill's own account, sent with a key, by the person who sent it, within 7 days. `materialize` then keeps three more
+  things in the key's `replay_meta`, under `undo`: the bill's next date, count and active state from before, the bill
+  as the payment left it, and the payment's version. Its reply is the same. The payments tied to the bill are kept as
+  a digest only, because some may be on accounts the person can't see.
+- **The order:** the bill's write rule and the right to delete the payment (404 "Budget entry not found"), then the
+  repeated key, then 409 "This payment or its bill changed, so it can't be undone". A key that has no `undo` for this
+  bill is a 404 "There is nothing to undo": someone else's, another bill's, too old, or saved for any other payment or
+  before this existed. The state from before is never worked out from the bill as it is.
+- **Changed** means the payment was edited or deleted, or the bill was edited, paid again, moved or paused, or a
+  payment was tied to it, taken off it or posted, on any account. The refusal doesn't say which.
+- **The same key again** gets the first answer while the person may still edit the bill and delete a payment on the
+  account it was on. That account is kept with the Undo's key. Another key gets the 409.
+- **The payment's own request again** after an Undo is the 409 of any deleted payment, and records nothing.
 
 ## For a route author
 
