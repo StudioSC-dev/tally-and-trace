@@ -175,7 +175,7 @@ function DetailsWindow({ transaction, dialogs }: { transaction: Transaction; dia
           {actionOnlyClose ? (
             <Button variant="secondary" onClick={heldDetails.close}>Close</Button>
           ) : (
-            <button type="button" onClick={heldDetails.close} className="tap-target text-muted transition-colors duration-200 hover:text-body" aria-label="Close actions modal">
+            <button type="button" onClick={heldDetails.close} className="tap-target text-muted transition-colors duration-fast hover:text-body" aria-label="Close actions modal">
               <Icon name="close" />
             </button>
           )}

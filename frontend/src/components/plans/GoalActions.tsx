@@ -53,7 +53,7 @@ export function GoalActions({ goal, flow, accountsById, categoriesById, onClose,
             {!goal.is_active && <StatusText tone="muted">Paused</StatusText>}
           </p>
         </div>
-        <button onClick={onClose} className="tap-target text-muted transition-colors duration-200 hover:text-body" aria-label="Close allocation actions modal">
+        <button onClick={onClose} className="tap-target text-muted transition-colors duration-fast hover:text-body" aria-label="Close allocation actions modal">
           <Icon name="close" />
         </button>
       </DialogHead>

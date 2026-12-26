@@ -560,7 +560,7 @@ export function RecurringEntryFormModal({
           </div>
           <button
             onClick={held.close}
-            className="tap-target text-muted hover:text-body transition-colors duration-200"
+            className="tap-target text-muted hover:text-body transition-colors duration-fast"
             aria-label="Close allocation modal"
           >
             <Icon name="close" />

@@ -1200,7 +1200,7 @@ export function AllocationsPage() {
               </div>
               <button
                 onClick={held.close}
-                className="tap-target text-muted hover:text-body transition-colors duration-200"
+                className="tap-target text-muted hover:text-body transition-colors duration-fast"
                 aria-label="Close allocation modal"
               >
                 <Icon name="close" />
@@ -1652,7 +1652,7 @@ export function AllocationsPage() {
                           is_active: !prev.is_active,
                         }))
                       }
-                      className={`tap-target inline-flex items-center gap-2 rounded px-3 py-1 pointer-coarse:shrink-0 text-sm font-semibold transition-colors duration-200 ${ allocationForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
+                      className={`tap-target inline-flex items-center gap-2 rounded px-3 py-1 pointer-coarse:shrink-0 text-sm font-semibold transition-colors duration-fast ${ allocationForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
                     >
                       <Icon name={allocationForm.is_active ? 'pause' : 'play'} />
                       <span>{allocationForm.is_active ? 'Active' : 'Paused'}</span>

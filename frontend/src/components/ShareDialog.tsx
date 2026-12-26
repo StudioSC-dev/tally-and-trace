@@ -166,7 +166,7 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
         <button
           type="button"
           onClick={held.close}
-          className="tap-target text-muted hover:text-body transition-colors duration-200"
+          className="tap-target text-muted hover:text-body transition-colors duration-fast"
           aria-label="Close share dialog"
         >
           <Icon name="close" />

@@ -151,7 +151,7 @@ export function BudgetEnvelopeDetail({ allocation, refresh, onClose }: Props) {
         <button
           ref={closeRef}
           onClick={onClose}
-          className="tap-target inline-flex items-center justify-center text-muted hover:text-body transition-colors duration-200"
+          className="tap-target inline-flex items-center justify-center text-muted hover:text-body transition-colors duration-fast"
           aria-label="Close envelope history"
         >
           <Icon name="close" />
