@@ -496,6 +496,10 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     if (!day) return refuse(422, 'Not an occurrence of this entry')
     const held = heldById(day.held)
     if (held) {
+      // As `_foreign_post_on_update`: one labelled in another currency than its account's needs the figure in that.
+      const own = data.accounts.find((a) => a.id === held.account_id)?.currency
+      if (typeof body.amount !== 'number' && held.transaction_type !== 'transfer' && own !== undefined && (held.projected_currency ?? held.currency) !== own)
+        return refuse(400, `Enter the amount in ${own} to post this foreign purchase`)
       post(held, typeof body.amount === 'number' ? body.amount : held.amount)
       follow(e)
       return done('posted_pending', 200, held)

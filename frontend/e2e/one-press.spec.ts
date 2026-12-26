@@ -238,6 +238,8 @@ test('a varying bill asks for the amount', async ({ page }) => {
     const server = await only(heldOn(bankBill(), { account_id: DOLLARS.id, amount: 24, currency: 'USD' }))
     await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
     await expect(amount(page)).toHaveValue('')
+    await expect(form(page).getByText(KEEPS, { exact: true })).toBeVisible()
+    await amount(page).fill('0')
     await pressSubmit(page)
     await expect(error).toHaveText('Enter the amount charged in USD')
     expect(server.tries).toHaveLength(0)
@@ -275,6 +277,61 @@ test('a varying bill asks for the amount', async ({ page }) => {
     expect(server.recorded).toEqual([{ what: 'Power', amount: 26 }])
   })
 
+  await test.step("a held payment with another currency than its account's, which is the one asked for", async () => {
+    // The bill's own currency isn't asked for either: the server reads the amount as the account's.
+    for (const [onAccount, currency, label, others] of [
+      [11, 'USD', 'Amount (PHP)', []],
+      [DOLLARS.id, 'PHP', 'Amount charged (USD)', []],
+      [DOLLARS.id, 'PHP', 'Amount charged (USD)', [{ account_id: DOLLARS.id, currency: 'USD' }]],
+    ] as const) {
+      const entry = bankBill()
+      const books = (): Partial<Books> => {
+        const { accounts, entries, held = [] } = inDollars(entry, ...others.map((over) => heldOf(NEXT, POWER.next, 'Power', 30, { ...over, budget_entry_id: entry.id })))
+        return { accounts, entries, held: [{ ...held[0], transaction_date: `${POWER.day}T00:00:00`, amount: 80, account_id: onAccount, currency }, ...held.slice(1)] }
+      }
+      const confirmed = { ...dated, confirmed_amount: currency === 'PHP' ? 80 : POWER.amount }
+      const server = await only(books())
+      await expect(amountLabel(page)).toHaveText(label)
+      await expect(amount(page)).toHaveValue('')
+      await amount(page).fill('4650')
+      await pressSubmit(page)
+      await expect(form(page)).toHaveCount(0)
+      expect(bodies(server)).toEqual([{ ...confirmed, amount: 4650 }])
+      expect(server.recorded).toEqual([{ what: 'Power', amount: 4650 }])
+
+      const refuses = await only(books())
+      await pressSubmit(page)
+      await expect(error).toHaveText(`Enter the amount in ${onAccount === 11 ? 'PHP' : 'USD'} to post this foreign purchase`)
+      await expect(amountLabel(page)).toHaveText(label)
+      expect(bodies(refuses)).toEqual([confirmed])
+      expect(refuses.recorded).toEqual([])
+    }
+  })
+
+  await test.step('two held payments on accounts of one currency', async () => {
+    for (const typed of [null, 1410]) {
+      const entry = bankBill()
+      const held = [heldOf(HELD, POWER.day, 'Power', 1390, { budget_entry_id: entry.id }), heldOf(NEXT, POWER.next, 'Power', 1300, { budget_entry_id: entry.id })]
+      const server = await only({ entries: [{ entry, days: [{ day: POWER.day, held: HELD }, { day: POWER.next, held: NEXT }] }], held })
+      await expect(amountLabel(page)).toHaveText('Amount (PHP)')
+      await expect(amount(page)).toHaveValue('')
+      if (typed !== null) await amount(page).fill(String(typed))
+      await pressSubmit(page)
+      await expect(form(page)).toHaveCount(0)
+      expect(bodies(server)).toHaveLength(1)
+      expect(bodies(server)[0].amount).toBe(typed ?? undefined)
+      expect(server.recorded).toEqual([{ what: 'Power', amount: typed ?? 1390 }])
+    }
+    // Also in another currency than the bill's: untouched, the payment keeps its own.
+    const entry = bankBill()
+    const server = await only(inDollars(entry, heldOf(NEXT, POWER.next, 'Power', 30, { account_id: DOLLARS.id, currency: 'USD', budget_entry_id: entry.id })))
+    await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
+    await pressSubmit(page)
+    await expect(form(page)).toHaveCount(0)
+    expect(bodies(server)).toEqual([dated])
+    expect(server.recorded).toEqual([{ what: 'Power', amount: 24 }])
+  })
+
   /** Nothing is asked and nothing is sent, so that the held payment keeps its 24 dollars. */
   const keeps = async (books: Partial<Books>, cut = false): Promise<void> => {
     const server = await only(books, cut)
@@ -288,6 +345,14 @@ test('a varying bill asks for the amount', async ({ page }) => {
   await test.step('two held payments in two currencies, and the one on the day is for another date', async () => {
     const entry = bankBill()
     await keeps(inDollars(entry, heldOf(NEXT, POWER.day, 'Power', POWER.amount, { budget_entry_id: entry.id })))
+  })
+  await test.step('two held payments with one label, on accounts of two currencies', async () => {
+    const entry = bankBill()
+    await keeps(inDollars(entry, heldOf(NEXT, POWER.next, 'Power', 30, { currency: 'USD', budget_entry_id: entry.id })))
+  })
+  await test.step("a held payment on an account that isn't known", async () => {
+    const entry = bankBill()
+    await keeps({ ...inDollars(entry), held: [{ ...early, account_id: 999, budget_entry_id: entry.id }] })
   })
   await test.step("a held payment that isn't found", async () => {
     // As a payment of someone else's is: which bill it pays isn't told.

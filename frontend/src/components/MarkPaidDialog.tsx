@@ -376,9 +376,10 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   const pick = payShown && pickInput !== null && pickInput !== sourceId && payAccounts.some((a) => a.id === pickInput) ? pickInput : null
   const chosen = pick !== null ? payAccounts.find((a) => a.id === pick) : undefined
   const makeEntryAccount = pick !== null && makeEntryInput
-  // A bill on a bank account that varies is asked for its amount, and a held payment of it is posted with that, in the
-  // currency it is held in. The server knows which one stands for the date, by a day of its own that no list has, so that
-  // is certain only of the one held payment that the bill has at all. Otherwise it keeps its amount, and none is asked for.
+  // A bill on a bank account that varies is asked for its amount, and a held payment of it is posted with that. The server
+  // reads it in the currency of the account that the payment is on, which its own label may not be. Which payment stands
+  // for the date only the server knows, by a day of its own that no list has. So it is asked for only when all held
+  // payments of the bill are on accounts of one known currency. Otherwise the payment keeps its amount.
   const bankBill = kind === 'cash' && detailed?.entry_type === 'expense'
   const varies = bankBill && billVaries({ kind, billing_kind: detailed.billing_kind })
   const pendingDay = varies && selected?.linked === 'pending' ? selected.occurrence_date : null
@@ -388,13 +389,17 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   )
   const heldFresh = useFreshAnswer(heldQuery, pendingDay === null)
   const heldRows = (heldQuery.currentData?.items ?? []).flatMap((t) => (t.view === 'full' && t.budget_entry_id === entryId ? [t] : []))
-  const heldRow = pendingDay !== null && heldQuery.currentData?.has_more === false && heldRows.length === 1 ? heldRows[0] : undefined
-  const keepsHeld = pendingDay !== null && heldRow === undefined
+  // A transfer's `account_id` is the one it comes from.
+  const heldCurrencies = new Set(heldRows.map((t) => (t.account_id === sourceId ? source : accounts.get(t.account_id))?.currency))
+  const heldCurrency = pendingDay !== null && heldQuery.currentData?.has_more === false && heldCurrencies.size === 1 ? [...heldCurrencies][0] : undefined
+  const keepsHeld = pendingDay !== null && heldCurrency === undefined
   const awaitsHeld = pendingDay !== null && !heldFresh
   // Only the currency and the Charged offer read the chosen account; everything else reads the entry.
-  const charge = heldRow ?? chosen ?? source
-  const chargedCurrency: CurrencyCode = charge?.currency ?? detailed?.currency ?? 'PHP'
-  const needsCharged = !keepsHeld && detailed !== undefined && charge !== undefined && detailed.currency !== charge.currency
+  const charge = heldCurrency ?? (chosen ?? source)?.currency
+  const chargedCurrency: CurrencyCode = charge ?? detailed?.currency ?? 'PHP'
+  const isForeign = detailed !== undefined && charge !== undefined && detailed.currency !== charge
+  // A held payment has an amount of its own, which it keeps unless one is typed.
+  const needsCharged = pendingDay === null && isForeign
   const amountInput = typedAmount !== null && typedAmount.currency === chargedCurrency ? typedAmount.value : null
   // A pick that falls away (the entry is capped now, or the account left the list) is dropped with its checkbox, and a
   // figure typed in its currency is cleared when the entry's account charges another.
@@ -899,7 +904,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
           {selected && showsAmount && (
             <div>
               <label className="label" htmlFor={`${titleId}-amount`}>
-                {needsCharged
+                {isForeign
                   ? `Amount charged (${chargedCurrency})`
                   : isIncome
                     ? `Amount received (${chargedCurrency})`
