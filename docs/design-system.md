@@ -484,6 +484,7 @@ list, `NAV_TABS`, and only one shows at a time.
     editing", which has the focus, and "Discard changes". Close, Cancel, Escape, an outside press where that closes the
     window, another window in its place, Back, Forward, a link, and View or Edit in a toast all ask, once for each try.
     For reloading or closing the tab the browser asks in its own words.
+    The second press of a double one never answers it, nor lands on what it covered.
   - **A change** is something the person did that leaves the window holding something else than before it. Starting
     values, loading data, an opened list or section, a search and a tick that confirms don't count, and neither does a
     change taken back by hand. A refused entry or payment opened again from its toast counts from the start.
