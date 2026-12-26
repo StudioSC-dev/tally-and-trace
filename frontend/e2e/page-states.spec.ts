@@ -467,7 +467,7 @@ test('the documents hold the rules', () => {
   for (const words of ['no Account column', 'There are no days and no totals', '"incl. fee ₱25.00"']) expect(ofAccount).toContain(words)
   expect(design).not.toContain('Transaction actions')
   expect(row(7)).toContain('no reply moves their buttons')
-  expect(row(8)).toContain("An entry on Activity and on an account's page is one target")
+  expect(row(8)).toContain("its whole row, and so is one on an account's page")
   expect(row(9)).toContain("An entry's details have at most three actions")
   expect(row(4)).toContain('No sheet can be dragged yet, the entry form on a phone included')
   expect(row(7)).toContain('Its recent entries come in without moving a field')
