@@ -205,6 +205,7 @@ export function SpendingBreakdownDialog({
 
   return (
     <Dialog
+      values={null}
       onClose={onClose}
       closesOutside
       initialFocus={closeRef}

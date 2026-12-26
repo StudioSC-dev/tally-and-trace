@@ -35,6 +35,7 @@ import type { ApiMock, ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
 import { slowReplies } from './support/saves'
 import { descriptionBox, openMore } from './support/entryForm'
+import { discard } from './support/unsaved'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
 
@@ -379,6 +380,7 @@ test('re-ticking posted resets the posting date', async ({ page }) => {
     await postingDate(dialog).fill('2026-11-14')
     await retick(dialog, '2026-11-10', '2026-11-09')
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await discard(page)
     await expect(dialog).toBeHidden()
   })
 
@@ -389,6 +391,7 @@ test('re-ticking posted resets the posting date', async ({ page }) => {
     await expect(postingDate(dialog)).toHaveValue('2026-11-09')
     await retick(dialog, '2026-11-09', '2026-11-07')
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await discard(page)
     await expect(dialog).toBeHidden()
   })
 
@@ -475,6 +478,7 @@ test('a posted future date asks before saving', async ({ page }) => {
     )
     await confirm.getByTestId('confirm-dialog-cancel').click()
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await discard(page)
     await expect(dialog).toBeHidden()
   })
 
@@ -489,6 +493,7 @@ test('a posted future date asks before saving', async ({ page }) => {
     )
     await confirm.getByTestId('confirm-dialog-cancel').click()
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await discard(page)
     await expect(dialog).toBeHidden()
   })
 
@@ -550,6 +555,7 @@ test('fix the date returns to the form', async ({ page }) => {
       expect(writesSent(api), 'nothing saved').toBe(0)
       await expect(toasts(page)).toHaveCount(0)
       await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+      await discard(page)
       await expect(dialog).toBeHidden()
     })
   }
@@ -608,6 +614,7 @@ test('a future posting date asks too', async ({ page }) => {
     await expect(confirm.getByTestId('confirm-dialog-message')).toHaveText('The posting date of "Posts later" is Nov 25th, 2026, after today.')
     await confirm.getByTestId('confirm-dialog-cancel').click()
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await discard(page)
     await expect(dialog).toBeHidden()
   })
 
@@ -720,6 +727,7 @@ test('a late description autofill leaves the confirmed form alone', async ({ pag
     await expect(amountOf(dialog)).toHaveValue('180')
     expect(writesSent(api)).toBe(0)
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await discard(page)
     await expect(dialog).toBeHidden()
   })
 
@@ -857,6 +865,7 @@ test('a confirmed save failure preserves the draft', async ({ page }) => {
       await expect(postedBox(reopened)).toBeChecked()
       await expect(postingDate(reopened)).toHaveValue(c.want)
       await reopened.getByRole('button', { name: 'Close', exact: true }).click()
+      await discard(page)
       await expect(reopened).toBeHidden()
     })
   }

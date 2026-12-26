@@ -452,6 +452,10 @@ test('the documents hold the rules', () => {
   expect(row(3)).toContain('"Show password" and "Hide password" on sign-up turn into each other')
   expect(row(7)).toContain('The entry form\'s move, an account opening and the sliding choice hold nothing up')
   const design = documentAt('design-system.md')
+  // Asking before a change is lost (STU-998).
+  const dialogs = design.split('- **Shared dialog (`Dialog`):**')[1].split('- **Adding an entry**')[0].replace(/\s+/g, ' ')
+  for (const words of ['**`values` is what it holds that can be lost**', '`null` for a window that holds nothing', '"Close without saving?", "What you changed here isn\'t saved.", with "Keep editing", which has the focus, and "Discard changes"', 'and `onClose` is for the app alone and never asks', 'counts from the start']) expect(dialogs).toContain(words)
+  expect(row(7)).toContain('A window that is closed asks only when something changed in it would be lost')
   // The table of times says what the code has.
   const times = design.split('\n## Motion\n')[1].split('\n## ')[0]
   const easing = { standard: MOTION.fill.easing, spring: MOTION.pull.easing, 'in and out': MOTION.form.easing }

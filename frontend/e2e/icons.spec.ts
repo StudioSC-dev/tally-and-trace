@@ -49,6 +49,7 @@ import { openWish, wishRows } from './support/wishlist'
 import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton, openAvatarMenu } from './support/avatarMenu'
 import { descriptionBox } from './support/entryForm'
+import { discard } from './support/unsaved'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -797,6 +798,7 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
     await viewportShot(page, 'picker-selected')
     await page.keyboard.press('Escape')
     await dialogOf(page).getByRole('button', { name: 'Close', exact: true }).click()
+    await discard(page)
 
     await page.getByRole('button', { name: 'Filters', exact: true }).click()
     const toggle = page.locator('[data-picker-toggle]').first()
@@ -831,6 +833,7 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
     await dialogOf(page).getByRole('button', { name: 'Hide details' }).click()
     await expect(dialogOf(page).getByRole('button', { name: 'Show details' })).toBeVisible()
     await page.getByRole('button', { name: 'Close account modal' }).click()
+    await discard(page)
     await expect(page.getByRole('heading', { name: 'Create account' })).toHaveCount(0)
     await transactionRowActions(page)
     await page.getByRole('button', { name: 'Close actions modal' }).click()

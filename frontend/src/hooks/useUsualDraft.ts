@@ -101,6 +101,8 @@ export function useUsualDraft(onDone: (changed: boolean) => void, old: boolean) 
     draft: now?.draft ?? null,
     /** A purchase or a category differs from when the window opened, so only the server knows the total. */
     unsure: now !== null && opened !== null && changesBetween(opened, now.draft).some(({ kind }) => kind !== 'adjust'),
+    /** What `save` would send. */
+    unsent: now ? changesBetween(now.saved, now.draft, now.unknown) : [],
     unread: now === null && query.error !== undefined,
     reading: query.isFetching,
     readAgain: () => void query.refetch(),

@@ -43,6 +43,7 @@ import { TagPicker } from './TagPicker'
 import { SegmentedControl } from './SegmentedControl'
 import { Button } from './Button'
 import { Icon } from './Icon'
+import { anyOrder, useUnsaved } from './unsaved'
 import { useSaving } from '../hooks/useSaving'
 
 const toLocalDateTimeInput = (value: Date | string) => {
@@ -319,6 +320,15 @@ export function RecurringEntryFormModal({
   // set number of payments.
   const hadLastPayment = !!editingBudgetEntry && editingBudgetEntry.final_amount != null
   const showLastPayment = hadLastPayment && subscriptionForm.end_mode === 'after_occurrences'
+  // An end that isn't chosen isn't sent.
+  const holds = {
+    ...subscriptionForm,
+    tag_ids: anyOrder(subscriptionForm.tag_ids),
+    end_date: subscriptionForm.end_mode === 'on_date' ? subscriptionForm.end_date : null,
+    max_occurrences: subscriptionForm.end_mode === 'after_occurrences' ? subscriptionForm.max_occurrences : null,
+    final_amount: showLastPayment ? parseLastPayment(subscriptionForm.final_amount) ?? subscriptionForm.final_amount : null,
+  }
+  const held = useUnsaved({ values: holds, onClose, safe: formSave.saving })
   // The date input as loaded. A paused entry turned active with this date untouched is resumed: the
   // server moves it to the first scheduled date on or after today, so the date is left out of the save.
   const [loadedNextOccurrence] = useState(() => (editingBudgetEntry ? fromWireWallTime(editingBudgetEntry.next_occurrence) : null))
@@ -497,6 +507,8 @@ export function RecurringEntryFormModal({
       const subject = { kind: 'entry' as const, id: saved.id, name: subscriptionForm.name.trim() }
       const outcome = await (followUp === 'turn_on' ? turnOn(subject) : turnOff(subject))
       if (outcome.error !== null) {
+        // Changed after the press, it is not in what was saved.
+        held.restart(holds)
         setSavedNote(
           followUp === 'turn_on'
             ? `The entry was saved as Manual. Autopay was not turned on: ${outcome.error}`
@@ -535,7 +547,7 @@ export function RecurringEntryFormModal({
       return a.account_type !== 'loan' || !source || a.currency === source.currency
     })
   return (
-    <Dialog onClose={onClose} values={subscriptionForm} aria-labelledby={titleId} width="max-w-2xl" className="dialog-pad">
+    <Dialog values={held} aria-labelledby={titleId} width="max-w-2xl" className="dialog-pad">
         <div className="flex items-start justify-between mb-4">
           <div className="space-y-1">
             <h2 id={titleId} className="text-xl font-semibold text-ink">
@@ -546,7 +558,7 @@ export function RecurringEntryFormModal({
             </p>
           </div>
           <button
-            onClick={onClose}
+            onClick={held.close}
             className="tap-target text-muted hover:text-body transition-colors duration-200"
             aria-label="Close allocation modal"
           >
@@ -921,15 +933,17 @@ export function RecurringEntryFormModal({
               <p className="text-sm text-danger" role="alert">{savedNote}</p>
               <Button
                 variant="primary"
-                onClick={() => {
-                  void (async () => {
-                    try {
-                      await onSaved()
-                    } catch (error) {
-                      console.error('Error reloading after saving the recurring entry:', error)
-                    }
-                  })()
-                }}
+                onClick={() =>
+                  held.ask(() => {
+                    void (async () => {
+                      try {
+                        await onSaved()
+                      } catch (error) {
+                        console.error('Error reloading after saving the recurring entry:', error)
+                      }
+                    })()
+                  })
+                }
                 className="min-h-10 py-1.5 px-4 text-base"
                 data-testid="recurring-settlement-note-close"
               >
@@ -950,7 +964,7 @@ export function RecurringEntryFormModal({
             </Button>
             <Button
               variant="quiet"
-              onClick={onClose}
+              onClick={held.close}
               className="flex-1 min-h-10 py-1.5 px-4 text-base"
             >
               Cancel

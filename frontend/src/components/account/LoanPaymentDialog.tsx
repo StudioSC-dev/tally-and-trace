@@ -10,6 +10,7 @@ import type { CurrencyCode } from '../../utils/currency'
 import { AccountSelect } from '../AccountSelect'
 import { Button } from '../Button'
 import { Dialog } from '../Dialog'
+import { useUnsaved } from '../unsaved'
 
 export type LoanPaymentKind = 'payment' | 'prepayment'
 
@@ -57,6 +58,7 @@ export function LoanPaymentDialog({ account, kind, proposed, fundingAccounts, on
     date: todayInput(),
     is_posted: true,
   })
+  const held = useUnsaved({ values: form, onClose, safe: saving })
   const currency = account.currency as CurrencyCode
   const isPayment = kind === 'payment'
   // The payer as the dropdown offers it: one that can't pay this loan counts as none.
@@ -138,7 +140,7 @@ export function LoanPaymentDialog({ account, kind, proposed, fundingAccounts, on
   )
 
   return (
-    <Dialog onClose={onClose} busy={saving} values={form} aria-labelledby={`${id}-title`} data-testid="loan-payment-dialog">
+    <Dialog values={held} busy={saving} aria-labelledby={`${id}-title`} data-testid="loan-payment-dialog">
       <h2 id={`${id}-title`} className="text-xl font-semibold text-ink">{isPayment ? 'Record payment' : 'Extra principal'}</h2>
       <form onSubmit={submit} className="space-y-4">
         {amountField(
@@ -211,7 +213,7 @@ export function LoanPaymentDialog({ account, kind, proposed, fundingAccounts, on
           <Button variant="primary" type="submit" pending={saving} className="flex-1" onClickCapture={checkFromFirst} data-testid="loan-payment-save">
             Save
           </Button>
-          <Button variant="quiet" onClick={onClose} disabled={saving} className="flex-1">Cancel</Button>
+          <Button variant="quiet" onClick={held.close} disabled={saving} className="flex-1">Cancel</Button>
         </div>
       </form>
     </Dialog>

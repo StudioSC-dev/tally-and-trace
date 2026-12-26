@@ -7,6 +7,7 @@ import { dayText } from '../../utils/calendarDay'
 import type { CurrencyCode } from '../../utils/currency'
 import { Button } from '../Button'
 import { Dialog } from '../Dialog'
+import { useUnsaved } from '../unsaved'
 
 /** What is being entered from the printed statement. */
 export type StatementFigure = { kind: 'due'; close: string; due: string } | { kind: 'minimum'; close: string }
@@ -29,6 +30,7 @@ export function StatementFigureDialog({ accountId, currency, today, figure, onCl
   const [setDue] = useSetStatementDueMutation()
   const [setMinimum] = useSetStatementMinimumMutation()
   const { saving, save, isSaving } = useSaving()
+  const held = useUnsaved({ values: value, onClose, safe: saving })
 
   const send = async () => {
     if (isDue) {
@@ -59,7 +61,7 @@ export function StatementFigureDialog({ accountId, currency, today, figure, onCl
   }
 
   return (
-    <Dialog onClose={onClose} busy={saving} values={value} aria-labelledby={titleId} data-testid={`card-${figure.kind}-dialog`}>
+    <Dialog values={held} busy={saving} aria-labelledby={titleId} data-testid={`card-${figure.kind}-dialog`}>
       <div>
         <h2 id={titleId} className="text-xl font-semibold text-ink">{isDue ? 'Enter the due date' : 'Enter the minimum'}</h2>
         <p className="text-sm text-muted">Statement closing {dayText(figure.close, today)}</p>
@@ -81,7 +83,7 @@ export function StatementFigureDialog({ accountId, currency, today, figure, onCl
         </div>
         {error && <p className="text-sm text-danger" role="alert" data-testid={`card-${figure.kind}-error`}>{error}</p>}
         <div className="flex justify-end gap-3">
-          <Button variant="quiet" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button variant="quiet" onClick={held.close} disabled={saving}>Cancel</Button>
           <Button variant="primary" type="submit" pending={saving} data-testid={`card-${figure.kind}-save`}>Save</Button>
         </div>
       </form>

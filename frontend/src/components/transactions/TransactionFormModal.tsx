@@ -85,7 +85,6 @@ export function TransactionFormModal({ dialogs, recent, returnFocus }: {
   const { user } = useAuth()
   const amountInput = useRef<HTMLInputElement>(null)
   const {
-    closeForm: close,
     editingTransaction,
     postedTouched,
     setPostedTouched,
@@ -120,7 +119,7 @@ export function TransactionFormModal({ dialogs, recent, returnFocus }: {
     autofillResetKey,
     currencyOptions,
     writableAccountGroups,
-    formValues,
+    heldEntry,
     transferDestinationOptions,
     transferDestinationGroups,
     matchingBudgetEntries,
@@ -181,7 +180,7 @@ export function TransactionFormModal({ dialogs, recent, returnFocus }: {
     event.stopPropagation()
   }
   return (
-    <EntryPanel title={editingTransaction ? 'Edit entry' : 'Add entry'} onClose={close} returnFocus={returnFocus} values={formValues} initialFocus={editingTransaction ? undefined : amountInput}>
+    <EntryPanel title={editingTransaction ? 'Edit entry' : 'Add entry'} values={heldEntry} returnFocus={returnFocus} initialFocus={editingTransaction ? undefined : amountInput}>
       <form ref={transactionForm} onSubmit={handleSubmit} onInvalidCapture={handleInvalidCapture} noValidate={unanswered || entrySave?.step === 'saving'} className="flex min-h-0 flex-1 flex-col">
         <div className={ENTRY_FIELDS} data-entry-fields="">
           <fieldset className="space-y-5 min-w-0" onPointerDownCapture={refuse} onMouseDownCapture={refuse} onClickCapture={refuse} onKeyDownCapture={refuse}>

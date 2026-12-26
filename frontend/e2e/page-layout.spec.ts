@@ -16,6 +16,7 @@ import { addRoutes, apiRoute, sequenceRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import type { Tag, WishlistItem } from '@tally-trace/shared'
 import { shot } from './support/shot'
+import { discard } from './support/unsaved'
 import { editWish } from './support/wishlist'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -671,6 +672,7 @@ test('allocation header actions preserve create flows', async ({ page }) => {
   await dirtyWishlistForm(page)
   await expect(page.getByTestId('wishlist-payment')).toContainText('Months')
   await cancel.click()
+  await discard(page)
   await expect(overlay).toHaveCount(0)
   await add.click()
   expect(await wishlistFormState(page), 'reopening after a cancel starts from the defaults').toEqual(WISHLIST_DEFAULTS)
@@ -682,6 +684,7 @@ test('allocation header actions preserve create flows', async ({ page }) => {
   expect(await wishlistFormState(page), 'a failed save keeps what was entered').toEqual(dirty)
   // Closing and reopening starts fresh, with no earlier error.
   await cancel.click()
+  await discard(page)
   await expect(overlay).toHaveCount(0)
   await add.click()
   await expect(page.getByTestId('wishlist-save-error')).toHaveCount(0)
@@ -799,6 +802,7 @@ test('allocation header actions preserve create flows: an empty wishlist', async
     await wishlistForm(page).getByRole('button', { name: 'Add', exact: true }).click()
     await expect(page.getByTestId('wishlist-save-error')).toBeVisible()
     await overlay.click({ position: { x: 4, y: 4 } })
+    await discard(page)
     await expect(overlay).toHaveCount(0)
     await reopen.click()
     await expect(page.getByTestId('wishlist-save-error')).toHaveCount(0)

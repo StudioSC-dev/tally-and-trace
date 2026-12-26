@@ -16,6 +16,7 @@ import { formatCurrency } from '../utils/currency'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
 import { EntryEditForm } from './EntryEditForm'
+import { useUnsaved } from './unsaved'
 
 /** Why the installment can't be turned on (the review GET's `block`); the POST refuses it with the same reason. */
 const BLOCK_TEXT: Record<InstallmentAutoPostBlock, string> = {
@@ -105,6 +106,7 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
   // The transaction chosen for each missed month (`YYYY-MM-DD` → transaction id).
   const [selected, setSelected] = useState<Record<string, number>>({})
   const [error, setError] = useState<string | null>(null)
+  const held = useUnsaved({ values: Object.entries(selected).sort(), onClose, safe: submitting })
 
   const choices = useMemo(() => (review ? linkChoices(review, selected) : []), [review, selected])
   const notFound = apiErrorStatus(loadError) === 404
@@ -143,7 +145,7 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
 
   return (
     <Dialog
-      onClose={onClose}
+      values={held}
       closesOutside
       initialFocus={closeRef}
       aria-labelledby={titleId}
@@ -153,7 +155,7 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
     >
       <div className="flex items-start justify-between gap-4">
         <h2 id={titleId} className="text-lg font-semibold text-ink" data-testid="installment-review-title">{title}</h2>
-        <Button variant="secondary" ref={closeRef} onClick={onClose}>
+        <Button variant="secondary" ref={closeRef} onClick={held.close}>
           Close
         </Button>
       </div>
@@ -252,7 +254,7 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
               Months you paid outside the app?{' '}
               <button
                 type="button"
-                onClick={onEdit}
+                onClick={() => held.ask(onEdit)}
                 disabled={submitting}
                 className="tap-target underline underline-offset-2 text-body hover:text-ink focus-ring disabled:opacity-50"
                 data-testid="installment-review-move-date"
@@ -284,17 +286,19 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
           <Button
             key={extra.label}
             variant="secondary"
-            onClick={() => {
-              onClose()
-              extra.run()
-            }}
+            onClick={() =>
+              held.ask(() => {
+                onClose()
+                extra.run()
+              })
+            }
             disabled={extra.off || submitting}
             data-testid={extra.testId}
           >
             {extra.label}
           </Button>
         ))}
-        <Button variant="quiet" onClick={onClose}>Cancel</Button>
+        <Button variant="quiet" onClick={held.close}>Cancel</Button>
       </div>
     </Dialog>
   )

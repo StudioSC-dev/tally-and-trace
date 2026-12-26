@@ -250,6 +250,7 @@ export function CloseDayDialog({ accountId, newDay, onApplied, onPlain, onCancel
 
   return (
     <Dialog
+      values={null}
       onClose={onCancel}
       unseen={hidden}
       busy={phase.kind === 'applying'}

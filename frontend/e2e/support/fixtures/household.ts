@@ -1315,7 +1315,7 @@ export function budgetEntriesFor(data: HouseholdData, query: URLSearchParams): P
 }
 
 /** The one bank preset the account form's minimum due rule offers (a card is being added or edited). */
-const minimumDuePreset: MinimumDuePreset = {
+export const minimumDuePreset: MinimumDuePreset = {
   key: 'hsbc',
   label: 'HSBC',
   effective_from: '2026-01-01',

@@ -14,6 +14,7 @@ import { shot } from './support/shot'
 import { detailsWindow, expandDue, filterDue, pressAtOnce } from './support/transactions'
 import { slowReplies } from './support/saves'
 import { descriptionBox, openMore } from './support/entryForm'
+import { discard } from './support/unsaved'
 
 const PAYROLL = 11
 const ID = 98973
@@ -595,6 +596,7 @@ test('load the latest waits for an open form', async ({ page }) => {
   // Changed once more before the form is closed: what opens is the entry as it is then.
   server.changeElsewhere({ amount: 650 })
   await addForm(page).getByRole('button', { name: 'Close', exact: true }).click()
+  await discard(page)
   await expect(editForm(page).locator('#transaction-amount')).toHaveValue('650')
   await expect(failedToast(page)).toHaveCount(0)
   expect(server.sent).toHaveLength(1)
@@ -817,6 +819,7 @@ test('load the latest gives way to a new entry reopened since', async ({ page })
   await expect(page.locator('.modal-backdrop')).toHaveCount(1)
   await expect(text).toHaveValue('Lunch with Lia')
   await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await discard(page)
   await expect(page.locator('.modal-backdrop')).toHaveCount(0)
   await latest.click()
   await expect(editForm(page)).toHaveCount(1)
@@ -1172,14 +1175,16 @@ test('a revert being saved locks the dialog', async ({ page }) => {
   await expect.poll(() => server.writes()).toBe(1)
   await expectActions(page, saving, 'off')
 
-  // Closed and opened again meanwhile, it is still locked.
+  // Closed and opened again meanwhile, it is still locked. The receipt that was chosen is not on its way.
   await closeActions(page)
+  await discard(page)
   await openActions(page)
   await chooseReceipt(page)
   await expectActions(page, saving, 'off')
   server.release()
   await expectActions(page, ['Mark as posted', 'Edit transaction', 'Delete transaction', 'Upload receipt'], 'on')
   await actionModal(page).getByRole('button', { name: 'Edit transaction' }).click()
+  await discard(page)
   await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(savedToast(page)).toBeVisible()
   expect(server.sent.map(versionSent)).toEqual([version(0), version(1)])

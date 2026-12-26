@@ -32,6 +32,7 @@ import type { ApiMock } from './support/mockApi'
 import { slowReplies } from './support/saves'
 import { shot } from './support/shot'
 import { detailsWindow, expandDue, expectDueLogo, filterDue, gotoDue, openDetails, pressAtOnce } from './support/transactions'
+import { discard } from './support/unsaved'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -946,6 +947,8 @@ test.describe('Card network form', () => {
       await accountForm(page).locator('select').first().selectOption(type)
       await expect(networkSelect(page), `no select for ${type}`).toHaveCount(0)
       await accountForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+      // Checking is what it starts with.
+      if (type !== 'checking') await discard(page)
       await expect(accountForm(page)).toBeHidden()
     }
     await startCreate(page, 'Plain checking', 'checking')

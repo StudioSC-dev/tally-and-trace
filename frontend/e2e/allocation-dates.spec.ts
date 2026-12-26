@@ -8,6 +8,7 @@ import { apiRoute, mockApi, sequenceRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
 import { signedIn } from './support/signedIn'
+import { discard } from './support/unsaved'
 
 // STU-640 in the browser: clearing an optional allocation date on edit sends null, an untouched date is left
 // out of the save, and the required period start cannot be cleared. The API is faked, so no stack is needed.
@@ -269,6 +270,7 @@ test.describe('allocation dates on edit', () => {
     expect(fs.existsSync(file)).toBe(true)
 
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await discard(page)
     await expect(form).toBeHidden()
     await expect(period(page, budget.name)).toContainText(BUDGET_STARTS)
   })

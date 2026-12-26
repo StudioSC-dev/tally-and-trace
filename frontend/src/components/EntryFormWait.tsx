@@ -71,7 +71,7 @@ export function EntryFormWait({ step, onClose, onTryAgain, returnFocus }: EntryF
   // Try again goes as it is pressed: the focus stays in the dialog.
   useEffect(focusOpenDialog, [step])
   return (
-    <EntryPanel title="Add entry" onClose={onClose} returnFocus={returnFocus} aria-busy={step === 'loading' ? 'true' : undefined}>
+    <EntryPanel title="Add entry" values={null} onClose={onClose} returnFocus={returnFocus} aria-busy={step === 'loading' ? 'true' : undefined}>
       {step === 'loading' ? <Outline /> : (
         <div className={ENTRY_FIELDS}>
           {step === 'code' && <EmptyState role="alert" message={CODE_FAILED} action={{ label: 'Reload', onClick: () => window.location.reload() }} />}

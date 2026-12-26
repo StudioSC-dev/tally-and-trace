@@ -42,7 +42,7 @@ export function DueDetails({ item, main, rest, onClose, toCome }: Props) {
   const titleId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
   return (
-    <Dialog onClose={onClose} closesOutside initialFocus={closeRef} aria-labelledby={titleId} overlayTestId="due-details-overlay" data-testid="due-details">
+    <Dialog values={null} onClose={onClose} closesOutside initialFocus={closeRef} aria-labelledby={titleId} overlayTestId="due-details-overlay" data-testid="due-details">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <h2 id={titleId} className="text-lg font-semibold break-words text-ink" data-testid="due-details-title">{item.name}</h2>
