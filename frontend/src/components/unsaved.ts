@@ -30,7 +30,7 @@ interface Options {
   from?: unknown
   /** What was sent, while the window stays open for that: only what differs from it can be lost. */
   sent?: unknown
-  /** Nothing can be lost: its own save is under way or done. */
+  /** Its own save is under way or done: what it held as that began can't be lost, only what is changed after it. */
   safe?: boolean
   /** Opened again after a refusal, so nothing else has it. */
   refused?: boolean
@@ -104,6 +104,9 @@ const awaitSecond = (): void => {
   doubleUntil = performance.now() + DOUBLE_PRESS_MS
 }
 
+/** The windows that the open question is about. */
+const asking = new Set<Holding[]>()
+
 /** Asks for `these`, then does `then`. One question at a time: while another is open, this is no answer to it. */
 async function askFor(these: Holding[], then: () => void): Promise<boolean> {
   const asks = these[these.length - 1]
@@ -115,7 +118,9 @@ async function askFor(these: Holding[], then: () => void): Promise<boolean> {
     else top.focusInside()
   }
   awaitSecond()
+  asking.add(these)
   const discards = await asks.confirm(QUESTION)
+  asking.delete(these)
   awaitSecond()
   if (!discards) return false
   these.forEach((one) => one.discard())
@@ -203,6 +208,8 @@ function hold(one: Holding): () => void {
   holding.push(one)
   return () => {
     holding.splice(holding.indexOf(one), 1)
+    // It was saved under its question, which goes with it.
+    if ([...asking].some((these) => these.includes(one))) topDialog()?.cancel?.()
     if (holding.length === 0) release?.()
   }
 }
@@ -213,17 +220,26 @@ function createUnsaved(latest: { readonly current: Options }, context: { readonl
   let start: string | null = null
   /** What the last thing they did found, until it has been answered. */
   let before: string | null = null
+  /** While its own save runs, what `start` was before that: it counts again after a refusal. */
+  let sending: { start: string | null } | null = null
   let discarded = false
   let focused: HTMLElement | null = null
 
   /**
    * A change counts when it comes of something the person did in the window, so what a form starts with and what loads
-   * later don't, nor does opening a list without choosing.
+   * later don't, nor does opening a list without choosing. Once its own save has begun, that is what it held then.
    */
   const settle = () => {
     if (before !== null && before !== now()) start ??= before
-    if (start === now()) start = null
     before = null
+    if (latest.current.safe && !sending) {
+      sending = { start }
+      start = null
+    } else if (!latest.current.safe && sending) {
+      start = sending.start ?? start
+      sending = null
+    }
+    if (start === now()) start = null
   }
   const onUse = () => {
     settle()
@@ -236,11 +252,12 @@ function createUnsaved(latest: { readonly current: Options }, context: { readonl
   }
   const isUnsaved = () => {
     const { from, sent, safe, refused } = latest.current
-    if (discarded || safe) return false
+    if (discarded) return false
     if (sent !== undefined) return JSON.stringify(sent) !== now()
+    settle()
+    if (safe) return start !== null
     if (refused) return true
     if (from !== undefined) return JSON.stringify(from) !== now()
-    settle()
     return start !== null
   }
   const self: Holding = {
@@ -264,6 +281,7 @@ function createUnsaved(latest: { readonly current: Options }, context: { readonl
   const restart = (from?: unknown) => {
     start = from === undefined ? null : JSON.stringify(from)
     before = null
+    if (sending) sending.start = null
     discarded = false
   }
   return {

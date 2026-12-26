@@ -1081,6 +1081,77 @@ test('while and after saving: a field typed once it has cleared asks, also while
   await expect(overlay(page).getByTestId('save-and-add-another')).toHaveText(/Saved$/)
 })
 
+const FORMS = ['add account', 'edit account', 'add recurring entry', 'edit recurring entry']
+/** Opens one of those, types in it, and saves it with the reply held. */
+async function saveHeld(page: Page, name: string): Promise<{ panel: Locator; field: Locator; typed: string; sent: string[]; answer: (as: { status: number; json: unknown } | 'saved') => void }> {
+  const action = actionOf(name)
+  const { button, field, typed } = await action.open(page)
+  let answer: (as: { status: number; json: unknown } | 'saved') => void = () => undefined
+  const reply = new Promise<{ status: number; json: unknown } | 'saved'>((resolve) => (answer = resolve))
+  await page.route((url) => action.path.test(url.pathname), async (route) => {
+    if (route.request().method() !== action.method) return route.fallback()
+    const as = await reply
+    return as === 'saved' ? route.fallback() : route.fulfill(as)
+  })
+  const sent = watchWrites(page)
+  await button.click()
+  await expect.poll(() => sent).toHaveLength(1)
+  return { panel: page.getByRole('dialog').last(), field: field!, typed: typed!, sent, answer }
+}
+
+for (const name of FORMS) {
+  test(`while and after saving: ${name}, what is typed after the press asks, and all of it after a refusal`, async ({ page }) => {
+    const questions = await recordQuestions(page)
+    const { panel, field, typed, sent, answer } = await saveHeld(page, name)
+    await field.fill('Typed since')
+    await page.keyboard.press('Escape')
+    await asked(page)
+    await keepEditing(page)
+    await expect(field).toHaveValue('Typed since')
+    await field.fill(typed)
+    answer({ status: 422, json: { detail: REFUSED } })
+    await expect(panel).toContainText(REFUSED)
+    expect(await questions.titles()).toEqual([ASKS])
+    await page.keyboard.press('Escape')
+    await asked(page)
+    expect(sent, 'sent once').toHaveLength(1)
+  })
+
+  test(`while and after saving: ${name}, what was sent closes without a question`, async ({ page }) => {
+    const questions = await recordQuestions(page)
+    const { panel, field, typed, sent, answer } = await saveHeld(page, name)
+    // Typed and taken out again.
+    await field.fill('Typed since')
+    await field.fill(typed)
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    answer('saved')
+    await page.waitForLoadState('networkidle')
+    expect(await questions.titles()).toEqual([])
+    expect(sent).toHaveLength(1)
+  })
+}
+
+test('while and after saving: a form that closes once it is saved takes its question with it', async ({ page }) => {
+  const questions = await recordQuestions(page)
+  const { panel, field, answer } = await saveHeld(page, 'add account')
+  await field.fill('Typed since')
+  await page.keyboard.press('Escape')
+  await asked(page)
+  answer('saved')
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+  await expect(panel).toHaveCount(0)
+  await expect(question(page)).toHaveCount(0)
+  // And nothing of it is left: the next one asks for itself.
+  await page.getByRole('button', { name: 'Add account', exact: true }).click()
+  await field.fill('Pet')
+  await page.keyboard.press('Escape')
+  await asked(page)
+  await discard(page)
+  await expect(panel).toHaveCount(0)
+  expect(await questions.titles()).toEqual([ASKS, ASKS])
+})
+
 const actionOf = (name: string): (typeof SAVE_ACTIONS)[number] => SAVE_ACTIONS.find((one) => one.name === name)!
 
 test('while and after saving: the recurring form that stays with a note', async ({ page }) => {
