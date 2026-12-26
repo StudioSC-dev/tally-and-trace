@@ -1323,6 +1323,15 @@ test('small forecast matches Forecast: not enough to go on', async ({ page }) =>
     expect(home).toEqual(await saidIn(page.locator('main')))
     expect(home.others).toHaveLength(data === BARE ? 0 : 1)
   }
+
+  // A bill in dollars that its account can't cover is still counted, and its link keeps the tag.
+  const beside = withFunding(dollarsBeside(BARE, 1_250, [inDollars]), { USD: [fundingIn('USD', 'Hosting')] })
+  await answerWith(page, beside, FINE)
+  await page.goto('/?tag=41')
+  await expect(page.getByTestId('next-days-none')).toContainText(words, { timeout: READY_MS })
+  await expect(page.getByTestId('next-days-funding')).toHaveText("1 funding shortfall: a bill can't be covered from its funding account. See details")
+  await next(page).getByRole('link', { name: 'See details' }).click()
+  await expect(page).toHaveURL(/\/forecast\?tag=41$/)
 })
 
 test('small forecast matches Forecast: turned off there, it is off here on return', async ({ page }) => {
