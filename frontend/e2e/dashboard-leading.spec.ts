@@ -813,6 +813,8 @@ for (const outcome of ['held', 'failed'] as const) {
     await tag.selectOption('41')
     await expect.poll(() => served.snapshot.urls.length).toBe(2)
     await landed()
+    // A copy is kept once the page has drawn the answer, which is later than the answer was sent.
+    await expect(page.locator('[aria-busy="false"] > [data-testid="projection"]')).toBeVisible()
     await tag.selectOption('')
     await expect.poll(() => served.snapshot.urls.length).toBe(3)
     await landed()
