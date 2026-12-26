@@ -36,7 +36,7 @@ import { periodsFrom } from '../components/forecast/periods'
 import type { Period } from '../components/forecast/periods'
 import { useChartFile } from '../components/forecast/chartFile'
 import { fundingShortfallsOf, isBare } from '../components/forecast/timelineParts'
-import { TagFilter } from '../components/TagFilter'
+import { useTagFilter } from '../components/tagFilterParts'
 import { PageHeader } from '../components/PageHeader'
 import { SegmentedControl } from '../components/SegmentedControl'
 
@@ -69,7 +69,7 @@ export function ForecastPage() {
   // The main account opens by default.
   const scope: 'main' | 'all' = choices.scope ?? 'main'
   const setDays = (next: Period) => choose({ days: next === 60 ? undefined : next })
-  const setSelectedTag = (tag: number | undefined) => choose({ tag })
+  const tagFilter = useTagFilter(selectedTag, (tag) => choose({ tag }))
   const setScope = (next: 'main' | 'all') => choose({ scope: next === 'all' ? next : undefined })
   const [mainName, setMainName] = useState<string | null>(null)
 
@@ -182,8 +182,7 @@ export function ForecastPage() {
   return (
     <div className="page">
       <PageHeader title="Forecast" stackOnPhone>
-        {/* Its width never comes from the tags' names where they could push the header onto another line. */}
-        <TagFilter value={selectedTag} onChange={setSelectedTag} className="min-w-32 flex-1 sm:w-40 sm:flex-none lg:w-auto lg:max-w-72" compact />
+        {tagFilter.button}
         {pinnedId !== null && !pinLost ? (
           <SegmentedControl
             strip
@@ -213,6 +212,8 @@ export function ForecastPage() {
           </Link>
         )}
       </PageHeader>
+
+      {tagFilter.chip}
 
       <div className="flex min-h-11 flex-wrap items-center gap-2 sm:gap-3" data-testid="forecast-period">
         <SegmentedControl

@@ -21,7 +21,7 @@ export function WhoseAccounts({ value }: { value: keyof typeof PAGES }) {
       onChange={(next) => {
         if (next !== value) void navigate({ to: PAGES[next] })
       }}
-      segmentClassName="px-4 py-1.5 text-sm max-sm:flex-1"
+      segmentClassName="px-4 py-1.5 text-sm max-sm:flex-auto max-sm:px-2"
     />
   )
 }

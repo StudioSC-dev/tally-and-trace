@@ -91,8 +91,8 @@ export function useActivityFilters({ accountsData, partitionDay }: Sources) {
   // A tag the address names that does not exist is not a filter; the Filters panel, which holds the control, may be shut.
   // Read only when the address names a tag: with none, the page asks for tags when a control needs them, as before.
   const tagsView = useKept(viewKey('tags'), useGetTagsQuery(undefined, { skip: choices.tag === undefined }))
-  const unknownTag = tagsView.data !== undefined && !tagsView.data.some((tag) => tag.id === choices.tag)
-  const selectedTag = unknownTag ? undefined : choices.tag
+  const tagName = tagsView.data?.find((tag) => tag.id === choices.tag)?.name
+  const selectedTag = tagsView.data !== undefined && tagName === undefined ? undefined : choices.tag
   const setSelectedTag = (tag: number | undefined) => choose({ tag })
   const isScheduled = choices.view === 'scheduled'
   // The Scheduled view's own range: empty means the default (tomorrow, through a year ahead).
@@ -256,7 +256,7 @@ export function useActivityFilters({ accountsData, partitionDay }: Sources) {
     filterUncategorized, setFilterUncategorized, isDrilledUncategorized,
     enteredBy, setEnteredBy,
     selectedTypes, setSelectedTypes, toggleTypeFilter,
-    selectedTag, setSelectedTag,
+    selectedTag, tagName, setSelectedTag,
     scheduledFrom, setScheduledFrom, scheduledThrough, setScheduledThrough,
     period, currentPeriodLabel, isAtLatestPeriod, handlePeriodStep, handlePeriodSwitch,
     isCustomRange, startDate, endDate, handleCustomStartDateChange, handleCustomEndDateChange,
