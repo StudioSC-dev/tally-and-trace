@@ -87,7 +87,6 @@ export function Dashboard() {
   // The currency every total below is read in: the default one, or the first the user holds.
   const [currency, setCurrency] = useSelectedCurrency(currencies, defaultCurrency)
   const summaryRow = periodSummary?.by_currency.find((r) => r.currency === currency)
-  const cardCharges = useMemo(() => snapshot?.card_charges ?? [], [snapshot])
 
   if (authLoading) {
     return (
@@ -141,7 +140,7 @@ export function Dashboard() {
 
       <Budgets view={allocationsView} />
 
-      <CardChargesPanel cards={cardCharges} />
+      <CardChargesPanel view={snapshotView} />
     </div>
   )
 }
