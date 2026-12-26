@@ -2599,7 +2599,10 @@ const NEXT: readonly { name: string; first: Kind; change: (form: Locator) => Pro
   {
     name: 'Repeat switched on',
     first: KINDS[0],
-    change: async (form) => form.getByTestId('repeat-toggle').check(),
+    change: async (form) => {
+      await openMore(form)
+      await form.getByTestId('repeat-toggle').check()
+    },
     holds: async (form) => {
       await KINDS[0].typed(form)
       await expect(form.getByTestId('repeat-toggle')).toBeChecked()
