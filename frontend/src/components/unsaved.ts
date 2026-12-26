@@ -1,0 +1,262 @@
+// Asking before what was changed in a window is lost (STU-998). Each window that holds something calls `useUnsaved`, and
+// this file asks for all of them: on Close, Cancel and Escape, for another window in its place, for Back, Forward and a
+// link, and for reloading. A window that holds nothing doesn't bring it, so Home's script doesn't have it.
+import { useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { useRouter } from '@tanstack/react-router'
+import type { RouterHistory } from '@tanstack/react-router'
+import type { ConfirmRequest } from '@tally-trace/shared'
+import { useConfirm } from '../hooks/useConfirm'
+import type { AskConfirm } from '../hooks/useConfirm'
+import { leaveEntryForms } from './entryFormMoves'
+import { guardWindows, topDialog } from './openDialogs'
+
+const QUESTION: ConfirmRequest = {
+  title: 'Close without saving?',
+  message: "What you changed here isn't saved.",
+  cancelLabel: 'Keep editing',
+  confirmLabel: 'Discard changes',
+}
+
+interface Options {
+  /** What would be sent if it were saved now. A file by its name and size: written down, a file is empty. */
+  values: unknown
+  /** Closes the window. What the app itself calls, which never asks. */
+  onClose: () => void
+  /** Closes it for a move that was asked for, where `onClose` would make one of its own. */
+  onLeave?: () => void
+  /** What it starts from, for a part that opens in the window. Left out, that is what it held before the person's first change. */
+  from?: unknown
+  /** What was sent, while the window stays open for that: only what differs from it can be lost. */
+  sent?: unknown
+  /** Nothing can be lost: its own save is under way or done. */
+  safe?: boolean
+  /** Opened again after a refusal, so nothing else has it. */
+  refused?: boolean
+}
+
+/** Ids whose order means nothing, so that taking one out and choosing it again is no change. */
+export const anyOrder = (ids: readonly number[] = []): number[] => [...ids].sort((a, b) => a - b)
+
+/** What a window holds, as `Dialog` and the window's own buttons use it. */
+export interface Unsaved {
+  /** Close, Cancel, Escape, and a press outside. Asks first when something is unsaved. */
+  close: () => void
+  /** Does `then` in place of the window. Asks first when something is unsaved. */
+  ask: (then: () => void) => void
+  /** Starts again from what it holds next, or from `from`: after a save that leaves it open. */
+  restart: (from?: unknown) => void
+  /** `Dialog` calls this as it opens, and what it returns as it closes. */
+  attach: (panel: HTMLElement) => () => void
+}
+
+interface Holding {
+  confirm: AskConfirm
+  history: RouterHistory | undefined
+  isUnsaved: () => boolean
+  discard: () => void
+  leave: () => void
+  /** What had the focus last. */
+  focused: () => HTMLElement | null
+}
+
+/** What a person does to a control. */
+const USES = ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup', 'input', 'change'] as const
+
+/** The open windows that hold something, the last opened at the end. */
+const holding: Holding[] = []
+const unsaved = (): Holding[] => holding.filter((one) => one.isUnsaved())
+
+/** Asks for `these`, then does `then`. One question at a time: while another is open, this is no answer to it. */
+async function askFor(these: Holding[], then: () => void): Promise<boolean> {
+  const asks = these[these.length - 1]
+  const top = topDialog()
+  // A press outside takes the focus away, and a toast's button has it. "Keep editing" gives it back to the window.
+  if (top && !top.cancel && !top.panel.contains(document.activeElement)) {
+    const last = asks.focused()
+    if (last && top.panel.contains(last)) last.focus({ preventScroll: true })
+    else top.focusInside()
+  }
+  if (!(await asks.confirm(QUESTION))) return false
+  these.forEach((one) => one.discard())
+  then()
+  return true
+}
+
+/** Closes the windows with something unsaved once that is discarded, then does `then`, which goes elsewhere or opens something. */
+async function leaveFor(then: () => void): Promise<boolean> {
+  const these = unsaved()
+  if (these.length > 0) {
+    return askFor(these, () => {
+      // They leave no picture on the page that comes.
+      leaveEntryForms()
+      flushSync(() => these.forEach((one) => one.leave()))
+      then()
+    })
+  }
+  then()
+  return true
+}
+
+/** The place in the list of visited pages, which the router keeps with each. */
+const placeOf = (state: unknown): number | undefined => {
+  const place = typeof state === 'object' && state !== null && '__TSR_index' in state ? state.__TSR_index : undefined
+  return typeof place === 'number' ? place : undefined
+}
+
+/** The router's own list of visited pages, with the page on the screen. */
+let shown: RouterHistory | undefined
+/** A move that is being put back: where it went, and whether a question was open then. */
+let putBack: { to: number; answered: boolean } | null = null
+
+/**
+ * Back and Forward, which the browser has made by the time it tells. The router's own blocker puts a move back only
+ * after the answer, and always by one step, so this one keeps the event from the router, goes back to where the page
+ * is, and asks there.
+ */
+function onMove(event: PopStateEvent): void {
+  const here = placeOf(shown?.location.state)
+  const at = placeOf(window.history.state)
+  if (here === undefined || at === undefined) return
+  if (at !== here) {
+    if (!putBack && unsaved().length === 0) return
+    event.stopImmediatePropagation()
+    const question = topDialog()?.cancel
+    question?.()
+    if (!putBack) putBack = { to: at, answered: question !== undefined }
+    else if (Math.abs(at - here) > Math.abs(putBack.to - here)) putBack.to = at
+    window.history.go(here - at)
+    return
+  }
+  if (!putBack) return
+  event.stopImmediatePropagation()
+  const { to, answered } = putBack
+  putBack = null
+  if (!answered) void leaveFor(() => window.history.go(to - here))
+}
+
+/** Links and View, which the router holds before the address changes, and reloading. In place while such a window is open. */
+const guardMoves = (history: RouterHistory): (() => void) =>
+  history.block({
+    blockerFn: async ({ action, currentLocation, nextLocation }) => {
+      if (action !== 'PUSH' && action !== 'REPLACE') return false
+      if (action === 'REPLACE' && nextLocation.pathname === currentLocation.pathname) return false
+      if (unsaved().length === 0) return false
+      // A link in another question, which closes with it.
+      if (topDialog()?.cancel) await new Promise((closed) => setTimeout(closed))
+      return !(await leaveFor(() => undefined))
+    },
+    // Once signed out there is nothing to come back to.
+    enableBeforeUnload: () => unsaved().length > 0 && localStorage.getItem('access_token') !== null,
+  })
+
+let release: (() => void) | undefined
+function hold(one: Holding): () => void {
+  if (holding.length === 0) {
+    guardWindows((then) => void leaveFor(then), onMove)
+    shown = one.history
+    release = shown && guardMoves(shown)
+  }
+  holding.push(one)
+  return () => {
+    holding.splice(holding.indexOf(one), 1)
+    if (holding.length === 0) release?.()
+  }
+}
+
+function createUnsaved(latest: { readonly current: Options }, context: { readonly current: Pick<Holding, 'confirm' | 'history'> }): Unsaved {
+  const now = () => JSON.stringify(latest.current.values)
+  /** What it held before the person's first change. Null while that is what it holds. */
+  let start: string | null = null
+  /** What the last thing they did found, until it has been answered. */
+  let before: string | null = null
+  let discarded = false
+  let focused: HTMLElement | null = null
+
+  /**
+   * A change counts when it comes of something the person did in the window, so what a form starts with and what loads
+   * later don't, nor does opening a list without choosing.
+   */
+  const settle = () => {
+    if (before !== null && before !== now()) start ??= before
+    if (start === now()) start = null
+    before = null
+  }
+  const onUse = () => {
+    settle()
+    discarded = false
+    before = now()
+    setTimeout(settle)
+  }
+  const onFocus = (event: FocusEvent) => {
+    if (event.target instanceof HTMLElement) focused = event.target
+  }
+  const isUnsaved = () => {
+    const { from, sent, safe, refused } = latest.current
+    if (discarded || safe) return false
+    if (sent !== undefined) return JSON.stringify(sent) !== now()
+    if (refused) return true
+    if (from !== undefined) return JSON.stringify(from) !== now()
+    settle()
+    return start !== null
+  }
+  const self: Holding = {
+    get confirm() {
+      return context.current.confirm
+    },
+    get history() {
+      return context.current.history
+    },
+    isUnsaved,
+    discard: () => {
+      discarded = true
+    },
+    leave: () => (latest.current.onLeave ?? latest.current.onClose)(),
+    focused: () => (focused?.isConnected ? focused : null),
+  }
+  const ask = (then: () => void) => {
+    if (isUnsaved()) void askFor([self], then)
+    else then()
+  }
+  const restart = (from?: unknown) => {
+    start = from === undefined ? null : JSON.stringify(from)
+    before = null
+    discarded = false
+  }
+  return {
+    close: () => ask(() => latest.current.onClose()),
+    ask,
+    restart,
+    attach: (panel) => {
+      restart()
+      focused = null
+      for (const use of USES) panel.addEventListener(use, onUse, { capture: true })
+      panel.addEventListener('focusin', onFocus)
+      const letGo = hold(self)
+      return () => {
+        for (const use of USES) panel.removeEventListener(use, onUse, { capture: true })
+        panel.removeEventListener('focusin', onFocus)
+        letGo()
+      }
+    },
+  }
+}
+
+/**
+ * What a window holds that can be lost, for `Dialog`'s `values`. A window is unsaved when the person changed something
+ * in it and it now holds something else than before that. Its Close and Cancel are `close`, a button that opens another
+ * window in its place goes through `ask`, and what the app closes by itself is `onClose`, which never asks.
+ */
+export function useUnsaved(options: Options): Unsaved {
+  const confirm = useConfirm()
+  // None in a test that draws one window alone.
+  const history = (useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined)?.history
+  const latest = useRef(options)
+  latest.current = options
+  const context = useRef({ confirm, history })
+  useLayoutEffect(() => {
+    context.current = { confirm, history }
+  })
+  const [held] = useState(() => createUnsaved(latest, context))
+  return held
+}
