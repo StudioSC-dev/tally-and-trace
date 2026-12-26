@@ -483,6 +483,22 @@ for (const width of [768, 1440]) {
   })
 }
 
+/** How far a second line's first "·" is from what it follows, in px. */
+const spaceBeforeDot = (second: Locator): Promise<number> =>
+  second.evaluate((line) => {
+    const accounts = line.querySelector('[data-row-accounts]')
+    const words = document.createTreeWalker(accounts?.nextElementSibling ?? line, NodeFilter.SHOW_TEXT)
+    for (let node = words.nextNode(); node; node = words.nextNode()) {
+      const at = (node.textContent ?? '').indexOf('·')
+      if (at === -1) continue
+      const dot = document.createRange()
+      dot.setStart(node, at)
+      dot.setEnd(node, at + 1)
+      return dot.getBoundingClientRect().left - (accounts?.getBoundingClientRect().right ?? 0)
+    }
+    return 0
+  })
+
 test('rows on a phone', async ({ page }) => {
   await setWidth(page, 360)
   await openWith(page, PAGE_ROWS)
@@ -492,6 +508,7 @@ test('rows on a phone', async ({ page }) => {
     const second = at.getByTestId('row-meta')
     expect.soft([await linesOf(at.locator('[data-row-title]').locator('..')), await linesOf(second), await linesOf(at.getByTestId('row-amount'))]).toEqual([phone.first, phone.second, amount.split(' | ')[0]])
     expect.soft((await second.boundingBox())?.height, `${phone.first}: the second line is one line`).toBeLessThanOrEqual(20)
+    expect.soft(await spaceBeforeDot(second), `${phone.first}: the words after the account stand apart from it`).toBeGreaterThan(2)
     expect.soft(await at.evaluate((el) => el.scrollWidth <= el.clientWidth), phone.first).toBe(true)
   }
   // What only the details have.
@@ -551,8 +568,11 @@ test('no faded rows', async ({ page }) => {
   for (const row of [deleted, saved]) {
     const box = await boxOf(row)
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    // A press opens within its own event, so one that opened something shows here.
+    expect(await page.locator('.modal-backdrop').count(), 'after a press').toBe(0)
     await expect(row.getByRole('button')).toHaveAttribute('aria-disabled', 'true')
     await row.getByRole('button').press('Enter')
+    expect(await page.locator('.modal-backdrop').count(), 'after a key').toBe(0)
   }
   await rowById(page, FACTS[6].row.id).getByRole('button').click()
   await expect(page.locator('.modal-backdrop'), 'the row pressed last is the only one open').toHaveCount(1)
