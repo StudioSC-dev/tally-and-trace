@@ -8,8 +8,6 @@ import {
   confirmationFields,
   confirmedOccurrence,
   confirmLine,
-  dayEndWire,
-  dayStartWire,
   defaultMarkPaidDay,
   effectiveDay,
   entryAmountOn,
@@ -378,23 +376,25 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   const pick = payShown && pickInput !== null && pickInput !== sourceId && payAccounts.some((a) => a.id === pickInput) ? pickInput : null
   const chosen = pick !== null ? payAccounts.find((a) => a.id === pick) : undefined
   const makeEntryAccount = pick !== null && makeEntryInput
-  // A bill on a bank account that varies is asked for its amount, and a held payment of it is posted with that: in the
-  // currency it is held in, which is the bill's account's unless it was tied to the bill on another one.
+  // A bill on a bank account that varies is asked for its amount, and a held payment of it is posted with that, in the
+  // currency it is held in. The server knows which one stands for the date, by a day of its own that no list has, so that
+  // is certain only of the one held payment that the bill has at all. Otherwise it keeps its amount, and none is asked for.
   const bankBill = kind === 'cash' && detailed?.entry_type === 'expense'
   const varies = bankBill && billVaries({ kind, billing_kind: detailed.billing_kind })
   const pendingDay = varies && selected?.linked === 'pending' ? selected.occurrence_date : null
   const heldQuery = useGetTransactionsQuery(
-    pendingDay === null ? skipToken : { is_posted: false, start_date: dayStartWire(pendingDay), end_date: dayEndWire(pendingDay), limit: 200 },
+    pendingDay === null ? skipToken : { is_posted: false, limit: 1000 },
     { refetchOnMountOrArgChange: true },
   )
   const heldFresh = useFreshAnswer(heldQuery, pendingDay === null)
-  const heldRows = pendingDay === null ? [] : (heldQuery.currentData?.items ?? []).flatMap((t) => (t.view === 'full' && t.budget_entry_id === entryId ? [t] : []))
-  const heldRow = heldRows.find((t) => t.account_id === sourceId) ?? heldRows[0]
+  const heldRows = (heldQuery.currentData?.items ?? []).flatMap((t) => (t.view === 'full' && t.budget_entry_id === entryId ? [t] : []))
+  const heldRow = pendingDay !== null && heldQuery.currentData?.has_more === false && heldRows.length === 1 ? heldRows[0] : undefined
+  const keepsHeld = pendingDay !== null && heldRow === undefined
   const awaitsHeld = pendingDay !== null && !heldFresh
   // Only the currency and the Charged offer read the chosen account; everything else reads the entry.
   const charge = heldRow ?? chosen ?? source
   const chargedCurrency: CurrencyCode = charge?.currency ?? detailed?.currency ?? 'PHP'
-  const needsCharged = detailed !== undefined && charge !== undefined && detailed.currency !== charge.currency
+  const needsCharged = !keepsHeld && detailed !== undefined && charge !== undefined && detailed.currency !== charge.currency
   const amountInput = typedAmount !== null && typedAmount.currency === chargedCurrency ? typedAmount.value : null
   // A pick that falls away (the entry is capped now, or the account left the list) is dropped with its checkbox, and a
   // figure typed in its currency is cleared when the entry's account charges another.
@@ -456,7 +456,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   // A bill or an income varies: its amount is prefilled and editable. A foreign one asks for the charge instead. So is a
   // fixed bill's on a bank account while nothing stands for the date, which is then paid what it costs unless that is changed.
   const isFixed = bankBill && !varies && selected?.linked === null && source !== undefined && !needsCharged
-  const editableAmount = (kind === 'bill' || isIncome || varies || isFixed) && !needsCharged
+  const editableAmount = (kind === 'bill' || isIncome || (varies && !keepsHeld) || isFixed) && !needsCharged
   // On a bank account that is the amount of the date, so the last payment's own.
   const usual =
     bankBill && selected !== null

@@ -169,6 +169,8 @@ test('a bank bill marked as varying', async ({ page }) => {
   expect(bodies(server)[before]).toHaveProperty('repeat.billing_kind', 'bill')
 })
 
+const HELD_READ = /\/api\/v1\/transactions\/\?.*is_posted=false/
+
 test('a varying bill asks for the amount', async ({ page }) => {
   test.setTimeout(180_000)
   const dated = { occurrence_date: wire(POWER.day), transaction_date: wire(POWER.day), confirmed_due_date: POWER.day, confirmed_amount: POWER.amount }
@@ -192,8 +194,10 @@ test('a varying bill asks for the amount', async ({ page }) => {
     }
   }
 
-  const only = async (books: Partial<Books>): Promise<PayServer> => {
+  /** Opens the form. `cut`: the list of held payments isn't whole. */
+  const only = async (books: Partial<Books>, cut = false): Promise<PayServer> => {
     const server = await serverIn(page, 'All recurring entries', books)
+    if (cut) await page.route(HELD_READ, (route) => route.fulfill({ json: { items: books.held, total: 1001, has_more: true } }))
     await goTo(page, 'All recurring entries')
     await pay(page, 'All recurring entries', POWER.name)
     await expect(page.getByTestId('mark-paid-date')).toBeVisible()
@@ -251,6 +255,45 @@ test('a varying bill asks for the amount', async ({ page }) => {
     await expect(form(page)).toHaveCount(0)
     expect(bodies(server)[0]).not.toHaveProperty('amount')
     expect(server.recorded).toEqual([{ what: 'Power', amount: 24 }])
+  })
+
+  // The server knows which payment stands for the date by a day of its own, and here it is not the day of the payment.
+  const early = heldOf(HELD, '2026-03-08', 'Power', 24, { account_id: DOLLARS.id, currency: 'USD' })
+  const NEXT = 9602
+  const inDollars = (entry: FullBudgetEntry, ...others: Books['held']): Partial<Books> => ({
+    accounts: [DOLLARS],
+    entries: [{ entry, days: [{ day: POWER.day, held: HELD }, { day: POWER.next, ...(others.length > 0 ? { held: NEXT } : {}) }] }],
+    held: [{ ...early, budget_entry_id: entry.id }, ...others],
+  })
+  await test.step('a held payment in dollars, dated before its date', async () => {
+    const server = await only(inDollars(bankBill()))
+    await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
+    await amount(page).fill('26')
+    await pressSubmit(page)
+    await expect(form(page)).toHaveCount(0)
+    expect(bodies(server)).toEqual([{ ...dated, amount: 26 }])
+    expect(server.recorded).toEqual([{ what: 'Power', amount: 26 }])
+  })
+
+  /** Nothing is asked and nothing is sent, so that the held payment keeps its 24 dollars. */
+  const keeps = async (books: Partial<Books>, cut = false): Promise<void> => {
+    const server = await only(books, cut)
+    await expect(submit(page)).toBeEnabled()
+    await expect(amount(page)).toHaveCount(0)
+    await pressSubmit(page)
+    await expect(form(page)).toHaveCount(0)
+    expect(bodies(server)).toEqual([dated])
+    expect(server.recorded).toEqual([{ what: 'Power', amount: 24 }])
+  }
+  await test.step('two held payments in two currencies, and the one on the day is for another date', async () => {
+    const entry = bankBill()
+    await keeps(inDollars(entry, heldOf(NEXT, POWER.day, 'Power', POWER.amount, { budget_entry_id: entry.id })))
+  })
+  await test.step("a held payment that isn't found", async () => {
+    // As a payment of someone else's is: which bill it pays isn't told.
+    await keeps({ ...inDollars(bankBill()), held: [{ ...early, budget_entry_id: undefined }] })
+    // One is found, and there are more held payments than were listed.
+    await keeps(inDollars(bankBill()), true)
   })
 
   await test.step('an account in another currency is asked what it was charged', async () => {

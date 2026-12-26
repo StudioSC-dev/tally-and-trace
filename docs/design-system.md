@@ -1064,6 +1064,8 @@ it is another year's). A name takes two lines at most, and is never cut on a row
   the untouched form would send, that is sent. In every other case the form opens, and nothing has been recorded.
   `onePressPayment` in `due/onePress.ts` decides it for Home and Plans. The other buttons always ask, and so do All
   recurring entries and a bill whose amount varies.
+- **A varying bill with a held payment** is asked for its amount in the currency of that payment. Only when it is the one
+  held payment the bill has is it certain which one that is. Otherwise the form has no amount, and the payment keeps its own.
 - **Its toast has Undo:** "Water, ₱1,000.00 from Joint account, Dec 20", as the server's answer has them. It comes with
   that answer, since the row says that the payment is on its way. While a payment or an Undo isn't confirmed, another
   press on the bill sends nothing and points to the toast. A double press counts as one: its second press does nothing on
