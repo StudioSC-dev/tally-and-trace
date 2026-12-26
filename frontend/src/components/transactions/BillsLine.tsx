@@ -11,11 +11,11 @@ const SNAPSHOT = {}
 
 /**
  * How many bills are due soon or overdue, and the way to them: they are in Plans. With none, no reply yet or a read that
- * failed it says only that. Its height is the same in every case, so a late reply moves nothing.
+ * failed it says only that, whatever Home kept. Its height is the same in every case, so a late reply moves nothing.
  */
 export function BillsLine({ today, skip }: { today: string; skip: boolean }) {
-  const snapshot = useKept(viewKey('dashboard/snapshot', SNAPSHOT), useGetDashboardSnapshotQuery(SNAPSHOT, { skip, refetchOnMountOrArgChange: true })).data
-  const count = snapshot === undefined ? null : billCountText(billCounts(snapshot.payables, snapshot.today ?? today))
+  const { data: snapshot, failed } = useKept(viewKey('dashboard/snapshot', SNAPSHOT), useGetDashboardSnapshotQuery(SNAPSHOT, { skip, refetchOnMountOrArgChange: true }))
+  const count = failed || snapshot === undefined ? null : billCountText(billCounts(snapshot.payables, snapshot.today ?? today))
   return (
     <div
       className={`flex min-h-14 items-center gap-2 rounded border py-1 pr-1 pl-3 ${count === null ? 'border-line text-muted' : 'border-warn text-warn'}`}

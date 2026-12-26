@@ -5,7 +5,7 @@
 // faked in the browser with the shared household fixture; there is no backend.
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import type { PayableOrEvent, ScheduledList, Transaction, TransactionSummary, UpcomingOccurrence } from '@tally-trace/shared'
 import { chooseAccount, clearAccounts } from './support/accountSelect'
 import { bill, DOLLARS, expense, FACTS, holdReads, limited, LIMITED_FACTS, linesOf, listRows, LONG_NAME, move, openActivity, rowById, withBills, withDollarAccount, withRows } from './support/activity'
@@ -792,6 +792,40 @@ test('due soon links to Plans: its read fails', async ({ page }) => {
   expect(await billsLineOf(page)).toEqual([PLAIN_LINE, 'false', DUE_LINK])
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+for (const [how, answer] of [
+  ['a server error', (route) => route.fulfill({ status: 500, json: { detail: 'Internal Server Error' } })],
+  ['no connection', (route) => route.abort('internetdisconnected')],
+  ['a refusal', (route) => route.fulfill({ status: 403, json: { detail: 'Not allowed' } })],
+] satisfies [string, (route: Route) => Promise<void>][]) {
+  test(`due soon links to Plans: what Home kept goes when the read fails, ${how}`, async ({ page }) => {
+    await mockHousehold(page, withBills(household, [LATE_BILL, TODAY_BILL]))
+    await page.goto('/')
+    await expect(page.getByTestId('leading-figure-amount')).toBeVisible({ timeout: 15_000 })
+    await page.waitForLoadState('networkidle')
+    let reads = 0
+    let letGo: () => void = () => undefined
+    const held = new Promise<void>((go) => (letGo = go))
+    await page.route('**/api/v1/dashboard/snapshot*', async (route) => {
+      reads += 1
+      await held
+      await answer(route)
+    })
+    await goTo(page, 'Activity')
+    await expect(listRows(page)).toHaveCount(MARCH_IDS.length)
+    await expect.poll(() => reads).toBe(1)
+    await page.evaluate(() => document.fonts.ready)
+    expect(await billsLineOf(page), 'while it is read, what Home kept').toEqual(['1 due soon, 1 overdue', 'true', DUE_LINK])
+    const before = await boxesOn(page)
+    letGo()
+    await expect.poll(() => billsLineOf(page)).toEqual([PLAIN_LINE, 'false', DUE_LINK])
+    await expect(billsLine(page)).not.toHaveClass(/warn/)
+    await expect(billsLine(page).locator('[data-icon]')).toHaveAttribute('data-icon', 'info')
+    expect(await boxesOn(page), 'every part stands where it stood').toEqual(before)
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(reads, 'it is not asked for again').toBe(1)
+  })
+}
 
 test('due soon links to Plans: what Home kept, and after a saved change', async ({ page }) => {
   await page.clock.install({ time: HOUSEHOLD_NOW })
