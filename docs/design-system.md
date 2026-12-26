@@ -1010,12 +1010,13 @@ is known of the entry as pairs, then the receipt. The buttons are under all that
 - **Only what is between the title and the buttons scrolls,** and what a late reply brings is last there, so it moves nothing. A reason that
   something was refused, and "Load the latest", stand with the buttons. Where the title and the buttons leave less than 200px between them,
   as on a phone on its side or over its keyboard, all of the window scrolls, the buttons too (`windowParts.ts`). Which of the two it is never
-  changes while something is pressed.
+  changes while something is pressed, and the line being read stays where it is as the window grows.
 - **While something in it is pressed the window keeps its place** (`heldPress.ts`). It is centred over the toasts, so it would move when one
   comes or goes, and a button that moves under a finger loses the press.
 - **The second press of a double one does nothing on a button that acts at once** (`secondPress.ts`): "Mark as not posted", and "Mark as
   posted" for someone who isn't asked for the amount. The first press opened the window, and may have been right where the button is. For
-  500ms from its coming the button takes no press by mouse or finger, and looks no different. A keyboard or a screen reader always counts.
+  500ms from its coming the button takes no press by mouse or finger, and looks no different. The time starts again when it turns into the
+  other of the two, and when "Load the latest" goes. A keyboard or a screen reader always counts.
 
 **An entry changed by someone else** is said in the toast: "This entry changed after you opened it.", with "Load the latest" and "Save mine
 anyway". It never opens a window of its own.
