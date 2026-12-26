@@ -769,6 +769,8 @@ async function saveFromActivity(page: Page, comparisons: Bodies = [reply(househo
   await page.goto('/transactions')
   await submitEntry(page)
   await expect.poll(() => saves).toBe(1)
+  // Activity reads the bills itself, for its line about them (STU-996).
+  await expect.poll(served.snapshot.answered).toBe(1)
   await barLink(page, 'Home').click()
   await expect(figure(page)).toBeVisible({ timeout: READY_MS })
   await expect.poll(() => served.snapshot.answered() === served.snapshot.urls.length && served.comparison.answered() === served.comparison.urls.length).toBe(true)
@@ -779,14 +781,16 @@ async function saveFromActivity(page: Page, comparisons: Bodies = [reply(househo
 test('one extra read per refresh: after a save from Home', async ({ page }) => {
   // The pair stays apart throughout.
   const { served, finish } = await saveFromActivity(page, [reply(MOVED)])
-  const asked = (): number[] => [served.snapshot.urls.length, served.comparison.urls.length]
+  // Home's reads: the first one of the snapshot was Activity's.
+  const asked = (): number[] => [served.snapshot.urls.length - 1, served.comparison.urls.length]
+  const answered = (): number[] => [served.snapshot.answered() - 1, served.comparison.answered()]
   await expect.poll(asked, { message: 'the visit and its one extra read' }).toEqual([2, 2])
-  await expect.poll(() => [served.snapshot.answered(), served.comparison.answered()]).toEqual([2, 2])
+  await expect.poll(answered).toEqual([2, 2])
   await noLines(page)
   // The save lands while Home is up.
   finish()
   await expect.poll(asked, { message: 'the save and exactly one more extra read' }).toEqual([4, 4])
-  await expect.poll(() => [served.snapshot.answered(), served.comparison.answered()]).toEqual([4, 4])
+  await expect.poll(answered).toEqual([4, 4])
   await settle(page)
   expect(asked()).toEqual([4, 4])
   await noLines(page)
