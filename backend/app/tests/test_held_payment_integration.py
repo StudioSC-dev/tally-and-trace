@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import event, text
 
 from app.tests.conftest import API, sw_db_reachable, sw_post, sw_share
+from app.tests.test_balance_locking_integration import _race, engine, holder  # noqa: F401
 from app.tests.test_materialize_undo_integration import in_order  # noqa: F401
 from app.tests.test_paid_elsewhere_integration import (
     _balance, _bill_account, _next, _press, _results, _rows, _shared_card)
@@ -385,21 +386,38 @@ def test_a_bill_moved_to_another_currency_meanwhile(home):
     assert _payment(home, r.json()["id"]) == (home["usd"], 90, "USD", True)
 
 
+@pytest.mark.parametrize("how", ["held", "new"])
+def test_an_account_moved_to_another_currency_meanwhile(home, engine, holder, how):  # noqa: F811
+    """The dollar account becomes a peso one while the press is on its way. The press waits for
+    that change and checks the amount against the currency it would be posted in."""
+    if how == "held":
+        bill = _held_in_dollars(home, "bank_bill").entry
+    else:
+        bill = _entry(home["client"], home["a"], home["usd"], OCT, "Water", currency="USD")
+    rows = _rows(home, bill)
+    holder.execute(text("UPDATE accounts SET currency = 'PHP' WHERE id = :i"), {"i": home["usd"]})
+
+    r = _race(engine, holder, lambda: _mark(home, bill, amount=20, amount_currency="USD"))
+
+    assert (r.status_code, r.json()["detail"]) == (400, IN_USD.replace("USD", "PHP"))
+    assert _rows(home, bill) == rows and _balances(home)[2] == 500
+
+
 @contextmanager
 def _statements():
     """The statements the application runs inside the block."""
-    from app.core.database import engine
+    from app.core import database
 
     seen = []
 
     def on_execute(conn, cursor, statement, parameters, context, executemany):
         seen.append(statement)
 
-    event.listen(engine, "before_cursor_execute", on_execute)
+    event.listen(database.engine, "before_cursor_execute", on_execute)
     try:
         yield seen
     finally:
-        event.remove(engine, "before_cursor_execute", on_execute)
+        event.remove(database.engine, "before_cursor_execute", on_execute)
 
 
 @pytest.mark.parametrize("bill_on, said", [("peso", ("held_currency", "USD")),
@@ -552,6 +570,19 @@ def test_held_elsewhere_is_for_expenses(home, what):
     _hold(home, entry, **tied)
     assert _elsewhere(home, entry) is False
     _created(_mark(home, entry, 1_000))
+
+
+def test_held_elsewhere_is_not_told_of_an_account_they_lost(home):
+    """The payment is on someone's account that was shared with the maker, and no longer is.
+    Nothing tells them of it, as ``to_pay_count`` doesn't, and the date is recorded."""
+    share = sw_share(home["db"], home["b_private"], home["a"]["id"], "editor", home["b"]["id"])
+    water = _water(home)
+    _hold(home, water, account=home["b_private"])
+    assert _elsewhere(home, water) is True
+    home["db"].execute(text("DELETE FROM account_shares WHERE id = :s"), {"s": share})
+    home["db"].commit()
+    assert _elsewhere(home, water) is False
+    _created(_mark(home, water, 1_000))
 
 
 @pytest.mark.parametrize("who, sees_it", [("b", False), ("d", True), ("v", False), ("s", False)],
