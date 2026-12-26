@@ -48,7 +48,7 @@ test('make-repeat: lowered amount', async ({ page }) => {
   ])
 
   await page.goto('/transactions')
-  await page.locator(`article[data-transaction-id="${ID}"]`).getByRole('button', { name: NAME, exact: true }).click()
+  await page.locator(`[data-transaction-id="${ID}"]`).getByRole('button', { name: NAME, exact: true }).click()
   await page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' }).getByRole('button', { name: 'Edit transaction' }).click()
   const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
   await form.locator('#transaction-amount').fill('2519.70')

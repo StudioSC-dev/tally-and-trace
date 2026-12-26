@@ -357,7 +357,7 @@ export const TARGETS: readonly Target[] = [
         transactions: household.transactions.map((t) => (t.id === RIDE_ID ? { ...t, receipt_url: `/api/v1/transactions/${RIDE_ID}/receipt` } : t)),
       })
       await page.route(`**/api/v1/transactions/${RIDE_ID}/receipt`, (route) => route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4' }))
-      await page.locator(`article[data-transaction-id="${RIDE_ID}"]`).getByTestId('row-open').first().click()
+      await page.locator(`[data-transaction-id="${RIDE_ID}"]`).getByTestId('row-open').first().click()
       await named(page.getByRole('dialog').last(), 'View receipt').click()
       return page.getByTestId('receipt-download')
     },

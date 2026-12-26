@@ -1015,7 +1015,7 @@ test('question blocks toast actions', async ({ page }) => {
   const d = dialogCase('question')
   await openPage(page, '/transactions', 'Activity')
   const { refuse } = await withWaitingSave(page)
-  await page.locator(`article[data-transaction-id="${RIDE_ID}"]`).first().click()
+  await page.locator(`[data-transaction-id="${RIDE_ID}"]`).first().click()
   const question = await openCase(page, d)
   refuse()
   const toast = failedToast(page)
@@ -1039,7 +1039,7 @@ test('Edit on a refused save reopens the draft', async ({ page }) => {
   const { refuse, form } = await withWaitingSave(page)
   refuse()
   // A question was asked and answered in between.
-  await page.locator(`article[data-transaction-id="${RIDE_ID}"]`).first().click()
+  await page.locator(`[data-transaction-id="${RIDE_ID}"]`).first().click()
   await openCase(page, d)
   await page.keyboard.press('Escape')
   await page.locator('.modal-backdrop').getByRole('button', { name: /^Close/ }).first().click()
