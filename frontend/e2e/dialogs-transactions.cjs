@@ -107,7 +107,7 @@ async function checkFieldError(page, modal, prefix, key, wantText, focusTarget) 
 }
 
 const rowFor = (page, description) => page.locator('[data-transaction-id]').filter({ hasText: description }).first()
-const actionModal = (page) => formModal(page, 'Transaction actions')
+const actionModal = (page) => page.getByTestId('transaction-details-overlay')
 const toast = (page) => page.locator('[data-testid="toast"]')
 
 const seedTransaction = (description, extra = {}) =>

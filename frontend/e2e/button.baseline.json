@@ -2841,42 +2841,47 @@
             "icons": 1,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Upload receipt",
             "height": 38,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Mark as not posted",
             "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Edit transaction",
             "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Delete transaction",
             "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "danger",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
-        "text": "Transaction actionsGrab to MakatiDatesTransactionMar 11th, 2026(Yesterday)PostingNot postedDetailsAmount₱286.00TypeExpenseStatusPostedCreated byMara S.Add a receiptUpload receiptMark as not postedEdit transactionDelete transaction"
+        "text": "Grab to MakatiAmount ₱286.00DateMar 11th, 2026 (Yesterday)Posting dateNot postedTypeExpenseStatusPostedCategoryTransportCreated byMara S.Add a receiptUpload receiptMark as not postedEdit transactionDelete transaction"
       },
       "transaction-create": {
         "controls": [
@@ -11850,9 +11855,7 @@
         "dialogs": 4,
         "headings": [
           "Activity",
-          "Transaction actions",
-          "Dates",
-          "Details",
+          "Grab to Makati",
           "Delete transaction?"
         ],
         "buttons": [
@@ -11982,9 +11985,7 @@
         "dialogs": 2,
         "headings": [
           "Activity",
-          "Transaction actions",
-          "Dates",
-          "Details"
+          "Grab to Makati"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -12863,9 +12864,7 @@
         "dialogs": 2,
         "headings": [
           "Activity",
-          "Transaction actions",
-          "Dates",
-          "Details"
+          "Grab to Makati"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -15909,46 +15908,51 @@
         "controls": [
           {
             "name": "Close actions modal",
-            "height": 24,
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Upload receipt",
-            "height": 38,
+            "height": 44,
             "icons": 0,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Mark as not posted",
             "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "secondary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Edit transaction",
             "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Delete transaction",
             "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "danger",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
-        "text": "Transaction actionsGrab to MakatiDatesTransactionMar 11th, 2026(Yesterday)PostingNot postedDetailsAmount₱286.00TypeExpenseStatusPostedCreated byMara S.Add a receiptUpload receiptMark as not postedEdit transactionDelete transaction"
+        "text": "Grab to MakatiAmount ₱286.00DateMar 11th, 2026 (Yesterday)Posting dateNot postedTypeExpenseStatusPostedCategoryTransportCreated byMara S.Add a receiptUpload receiptMark as not postedEdit transactionDelete transaction"
       },
       "transaction-create": {
         "controls": [
@@ -24049,9 +24053,7 @@
           "Mar 4",
           "Mar 3",
           "Mar 1",
-          "Transaction actions",
-          "Dates",
-          "Details",
+          "Grab to Makati",
           "Delete transaction?"
         ],
         "buttons": [
@@ -24199,9 +24201,7 @@
           "Mar 4",
           "Mar 3",
           "Mar 1",
-          "Transaction actions",
-          "Dates",
-          "Details"
+          "Grab to Makati"
         ],
         "buttons": [
           "MSMara Santos",
@@ -25197,9 +25197,7 @@
           "Mar 4",
           "Mar 3",
           "Mar 1",
-          "Transaction actions",
-          "Dates",
-          "Details"
+          "Grab to Makati"
         ],
         "buttons": [
           "MSMara Santos",

@@ -51,12 +51,34 @@ export interface EntryFacts {
   projected: string | null
 }
 
+type Labels = ReturnType<typeof transactionMeta>
+
+export const entryName = (transaction: Transaction): string => transactionDescription(transaction)?.trim() || 'Untitled transaction'
+
+/** The category's name, or what stands in for one. */
+export const categoryText = (transaction: Transaction, meta: Pick<Labels, 'categoryName'>): string =>
+  meta.categoryName || (transaction.transaction_type === 'transfer' ? 'Transfer' : 'Uncategorized')
+
+export const isReconciled = (transaction: Transaction): boolean => !isLimited(transaction) && transaction.is_reconciled
+
+/** The amount in the currency it was paid in, when the entry has both. */
+export const originalAmount = (transaction: Transaction): string | null =>
+  !isLimited(transaction) && transaction.original_amount != null && transaction.original_currency
+    ? formatCurrency(transaction.original_amount, transaction.original_currency as CurrencyCode)
+    : null
+
+/** What was planned, until the entry is posted. */
+export const projectedAmount = (transaction: Transaction, meta: Pick<Labels, 'projectedLabel'>): string | null =>
+  meta.projectedLabel && !transaction.is_posted ? meta.projectedLabel : null
+
 /** A limited reply has none of the entry's schedule, posting day, original or projected amount, and says nothing of them. */
 export function entryFacts(transaction: Transaction, { accounts, categories, accountOf, getMeta, viewerName, today }: RowSources): EntryFacts {
   const meta = getMeta(transaction)
   const limited = isLimited(transaction)
   const transfer = transaction.transaction_type === 'transfer'
   const day = wallDay(transactionDate(transaction))
+  const original = originalAmount(transaction)
+  const projected = projectedAmount(transaction, meta)
 
   // A row whose account `accounts` lacks shows the looked-up name in place of its fallback; a limited one keeps its reply's.
   const named = (id: number | null | undefined, label: string): RowAccount => {
@@ -79,23 +101,20 @@ export function entryFacts(transaction: Transaction, { accounts, categories, acc
     day,
     date: dayText(day, today),
     posted,
-    description: transactionDescription(transaction)?.trim() || 'Untitled transaction',
+    description: entryName(transaction),
     status: transactionStatus(transaction, today),
     schedule: meta.scheduleLabel,
-    reconciled: !limited && transaction.is_reconciled,
+    reconciled: isReconciled(transaction),
     account: transfer
       ? named(limited ? transaction.account?.id : transaction.transfer_from_account_id ?? transaction.account_id, meta.sourceLabel)
       : named(limited ? transaction.account?.id : transaction.account_id, meta.accountLabel),
     to: transfer ? named(limited ? transaction.counterpart?.id : transaction.transfer_to_account_id, meta.destinationLabel) : null,
     by: createdByLabel(transaction.created_by, viewerName, sharedAccount),
-    category: meta.categoryName || (transfer ? 'Transfer' : 'Uncategorized'),
+    category: categoryText(transaction, meta),
     color: transaction.view === 'full' ? categories.find((category) => category.id === transaction.category_id)?.color ?? null : null,
     fee: meta.transferFeeLabel ? `Fee ${meta.transferFeeLabel}` : null,
     amount: { text: meta.amountLabel, className: meta.amountClass },
-    original:
-      !limited && transaction.original_amount != null && transaction.original_currency
-        ? `Original ${formatCurrency(transaction.original_amount, transaction.original_currency as CurrencyCode)}`
-        : null,
-    projected: meta.projectedLabel && !transaction.is_posted ? `Projected ${meta.projectedLabel}` : null,
+    original: original === null ? null : `Original ${original}`,
+    projected: projected === null ? null : `Projected ${projected}`,
   }
 }

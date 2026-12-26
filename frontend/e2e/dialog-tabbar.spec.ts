@@ -37,6 +37,7 @@ import { expectFullPageCall, expectViewportShot, spyScreenshots } from './suppor
 import type { ScreenshotCall } from './support/shotCheck'
 import { signedIn } from './support/signedIn'
 import { descriptionBox, openMore } from './support/entryForm'
+import { pressAtOnce } from './support/transactions'
 
 const user: User = {
   id: 1,
@@ -504,6 +505,7 @@ test.describe('dialogs and the phone tab bar', () => {
 // STU-1003 re-recorded the phone entries whose controls it makes 44px on a touch screen; no recorded request changed.
 // STU-990 did so for the transaction form on a phone, whose Mark as posted is 44px tall too.
 // STU-996 did so for the whole of that form, which has a new order in a panel at the edge. It sends what it sent.
+// And for "transaction actions", the details of an entry, whose buttons have a fixed place under its pairs.
 // The due list's details and a wishlist item's view were recorded as STU-993 made them, and so was an allocation's,
 // which is only a savings goal's now. STU-992 added its window.
 const MOVED = fileURLToPath(new URL('./dialog-moved.baseline.json', import.meta.url))
@@ -574,7 +576,7 @@ const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
     await panel.getByRole('button', { name: 'Add', exact: true }).click()
   },
   'wishlist item': (panel) => panel.getByTestId('wishlist-details-actions').getByRole('button', { name: 'Mark purchased', exact: true }).click(),
-  'transaction actions': (panel) => panel.getByRole('button', { name: 'Mark as not posted', exact: true }).click(),
+  'transaction actions': (panel) => pressAtOnce(panel.getByRole('button', { name: 'Mark as not posted', exact: true })),
   'statement minimum': async (panel) => {
     await panel.getByTestId('card-minimum-input').fill('500')
     await panel.getByTestId('card-minimum-save').click()

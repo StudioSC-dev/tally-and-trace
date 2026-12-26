@@ -22,7 +22,7 @@ import type { DuePartName, HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
-import { actionInside, expandDue, filterDue, gotoDue, onPhone } from './support/transactions'
+import { actionInside, detailsWindow, expandDue, filterDue, gotoDue, onPhone } from './support/transactions'
 
 type Tab = 'due' | 'not-posted' | 'upcoming' | 'subscriptions' | 'installments'
 
@@ -63,7 +63,7 @@ type Target =
   | { kind: 'review'; name: string }
   | { kind: 'account'; id: number }
 
-const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+const actionModal = (page: Page): Locator => detailsWindow(page)
 const recordDialog = (page: Page): Locator => page.getByTestId('mark-paid-dialog')
 const details = (page: Page): Locator => page.getByTestId('due-details')
 const reviewDialog = (page: Page): Locator => page.getByTestId('installment-review-dialog')

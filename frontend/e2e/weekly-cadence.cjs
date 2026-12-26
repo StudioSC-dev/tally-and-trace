@@ -12,7 +12,7 @@
 // (c) a card installment still shows "Charged monthly on each statement close" with no cadence
 //     choice and no Day of week, even when the form held Weekly, and saves monthly;
 // (c2) the same on a credit account with no statement cycle: monthly, no cadence choice;
-// (d) the link select in Add transaction and the Transaction actions modal read "Every 2 weeks";
+// (d) the link select in Add transaction and an entry's details read "Every 2 weeks";
 // (e) Delay all on a bi-weekly entry's missed payment previews "every 14 days".
 // Every scenario checks that no browser dialog fired.
 //
@@ -316,7 +316,7 @@ async function scenarioC2(browser) {
 
 // (d) The link select and the action modal.
 async function scenarioD(browser) {
-  console.log('\n=== (d) the link select and the Transaction actions modal read "Every 2 weeks"')
+  console.log('\n=== (d) the link select and the details read "Every 2 weeks"')
   const user = await h.makeUser(stack, 'wkd')
   const bank = await account(user, 'Link Checking')
   const entry = await client.post(user.token, '/budget-entries/', {
@@ -340,7 +340,7 @@ async function scenarioD(browser) {
     await row.waitFor()
     await h.waitQuiet(page)
     await row.click()
-    const actions = formModal(page, 'Transaction actions')
+    const actions = page.getByTestId('transaction-details-overlay')
     await actions.waitFor()
     await h.check('d.action-modal-cadence-reads-every-2-weeks', 'B', async () => {
       const text = (await actions.innerText()).replace(/\s+/g, ' ')

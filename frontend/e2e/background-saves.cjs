@@ -444,7 +444,7 @@ async function scenarioH(browser) {
   try {
     const row = rowFor(page, 'BG H Existing').first()
     await row.click()
-    await page.getByRole('heading', { name: 'Transaction actions' }).waitFor()
+    await page.getByTestId('transaction-details').waitFor()
     await page.getByRole('button', { name: /^Edit/ }).first().click()
     const form = formOf(page)
     await form.waitFor()
@@ -457,7 +457,7 @@ async function scenarioH(browser) {
     await shot(page, 'h-row-saving')
     await h.check('h.row-read-only', 'B', async () => {
       await pendingRow.click({ force: true })
-      return (await h.expectAbsentFor(page, page.getByRole('heading', { name: 'Transaction actions' }), 500)) || 'the action modal opened'
+      return (await h.expectAbsentFor(page, page.getByTestId('transaction-details'), 500)) || 'the action modal opened'
     })
     held.release({ disarm: true })
     await h.check('h.edit-saved', 'B', async () => (await waitToast(page, 'BG H Edited', 'saved')) || 'no Saved toast')
@@ -493,7 +493,7 @@ async function scenarioI(browser) {
   try {
     const held = await h.gate(page, (r) => r.method() === 'DELETE')
     await rowFor(page, 'BG I Delete me').first().click()
-    await page.getByRole('heading', { name: 'Transaction actions' }).waitFor()
+    await page.getByTestId('transaction-details').waitFor()
     await page.getByRole('button', { name: /^Delete/ }).first().click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction', exact: true }).click()
     await held.waitHits(1)
@@ -679,7 +679,7 @@ async function scenarioM(browser) {
   const { ctx, page } = await openPage(browser, user)
   const editTo = async (from, to) => {
     await rowFor(page, from).first().click()
-    await page.getByRole('heading', { name: 'Transaction actions' }).waitFor()
+    await page.getByTestId('transaction-details').waitFor()
     await page.getByRole('button', { name: /^Edit/ }).first().click()
     const form = formOf(page)
     await form.waitFor()

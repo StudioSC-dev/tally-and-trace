@@ -372,6 +372,8 @@ export type TransactionDialogMeta = {
   sourceLabel: string
   destinationLabel: string
   transferFeeLabel: string | null
+  categoryName: string | null
+  projectedLabel: string | null
   budgetEntry: FullBudgetEntry | undefined
 }
 

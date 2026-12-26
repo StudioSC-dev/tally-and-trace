@@ -1,5 +1,5 @@
 import type { Transaction } from '../types/api'
-import { formatEntryDate, parseEntryDate } from './entryDate'
+import { parseEntryDate } from './entryDate'
 import { transactionDate } from './records'
 
 /**
@@ -143,15 +143,6 @@ export function listBounds(
   }
 
   return { main, upcoming }
-}
-
-/** "Today", "Yesterday" or "Tomorrow" for a wire date, else its calendar day. */
-export function relativeEntryDay(wire: string, today: string): string {
-  const day = wallDay(wire)
-  if (day === today) return 'Today'
-  if (day !== '' && day === addDays(today, -1)) return 'Yesterday'
-  if (day !== '' && day === addDays(today, 1)) return 'Tomorrow'
-  return formatEntryDate(wire)
 }
 
 /** The rows a page covers, with the page clamped to the pages that exist. */

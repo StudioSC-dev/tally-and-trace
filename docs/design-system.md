@@ -905,6 +905,17 @@ balance isn't counted in Forecast or in the month-end figures."
 first. Past the sixth closed one, a paid statement with its usual dates waits behind "Show … older". Each line's own
 actions are in its menu.
 
+**Activity** has the rows of "A list of entries" (`AccountTransactionList`), as this account sees them:
+
+- The table has no Account column, and a transfer says "To GCash" or "From GCash" under its description. On a phone every row has its date,
+  then the other account, on the second line. An entry that may be changed opens in the form from here, not in its details, so a row on a
+  phone also says "Posted Mar 14" and "Reconciled", on a line of their own that wraps, and "Original $8.50" or "Projected ₱1,200.00" under
+  the amount.
+- The amount is this account's side, "+" for all that comes in, with what it is under it: "incl. fee ₱25.00" where the account pays the fee,
+  and a sentence with "Sent $80.00" or "≈ $120.00", whose effect here isn't known. On a phone these have the row's whole width.
+- There are no days and no totals, because a total of one account's side would mean something else.
+- While the list is read again the line above it says "Updating...", and no row opens.
+
 ## A list of entries
 
 Activity's list (`EntryTable` and `EntryDays` in `frontend/src/components/transactions/`). What a row says is decided once, in
@@ -984,6 +995,31 @@ first reply is on its way, and a form keeps the three it opened with, so no fiel
 bottom, at most 92% as high. The title, the buttons and any reason they were refused stay in view, and only the fields between them
 scroll. The panel fits what is seen of the window, so a phone's keyboard never covers Save, and the focused field is scrolled into view.
 The loading outline has the same panel, title and buttons. Toasts stand to the left of it on desktop, and above its buttons on a phone.
+
+## The details of an entry
+
+What a press on an entry opens (`TransactionActionsModal`): the description as the title, the amount at 30px and on one line, then what
+is known of the entry as pairs, then the receipt. The buttons are under all that, in a place of their own.
+
+- **The pairs** come from the same rules as the row's facts, so the two never differ. They hold what a phone's row on Activity has no room for:
+  "Original", "Projected", "Reconciled" and the posting date. The dates say how far off they are: "Mar 10th, 2026 (2 days ago)".
+- **Of an entry seen in part** they say its category and tags too, and nothing of an original or projected amount, or of whether it
+  is reconciled.
+- **The buttons** are those the person may use: Mark as posted or not posted, Edit transaction, which is the main one, and Delete
+  transaction, in red. With none of them it says "You can view this transaction but not change it."
+- **Only what is between the title and the buttons scrolls,** and what a late reply brings is last there, so it moves nothing. A reason that
+  something was refused, and "Load the latest", stand with the buttons. Where the title and the buttons leave less than 200px between them,
+  as on a phone on its side or over its keyboard, all of the window scrolls, the buttons too (`windowParts.ts`). Which of the two it is never
+  changes while something is pressed, and the line being read stays where it is as the window grows.
+- **While something in it is pressed the window keeps its place** (`heldPress.ts`). It is centred over the toasts, so it would move when one
+  comes or goes, and a button that moves under a finger loses the press.
+- **The second press of a double one does nothing on a button that acts at once** (`secondPress.ts`): "Mark as not posted", and "Mark as
+  posted" for someone who isn't asked for the amount. The first press opened the window, and may have been right where the button is. For
+  500ms from its coming the button takes no press by mouse or finger, and looks no different. The time starts again when it turns into the
+  other of the two, and when "Load the latest" goes. A keyboard or a screen reader always counts.
+
+**An entry changed by someone else** is said in the toast: "This entry changed after you opened it.", with "Load the latest" and "Save mine
+anyway". It never opens a window of its own.
 
 ## The due list
 

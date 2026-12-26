@@ -1,16 +1,17 @@
 // STU-996: Activity, for the test every page takes: its three states, and its dialogs, menus and actions, listed by
 // name for the five rules. It has no leading figure. Every figure is made up.
 import type { Page } from '@playwright/test'
-import type { Transaction } from '@tally-trace/shared'
+import type { FullTransaction, Transaction } from '@tally-trace/shared'
 import { addButton, endMoves } from './add'
 import { avatarButton } from './avatarMenu'
 import { bill, FACTS, openActivity, rowById, withBills, withRows } from './activity'
+import { detailsCase, mockEntries } from './entryDetails'
 import { entryForm, entryPanel, openEdit, openMore, saveButton } from './entryForm'
 import { emptyHousehold, household, mockHousehold } from './fixtures/household'
 import { addRoutes, apiRoute, errorRoute } from './mockApi'
 import type { ActionRule, RuleCase } from './pageRules'
 import type { PageCase, PageState } from './pageStates'
-import { closeTransactionFilters, openTransactionFilters } from './transactions'
+import { closeTransactionFilters, detailsWindow, openTransactionFilters } from './transactions'
 
 const DATA = withBills(withRows(FACTS.map((fact) => fact.row)), [bill('Water', '2026-03-13'), bill('Internet', '2026-03-02', true)])
 /** Someone with an account and nothing entered yet. */
@@ -61,6 +62,18 @@ async function openChange(page: Page): Promise<void> {
   await openMore(await openEdit(page, row.id))
 }
 
+/** An entry with all there is to say and to do, and one that isn't posted. */
+const ALL = detailsCase(9601).row as FullTransaction
+const UNPOSTED = detailsCase(9604).row as FullTransaction
+async function openEntries(page: Page): Promise<void> {
+  await mockEntries(page, [ALL, UNPOSTED])
+  await addRoutes(page, [apiRoute<Transaction>('PUT', `/transactions/${ALL.id}`, { ...ALL, is_posted: false })])
+  await openActivity(page)
+  await page.waitForLoadState('networkidle')
+}
+const showDetails = ({ id }: Transaction) => (page: Page): Promise<void> => rowById(page, id).getByTestId('row-open').click()
+const DETAILS_WINDOW = { open: openEntries, panel: (page: Page) => page.getByTestId('transaction-details'), close: (page: Page) => page.keyboard.press('Escape') }
+
 export const ACTIVITY_RULES: readonly RuleCase[] = [
   {
     name: 'activity',
@@ -71,6 +84,16 @@ export const ACTIVITY_RULES: readonly RuleCase[] = [
       // The form with everything in it, for a new entry and for a change.
       { name: 'add an entry, More options open', open, show: async (page) => { await addButton(page).click(); await openMore(entryForm(page)); await endMoves(page) }, ...FORM },
       { name: 'change an entry', open, show: openChange, ...FORM },
+      { name: 'details of an entry', show: showDetails(ALL), ...DETAILS_WINDOW },
+      {
+        name: 'details of an entry, Mark as posted open',
+        ...DETAILS_WINDOW,
+        show: async (page) => {
+          await showDetails(UNPOSTED)(page)
+          await detailsWindow(page).getByRole('button', { name: 'Mark as posted' }).click()
+        },
+        form: { last: (page) => detailsWindow(page).getByTestId('posting-form-date'), main: (page) => detailsWindow(page).getByRole('button', { name: 'Save posted amount' }) },
+      },
     ],
     menus: [{ name: 'User menu', button: avatarButton }],
     actions: [
@@ -81,7 +104,18 @@ export const ACTIVITY_RULES: readonly RuleCase[] = [
         await openTransactionFilters(page)
         return page.getByTestId('tag-filter')
       }, { press: async (page) => void (await page.getByTestId('tag-filter').selectOption('41')) }),
+      // On a phone the second press meets the window's "Mark as not posted".
       act('open a row', ANY, async (page) => rowById(page, FACTS[0].row.id).getByTestId('row-open'), { sends: 0 }),
+      {
+        name: 'Mark as not posted',
+        method: 'PUT',
+        path: new RegExp(`/transactions/${ALL.id}$`),
+        open: async (page) => {
+          await openEntries(page)
+          await showDetails(ALL)(page)
+          return detailsWindow(page).getByRole('button', { name: /^(Mark as not posted|Saving…)$/ })
+        },
+      },
     ],
   },
 ]

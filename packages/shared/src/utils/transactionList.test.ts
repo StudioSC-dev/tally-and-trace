@@ -2,8 +2,9 @@ import { afterEach, describe, it, expect } from 'vitest'
 import type { LimitedTransaction, Transaction } from '../types/api'
 import {
   UPCOMING_LOOKAHEAD_DAYS, addDays, dayEndWire, dayStartWire, listBounds, localToday, pageItems, pageWindow,
-  relativeEntryDay, statusFromDate, transactionStatus, upcomingWindow, wallDay,
+  statusFromDate, transactionStatus, upcomingWindow, wallDay,
 } from './transactionList'
+import { relativeEntryDay } from './relativeDay'
 
 // Transaction dates are wall time stored as UTC components. The suite runs in
 // Asia/Manila (UTC+8), where a row at 16:00Z or later is already the next local day.
@@ -212,20 +213,6 @@ describe('listBounds', () => {
   })
 })
 
-describe('relativeEntryDay', () => {
-  const today = '2026-10-16'
-
-  it('labels today, yesterday and tomorrow by wall day', () => {
-    expect(relativeEntryDay('2026-10-16T16:45:00Z', today)).toBe('Today')
-    expect(relativeEntryDay('2026-10-15T00:00:00Z', today)).toBe('Yesterday')
-    expect(relativeEntryDay('2026-10-17T23:00:00Z', today)).toBe('Tomorrow')
-  })
-
-  it('falls back to the calendar day', () => {
-    expect(relativeEntryDay('2026-10-30T00:00:00Z', today)).toBe('Oct 30th, 2026')
-  })
-})
-
 describe('pageWindow', () => {
   it('gives an empty window for no rows', () => {
     expect(pageWindow(0, 1, 25)).toEqual({ from: 0, to: 0, pages: 0, page: 1 })
@@ -267,7 +254,7 @@ describe('zone independence', () => {
       upcoming: { start: '2026-10-17T00:00:00Z', end: '2026-10-31T23:59:59.999999Z' },
     })
     expect(relativeEntryDay('2026-10-15T00:00:00Z', '2026-10-16')).toBe('Yesterday')
-    expect(relativeEntryDay('2026-10-30T00:00:00Z', '2026-10-16')).toBe('Oct 30th, 2026')
+    expect(relativeEntryDay('2026-10-30T00:00:00Z', '2026-10-16')).toBe('In 14 days')
     // 2026-10-17T05:00Z is still the 16th in Los Angeles.
     expect(localToday(new Date('2026-10-17T05:00:00Z'))).toBe('2026-10-16')
   })

@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, LimitedTransaction, PaginatedResponse } from '@tally-trace/shared'
-import { LIMITED_FACTS, linesOf, openActivity, rowById, withRows } from './support/activity'
+import { ACCOUNT_ROWS, ALL_ACCOUNT_FACTS, NOT_THEIRS, openAccountRows } from './support/accountRows'
+import type { AccountRowFacts } from './support/accountRows'
+import { holdReads, LIMITED_FACTS, linesOf, move, openActivity, rowById, WALLET, withRows } from './support/activity'
 import {
   budgetEntriesFor,
   CREATOR_COMBOS,
@@ -21,9 +23,11 @@ import {
   withStatusStates,
   withTagOverflow,
 } from './support/fixtures/household'
+import { colouredTexts, contrast, fadedOver } from './support/contrast'
 import { addRoutes, queryRoute } from './support/mockApi'
+import { only } from './support/entryDetails'
 import { shot } from './support/shot'
-import { entryRow, entryRows, openDetails } from './support/transactions'
+import { detailsWindow, entryRow, entryRows, openDetails } from './support/transactions'
 
 // Design-system tokens (docs/design-system.md, light theme) as getComputedStyle reports them.
 const SUNKEN = 'rgb(217, 225, 214)'
@@ -293,10 +297,6 @@ for (const surface of ['transactions', 'recurring'] as const) {
 
 // ─── Someone else's entry, partly seen (STU-996) ────────────────────────────────────────────────
 
-/** What a limited reply never has. A row says none of it, even if a reply came with it. */
-const NOT_THEIRS = {
-  posting_date: '2026-03-14T00:00:00', is_reconciled: true, budget_entry_id: 1, is_recurring: true, original_amount: 8.5, original_currency: 'USD', projected_amount: 9, projected_currency: 'USD', description: 'Their own note',
-}
 for (const [size, width] of [['table', 1440], ['phone', 360]] as const) {
   test(`limited rows show nothing more: ${size}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -312,6 +312,156 @@ for (const [size, width] of [['table', 1440], ['phone', 360]] as const) {
     }
   })
 }
+
+// ─── An account's page (STU-996) ───────────────────────────────────────────────────────────────
+
+const accountRow = (page: Page, id: number): Locator => page.locator(`[data-testid="account-transaction"][data-transaction-id="${id}"]`)
+const accountRows = (page: Page): Locator => page.getByTestId('account-transaction')
+const phoneLines = ({ phone, amount, under, notes }: AccountRowFacts): string[] => [phone.first, phone.second, amount, under, phone.checked, ...notes].filter((line) => line !== undefined)
+
+for (const [size, width] of [['table', 1440], ['narrow table', 768], ['phone', 360]] as const) {
+  test(`rows on an account: ${size}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openAccountRows(page)
+    await expect(accountRows(page)).toHaveCount(ACCOUNT_ROWS.length)
+    await page.evaluate(() => document.fonts.ready)
+    const phone = width === 360
+    // No day has a heading or a total, and there is no Account column.
+    await expect(page.getByTestId('day').or(page.getByTestId('day-name')).or(page.getByTestId('day-total'))).toHaveCount(0)
+    if (!phone) await expect(page.getByTestId('account-transactions').getByRole('columnheader')).toHaveText(['Date', 'What', 'Category', 'Amount'])
+    for (const fact of ALL_ACCOUNT_FACTS) {
+      const row = accountRow(page, fact.row.id)
+      const parts = phone ? phoneLines(fact) : [fact.date, fact.what, fact.category, fact.amount, ...fact.notes, ...(fact.under ? [fact.under] : [])]
+      expect.soft(await linesOf(row), `${fact.row.id}`).toBe(parts.join(' | '))
+      const amount = row.getByTestId('account-transaction-amount')
+      await expect.soft(amount).toHaveText(fact.amount)
+      await expect.soft(amount, `${fact.row.id}: money in`).toHaveClass(fact.in ? /(^| )amount-in( |$)/ : /(^| )amount-out( |$)/)
+      // Its notes are said with it, and it is never cut or wrapped.
+      await expect.soft(amount).toHaveAccessibleDescription(fact.notes.join(' '))
+      const drawn = await amount.evaluate((el) => ({ lines: el.getClientRects().length, cut: el.scrollWidth > el.clientWidth && el.clientWidth > 0, inside: el.getBoundingClientRect().right <= document.documentElement.clientWidth }))
+      expect.soft(drawn, `${fact.row.id}: its amount`).toEqual({ lines: 1, cut: false, inside: true })
+      // Nor are the facts that only the details had once: they take a line of their own or wrap.
+      const cut = await row.locator('[data-fact="posted"], [data-fact="reconciled"], [data-fact="original"], [data-fact="projected"]').evaluateAll((all) =>
+        all.filter((one) => {
+          const said = document.createRange()
+          said.selectNodeContents(one)
+          const words = said.getBoundingClientRect()
+          for (let box = one.parentElement; box; box = box.parentElement)
+            if (getComputedStyle(box).overflowX !== 'visible' && (words.right > box.getBoundingClientRect().right + 0.5 || words.left < box.getBoundingClientRect().left)) return true
+          return words.right > document.documentElement.clientWidth || words.width === 0
+        }).map((one) => one.textContent))
+      if (phone) expect.soft(cut, `${fact.row.id}: facts cut off`).toEqual([])
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    await shot(page, `account-rows-${width}`)
+  })
+}
+
+test('rows on an account: a transfer as its other account has it', async ({ page }, info) => {
+  await openAccountRows(page, { rows: [move(9741, '2026-03-11', 'Savings move', { transfer_fee: 25 })], accountId: WALLET })
+  await expect(accountRows(page)).toHaveCount(1)
+  expect(await linesOf(accountRow(page, 9741))).toBe(info.project.name === 'phone' ? 'Savings move | Mar 11 · From BPI Payroll · Transfer · Fee ₱25.00 | +₱10,000.00' : 'Mar 11 | Savings move | From BPI Payroll | Transfer | Fee ₱25.00 | +₱10,000.00')
+})
+
+test('rows on an account: a row opens the details of the same entry by the same rules', async ({ page }) => {
+  test.slow()
+  // One the reader can't change opens its details, one they can its form, as before.
+  await openAccountRows(page, { rows: ACCOUNT_ROWS.map((row) => (row.view === 'limited' ? row : { ...row, permissions: only('can_delete') })) })
+  await expect(accountRows(page)).toHaveCount(ACCOUNT_ROWS.length)
+  await page.waitForLoadState('networkidle')
+  for (const { row, category, phone } of ALL_ACCOUNT_FACTS) {
+    const name = phone.first.split(' | ')[0]
+    // Anywhere on the row, which has one control, named after it.
+    await expect(accountRow(page, row.id).getByRole('button', { name, exact: true })).toHaveCount(1)
+    await accountRow(page, row.id).click()
+    await expect(detailsWindow(page).getByRole('heading', { name, exact: true })).toBeVisible()
+    await expect.soft(detailsWindow(page).locator('[data-fact="Category"] dd'), name).toHaveText(category.split(' | ')[0])
+    const more = await detailsWindow(page).locator('[data-fact="Original"], [data-fact="Projected"], [data-fact="Reconciled"]').count()
+    if (row.view === 'limited') expect.soft(more, `${name}: a limited one says no more`).toBe(0)
+    await page.keyboard.press('Escape')
+    await expect(detailsWindow(page)).toHaveCount(0)
+    await expect(accountRow(page, row.id).getByRole('button', { name, exact: true }), 'the focus is back on its row').toBeFocused()
+  }
+})
+
+const NAMES = ['/categories/', '/budget-entries/', '/accounts/']
+for (const late of NAMES)
+  test(`rows on an account: nothing comes into a row later when ${late} is late`, async ({ page }, info) => {
+    if (info.project.name === 'phone') await page.setViewportSize({ width: 360, height: 800 })
+    let held: Awaited<ReturnType<typeof holdReads>> | undefined
+    await openAccountRows(page, { before: async () => { held = await holdReads(page, (asked) => asked === '/transactions/' || NAMES.includes(asked)) } })
+    const { replies, open } = held ?? { replies: [], open: () => undefined }
+    const of = (path: string): typeof replies => replies.filter(({ asked }) => asked.split('?')[0] === path)
+    for (const path of ['/transactions/', ...NAMES]) await expect.poll(() => of(path).length, path).toBeGreaterThan(0)
+    // The entries come last of all but the late one, so what stands for them shows that the page has the others as well.
+    for (const path of [...NAMES.filter((name) => name !== late), '/transactions/']) for (const reply of of(path)) await reply.let()
+    await expect(page.getByTestId('account-transactions-names-pending')).toHaveCount(1)
+    await expect(accountRows(page)).toHaveCount(0)
+    const first = await page.evaluateHandle(() => {
+      const texts = (): (string | null)[] => [...document.querySelectorAll('[data-testid="account-transaction"]')].map((row) => row.textContent)
+      const seen = { rows: texts() }
+      new MutationObserver((_, observer) => {
+        seen.rows = texts()
+        if (seen.rows.length > 0) observer.disconnect()
+      }).observe(document.body, { childList: true, subtree: true })
+      return seen
+    })
+    open()
+    for (const reply of of(late)) await reply.let()
+    await expect(accountRows(page)).toHaveCount(ACCOUNT_ROWS.length)
+    await page.waitForLoadState('networkidle')
+    const fact = ALL_ACCOUNT_FACTS[0]
+    expect(await linesOf(accountRow(page, 9701))).toBe((info.project.name === 'phone' ? phoneLines(fact) : [fact.date, fact.what, fact.category, fact.amount]).join(' | '))
+    expect((await first.jsonValue()).rows, 'the first rows drawn have every fact').toEqual(await accountRows(page).evaluateAll((all) => all.map((row) => row.textContent)))
+  })
+
+for (const theme of ['light', 'dark'] as const)
+  test(`rows on an account: a save of its own and a list read again are said in words, ${theme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme })
+    await openAccountRows(page, { rows: ACCOUNT_ROWS.map((row) => (row.view === 'limited' ? row : { ...row, permissions: only('can_delete') })) })
+    await expect(accountRows(page)).toHaveCount(ACCOUNT_ROWS.length)
+    await page.waitForLoadState('networkidle')
+    let answer: () => void = () => undefined
+    const held = new Promise<void>((go) => (answer = go))
+    await page.route('**/api/v1/transactions/9702*', async (route) => {
+      if (route.request().method() !== 'DELETE') return route.fallback()
+      await held
+      return route.fulfill({ json: { message: 'Transaction deleted successfully' } })
+    })
+    const boxes = (): Promise<number[][]> => accountRows(page).evaluateAll((all) => all.map((row) => { const box = row.getBoundingClientRect(); return [box.x, box.y + window.scrollY, box.width, box.height] }))
+    const before = await boxes()
+    await accountRow(page, 9702).getByTestId('row-open').click()
+    await detailsWindow(page).getByRole('button', { name: 'Delete transaction' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction' }).click()
+    const deleted = accountRow(page, 9702)
+    await expect(deleted.getByTestId('row-saving')).toHaveText('Deleting…')
+    const plain = async (): Promise<void> => {
+      expect(await boxes(), 'no row moves').toEqual(before)
+      for (const row of await accountRows(page).all()) {
+        expect.soft(await fadedOver(row)).toEqual([])
+        expect.soft((await colouredTexts(row)).filter((text) => contrast(text.colour, text.behind) < 4.5), 'text of low contrast').toEqual([])
+      }
+    }
+    await plain()
+    // It opens nothing while it is saved.
+    await deleted.click()
+    await expect(detailsWindow(page)).toHaveCount(0)
+    await expect(deleted.getByTestId('row-open')).toHaveAttribute('aria-disabled', 'true')
+
+    // The save is done, and the list is read again.
+    const { replies } = await holdReads(page, (asked) => asked === '/transactions/')
+    answer()
+    await expect.poll(() => replies.length).toBe(1)
+    await expect(page.getByTestId('account-transactions-updating')).toHaveText('· Updating...')
+    await plain()
+    const other = accountRow(page, 9703)
+    await other.click()
+    await expect(detailsWindow(page), 'no row opens until it is read').toHaveCount(0)
+    await replies[0].let()
+    await expect(page.getByTestId('account-transactions-updating')).toHaveText('')
+    await other.click()
+    await expect(detailsWindow(page)).toHaveCount(1)
+  })
 
 // ─── AC5 ────────────────────────────────────────────────────────────────────────────────────────
 

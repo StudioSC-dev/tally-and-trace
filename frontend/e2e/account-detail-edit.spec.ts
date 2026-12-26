@@ -1,6 +1,6 @@
 // STU-894: on the account page (`/accounts/<id>`) each transaction row is a button that opens, over the page, what the
 // Transactions page's `?edit=<id>` link opens: the edit form, prefilled, for a row the caller may edit, else the
-// Transaction actions modal with the same gating. Saves go through the save outbox; the list and the header balance
+// entry's details with the same gating. Saves go through the save outbox; the list and the header balance
 // follow once it drains, with no reload, and a refused save's Edit reopens the form on the same account page. The API is
 // faked in the browser with the shared household fixture plus a small ledger that applies each PUT and DELETE to its
 // rows and to the account balances; there is no backend.
@@ -10,7 +10,7 @@ import type { Account, FullTransaction, LimitedTransaction, PaginatedResponse, R
 import { HOUSEHOLD_TODAY, accountSharesRoute, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue, filterDue } from './support/transactions'
+import { detailsWindow, expandDue, filterDue, pressAtOnce } from './support/transactions'
 import { slowReplies } from './support/saves'
 
 const PAYROLL = 11
@@ -185,7 +185,7 @@ const rowOf = (page: Page, description: string): Locator =>
   page.getByTestId('account-transaction').filter({ has: page.getByRole('button', { name: description, exact: true }) })
 const editForm = (page: Page): Locator =>
   page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
-const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+const actionModal = (page: Page): Locator => detailsWindow(page)
 const balance = (page: Page): Locator => page.getByTestId('account-detail-balance')
 const heading = (page: Page): Locator => list(page).getByRole('heading', { level: 2, name: 'Activity' })
 
@@ -502,15 +502,15 @@ test('post and delete from actions update list and balance', async ({ page }) =>
   await expect(balance(page)).toHaveText('₱84,250.40')
   await expect(rowOf(page, 'Expressway toll')).toContainText('Pending')
 
-  // Post: the row turns Posted and the balance takes its 320.00.
+  // Post: the row is no longer Pending (a posted one says nothing, STU-996) and the balance takes its 320.00.
   await opener(page, 'Expressway toll').click()
   await expect(actionModal(page)).toHaveCount(1)
   // The caller may post but not edit: the status alone is sent, with no posting form.
-  await actionModal(page).getByRole('button', { name: 'Mark as posted' }).click()
+  await pressAtOnce(actionModal(page).getByRole('button', { name: 'Mark as posted' }))
   await expect(actionModal(page)).toHaveCount(0)
   await expect.poll(() => ledger.puts.map((p) => p.path)).toEqual([`/transactions/${toll.id}`])
   expect(ledger.puts[0].body.is_posted).toBe(true)
-  await expect(rowOf(page, 'Expressway toll')).toContainText('Posted')
+  await expect(rowOf(page, 'Expressway toll')).not.toContainText('Pending')
   await expect(balance(page)).toHaveText('₱83,930.40')
 
   // Delete: the row leaves the list and its 80.00 comes back.

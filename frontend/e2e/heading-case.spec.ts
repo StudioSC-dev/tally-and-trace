@@ -819,8 +819,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     headings: ['BDO Joint household', 'Balance', 'Activity'],
     titles: [],
     buttons: ['Add', 'MS Mara Santos', 'Palengke, Marikina market', 'Water refill, 4 gallons', 'Yaya salary, Feb 16–28', 'Household fund, March', 'Yaya salary, Feb 1–15', 'Previous', '1', 'Next'],
+    // Its rows are the list's (STU-996), so the tag that finds no room on a phone is a button there.
     phone: {
-      buttons: ['MS', 'Palengke, Marikina market', 'Water refill, 4 gallons', 'Yaya salary, Feb 16–28', 'Household fund, March', 'Yaya salary, Feb 1–15', 'Previous', '1', 'Next', 'Add entry'],
+      buttons: ['MS', 'Palengke, Marikina market', 'Water refill, 4 gallons', 'Yaya salary, Feb 16–28', 'Household fund, March', '+1', 'Yaya salary, Feb 1–15', 'Previous', '1', 'Next', 'Add entry'],
     },
   },
   'account, loan': {
@@ -1271,37 +1272,37 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     ],
   },
   'transaction actions dialog': {
-    headings: ['Transaction actions', 'Dates', 'Details'],
-    titles: ['Transaction actions'],
+    headings: ['Grab to Makati'],
+    titles: ['Grab to Makati'],
     buttons: ['Close actions modal', 'Upload receipt', 'Mark as not posted', 'Edit transaction', 'Delete transaction'],
   },
   'transaction actions dialog, transfer': {
-    headings: ['Transaction actions', 'Dates', 'Details'],
-    titles: ['Transaction actions'],
+    headings: ['Move to emergency fund'],
+    titles: ['Move to emergency fund'],
     buttons: ['Close actions modal', 'Upload receipt', 'Mark as not posted', 'Edit transaction', 'Delete transaction'],
   },
   'transaction actions dialog, not posted': {
-    headings: ['Transaction actions', 'Dates', 'Details'],
-    titles: ['Transaction actions'],
+    headings: ['Grab to Makati'],
+    titles: ['Grab to Makati'],
     buttons: ['Close actions modal', 'Upload receipt', 'Mark as posted', 'Edit transaction', 'Delete transaction'],
   },
   'transaction actions dialog, posting form': {
-    headings: ['Transaction actions', 'Dates', 'Details'],
-    titles: ['Transaction actions'],
+    headings: ['Grab to Makati'],
+    titles: ['Grab to Makati'],
     buttons: [
       'Close actions modal',
+      'Use projected amount',
+      'Save posted amount',
+      'Cancel',
       'Upload receipt',
       'Mark as posted',
       'Edit transaction',
       'Delete transaction',
-      'Use projected amount',
-      'Save posted amount',
-      'Cancel',
     ],
   },
   'transaction actions dialog, read only': {
-    headings: ['Transaction actions', 'Dates', 'Details'],
-    titles: ['Transaction actions'],
+    headings: ['Palengke, Marikina market'],
+    titles: ['Palengke, Marikina market'],
     buttons: ['Close actions modal', 'Edit transaction'],
   },
   'edit transaction dialog': {

@@ -31,7 +31,7 @@ import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { slowReplies } from './support/saves'
 import { shot } from './support/shot'
-import { expandDue, expectDueLogo, filterDue, gotoDue, openDetails } from './support/transactions'
+import { detailsWindow, expandDue, expectDueLogo, filterDue, gotoDue, openDetails, pressAtOnce } from './support/transactions'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -353,7 +353,7 @@ async function openDue(page: Page, world: World): Promise<Api> {
 /** The account card (standalone or a group member) whose name is `name`. */
 const cardOf = (scope: Page | Locator, name: string): Locator =>
   scope.locator(`[data-testid="account-card"]:has([data-testid="account-name"]:text-is("${name}"))`)
-const actionsModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+const actionsModal = (page: Page): Locator => detailsWindow(page)
 const tileOfId = (page: Page, id: number): Locator => page.locator(`[data-testid="quick-balance-tile"][data-account-id="${id}"]`)
 const statementRow = (page: Page, id: number): Locator => page.getByTestId('due-panel-due').locator(`[data-testid="due-row"][data-source="statement:${id}"]`)
 
@@ -680,7 +680,7 @@ test.describe('A card logo does not outlive access to its card', () => {
       // A save refreshes the lists.
       await addRoutes(page, [apiRoute('PUT', `/transactions/${row.id}`, { ...row, is_posted: false })])
       await rowOf(page, row.id).getByText(groceries).click()
-      await actionsModal(page).getByRole('button', { name: 'Mark as not posted', exact: true }).click()
+      await pressAtOnce(actionsModal(page).getByRole('button', { name: 'Mark as not posted', exact: true }))
       await expect.poll(() => api.mock.count('PUT', `/transactions/${row.id}`), { message: 'the save went out' }).toBe(1)
       await expect.poll(refused, { message: 'the card is asked for again after the refresh' }).toBe(1)
       await page.getByRole('button', { name: 'Close actions modal' }).click()

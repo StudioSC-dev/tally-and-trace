@@ -42,6 +42,8 @@
 // buttons, its rows and its days, and the read of the bills after a save. What they send stayed the same.
 // Its entry form then got a new order, a panel at the edge and two buttons that stay in view, so the two entries for the form
 // and the press that opens it for a change were recorded again. Its saves send what they sent.
+// The details of an entry ('transaction-actions') are named after it and have their buttons in a place of their own under the
+// pairs, so they were recorded again with what a press leaves open. What each button sends is as it was.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -558,14 +560,14 @@ const DIALOGS: Surface[] = [
   {
     key: 'transaction-actions',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), 'Transaction actions'),
+    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), ROW_TRANSACTION),
     migrated: ['Upload receipt', 'Mark as not posted', 'Edit transaction', 'Delete transaction'],
   },
   {
     key: 'transaction-delete-confirm',
     dialog: true,
     open: async (p) => {
-      const api = await openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), 'Transaction actions')
+      const api = await openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), ROW_TRANSACTION)
       await dialogOf(p).getByRole('button', { name: 'Delete transaction' }).click()
       await expect(p.getByRole('alertdialog')).toBeVisible()
       await settle(p)

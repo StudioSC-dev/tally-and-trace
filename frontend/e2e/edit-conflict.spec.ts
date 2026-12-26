@@ -11,7 +11,7 @@ import { addButton } from './support/add'
 import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue, filterDue } from './support/transactions'
+import { detailsWindow, expandDue, filterDue, pressAtOnce } from './support/transactions'
 import { slowReplies } from './support/saves'
 import { descriptionBox, openMore } from './support/entryForm'
 
@@ -290,7 +290,7 @@ async function openTransactions(page: Page): Promise<void> {
 const listRow = (page: Page): Locator => page.locator(`[data-transaction-id="${ID}"]`)
 const editForm = (page: Page): Locator =>
   page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
-const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+const actionModal = (page: Page): Locator => detailsWindow(page)
 const toast = (page: Page): Locator => page.getByTestId('save-toast')
 const failedToast = (page: Page): Locator => page.locator('[data-testid="save-toast"][data-state="failed"]')
 const savedToast = (page: Page): Locator => page.locator('[data-testid="save-toast"][data-state="saved"]')
@@ -342,7 +342,7 @@ async function makeRepeat(page: Page): Promise<void> {
   await saveForm(page)
 }
 
-const revert = (page: Page): Promise<void> => actionModal(page).getByRole('button', { name: 'Mark as not posted' }).click()
+const revert = (page: Page): Promise<void> => pressAtOnce(actionModal(page).getByRole('button', { name: 'Mark as not posted' }))
 
 /** The version a sent change names, from the bytes that were sent. */
 function versionSent(sent: Sent): unknown {

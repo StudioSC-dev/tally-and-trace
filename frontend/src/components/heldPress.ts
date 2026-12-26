@@ -1,0 +1,70 @@
+// Keeps a window in its place while something in it is pressed (STU-996). A window is centred over the toasts, so it
+// moves when one comes or goes, and what it says can change while it is open. A button that moved on under the pointer
+// would miss the release, and with it the click.
+
+/** A finger's click comes a moment after its release. */
+const CLICK_MS = 500
+const PRESSED = 'button, a, input, label'
+
+/**
+ * For `Dialog`'s `moves`, given what holds the panel. From the press to its click the panel keeps its place and size, a
+ * toast that comes up can't get between, and what is pressed keeps its place in the part that scrolls
+ * (`data-window-scrolls`). It takes its new place after. Only the first finger down clicks, so the others neither hold
+ * it nor let it go. `after` is called once it is let go of. Returns what ends it.
+ */
+export function holdForPress(middle: HTMLElement, after: () => void): () => void {
+  let letGo = (): void => undefined
+
+  const hold = ({ isPrimary, button, target }: PointerEvent) => {
+    const pressed = target instanceof Element ? target.closest(PRESSED) : null
+    const frame = middle.firstElementChild
+    const panel = frame?.firstElementChild
+    if (!isPrimary || button !== 0 || !pressed || !(frame instanceof HTMLElement) || !(panel instanceof HTMLElement)) return
+    letGo()
+
+    const { left, top, width, height } = frame.getBoundingClientRect()
+    // With animations off every change of size still takes one frame, starting from the whole window's width.
+    for (const { style } of [frame, panel]) style.transition = 'none'
+    Object.assign(frame.style, { position: 'fixed', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`, maxWidth: 'none' })
+    Object.assign(panel.style, { height: '100%', maxHeight: 'none' })
+    const toasts = document.querySelector<HTMLElement>('[data-toast-host]')
+    if (toasts) toasts.style.pointerEvents = 'none'
+
+    const scroller = pressed.closest('[data-window-scrolls]')
+    const place = pressed.getBoundingClientRect().top
+    const observer = new ResizeObserver(() => {
+      if (scroller && pressed.isConnected) scroller.scrollTop += pressed.getBoundingClientRect().top - place
+    })
+    for (const part of scroller?.children ?? []) observer.observe(part)
+
+    const listening = new AbortController()
+    const { signal } = listening
+    let timer: ReturnType<typeof setTimeout> | undefined
+    letGo = () => {
+      if (signal.aborted) return
+      listening.abort()
+      clearTimeout(timer)
+      observer.disconnect()
+      Object.assign(frame.style, { position: '', left: '', top: '', width: '', height: '', maxWidth: '' })
+      Object.assign(panel.style, { height: '', maxHeight: '' })
+      for (const { style } of [frame, panel]) style.transition = ''
+      if (toasts) toasts.style.pointerEvents = ''
+      after()
+    }
+    window.addEventListener('click', () => letGo(), { capture: true, signal })
+    window.addEventListener('pointerup', (event) => {
+      if (event.isPrimary) timer = setTimeout(letGo, CLICK_MS)
+    }, { capture: true, signal })
+    window.addEventListener('pointercancel', (event) => {
+      if (event.isPrimary) letGo()
+    }, { capture: true, signal })
+    // A window that loses the focus may never hear of the release. A field's blur doesn't come here.
+    window.addEventListener('blur', () => letGo(), { signal })
+  }
+
+  middle.addEventListener('pointerdown', hold, true)
+  return () => {
+    middle.removeEventListener('pointerdown', hold, true)
+    letGo()
+  }
+}

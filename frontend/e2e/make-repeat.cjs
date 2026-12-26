@@ -103,13 +103,13 @@ async function openPage(browser, user, contextOptions = {}, ready = addButton) {
   return { ctx, page, native, writes }
 }
 
-/** Opens a row's Transaction actions modal. */
+/** Opens a row's details. */
 async function openActions(page, description) {
   const row = rowFor(page, description)
   await row.waitFor()
   await h.waitQuiet(page)
   await row.click()
-  const actions = formModal(page, 'Transaction actions')
+  const actions = page.getByTestId('transaction-details-overlay')
   await actions.waitFor()
   await h.waitQuiet(page)
   return actions

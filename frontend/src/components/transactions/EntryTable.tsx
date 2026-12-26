@@ -1,9 +1,8 @@
-import type { ReactNode } from 'react'
 import type { Transaction } from '../../store/api'
 import { dayText } from '../../utils/dayTotals'
 import { CategoryTile } from '../CategoryTile'
 import { ListSheet } from '../ListSheet'
-import { AccountName, EntryTitle, MARKED_CLASS, PendingTitle, TABLE_CELL_CLASS as CELL, TABLE_HEAD_CLASS as HEAD, TABLE_OPENER_CLASS, TABLE_ROW_CLASS as ROW } from './EntryParts'
+import { AccountName, EntryTitle, MARKED_CLASS, PendingTitle, ScheduleLine, TABLE_CELL_CLASS as CELL, TABLE_HEAD_CLASS as HEAD, TABLE_OPENER_CLASS, TABLE_ROW_CLASS as ROW, Under } from './EntryParts'
 import type { RowSave } from './EntryParts'
 import { entryFacts } from './entryFacts'
 import type { RowSources } from './entryFacts'
@@ -20,10 +19,6 @@ export interface EntryRowsProps {
   onOpen: (transaction: Transaction) => void
   onEditPending: (clientId: string) => void
 }
-
-const Under = ({ children, name }: { children: ReactNode; name: string }) => (
-  <span className="block text-sm text-muted" data-fact={name}>{children}</span>
-)
 
 function TransactionRow({ transaction, sources, save, marked, onOpen }: { transaction: Transaction; sources: RowSources; save: RowSave; marked: boolean; onOpen: (transaction: Transaction) => void }) {
   const facts = entryFacts(transaction, sources)
@@ -43,13 +38,7 @@ function TransactionRow({ transaction, sources, save, marked, onOpen }: { transa
         <div className="flex items-center gap-3">
           <CategoryTile type={transaction.transaction_type} color={facts.color} />
           <EntryTitle transaction={transaction} facts={facts} save={save} onOpen={onOpen}>
-            {(facts.schedule || facts.reconciled) && (
-              <p className="truncate text-sm text-muted" data-testid="row-meta">
-                {facts.schedule && <span data-fact="schedule">{facts.schedule}</span>}
-                {facts.schedule && facts.reconciled && ' · '}
-                {facts.reconciled && <span className="font-medium text-ok" data-fact="reconciled">Reconciled</span>}
-              </p>
-            )}
+            <ScheduleLine facts={facts} />
           </EntryTitle>
         </div>
       </td>

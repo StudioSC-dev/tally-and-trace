@@ -36,7 +36,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
-import { actionInside, entryRow, entryRows, expandDue, filterDue, onPhone, openDetails } from './support/transactions'
+import { actionInside, detailsWindow, entryRow, entryRows, expandDue, filterDue, onPhone, openDetails } from './support/transactions'
 
 const BASELINE = fileURLToPath(new URL('./nested-controls.baseline.json', import.meta.url))
 const RECORD = process.env.NESTED_RECORD === '1'
@@ -285,8 +285,8 @@ async function openTransactions(page: Page): Promise<ApiMock> {
 /** The Transactions row for the transaction `id`. */
 const txRow = (page: Page, id: number): Locator => page.locator(`[data-transaction-id="${id}"]`)
 
-/** The open Transaction actions dialog. */
-const actionDialog = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+/** The open details of a transaction. */
+const actionDialog = (page: Page): Locator => detailsWindow(page)
 
 test('no nested controls on the main pages: Transactions with a "+N" tag button', async ({ page }) => {
   await openTransactions(page)
@@ -567,13 +567,13 @@ for (const area of AREAS) {
     await page.exposeFunction('__opened', () => {
       opened += 1
     })
-    // Counts each time a Transaction actions dialog is added to the page.
+    // Counts each time a transaction's details are added to the page.
     await page.evaluate(() => {
       const w = window as unknown as { __opened: () => void }
       new MutationObserver((records) => {
         for (const r of records)
           for (const n of Array.from(r.addedNodes))
-            if (n instanceof Element && [n, ...Array.from(n.querySelectorAll('h2'))].some((h) => h.tagName === 'H2' && h.textContent === 'Transaction actions')) w.__opened()
+            if (n instanceof Element && (n.matches('[data-testid="transaction-details"]') || n.querySelector('[data-testid="transaction-details"]') !== null)) w.__opened()
       }).observe(document.body, { childList: true, subtree: true })
     })
     // On a phone the overflowing row's chips all fold into its "+N", so the chip is clicked on the first row that draws one.
@@ -589,7 +589,7 @@ for (const area of AREAS) {
     const at = area.at(box)
     await page.mouse.click(box.x + at.x, box.y + at.y)
     await expect(actionDialog(page)).toBeVisible()
-    await expect(actionDialog(page).locator('h2 + p')).toHaveText(name)
+    await expect(actionDialog(page).getByRole('heading', { level: 2 })).toHaveText(name)
     await page.waitForLoadState('networkidle')
     await viewportShot(page, `transaction-click-${slug(area.name)}`)
     expect(opened, 'action dialogs opened by one click').toBe(1)

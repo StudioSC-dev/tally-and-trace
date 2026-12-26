@@ -18,7 +18,8 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'close: allocation form': [[628, 24, 20, 24]],
   'close: recurring entry form': [[628, 24, 20, 24]],
   'close: share account': [[467, 25, 20, 24]],
-  'close: transaction actions': [[628, 24, 20, 24]],
+  // The details of an entry (STU-996): Close is beside the entry's name, and the receipt is under all its pairs.
+  'close: transaction actions': [[467, 21, 20, 24]],
   // The entry form's panel (STU-996): Close is as large as its place, and Posted is a row under More options.
   'close: transaction form': [[428, 8, 44, 44]],
   // Came with Add in the bar (STU-990): the form's own Close, so nothing moves when the form takes its place.
@@ -34,7 +35,7 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   // The theme switch joined the avatar menu with the one bar (STU-990): a third item, the same size.
   'menu items': [[0, 89, 206, 36], [0, 125, 206, 36], [0, 161, 206, 36]],
   'move the next date': [[212, 193, 148, 16]],
-  'receipt download': [[138, 292, 111, 18]],
+  'receipt download': [[139, 448, 111, 18]],
   'reload on a slow page': [[258, 348, 38, 16]],
   'resend verification': [[547, 247.6, 160, 20]],
   'show and hide: archived entries': [[105, 704, 115, 36]],

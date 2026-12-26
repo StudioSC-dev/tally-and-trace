@@ -196,7 +196,7 @@ async function showFilters(page) {
   const toggle = page.getByRole('button', { name: 'Filters', exact: true })
   if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
 }
-const actionModal = (page) => page.locator('div.fixed').filter({ has: page.getByRole('heading', { name: 'Transaction actions', exact: true }) })
+const actionModal = (page) => page.getByTestId('transaction-details-overlay')
 
 // (a) The T+45 one-off and the T+300 annual occurrence.
 async function farRows(browser) {

@@ -293,7 +293,7 @@ async function hiddenElsewhere(browser) {
     await page.reload()
     await h.waitQuiet(page)
     await page.locator('[data-transaction-id]').filter({ hasText: saved.description }).first().click()
-    const actions = formModal(page, 'Transaction actions')
+    const actions = page.getByTestId('transaction-details-overlay')
     await actions.waitFor()
     await actions.getByRole('button', { name: 'Edit transaction', exact: true }).click()
     const edit = formModal(page, 'Edit transaction')

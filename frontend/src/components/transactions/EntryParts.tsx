@@ -31,7 +31,7 @@ export const TABLE_ROW_CLASS = 'relative h-[calc(3.5rem+1px)] last:h-14 translat
 
 /** A row under a phone's day. The list's last one follows the sheet's corners. */
 export const DAY_ROW_CLASS =
-  'grid min-h-[calc(4rem+1px)] items-center gap-x-3 border-b border-line px-3 py-2 last:min-h-16 last:border-b-0 in-[[data-day]:last-child]:last:rounded-b-[calc(var(--radius)_-_1px)]'
+  'grid min-h-[calc(4rem+1px)] items-center gap-x-3 border-b border-line px-3 py-2 last:min-h-16 last:border-b-0 in-[:is([data-day]:last-child,[data-without-days])]:last:rounded-b-[calc(var(--radius)_-_1px)]'
 /** Its columns when it starts with a tile. */
 export const TILE_COLUMNS_CLASS = 'grid-cols-[2.5rem_minmax(0,1fr)_auto]'
 
@@ -60,7 +60,7 @@ interface TitleProps {
   tags?: Transaction['tags']
   /** Undefined: the row can't be opened at all, and its title is plain text. */
   onOpen: (() => void) | undefined
-  /** It can't be opened for now, while a save of its own is under way. */
+  /** It can't be opened for now. */
   openDisabled?: boolean
   /** Lines under the name. */
   children?: ReactNode
@@ -104,10 +104,14 @@ interface EntryTitleProps {
   facts: EntryFacts
   save: RowSave
   onOpen: (transaction: Transaction) => void
+  /** No row can be opened for now. */
+  locked?: boolean
   children?: ReactNode
 }
 
-export function EntryTitle({ transaction, facts, save, onOpen, children }: EntryTitleProps) {
+export function EntryTitle({ transaction, facts, save, onOpen, locked = false, children }: EntryTitleProps) {
+  // A row with a save of its own is read-only until it settles (STU-605).
+  const closed = locked || save !== undefined
   return (
     <RowTitle
       title={facts.description}
@@ -115,10 +119,9 @@ export function EntryTitle({ transaction, facts, save, onOpen, children }: Entry
       state={facts.status === 'posted' && save === undefined ? undefined : <EntryState status={facts.status} save={save} />}
       tags={transaction.tags}
       onOpen={() => {
-        // A row with a save of its own is read-only until it settles (STU-605).
-        if (save === undefined) onOpen(transaction)
+        if (!closed) onOpen(transaction)
       }}
-      openDisabled={save !== undefined}
+      openDisabled={closed}
     >
       {children}
     </RowTitle>
@@ -152,5 +155,34 @@ export function AccountName({ of: { account, name }, nameClassName }: { of: RowA
       <RowAccountMark account={account} className="mr-1.5 shrink-0 align-middle" networkClassName="mr-1.5 inline-block shrink-0 align-middle" />
       <span className={nameClassName} data-row-account-name>{name}</span>
     </>
+  )
+}
+
+/** A line under what a table's cell says. */
+export const Under = ({ children, name }: { children: ReactNode; name: string }) => (
+  <span className="block text-sm text-muted" data-fact={name}>{children}</span>
+)
+
+/** The one line under a name. It is cut at its end. */
+export const Second = ({ children }: { children: ReactNode }) => (
+  <p className="flex min-w-0 text-sm whitespace-pre text-muted" data-testid="row-meta">{children}</p>
+)
+/**
+ * What gives way on that line: the words after the accounts, then the accounts' names. Their logos never do. `truncate`
+ * would drop the space each part starts with.
+ */
+export const GIVES = 'min-w-0 overflow-hidden text-ellipsis'
+
+export const Reconciled = () => <span className="font-medium text-ok" data-fact="reconciled">Reconciled</span>
+
+/** Under a name in a table: the recurring entry it is of, and whether it is reconciled. */
+export function ScheduleLine({ facts: { schedule, reconciled } }: { facts: Pick<EntryFacts, 'schedule' | 'reconciled'> }) {
+  if (!schedule && !reconciled) return null
+  return (
+    <p className="truncate text-sm text-muted" data-testid="row-meta">
+      {schedule && <span data-fact="schedule">{schedule}</span>}
+      {schedule && reconciled && ' · '}
+      {reconciled && <Reconciled />}
+    </p>
   )
 }
