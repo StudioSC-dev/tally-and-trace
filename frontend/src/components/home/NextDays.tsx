@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useGetAccountsQuery } from '../../store/api'
 import { pageCode } from '../../store/pageCode'
@@ -13,7 +13,7 @@ import { buttonClass } from '../Button'
 import { Icon } from '../Icon'
 import { RefreshNotice } from '../Kept'
 import { Skeleton } from '../Loading'
-import { FAILED_NOTE, PanelMessage } from '../PanelMessage'
+import { HomeFailed, HomeFrame } from './HomePanel'
 
 const figuresCode = pageCode(() => import('./NextDaysFigures').then(({ NextDaysFigures }) => NextDaysFigures))
 
@@ -62,7 +62,6 @@ const NextDaysOutline = ({ main }: { main: boolean }) => (
  * it. One account's forecast is in the account's own, as on Forecast, whichever one the page reads in.
  */
 export function NextDays({ tag, currency }: { tag: number | undefined; currency: CurrencyCode | null }) {
-  const titleId = useId()
   const { view, data, accountName, accountId, refused } = useForecastTimeline({ days: 60, tag, scope: 'main' })
   const { currencyCode } = useCurrency()
   const readIn = data?.account ? currencyIn(null, data.currencies, currencyCode) : currency
@@ -93,40 +92,35 @@ export function NextDays({ tag, currency }: { tag: number | undefined; currency:
   const name = data?.account?.account_name ?? account?.name ?? (settled ? 'Your main account' : undefined)
 
   return (
-    <section className="card" aria-labelledby={titleId} data-testid="next-days">
-      <div className="flex items-start justify-between gap-3 border-b border-line py-3 pr-1 pl-3 md:pr-2 md:pl-4">
-        <div className="min-w-0">
-          <h2 id={titleId} className="text-lg font-semibold text-ink">Next 60 days</h2>
-          <p className="flex min-h-5 items-center gap-2 text-sm text-muted" data-testid="next-days-account">
-            {accountId === undefined ? 'All cash accounts' : name === undefined ? <Skeleton className="h-3 w-32 rounded" /> : (
-              <>
-                <span className="min-w-0 wrap-anywhere">{name}</span>
-                {/* Its room is there before it is, so it moves nothing when it comes. The name says whose logo it is. */}
-                <span aria-hidden="true" className="flex w-11 shrink-0"><AccountMark account={account} size="meta" /></span>
-              </>
-            )}
-          </p>
-        </div>
+    <HomeFrame
+      part="next-days"
+      title="Next 60 days"
+      note={
+        <p className="flex min-h-5 items-center gap-2" data-testid="next-days-account">
+          {accountId === undefined ? 'All cash accounts' : name === undefined ? <Skeleton className="h-3 w-32 rounded" /> : (
+            <>
+              <span className="min-w-0 wrap-anywhere">{name}</span>
+              {/* Its room is there before it is, so it moves nothing when it comes. The name says whose logo it is. */}
+              <span aria-hidden="true" className="flex w-11 shrink-0"><AccountMark account={account} size="meta" /></span>
+            </>
+          )}
+        </p>
+      }
+      action={
         <Link to="/forecast" search={{ tag }} className={buttonClass('quiet', 'min-h-11 shrink-0')} data-variant="quiet" data-testid="next-days-forecast">
           Forecast
           <Icon name="caret-right" />
         </Link>
-      </div>
+      }
+    >
       {failed ? (
-        <PanelMessage
-          failed
-          icon="warning"
-          title="Couldn't load the forecast"
-          note={FAILED_NOTE}
-          action={{ label: 'Try again', variant: 'secondary', onClick: retry, pending: asking || (readFailed && view.retrying), testId: 'next-days-retry' }}
-          testId="next-days-failed"
-        />
+        <HomeFailed part="next-days" title="Couldn't load the forecast" retry={retry} retrying={asking || (readFailed && view.retrying)} />
       ) : (
         <div className="space-y-4 p-3 md:p-4">
           <RefreshNotice of={[{ ...view, data }]} />
           {data && Figures && readIn !== null ? <Figures data={data} currency={readIn} account={accountName} tag={tag} room={ROOM} /> : <NextDaysOutline main={accountId !== undefined} />}
         </div>
       )}
-    </section>
+    </HomeFrame>
   )
 }
