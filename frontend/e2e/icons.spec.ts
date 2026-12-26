@@ -9,6 +9,7 @@
 // when that list became rows in groups, under the net worth panel.
 // STU-993 recorded Plans' Recurring and Wishlist tabs again, with the two dialogs opened from them: one list, and an item's own view. Then
 // Budgets and Savings, whose cards and numbered rows took the place of the old ones.
+// STU-997 recorded the surfaces with Home behind them again: Quick balances as rows with a window to edit them, Budgets, Month end and Card charges.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
