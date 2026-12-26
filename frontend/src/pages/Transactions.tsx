@@ -26,6 +26,7 @@ import { ActivityHeader, ActivityToolbar } from '../components/transactions/Acti
 import { BillsLine } from '../components/transactions/BillsLine'
 import { ScheduledView } from '../components/transactions/ScheduledView'
 import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
+import { useHeldPlace } from '../hooks/useHeldPlace'
 import { useKept } from '../hooks/useKept'
 import { useAfterSaves } from '../hooks/useAfterSaves'
 import { viewKey } from '../store/visitCache'
@@ -305,6 +306,12 @@ export function TransactionsPage() {
     goBackToDashboard()
   }, [goBackToDashboard, isActionModalOpen, isCreateModalOpen])
 
+  // The list is the page's last part, and once the reader has scrolled no reply moves them.
+  const listRef = useRef<HTMLDivElement>(null)
+  // What the reader has chosen to list, but for the page: the parts with a pager say when it is turned.
+  const asked = useMemo(() => JSON.stringify([{ ...filters.choices, edit: undefined, from: undefined }, pageSize]), [filters.choices, pageSize])
+  const releasePlace = useHeldPlace(listRef, asked)
+
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -330,7 +337,7 @@ export function TransactionsPage() {
     : !listPending && (list.isRefreshing || searchTerm.trim() !== list.listAnswered)
 
   return (
-    <div className="page">
+    <div className="page [overflow-anchor:none]">
       <ActivityHeader isScheduled={isScheduled} onView={showView} onBreakdown={() => setIsBreakdownOpen(true)} />
 
       <RefreshNotice of={lookupViews} />
@@ -348,42 +355,49 @@ export function TransactionsPage() {
         onOpenFilters={() => setShowFilters(true)}
       />
 
-      {isScheduled && lookupsPending ? (
-        <Outline label="Loading scheduled transactions" />
-      ) : isScheduled ? (
-        <ScheduledView
-          filters={list.filterParams}
-          range={scheduled}
-          pageSize={pageSize}
-          pageSizes={PAGE_SIZES}
-          onPageSize={(size) => list.setPageSize(size as PageSize)}
-          today={partitionDay}
-          localDay={today}
-          onOpenTransaction={openActionModal}
-          onChanged={() => void refreshListsRef.current()}
-          onSearchAnswered={setScheduledAnswered}
-          onRefreshing={setScheduledRefreshing}
-          accountsById={accountsById}
-          filtered={filters.hasActiveFilters}
-        />
-      ) : (
-        <ActivityList
-          list={list}
-          pendingRows={pendingRows}
-          pending={listPending}
-          lastPage={page >= pageWindow(list.total, page, pageSize).pages}
-          sources={{ accounts, categories, accountOf, getMeta: getTransactionMeta, viewerName: viewerDisplayName(user), today }}
-          mainCurrency={fallbackCurrency}
-          rowTargets={rowTargets}
-          highlightedId={highlightedId}
-          onOpen={openActionModal}
-          onEditPending={(clientId) => dispatch(outboxActions.editRequested(clientId))}
-          filters={filters}
-          // Nothing to add a transaction to when every account is read-only for the caller.
-          addTransaction={writableAccounts.length > 0 ? addTransaction : undefined}
-          onRetry={() => void refreshLists()}
-        />
-      )}
+      <div ref={listRef}>
+        {isScheduled && lookupsPending ? (
+          <Outline label="Loading scheduled transactions" />
+        ) : isScheduled ? (
+          <ScheduledView
+            filters={list.filterParams}
+            range={scheduled}
+            pageSize={pageSize}
+            pageSizes={PAGE_SIZES}
+            onPageSize={(size) => list.setPageSize(size as PageSize)}
+            onPage={releasePlace}
+            today={partitionDay}
+            localDay={today}
+            onOpenTransaction={openActionModal}
+            onChanged={() => void refreshListsRef.current()}
+            onSearchAnswered={setScheduledAnswered}
+            onRefreshing={setScheduledRefreshing}
+            accountsById={accountsById}
+            filtered={filters.hasActiveFilters}
+          />
+        ) : (
+          <ActivityList
+            list={list}
+            onPage={(next) => {
+              releasePlace()
+              goToPage(next)
+            }}
+            pendingRows={pendingRows}
+            pending={listPending}
+            lastPage={page >= pageWindow(list.total, page, pageSize).pages}
+            sources={{ accounts, categories, accountOf, getMeta: getTransactionMeta, viewerName: viewerDisplayName(user), today }}
+            mainCurrency={fallbackCurrency}
+            rowTargets={rowTargets}
+            highlightedId={highlightedId}
+            onOpen={openActionModal}
+            onEditPending={(clientId) => dispatch(outboxActions.editRequested(clientId))}
+            filters={filters}
+            // Nothing to add a transaction to when every account is read-only for the caller.
+            addTransaction={writableAccounts.length > 0 ? addTransaction : undefined}
+            onRetry={() => void refreshLists()}
+          />
+        )}
+      </div>
 
       {showFilters && (
         <ActivityFilters

@@ -37,7 +37,7 @@ export async function expandDue(page: Page): Promise<void> {
   await expect(page.getByTestId(onPhone(page) ? 'due-filter' : 'due-tabs')).toBeVisible({ timeout: 15_000 })
 }
 
-/** Opens the Transactions page's Filters disclosure (STU-687: the filters and the Date range line live in it). */
+/** Opens Activity's Filters window (STU-996), which holds the filters and the Date range line. */
 export async function openTransactionFilters(page: Page): Promise<void> {
   const toggle = page.getByTestId('transactions-filters-toggle')
   if ((await toggle.getAttribute('aria-expanded')) === 'false') {
@@ -46,6 +46,12 @@ export async function openTransactionFilters(page: Page): Promise<void> {
   }
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByTestId('transactions-filters')).toBeVisible()
+}
+
+/** Closes it, which leaves the choices as they are. */
+export async function closeTransactionFilters(page: Page): Promise<void> {
+  await page.getByTestId('show-results').click()
+  await expect(page.getByTestId('transactions-filters')).toHaveCount(0)
 }
 
 /** One of a row's other actions, once the row is open: in its details, or for an installment to review in the review. */

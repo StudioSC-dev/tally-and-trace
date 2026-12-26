@@ -17,6 +17,7 @@ import type { useActivityList } from './useActivityList'
 
 interface Props {
   list: ReturnType<typeof useActivityList>
+  onPage: (page: number) => void
   pendingRows: PendingListRow[]
   /** Nothing to show yet: the rows, or the names they are read with, are still loading. */
   pending: boolean
@@ -78,7 +79,7 @@ function NoEntries({ search, filters: { hasPanelFilters, resetFilters, setSearch
 }
 
 /** Activity's To date list, in each of its states. */
-export function ActivityList({ list, pendingRows, pending, lastPage, sources, mainCurrency, rowTargets, highlightedId, onOpen, onEditPending, filters, addTransaction, onRetry }: Props) {
+export function ActivityList({ list, onPage, pendingRows, pending, lastPage, sources, mainCurrency, rowTargets, highlightedId, onOpen, onEditPending, filters, addTransaction, onRetry }: Props) {
   const { transactions, page, isRefreshing } = list
   const listItems = withPendingRows(transactions, pendingRows, page, lastPage)
   const wide = useTopBar()
@@ -92,7 +93,7 @@ export function ActivityList({ list, pendingRows, pending, lastPage, sources, ma
   }
 
   const pager = list.total > 0 && (
-    <ActivityPager total={list.total} page={page} pageSize={list.pageSize} onPage={list.goToPage} onPageSize={list.setPageSize} />
+    <ActivityPager total={list.total} page={page} pageSize={list.pageSize} onPage={onPage} onPageSize={list.setPageSize} />
   )
 
   const loadErrorAlert = (

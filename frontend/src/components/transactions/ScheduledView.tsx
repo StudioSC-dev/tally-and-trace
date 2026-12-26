@@ -26,6 +26,8 @@ interface Props {
   pageSize: number
   pageSizes: readonly number[]
   onPageSize: (size: number) => void
+  /** The reader turned the page. */
+  onPage: () => void
   /** The Manila day: a new day is page 1. */
   today: string
   /** The viewer's local day, for a transaction's Planned / Pending label only. */
@@ -58,6 +60,7 @@ export function ScheduledView({
   pageSize,
   pageSizes,
   onPageSize,
+  onPage,
   today,
   localDay,
   onOpenTransaction,
@@ -118,9 +121,11 @@ export function ScheduledView({
   const next = data?.next_cursor ?? null
   const goNext = () => {
     if (next === null) return
+    onPage()
     setStack({ key: resetKey, cursors: [...cursors, next] })
   }
   const goPrevious = () => {
+    onPage()
     setStack({ key: resetKey, cursors: cursors.slice(0, -1) })
   }
 
