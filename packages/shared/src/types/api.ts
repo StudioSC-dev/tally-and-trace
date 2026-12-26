@@ -971,6 +971,11 @@ export interface BudgetEntryMaterializeInput {
    * differs from its account's.
    */
   amount?: number
+  /**
+   * The currency `amount` is in: the held payment's (`EntryOccurrence.held_currency`), or for a new one that of the
+   * account it goes on. The server answers 400 when it is another one. Without an `amount` it is not read.
+   */
+  amount_currency?: CurrencyCode
   /** Advance `next_occurrence` to the following one. Defaults to true. */
   advance?: boolean
   /**
@@ -1047,6 +1052,11 @@ export interface EntryOccurrence {
   due: boolean
   /** A pending row will be posted, a posted one only moves the schedule on, an ambiguous one blocks. */
   linked: 'pending' | 'posted' | 'ambiguous' | null
+  /**
+   * The currency of the one held (unposted) payment that Mark paid would post; null when there is none or more than
+   * one, or this person can't edit it. Absent from an older API.
+   */
+  held_currency?: CurrencyCode | null
   /** Unrecorded occurrences before this one. */
   skipped_before: number
   /**
