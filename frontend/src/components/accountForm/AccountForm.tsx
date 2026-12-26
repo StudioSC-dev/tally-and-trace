@@ -21,7 +21,7 @@ import { Dialog } from '../Dialog'
 import { Icon } from '../Icon'
 import { TagPicker } from '../TagPicker'
 import { anyOrder, useUnsaved } from '../unsaved'
-import { blankForm, defaultAmortization, LOAN_FIELDS, sameRule, todayInput } from './formRules'
+import { blankForm, defaultAmortization, LOAN_FIELDS, ruleFigures, sameRule, todayInput } from './formRules'
 import type { LoanAmortization, LoanKind } from './formRules'
 import { MinimumDueRuleFields } from './MinimumDueRuleFields'
 
@@ -81,7 +81,6 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
   // Why the last save failed, shown in the form until the next attempt or close.
   const [saveError, setSaveError] = useState<string | null>(null)
   const formSave = useSaving()
-  const held = useUnsaved({ values: [{ ...formData, tag_ids: anyOrder(formData.tag_ids) }, ruleDraft], onClose, safe: formSave.saving })
   // The card whose closing day is being changed, and the day it is being changed to (STU-747).
   const [closeDayStep, setCloseDayStep] = useState<{ account: Account; day: number } | null>(null)
   const { data: presets } = useGetMinimumDuePresetsQuery(undefined, { skip: !isAuthenticated || formData.account_type !== 'credit' })
@@ -235,6 +234,17 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
       ...(isCredit && ruleDraft ? { minimum_due_rule: ruleDraft } : {}),
     }
   }
+  // The type's own fields go with it: those of a type that isn't chosen any more are not sent, so they can't be lost.
+  const held = useUnsaved({
+    values: [
+      { ...(editingAccount ? editBody(editingAccount) : createBody()), tag_ids: undefined, minimum_due_rule: undefined },
+      anyOrder(formData.tag_ids),
+      isCredit && ruleDraft && ruleFigures(ruleDraft),
+    ],
+    onClose,
+    safe: formSave.saving,
+  })
+
   // Saves the form. `editing` is the account being edited: after the closing-day step it is the
   // account as it now stands, so the PUT carries the new day as its stored one.
   const saveAccount = (editing: Account | null, afterCloseDay = false) => formSave.save(() => sendAccount(editing, afterCloseDay))

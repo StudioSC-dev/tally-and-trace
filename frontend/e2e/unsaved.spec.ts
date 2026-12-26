@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { FullTransaction, InstallmentReview } from '@tally-trace/shared'
-import { openFromList } from './support/accountPage'
+import { chooseAction, openFromList } from './support/accountPage'
 import { chooseAccount, openAccountList } from './support/accountSelect'
 import { expense, openActivity, rowById } from './support/activity'
 import { addButton, endMoves } from './support/add'
@@ -12,7 +12,7 @@ import type { DialogCase } from './support/dialogs'
 import { descriptionBox, entryForm, entryPanel, openMore, saveAnother, saveButton } from './support/entryForm'
 import { mockEntries, only, scrolls } from './support/entryDetails'
 import { mockEveryPage } from './support/everyPage'
-import { household, HOUSEHOLD_NOW, housingLoan, installmentReviewRoutes, withLoan, withUnpostedRide } from './support/fixtures/household'
+import { household, HOUSEHOLD_NOW, housingLoan, installmentReviewRoutes, minimumDuePreset, withLoan, withUnpostedRide } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { pressAt } from './support/press'
 import { REFUSED, saveServer, saveToast, stopClock } from './support/saves'
@@ -648,6 +648,13 @@ const UNDONE: readonly [window: string, what: string, touch: (panel: Locator) =>
     await panel.getByTestId('share-email').fill('lia@example.com')
     await panel.getByTestId('share-email').fill('')
   }],
+  ['account form', 'Loan chosen and the first type again', async (panel) => {
+    const type = panel.getByLabel('Account type')
+    const first = await type.inputValue()
+    await type.selectOption('loan')
+    await expect(panel.getByText('Loan terms', { exact: true })).toBeVisible()
+    await type.selectOption(first)
+  }],
   ['card payment', 'the amount written another way', (panel) => writtenAnotherWay(panel.getByTestId('card-pay-amount'))],
   ['transaction actions, posting', 'the amount written another way', async (panel) => {
     await panel.getByRole('button', { name: 'Mark as posted' }).click()
@@ -685,6 +692,35 @@ test('not a change: recurring entry form, the last payment written another way',
   const panel = page.getByRole('dialog').last()
   const last = panel.locator('[data-field="final_amount"]')
   await writtenAnotherWay(last)
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  expect(await questions.titles()).toEqual([])
+})
+
+/** The form of a card with a rule for its minimum. */
+async function openCardForm(page: Page): Promise<Locator> {
+  const accounts = household.accounts.map((one) => (one.id === CARD_ID ? { ...one, minimum_due_rule: minimumDuePreset.rule } : one))
+  await openPage(page, '/accounts', 'Accounts', { ...household, accounts })
+  await openFromList(page, accounts.find(({ id }) => id === CARD_ID)!.name)
+  await chooseAction(page, 'Edit account')
+  return page.getByRole('dialog').last()
+}
+test("not a change: account form, a card's least payment written another way", async ({ page }) => {
+  const questions = await recordQuestions(page)
+  const panel = await openCardForm(page)
+  await panel.getByRole('button', { name: 'Show details' }).click()
+  await writtenAnotherWay(panel.getByTestId('minimum-due-floor'))
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  expect(await questions.titles()).toEqual([])
+})
+test('not a change: account form, an account made a loan and its own type again', async ({ page }) => {
+  const questions = await recordQuestions(page)
+  const panel = await openCardForm(page)
+  const type = panel.getByLabel('Account type')
+  await type.selectOption('loan')
+  await expect(panel.getByText('Loan terms', { exact: true })).toBeVisible()
+  await type.selectOption('credit')
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
   expect(await questions.titles()).toEqual([])
