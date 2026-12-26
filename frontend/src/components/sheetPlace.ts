@@ -93,11 +93,15 @@ export function keepToastRoom(place: HTMLElement): () => void {
   return () => observer.disconnect()
 }
 
-/** Keeps what is scrolled to clear of the head, which stays at the top of the same part (`--head`). */
+/** Keeps what is scrolled to clear of the head, which stays at the top of the same part (`--head`), and marks a title that scrolls. */
 export function measureHead(place: HTMLElement): () => void {
   const head = place.querySelector<HTMLElement>('.dialog-head')
   if (!head) return () => undefined
-  const observer = new ResizeObserver(() => place.style.setProperty('--head', `${head.offsetHeight}px`))
+  const title = head.querySelector('h2')
+  const observer = new ResizeObserver(() => {
+    place.style.setProperty('--head', `${head.offsetHeight}px`)
+    title?.toggleAttribute('data-scrolls', title.scrollHeight > title.clientHeight)
+  })
   observer.observe(head)
   return () => observer.disconnect()
 }

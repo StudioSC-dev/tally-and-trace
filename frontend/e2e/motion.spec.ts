@@ -12,6 +12,8 @@ import { mockEveryPage } from './support/everyPage'
 import { addRoutes, apiRoute, errorRoute, loginRoute, mockApi, queryRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { trackOf } from './support/switch'
+import { DIALOGS, openCase } from './support/dialogs'
+import { dimOf, frameOf, holdOf, pull } from './support/drag'
 import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, words } from './support/saves'
 import type { Reply, SaveServer } from './support/saves'
 import { descriptionBox, openMore } from './support/entryForm'
@@ -1793,6 +1795,49 @@ test('reduced motion', async ({ page }) => {
   await expect(heading(page)).toHaveText('Accounts')
   await expect(rowLink(page)).toBeFocused()
 })
+
+for (const cause of ['the switch', 'the device']) {
+  test(`${cause === 'the switch' ? 'animations off' : 'reduced motion'}, on a sheet`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    await recordMotion(page)
+    if (cause === 'the switch') await page.addInitScript(() => localStorage.setItem('studiosc-animations', 'off'))
+    else await page.emulateMedia({ reducedMotion: 'reduce' })
+    const d = DIALOGS.find(({ name }) => name === 'transaction actions')!
+    await d.ready(page)
+    await moved(page)
+    const nothing = async (what: string): Promise<void> => {
+      await expect(page.locator('[data-form-picture]')).toHaveCount(0)
+      expect(await drawnMoves(page), what).toEqual([])
+    }
+    let panel = await openCase(page, d)
+    await nothing('opened')
+    await panel.getByRole('button', { name: 'Close actions modal' }).click()
+    await expect(panel).toHaveCount(0)
+    await nothing('closed by its button')
+
+    panel = await openCase(page, d)
+    const topOf = (): Promise<number> => frameOf(panel).evaluate((el) => el.getBoundingClientRect().top)
+    const dim = page.locator('.modal-backdrop')
+    // The file that has the dragging comes after the page.
+    await expect.poll(() => panel.evaluate((el) => el.closest<HTMLElement>('.min-h-full')!.style.getPropertyValue('--view'))).not.toBe('')
+    const [top, dark] = [await topOf(), await dimOf(dim)]
+    const y = (await holdOf(panel)).y
+    for (const by of [129, 131]) {
+      const finger = await pull(page, panel, by)
+      // Down with the finger, up again and past the top, where it stays, and down once more.
+      for (const [to, down] of [[by, by], [-120, 0], [by, by]]) {
+        await finger.to({ y: y + to })
+        await expect.poll(async () => Math.abs((await topOf()) - top - down), `the finger ${to}px down`).toBeLessThan(1)
+        expect(await dimOf(dim)).toBeCloseTo(dark * (1 - down / (740 - top)), 2)
+      }
+      await finger.up()
+      if (by === 131) await expect(panel).toHaveCount(0)
+      else await expect.poll(topOf, 'it is back').toBe(top)
+      await nothing(`let go at ${by}px`)
+    }
+    await expect(d.opener(page)).toBeFocused()
+  })
+}
 
 // ─── AC4 ────────────────────────────────────────────────────────────────────────────────────────
 

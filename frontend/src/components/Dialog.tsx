@@ -75,13 +75,15 @@ export function Dialog({
 }: DialogProps) {
   const panel = useRef<HTMLElement>(null)
   const middle = useRef<HTMLDivElement>(null)
+  /** On a phone, what takes a press beside the sheet. */
+  const dim = useRef<HTMLDivElement>(null)
   const host = useOverlayHostSurface()
   /** Escape, and a press outside when `closesOutside`. */
   const dismiss = () => {
     if (!busy) (values?.close ?? onClose)?.()
   }
-  const latestDismiss = useRef(dismiss)
-  latestDismiss.current = dismiss
+  const latest = useRef({ busy, dismiss })
+  latest.current = { busy, dismiss }
   const returnTo = useRef(returnFocus)
   returnTo.current = returnFocus
   const onLeave = useRef<(() => void) | null>(null)
@@ -103,7 +105,7 @@ export function Dialog({
       if (!takesFocus(wanted) && !takesFocus(first)) shown.focus()
     }
     focusInside()
-    const remove = addOpenDialog({ panel: shown, focusInside, cancel: question ? () => latestDismiss.current() : undefined })
+    const remove = addOpenDialog({ panel: shown, focusInside, cancel: question ? () => latest.current.dismiss() : undefined })
     const toasts = question ? document.querySelector('[data-toast-host]') : null
     toasts?.setAttribute('inert', '')
     onLeave.current = () => {
@@ -141,7 +143,7 @@ export function Dialog({
     if (question) return
     let end: (() => void) | undefined
     const attach = () => {
-      if (middle.current) end ??= sheetCode.snapshot().page?.attachSheet(middle.current, atEdge)
+      if (middle.current) end ??= sheetCode.snapshot().page?.attachSheet(middle.current, atEdge, latest)
     }
     const stop = sheetCode.subscribe(attach)
     void sheetCode.ask()
@@ -160,7 +162,7 @@ export function Dialog({
       if (event.key !== 'Escape' || !shown || topDialog()?.panel !== shown) return
       if (event.target instanceof Node && shown.contains(event.target)) return
       event.stopPropagation()
-      latestDismiss.current()
+      latest.current.dismiss()
     }
     const root = document.documentElement
     root.addEventListener('keydown', onKey)
@@ -169,7 +171,7 @@ export function Dialog({
 
   const onOutside = (event: ReactMouseEvent) => {
     event.stopPropagation()
-    if (closesOutside && (event.target === event.currentTarget || event.target === middle.current)) dismiss()
+    if (closesOutside && [event.currentTarget, dim.current, middle.current].some((dark) => dark === event.target)) dismiss()
   }
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
@@ -197,6 +199,7 @@ export function Dialog({
       onClick={onOutside}
       data-testid={overlayTestId}
     >
+      {!question && <div ref={dim} className="sheet-dim" />}
       <div ref={middle} className="flex min-h-full items-center justify-center" onKeyDown={onKeyDown}>
         <Modal className={question ? `w-full ${width}` : atEdge ? 'sheet-frame' : `sheet-frame w-full ${width}`}>
           <AriaDialog

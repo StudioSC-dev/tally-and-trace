@@ -1,13 +1,13 @@
-// STU-998: on a phone every window but a question is a sheet, held by the bottom of the screen.
+// STU-998: on a phone every window but a question is a sheet, held by the bottom of the screen and pulled down to close.
 // Moves are read from the page's own list and stopped where a test looks at them, so nothing here depends on how fast the
-// machine is.
+// machine is. The rule for how far and how fast is in src/utils/sheetDrag.test.ts.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { FullTransaction } from '@tally-trace/shared'
 import { endMoves } from './support/add'
 import { DIALOGS, RIDE_ID, openCase, openPage, panelOf, pressOutside } from './support/dialogs'
 import type { DialogCase } from './support/dialogs'
-import { dimOf, frameOf, headOf, sheetMoves } from './support/drag'
+import { dimOf, fingers, frameOf, headOf, holdOf, pull, sheetMoves } from './support/drag'
 import type { SheetMove } from './support/drag'
 import { household } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
@@ -15,7 +15,7 @@ import { seekMoves, stopMovesNow } from './support/moves'
 import { pressAt } from './support/press'
 import { stopClock } from './support/saves'
 import { standInView } from './support/seenView'
-import { asked, discard, keepEditing } from './support/unsaved'
+import { asked, discard, keepEditing, question } from './support/unsaved'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
 
@@ -323,6 +323,19 @@ for (const name of ['transaction form', 'tag form', 'mark paid']) {
     await keepEditing(page)
     await expect(field).toHaveValue(typed)
     await expect(field).toBeFocused()
+
+    // In the middle of a drag, far enough to close.
+    const finger = await pull(page, panel, 160)
+    await expect.poll(async () => (await boxOf(frameOf(panel))).top - places[767].top).toBeGreaterThan(150)
+    await turn(768)
+    await placed(768)
+    await finger.up()
+    await expect(question(page)).toHaveCount(0)
+    await expect(panel).toBeVisible()
+    await turn(767)
+    await placed(767)
+    await expect(field).toHaveValue(typed)
+    await expect(field).toBeFocused()
   })
 }
 
@@ -441,12 +454,13 @@ test('opens and closes: one that is on its way up goes down from there', async (
 
 test('opens and closes: the entry form', async ({ page }) => {
   const IN_AND_OUT = 'cubic-bezier(0.4, 0, 0.2, 1)'
-  const { panel } = await openStopped(page, 'transaction form')
+  const { d, panel } = await openStopped(page, 'transaction form')
   const up = await sheetMoves(page)
   expect(kinds(up)).toEqual([['sheet', 400, IN_AND_OUT], ['fade', 400, IN_AND_OUT], ['dim', 300, IN_AND_OUT]])
   expect(downBy(up[0])).toEqual([40, 0])
   await endMoves(page)
   await attached(panel)
+  const top = await topOf(panel)
   await closeOf(panel).click()
   await expect(panel).toHaveCount(0)
   const down = await sheetMoves(page)
@@ -455,6 +469,15 @@ test('opens and closes: the entry form', async ({ page }) => {
   expect(down[1].frames.map(({ opacity }) => opacity)).toEqual(['1', '0'])
   await endMoves(page)
   await expect(picture(page)).toHaveCount(0)
+
+  // Dragged, it goes down like the others, from wherever it is let go.
+  await openCase(page, d)
+  await endMoves(page)
+  await attached(panel)
+  const finger = await pull(page, panel, 150)
+  await finger.up()
+  await expect(panel).toHaveCount(0)
+  await expectDown(page, top + 150)
 })
 
 test('opens and closes: not yet shown', async ({ page }) => {
@@ -692,6 +715,379 @@ test('one after another: with the page, and gone with it', async ({ page }) => {
   await expect(details).toHaveCount(0)
   await page.waitForLoadState('networkidle')
   expect(await seen(), 'it is just gone').toEqual({ moves: 0, pictures: 0 })
+})
+
+// ─── Dragging ───────────────────────────────────────────────────────────────────────────────────
+
+const SPRING = 'cubic-bezier(0.22, 1, 0.36, 1)'
+
+test('drag to close: 131px, and not 129px', async ({ page }) => {
+  const { d, panel } = await openStopped(page, 'transaction actions')
+  await endMoves(page)
+  await attached(panel)
+  const top = await topOf(panel)
+  const near = await pull(page, panel, 129)
+  await near.up()
+  await expect.poll(async () => kinds(await sheetMoves(page)), 'it springs back').toEqual([['sheet', 640, SPRING], ['dim', 640, SPRING]])
+  expect(await topOf(panel)).toBeCloseTo(top + 129, 0)
+  await endMoves(page)
+  expect(await topOf(panel)).toBe(top)
+  expect(await dimOf(dimBehind(panel))).toBeCloseTo(DIM, 2)
+  await expect(panel).toBeVisible()
+
+  const far = await pull(page, panel, 131)
+  await far.up()
+  await expect(panel).toHaveCount(0)
+  await expect(d.opener(page)).toBeFocused()
+  await expectDown(page, top + 131)
+})
+
+test('drag to close: it follows the finger, and its dim with it', async ({ page }) => {
+  const { panel } = await openStopped(page, 'transaction actions')
+  await endMoves(page)
+  await attached(panel)
+  const top = await topOf(panel)
+  const at = await holdOf(panel)
+  const finger = await fingers(page)
+  await finger.down(at)
+  for (const by of [40, 100, 200, 60]) {
+    // Sideways does nothing.
+    await finger.to({ x: at.x + by / 2, y: at.y + by })
+    await expect.poll(async () => Math.abs((await topOf(panel)) - top - by)).toBeLessThanOrEqual(1)
+    expect((await boxOf(frameOf(panel))).left).toBe(0)
+    expect(await dimOf(dimBehind(panel))).toBeCloseTo(DIM * (1 - by / (HEIGHT - top)), 2)
+  }
+  // Past its top it gives way less and less, and shows no gap under it.
+  let last = 0
+  for (const by of [-40, -120, -300]) {
+    await finger.to({ y: at.y + by })
+    await expect.poll(async () => top - (await topOf(panel))).toBeGreaterThan(last)
+    last = top - (await topOf(panel))
+    expect(last).toBeLessThanOrEqual(44)
+    expect(last).toBeLessThan(-by)
+    const under = await frameOf(panel).evaluate((el) => {
+      const hit = document.elementFromPoint(180, window.innerHeight - 2)
+      return { inside: hit !== null && el.contains(hit), look: getComputedStyle(el, '::after').backgroundColor === getComputedStyle(el).backgroundColor, bottom: el.getBoundingClientRect().bottom + parseFloat(getComputedStyle(el, '::after').height) }
+    })
+    expect(under).toMatchObject({ inside: true, look: true })
+    expect(under.bottom).toBeGreaterThanOrEqual(HEIGHT)
+    expect(await dimOf(dimBehind(panel)), 'no darker than ever').toBeCloseTo(DIM, 2)
+  }
+  await finger.up()
+  await expect.poll(async () => kinds(await sheetMoves(page))).toEqual([['sheet', 640, SPRING], ['dim', 640, SPRING]])
+  await endMoves(page)
+  expect(await topOf(panel)).toBe(top)
+})
+
+test('drag to close: not while it is busy', async ({ page }) => {
+  await onPhone(page)
+  const { panel, reply } = await openBusy(page, caseOf('statement dates'))
+  await endMoves(page)
+  await attached(panel)
+  const top = await topOf(panel)
+  for (const by of [300, -300]) {
+    const finger = await pull(page, panel, by)
+    await expect.poll(async () => Math.sign(by) * ((await topOf(panel)) - top)).toBeGreaterThan(10)
+    expect(Math.abs((await topOf(panel)) - top)).toBeLessThanOrEqual(44)
+    await finger.up()
+    await endMoves(page)
+    await expect(panel).toBeVisible()
+    await expect.poll(() => topOf(panel)).toBe(top)
+  }
+  reply()
+  await expect(panel).toHaveCount(0)
+})
+
+/** Drags on what is in a sheet, or on its button: each leaves it where it is. */
+const INSIDE: readonly { on: string; name: string; at: 'top' | 'end'; find: (panel: Locator) => Locator }[] = [
+  { on: 'the content at its top', name: 'transaction actions', at: 'top', find: (panel) => panel.locator('.dialog-head + *') },
+  { on: 'the content at its end', name: 'transaction actions', at: 'end', find: (panel) => panel.getByRole('button', { name: 'Edit transaction' }) },
+  { on: 'a list', name: 'quick balances', at: 'top', find: (panel) => panel.locator('li').first() },
+  { on: "the breakdown's chart", name: 'spending breakdown', at: 'top', find: (panel) => panel.locator('svg').last() },
+  { on: 'the slider', name: 'usual spending', at: 'top', find: (panel) => panel.getByRole('slider', { name: 'Compared with usual' }) },
+  { on: 'a text', name: 'usual spending', at: 'top', find: (panel) => panel.locator('p').first() },
+  { on: 'the button to close', name: 'spending breakdown', at: 'top', find: (panel) => closeOf(panel) },
+]
+for (const { on, name, at, find } of INSIDE) {
+  test(`scroll does not close: ${on}`, async ({ page }) => {
+    const { panel } = await openStopped(page, name)
+    await endMoves(page)
+    await attached(panel)
+    const top = await topOf(panel)
+    await scrollAll(panel, at)
+    await find(panel).scrollIntoViewIfNeeded()
+    const finger = await fingers(page)
+    for (const by of [200, -200]) {
+      const box = await boxOf(find(panel))
+      const start = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+      await finger.down(start)
+      await finger.to({ y: start.y + by }, 0, 10)
+      await drawn(page)
+      expect(await topOf(panel), 'it stays in place').toBe(top)
+      await finger.up()
+      await expect(panel).toBeVisible()
+      expect(await topOf(panel)).toBe(top)
+      expect(await sheetMoves(page)).toEqual([])
+      await find(panel).scrollIntoViewIfNeeded()
+    }
+  })
+}
+
+test('scroll does not close: scrolling inside works', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 480 })
+  const d = caseOf('activity filters')
+  await d.ready(page)
+  const panel = await openCase(page, d)
+  await endMoves(page)
+  await attached(panel)
+  const top = await topOf(panel)
+  const scrolled = (): Promise<number> => panel.evaluate((el) => Math.max(...[el, ...el.querySelectorAll('*')].map((part) => part.scrollTop)))
+  expect(await scrolled()).toBe(0)
+  const finger = await fingers(page)
+  await finger.down({ x: 180, y: 300 })
+  await finger.to({ y: 160 }, 0, 10)
+  await expect.poll(scrolled).toBeGreaterThan(50)
+  await finger.up()
+  expect(await topOf(panel)).toBe(top)
+})
+
+test('one finger: a second one, a lost one and a question', async ({ page }) => {
+  await onPhone(page)
+  const d = caseOf('tag form')
+  await d.ready(page)
+  const panel = await openCase(page, d)
+  await endMoves(page)
+  await attached(panel)
+  const top = await topOf(panel)
+  const at = await holdOf(panel)
+  const down = async (): Promise<number> => (await topOf(panel)) - top
+
+  // The second one comes down on the head too, goes far down, and lets go first.
+  const two = await fingers(page)
+  await two.down(at)
+  await two.to({ y: at.y + 60 })
+  await expect.poll(down).toBeCloseTo(60, 0)
+  await two.down({ x: at.x + 80, y: at.y + 60 })
+  await two.to({ y: at.y + 300 }, 1)
+  await drawn(page)
+  expect(await down()).toBeCloseTo(60, 0)
+  await two.up()
+  await drawn(page)
+  expect(await down()).toBeCloseTo(60, 0)
+  await two.to({ y: at.y + 90 })
+  await expect.poll(down, 'the first one still leads').toBeCloseTo(90, 0)
+  await two.up()
+  await endMoves(page)
+  await expect(panel).toBeVisible()
+  expect(await down()).toBe(0)
+
+  // The phone takes it, far down.
+  const lost = await pull(page, panel, 250)
+  await expect.poll(down).toBeGreaterThan(200)
+  await lost.lost()
+  await expect.poll(async () => { await endMoves(page); return down() }).toBe(0)
+  await expect(panel).toBeVisible()
+
+  // A window comes over it.
+  await d.form!.text(panel).fill('Typed')
+  const over = await pull(page, panel, 250)
+  await expect.poll(down).toBeGreaterThan(200)
+  await page.keyboard.press('Escape')
+  await asked(page)
+  await endMoves(page)
+  expect(await down()).toBe(0)
+  await over.to({ y: at.y + 400 })
+  await drawn(page)
+  expect(await down(), 'it follows no longer').toBe(0)
+  await over.up()
+  await expect(question(page)).toHaveCount(1)
+  // Under the question it can't be dragged.
+  const under = await pull(page, panel, 200)
+  await drawn(page)
+  expect(await down()).toBe(0)
+  await under.up()
+  await keepEditing(page)
+  await expect(d.form!.text(panel)).toHaveValue('Typed')
+})
+
+test('one finger: caught on its way', async ({ page }) => {
+  const { panel } = await openStopped(page, 'transaction actions')
+  await attached(panel)
+  await seekMoves(page, 260)
+  const top = HEIGHT - (await boxOf(frameOf(panel))).height
+  const from = (await topOf(panel)) - top
+  expect(from).toBeGreaterThan(20)
+  const at = await holdOf(panel)
+  const finger = await fingers(page)
+  await finger.down(at)
+  await finger.to({ y: at.y + 30 })
+  await expect.poll(async () => Math.abs((await topOf(panel)) - top - from - 30)).toBeLessThanOrEqual(1)
+  expect(await sheetMoves(page), 'the finger has it').toEqual([])
+  await finger.to({ y: at.y - from })
+  await expect.poll(async () => Math.abs((await topOf(panel)) - top)).toBeLessThanOrEqual(1)
+  await finger.to({ y: at.y + 60 - from })
+  await finger.up()
+
+  // And on its way back.
+  await expect.poll(async () => kinds(await sheetMoves(page))).toEqual([['sheet', 640, SPRING], ['dim', 640, SPRING]])
+  await seekMoves(page, 40)
+  const back = (await topOf(panel)) - top
+  expect(back).toBeGreaterThan(5)
+  const again = await pull(page, panel, 25)
+  await expect.poll(async () => Math.abs((await topOf(panel)) - top - back - 25)).toBeLessThanOrEqual(1)
+  await again.up()
+  await endMoves(page)
+  expect(await topOf(panel)).toBeCloseTo(top, 0)
+  await expect(panel).toBeVisible()
+})
+
+test('one finger: a mouse, and none from 768px', async ({ page }) => {
+  const { d, panel } = await openStopped(page, 'transaction actions')
+  await endMoves(page)
+  await attached(panel)
+  const drag = async (by: number, before?: () => Promise<void>): Promise<void> => {
+    const { left, top, width } = await boxOf(headOf(panel))
+    await page.mouse.move(left + width / 2, top + 8)
+    await page.mouse.down()
+    await page.mouse.move(left + width / 2, top + 8 + by, { steps: 5 })
+    await drawn(page)
+    await before?.()
+    await page.waitForTimeout(120)
+    await page.mouse.up()
+  }
+  const top = await topOf(panel)
+  await drag(100, async () => expect(await topOf(panel)).toBeCloseTo(top + 100, 0))
+  await endMoves(page)
+  expect(await topOf(panel)).toBe(top)
+  await drag(140)
+  await expect(panel).toHaveCount(0)
+  await endMoves(page)
+
+  await openCase(page, d)
+  await endMoves(page)
+  await page.setViewportSize({ width: 768, height: HEIGHT })
+  await expect(headOf(panel).locator('.sheet-handle')).toBeHidden()
+  const place = await boxOf(frameOf(panel))
+  await drag(140, async () => expect(await boxOf(frameOf(panel))).toEqual(place))
+  await expect(panel).toBeVisible()
+  expect(await boxOf(frameOf(panel))).toEqual(place)
+  expect(await sheetMoves(page)).toEqual([])
+})
+
+test('drag asks first', async ({ page }) => {
+  for (const name of ['tag form', 'transaction form']) {
+    const d = caseOf(name)
+    const { panel } = name === 'tag form' ? await openStopped(page, name) : { panel: await (async () => { await d.ready(page); return openCase(page, d) })() }
+    await endMoves(page)
+    await attached(panel)
+    const top = await topOf(panel)
+    await d.form!.text(panel).fill('Typed')
+    const finger = await pull(page, panel, 131)
+    await finger.up()
+    await asked(page)
+    expect(kinds(await sheetMoves(page)), 'the question does not wait for the spring').toEqual([['sheet', 640, SPRING], ['dim', 640, SPRING]])
+    await endMoves(page)
+    expect(await topOf(panel)).toBe(top)
+    await keepEditing(page)
+    await expect(d.form!.text(panel)).toHaveValue('Typed')
+
+    const again = await pull(page, panel, 131)
+    await again.up()
+    await endMoves(page)
+    await discard(page)
+    await expect(panel).toHaveCount(0)
+    await endMoves(page)
+    await expect(picture(page)).toHaveCount(0)
+  }
+})
+
+test('drag and focus', async ({ page }) => {
+  const { d, panel } = await openStopped(page, 'tag form')
+  await endMoves(page)
+  await attached(panel)
+  const field = d.form!.text(panel)
+  await field.focus()
+  await page.evaluate(() => {
+    const lost: string[] = []
+    Object.assign(window, { __lost: lost })
+    document.addEventListener('focusout', (event) => lost.push((event.target as Element).tagName), true)
+  })
+  const finger = await pull(page, panel, 100)
+  await finger.up()
+  await endMoves(page)
+  // A mouse, and a tap on the handle, which is no drag.
+  const at = await holdOf(panel)
+  await page.mouse.move(at.x, at.y)
+  await page.mouse.down()
+  await page.mouse.move(at.x, at.y + 60, { steps: 3 })
+  await page.waitForTimeout(120)
+  await page.mouse.up()
+  await endMoves(page)
+  const tap = await fingers(page)
+  await tap.down(at)
+  await tap.up()
+  await drawn(page)
+  await expect(field).toBeFocused()
+  expect(await page.evaluate(() => (window as unknown as { __lost: string[] }).__lost), 'it had it all the time').toEqual([])
+
+  // The handle is for a finger only.
+  const handle = headOf(panel).locator('.sheet-handle')
+  await expect(handle).toHaveAttribute('aria-hidden', 'true')
+  expect(await handle.evaluate((el) => [(el as HTMLElement).tabIndex, el.querySelectorAll('*').length])).toEqual([-1, 0])
+  const stops = await panel.locator('button, input, select, textarea, a[href]').filter({ visible: true }).count()
+  for (let i = 0; i <= stops; i += 1) {
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => document.activeElement?.closest('.sheet-handle') === null)).toBe(true)
+  }
+
+  const far = await pull(page, panel, 140)
+  await far.up()
+  await expect(panel).toHaveCount(0)
+  await expect(d.opener(page), 'where Close puts it').toBeFocused()
+})
+
+test('page behind stays', async ({ page }) => {
+  await onPhone(page)
+  const d = caseOf('transaction actions')
+  await d.ready(page)
+  await page.evaluate(() => window.scrollTo({ top: 120, behavior: 'instant' }))
+  const scrollY = (): Promise<number> => page.evaluate(() => window.scrollY)
+  const rootKeeps = (): Promise<string> => page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY)
+  expect(await rootKeeps()).toBe('auto')
+  await d.opener(page).scrollIntoViewIfNeeded()
+  const before = await scrollY()
+  expect(before).toBeGreaterThan(0)
+  const panel = await openCase(page, d)
+  await endMoves(page)
+  await attached(panel)
+  expect(await rootKeeps()).toBe('none')
+  const touches = (of: Locator): Promise<string> => of.evaluate((el) => getComputedStyle(el).touchAction)
+  expect(await touches(headOf(panel))).toBe('none')
+  expect(await touches(dimBehind(panel).locator('> .sheet-dim'))).toBe('none')
+  expect(
+    await panel.evaluate((el) => [el, ...el.querySelectorAll('*')].filter((part) => /auto|scroll/.test(getComputedStyle(part).overflowY) && part.tagName !== 'TEXTAREA').map((part) => getComputedStyle(part).overscrollBehaviorY)),
+    'what scrolls in it keeps that to itself',
+  ).not.toContain('auto')
+
+  const finger = await fingers(page)
+  const sheet = await boxOf(frameOf(panel))
+  for (const [where, y] of [['the dim', sheet.top / 2], ['the content', (sheet.top + sheet.bottom) / 2 + 40], ['the head', (await holdOf(panel)).y]] as const) {
+    for (const at of ['top', 'end'] as const) {
+      await scrollAll(panel, at)
+      for (const by of [90, -200]) {
+        await finger.down({ x: 180, y })
+        await finger.to({ y: y + by }, 0, 10)
+        await finger.up()
+        await endMoves(page)
+        await expect(panel).toBeVisible()
+        expect(await scrollY(), `${where}, by ${by}px`).toBe(before)
+      }
+    }
+  }
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  expect(await rootKeeps()).toBe('auto')
+  expect(await scrollY()).toBe(before)
 })
 
 // ─── A press that is held ───────────────────────────────────────────────────────────────────────

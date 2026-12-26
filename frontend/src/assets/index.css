@@ -1262,11 +1262,17 @@ a:active > .nav-press {
   right one, at its full height (STU-996). What holds the panel is as high as what is seen of the window (sheetPlace.ts),
   so a phone's keyboard covers nothing. Until that file is here, it is as high as the library says.
 */
+.sheet-dim,
 .sheet-handle {
   display: none;
 }
 
 @media (max-width: 767.98px) {
+  /* A pull at the page's top would load it again, and a sheet is closed by pulling it down. */
+  html:has(.sheet-overlay) {
+    overscroll-behavior: none;
+  }
+
   .modal-backdrop.sheet-overlay {
     padding: 0;
     overflow: clip;
@@ -1281,6 +1287,14 @@ a:active > .nav-press {
     pointer-events: none;
   }
 
+  /* What takes a press beside the sheet, so that the content can still be scrolled and pinched larger. */
+  .sheet-dim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    touch-action: none;
+  }
+
   .fixed.inset-0.overflow-y-auto.bg-scrim\/60 > .min-h-full > .sheet-frame {
     position: relative;
     display: flex;
@@ -1292,7 +1306,7 @@ a:active > .nav-press {
     pointer-events: auto;
   }
 
-  /* Drawn over its place as it comes from where a higher one was, it shows no gap under it. */
+  /* Drawn over its place, by a pull or as it comes from where a higher one was, it shows no gap under it. */
   .sheet-frame::after {
     content: '';
     position: absolute;
@@ -1335,6 +1349,8 @@ a:active > .nav-press {
     flex-shrink: 0;
     background: rgb(var(--surface));
     border-image: conic-gradient(rgb(var(--surface)) 0 0) fill 0 / 0 / 0 100vmax 0.5rem;
+    touch-action: none;
+    user-select: none;
   }
 
   /* An entry's details on a short screen, where all of the window scrolls. */
@@ -1374,6 +1390,12 @@ a:active > .nav-press {
     overflow-y: auto;
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
+    touch-action: none;
+  }
+
+  /* That one is scrolled, and the sheet is dragged by the rest of the head. */
+  .dialog-head [data-scrolls] {
+    touch-action: pan-y;
   }
 
   /* A high stack of toasts leaves room over it for a sheet's head and one of its buttons. The rest of it scrolls. */

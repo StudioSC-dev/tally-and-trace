@@ -158,7 +158,9 @@ export function showWindow(middle: HTMLElement, atEdge: boolean): () => void {
     const own = (closing ??= { moves: running, replaced: false })
     const left = mayMove() ? takePicture(parts) : null
     const [right, down] = awayBy(panel)
-    const to = atEdge ? (isWide() ? [rise - right, 0] as const : [0, Math.max(0, rise - down)] as const) : [0, dim.clientHeight - panel.getBoundingClientRect().top] as const
+    // Dragged down, the entry form goes on like any other sheet.
+    const rises = atEdge && !panel.style.translate
+    const to = rises ? (isWide() ? [rise - right, 0] as const : [0, Math.max(0, rise - down)] as const) : [0, dim.clientHeight - panel.getBoundingClientRect().top] as const
     // Once the screen is about to be drawn: by then another window may have taken this one's place, or the page has changed.
     queueMicrotask(() => {
       if (closing === own) closing = null
@@ -166,11 +168,11 @@ export function showWindow(middle: HTMLElement, atEdge: boolean): () => void {
       if (left === null) return
       const gone = () => left.remove()
       if (own.replaced || openedOn !== onPage) return gone()
-      const [way, dimWay] = atEdge ? [MOTION.form, MOTION.formDim] : [MOTION.sheetClose, MOTION.sheetClose]
+      const [way, dimWay] = rises ? [MOTION.form, MOTION.formDim] : [MOTION.sheetClose, MOTION.sheetClose]
       const card = left.firstElementChild as HTMLElement
       const { opacity } = card.style
       move(left, [{ backgroundColor: left.style.backgroundColor }, { backgroundColor: 'transparent' }], dimWay, 'forwards')
-      move(card, [{ ...at([0, 0]), opacity }, { ...at(to), opacity: atEdge ? 0 : opacity }], way, 'forwards').finished.then(gone, gone)
+      move(card, [{ ...at([0, 0]), opacity }, { ...at(to), opacity: rises ? 0 : opacity }], way, 'forwards').finished.then(gone, gone)
     })
   }
 }

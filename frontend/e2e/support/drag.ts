@@ -1,9 +1,71 @@
-// The parts of a phone's sheet (STU-998), and what moves them, read from the page's own list.
+// A finger on a phone's sheet (STU-998), through the browser's own input, so that what the page does with it is what it
+// does on a phone. Moves are read from the page's own list. `stopMoves` (moves.ts) keeps each at its first frame.
 import type { Locator, Page } from '@playwright/test'
+
+export interface Point {
+  x: number
+  y: number
+}
+/** Longer than a last movement counts for (src/utils/sheetDrag.ts), so that what is let go of has no speed. */
+const PAUSE_MS = 120
+
+/** Fingers on the screen, the first of them first. */
+export async function fingers(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', points: Point[], first = 0) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((point, i) => ({ ...point, id: first + i })) })
+  let on: Point[] = []
+  return {
+    /** Another finger comes down. */
+    down: async (at: Point): Promise<void> => {
+      on = [...on, at]
+      await send('touchStart', on)
+    },
+    /** One of them goes to a place, in steps. */
+    to: async (at: Partial<Point>, nth = 0, steps = 5): Promise<void> => {
+      const from = on[nth]
+      const end = { ...from, ...at }
+      for (let i = 1; i <= steps; i += 1) {
+        on = on.map((point, n) => (n === nth ? { x: from.x + ((end.x - from.x) * i) / steps, y: from.y + ((end.y - from.y) * i) / steps } : point))
+        await send('touchMove', on)
+      }
+    },
+    /** Rests, and the last finger lets go. */
+    up: async (): Promise<void> => {
+      await page.waitForTimeout(PAUSE_MS)
+      // The end names the finger that goes.
+      const last = on.length - 1
+      await send('touchEnd', on.slice(last), last)
+      on = on.slice(0, last)
+    },
+    /** The phone takes the screen from them. */
+    lost: async (): Promise<void> => {
+      on = []
+      await send('touchCancel', [])
+    },
+  }
+}
+export type Fingers = Awaited<ReturnType<typeof fingers>>
 
 /** What stands at the edge: the panel with what is around it. */
 export const frameOf = (panel: Locator): Locator => panel.locator('xpath=ancestor-or-self::*[parent::*[contains(@class, "min-h-full")]]')
 export const headOf = (panel: Locator): Locator => panel.locator('.dialog-head')
+
+/** Where a finger takes hold of the sheet: the middle of its handle. */
+export const holdOf = (panel: Locator): Promise<Point> =>
+  headOf(panel).locator('.sheet-handle').evaluate((el) => {
+    const { left, top, width, height } = el.getBoundingClientRect()
+    return { x: Math.round(left + width / 2), y: Math.round(top + height / 2) }
+  })
+
+/** Takes hold of the sheet and brings it `by` px down, or up. */
+export async function pull(page: Page, panel: Locator, by: number): Promise<Fingers> {
+  const finger = await fingers(page)
+  const at = await holdOf(panel)
+  await finger.down(at)
+  await finger.to({ y: at.y + by })
+  return finger
+}
 
 export interface SheetMove {
   /** The sheet, its dim or what fades with the entry form, or the same of the picture that a closed one leaves. */
