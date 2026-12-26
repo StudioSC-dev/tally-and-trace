@@ -756,8 +756,10 @@ for (const [name, payables, said] of BILL_CASES) {
     const expected = [said ?? PLAIN_LINE, String(said !== null), DUE_LINK]
     await expect.poll(() => billsLineOf(page)).toEqual(expected)
     expect(asked, 'asked once, without the tag').toEqual([''])
+    const searched = page.waitForResponse((response) => new URL(response.url()).searchParams.get('search') === 'Ramen')
     await page.getByTestId('transactions-search').fill('Ramen')
-    await page.waitForLoadState('networkidle')
+    await searched
+    await expect(page.getByTestId('transactions-empty')).toContainText('No match for “Ramen”')
     expect(await billsLineOf(page), 'a search and a tag leave it as it is').toEqual(expected)
     expect(asked).toEqual([''])
     await billsLine(page).getByRole('link').click()
