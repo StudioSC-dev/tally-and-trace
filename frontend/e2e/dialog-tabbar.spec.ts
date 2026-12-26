@@ -37,6 +37,7 @@ import { expectFullPageCall, expectViewportShot, spyScreenshots } from './suppor
 import type { ScreenshotCall } from './support/shotCheck'
 import { signedIn } from './support/signedIn'
 import { descriptionBox, openMore } from './support/entryForm'
+import { pressAtOnce } from './support/transactions'
 
 const user: User = {
   id: 1,
@@ -575,7 +576,7 @@ const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
     await panel.getByRole('button', { name: 'Add', exact: true }).click()
   },
   'wishlist item': (panel) => panel.getByTestId('wishlist-details-actions').getByRole('button', { name: 'Mark purchased', exact: true }).click(),
-  'transaction actions': (panel) => panel.getByRole('button', { name: 'Mark as not posted', exact: true }).click(),
+  'transaction actions': (panel) => pressAtOnce(panel.getByRole('button', { name: 'Mark as not posted', exact: true })),
   'statement minimum': async (panel) => {
     await panel.getByTestId('card-minimum-input').fill('500')
     await panel.getByTestId('card-minimum-save').click()

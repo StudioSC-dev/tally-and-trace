@@ -8,6 +8,7 @@ import { holdForPress } from '../heldPress'
 import { LoadFailed } from '../Kept'
 import { Icon } from '../Icon'
 import { OwedNow } from '../OwedNow'
+import { useSecondPress } from '../secondPress'
 import { entryName } from './entryFacts'
 import { EntryPairs } from './EntryPairs'
 import { PostingForm } from './PostingForm'
@@ -59,8 +60,10 @@ function DetailsFooter({ transaction, dialogs }: { transaction: Transaction; dia
     handleInitPostingForm,
     openEditFromModal,
   } = dialogs
+  // What is sent at once, over what may have been the row that opened the window. Who may edit is asked for the amount first.
+  const { onPointerDownCapture, onPressStart, isSecond } = useSecondPress()
   return (
-    <div className="shrink-0 space-y-3 border-t border-line px-5 py-4 sm:px-6" data-testid="details-footer">
+    <div className="shrink-0 space-y-3 border-t border-line px-5 py-4 sm:px-6" data-testid="details-footer" onPointerDownCapture={onPointerDownCapture}>
       <DestinationNote status={actionLoanStatus} />
       {!can_post && !can_revert && !can_edit && !can_delete && (
         <p className="text-sm text-muted" data-testid="read-only-note">You can view this transaction but not change it.</p>
@@ -80,7 +83,10 @@ function DetailsFooter({ transaction, dialogs }: { transaction: Transaction; dia
           ? can_revert && (
             <Button
               variant="secondary"
-              onClick={() => handleRevertPostedFromModal(transaction)}
+              onPressStart={onPressStart}
+              onClick={() => {
+                if (!isSecond()) void handleRevertPostedFromModal(transaction)
+              }}
               disabled={actionLocked && !actionReverting}
               pending={actionReverting}
               className={BUTTON}
@@ -91,7 +97,15 @@ function DetailsFooter({ transaction, dialogs }: { transaction: Transaction; dia
           )
           : // What was typed is in the form above.
           can_post && !(heldBack && postingFormState.visible) && (
-            <Button variant="secondary" onClick={() => handleInitPostingForm(transaction)} disabled={actionLocked} className={BUTTON}>
+            <Button
+              variant="secondary"
+              onPressStart={onPressStart}
+              onClick={() => {
+                if (can_edit || !isSecond()) handleInitPostingForm(transaction)
+              }}
+              disabled={actionLocked}
+              className={BUTTON}
+            >
               <Icon name="check" />
               Mark as posted
             </Button>

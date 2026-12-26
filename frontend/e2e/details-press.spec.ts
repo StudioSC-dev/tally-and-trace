@@ -1,10 +1,13 @@
 // STU-996: a button of an entry's details stays under a held press, whatever goes on around the window: it is centred
-// over the toasts and grows with what it says, so it has another place when either changes. By mouse and by finger, with
-// a clock that only the test moves. The API is faked in the browser; there is no backend.
+// over the toasts and grows with what it says, so it has another place when either changes. And a button that acts at
+// once does nothing for the second press of a double one, whose first opened the window. By mouse and by finger, with a
+// clock that only the test moves. The API is faked in the browser; there is no backend.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import type { FullTransaction } from '@tally-trace/shared'
 import { expense, holdReads, openActivity, rowById } from './support/activity'
 import { endMoves } from './support/add'
+import { pressAt } from './support/press'
 import { mockEntries, only } from './support/entryDetails'
 import { HOUSEHOLD_NOW } from './support/fixtures/household'
 import { stopClock } from './support/saves'
@@ -18,6 +21,8 @@ const [OLD, SHORT, LONG] = [
 ]
 /** How long a toast that says it is done stays, and how long a finger's click may take (Toast.tsx, heldPress.ts). */
 const [TOAST_MS, CLICK_MS] = [6000, 500]
+/** The longest a double press takes (secondPress.ts). */
+const DOUBLE_MS = 500
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="500"/>'
 
 const toast = (page: Page): Locator => page.getByTestId('save-toast')
@@ -182,4 +187,82 @@ for (const way of ['mouse', 'finger'] as const) {
     await endMoves(page)
     expect(await placeOf(button)).toEqual(after)
   })
+}
+
+// ─── The second press of a double one ───────────────────────────────────────────────────────────
+
+const REVERT = 'Mark as not posted'
+const POST = 'Mark as posted'
+
+/** Fills Activity with entries alike, and opens the first to learn where its button stands. Gives that place, on a row. */
+async function rowUnder(page: Page, name: string, patch: Partial<FullTransaction>): Promise<{ at: { x: number; y: number }; id: number; sent: string[] }> {
+  const rows = Array.from({ length: 24 }, (_, i) => expense(9870 + i, '2026-03-12', 'Printer ink', patch))
+  await page.clock.install({ time: HOUSEHOLD_NOW })
+  await mockEntries(page, rows)
+  const sent: string[] = []
+  await page.route('**/api/v1/**', async (route) => {
+    const request = route.request()
+    if (request.method() === 'GET') return route.fallback()
+    const path = new URL(request.url()).pathname.replace('/api/v1', '')
+    sent.push(`${request.method()} ${path}`)
+    const row = rows.find((one) => path.includes(String(one.id))) ?? rows[0]
+    return route.fulfill({ json: { ...row, is_posted: !row.is_posted } })
+  })
+  await openActivity(page)
+  await page.waitForLoadState('networkidle')
+  await openRow(page, rows[0].id)
+  await endMoves(page)
+  const [left, top, width, height] = await placeOf(named(page, name))
+  const at = { x: left + width / 2, y: top + height / 2 }
+  await page.keyboard.press('Escape')
+  await expect(detailsWindow(page)).toHaveCount(0)
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+  const id = await page.evaluate(({ x, y }) => Number(document.elementFromPoint(x, y)?.closest('[data-testid="row"]')?.getAttribute('data-transaction-id')), at)
+  expect(id, 'a row lies where the button will be').toBeGreaterThan(0)
+  await stopClock(page)
+  return { at, id, sent }
+}
+const nameAt = (page: Page, at: { x: number; y: number }): Promise<string | undefined> =>
+  page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.innerText.trim(), at)
+/** What would tell that a button is off or at work. Its hover and pressed looks are every button's. */
+const looksOf = (page: Page, name: string): Promise<unknown> =>
+  named(page, name).evaluate((el: HTMLButtonElement) => { const { color, opacity, cursor } = getComputedStyle(el); return [el.innerText, el.disabled, el.getAttribute('aria-disabled'), color, opacity, cursor] })
+
+const AT_ONCE: readonly { name: string; patch: Partial<FullTransaction>; what: string }[] = [
+  { name: REVERT, patch: { permissions: only('can_edit', 'can_delete', 'can_revert') }, what: 'PUT' },
+  // Someone who may post but not edit is asked nothing, so this one is sent at once too.
+  { name: POST, patch: { is_posted: false, permissions: only('can_post') }, what: 'PUT' },
+]
+for (const { name, patch, what } of AT_ONCE) {
+  for (const way of ['mouse', 'finger'] as const)
+    test(`a double press on a row by ${way}: ${name} under it does nothing, and works right after`, async ({ page }) => {
+      const { at, id, sent } = await rowUnder(page, name, patch)
+      await pressAt(page, way, at)
+      await expect(detailsWindow(page)).toHaveCount(1)
+      await endMoves(page)
+      expect(await nameAt(page, at), 'the button is where the row was').toBe(name)
+      const looks = await looksOf(page, name)
+      await pressAt(page, way, at)
+      await page.clock.runFor(DOUBLE_MS - 1)
+      await pressAt(page, way, at)
+      expect(await looksOf(page, name), 'it looks as before').toEqual(looks)
+      expect(sent).toEqual([])
+      await page.clock.runFor(1)
+      await pressAt(page, way, at)
+      // One alone, so neither of the others was sent late.
+      await expect.poll(() => sent.map((one) => one.replace(/^(\w+) .*?(\d+).*$/, '$1 $2'))).toEqual([`${what} ${id}`])
+    })
+
+  for (const key of ['Enter', 'Space', 'a screen reader'] as const)
+    test(`a press on ${name} as the window opens: by ${key} it counts`, async ({ page }) => {
+      const { at, sent } = await rowUnder(page, name, patch)
+      await pressAt(page, 'mouse', at)
+      const button = named(page, name)
+      if (key === 'a screen reader') await button.evaluate((el: HTMLElement) => el.click())
+      else {
+        await button.focus()
+        await page.keyboard.press(key)
+      }
+      await expect.poll(() => sent.length).toBe(1)
+    })
 }

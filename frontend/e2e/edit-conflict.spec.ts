@@ -11,7 +11,7 @@ import { addButton } from './support/add'
 import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { detailsWindow, expandDue, filterDue } from './support/transactions'
+import { detailsWindow, expandDue, filterDue, pressAtOnce } from './support/transactions'
 import { slowReplies } from './support/saves'
 import { descriptionBox, openMore } from './support/entryForm'
 
@@ -342,7 +342,7 @@ async function makeRepeat(page: Page): Promise<void> {
   await saveForm(page)
 }
 
-const revert = (page: Page): Promise<void> => actionModal(page).getByRole('button', { name: 'Mark as not posted' }).click()
+const revert = (page: Page): Promise<void> => pressAtOnce(actionModal(page).getByRole('button', { name: 'Mark as not posted' }))
 
 /** The version a sent change names, from the bytes that were sent. */
 function versionSent(sent: Sent): unknown {
