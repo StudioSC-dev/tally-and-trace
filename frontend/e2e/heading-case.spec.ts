@@ -823,8 +823,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     headings: ['BDO Joint household', 'Balance', 'Activity'],
     titles: [],
     buttons: ['Add', 'MS Mara Santos', 'Palengke, Marikina market', 'Water refill, 4 gallons', 'Yaya salary, Feb 16–28', 'Household fund, March', 'Yaya salary, Feb 1–15', 'Previous', '1', 'Next'],
+    // Its rows are the list's (STU-996), so the tag that finds no room on a phone is a button there.
     phone: {
-      buttons: ['MS', 'Palengke, Marikina market', 'Water refill, 4 gallons', 'Yaya salary, Feb 16–28', 'Household fund, March', 'Yaya salary, Feb 1–15', 'Previous', '1', 'Next', 'Add entry'],
+      buttons: ['MS', 'Palengke, Marikina market', 'Water refill, 4 gallons', 'Yaya salary, Feb 16–28', 'Household fund, March', '+1', 'Yaya salary, Feb 1–15', 'Previous', '1', 'Next', 'Add entry'],
     },
   },
   'account, loan': {
