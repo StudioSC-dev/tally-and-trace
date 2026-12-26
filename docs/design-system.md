@@ -290,7 +290,7 @@ state rings are also drawn with `box-shadow`, and are not elevation.
   balances, the Due card's statement rows, transaction rows and the account pickers (the
   account dropdown's trigger and rows, before the currency). The icon and colour guards
   exempt this one file and these rendered marks, nothing else. On
-  quick-balance tiles it sits at the right edge of the name's line, on an account's page
+  quick balances it stands before the word over the balance, on an account's page
   right after the name where there is room, in an account's row after the word over its balance; on rows it gives its
   slot to the card's bank logo when the card has one.
 - **Bank logos:** not an exemption. `BankMark` (`frontend/src/components/bankLogo/`)
@@ -544,8 +544,8 @@ list, `NAV_TABS`, and only one shows at a time.
     tabs have rows of their own (see "A list of entries", "The due list" and "All recurring entries"). A budget is a `.card` that opens in place and a savings goal a
     row with a handle (see "Budgets" and "Savings goals").
   - Home's quick balances are account lines on their panel, ruled with
-    `line`, figures right-aligned, with no tile fill; their editor's controls are
-    outlined, and its Add account list sits under a rule, not on a fill.
+    `line`, figures right-aligned, with no fill of their own (see "Home's parts"); in the
+    window that edits them the Add account list sits under a rule, not on a fill.
 - **Status, as a dot and a word (`StatusText`, `frontend/src/components/StatusText.tsx`):**
   - An 8px `rounded-full` dot in the status colour, then the word in the same colour,
     13px 500. No fill, no border: the state never pulls focus off the amount.
@@ -756,10 +756,21 @@ there is nothing to say.
 
 ## Home's parts
 
-Under the title and its pickers, from top to bottom: today's notice about figures that couldn't be refreshed, the lead,
-**Due next**, Quick balances, **Next 60 days**, the financial snapshot (with Card charges beside it when there are
-some), and Budgets. The snapshot of the month feeds the lead, Due next and the parts after it, so a failed one is said by Due
-next in its own place, with Try again.
+Under the title and its pickers, from top to bottom: the notice about figures that couldn't be refreshed, the lead,
+**Due next**, **Quick balances** and **Budgets**, **Next 60 days**, **Month end** and **Card charges**. Each of the two
+pairs is side by side from 1024px and one under the other below that.
+
+**Every part under the lead** is a `HomeFrame` (`frontend/src/components/home/HomePanel.tsx`): a `.card` with its title, a line under
+it where it has one, and what it offers at the right end. The frame and the title are always there, so the page keeps
+its order.
+
+- **While its first read is out** a still outline holds the part's room.
+- **When that read fails** the part says so in its own place ("Couldn't load budgets"), with "Check your connection
+  and try again. Nothing you entered is lost." and Try again, and the other parts stay. The month's snapshot feeds the lead, Due next, Month end and Card
+  charges, so each of those says it for itself.
+- **When a newer read fails or is out** the last figures stay, unfaded.
+- **With nothing in it** a part says what will show there.
+- **What comes later than the figures** (a logo, "No limit set") has its room kept, so it moves nothing.
 
 **Due next** is "The next 30 days. Subscriptions are in Plans.", with "All due" going to Plans' Recurring tab. Its
 rows, their menu, details, forms and pulse are the due list's (see "The due list"), and a payment sends the same request
@@ -799,6 +810,32 @@ its states and its room, and `NextDaysFigures.tsx`, a file of its own, puts Fore
   the chart) takes the place kept for it. The chart's file is asked for after the figures. If that fails, "Couldn't load the
   chart" and Try again stand in its place, and the rest stays.
 - **With too little to go on** it says "Not enough to forecast yet" and "Add your pay and your regular bills first."
+
+**Quick balances** has a row for each chosen account, up to six, in the person's own order. The whole row links to the
+account.
+
+- **At the left** is the type's tile, the name (three lines at most), the type, the currency when it isn't the person's
+  own, and the bank's logo. **At the right** is every line `tileLines` has for it: the balance, for a card or a loan under
+  "Owed" or "Paid ahead", then what is due, unbilled and available, and who shares the limit. An amount never wraps.
+- **"Edit"** opens a window, "Choose up to 6 accounts and put them in order." It is a file of its own, fetched when Edit is
+  pointed at, focused or pressed. Closing it drops the changes. A save the server refuses is said in the window. When the accounts
+  couldn't be read again, the last ones stay to choose from, under "Couldn't refresh. These are the last figures." with Try again.
+- **With no account at all** it says "Start with one account", with "Add an account". With accounts and none of them chosen
+  it says "No accounts chosen".
+
+**Budgets** has up to five of the active budgets with a limit, those that are over first. The words, the amounts and the bar come
+from the same functions as on Plans (`utils/budgetFigures.ts`, `BudgetFacts.tsx`), so both say the same, also with
+something carried in or a missing rate. "5 budgets" counts all of them and opens Plans' Budgets tab. With none it says "No
+budgets yet", with "Set a budget" once the accounts are known and one of them is the person's own, as on Plans (`canAllocate`).
+The button's room is there before it.
+
+**Month end** is what the rest of the month does to the cash there is now, in the currency the page reads in:
+"Bank and shared accounts now", "Expected income", "Net flow to month end" and, the largest, "Cash at month end". They are the
+server's figures. Under them a note says what they leave out, then "Closing balance by account", then the rates that were
+used, because they are about these totals.
+
+**Card charges** has a block for each card: its name and logos, what is left of its limit, months nobody recorded, and the
+charges of the next 30 days. It is for reading only.
 
 ## Accounts
 
@@ -1101,11 +1138,19 @@ Home (desktop)
 │ Internet  Mar 15      1,899.00 [Pay] │ on one right edge
 │     3 more in the next 30 days       │
 └──────────────────────────────────────┘
+┌──────────────────┐┌──────────────────┐
+│ Quick balances   ││ Budgets          │ side by side
+├──────────────────┤├──────────────────┤ from 1024px
+│ BPI     84,250.40││ Groceries        │
+│ HSBC    18,742.30││ ▬▬▬▬▬▬▬▬───      │
+│ GCash    3,415.75││ Transport        │
+└──────────────────┘└──────────────────┘
 ┌──────────────────────────────────────┐
-│ BPI Payroll              84,250.40   │
-│ HSBC Red (owed)          18,742.30   │
-│ GCash                     3,415.75   │
+│ Next 60 days              Forecast > │
 └──────────────────────────────────────┘
+┌──────────────────┐┌──────────────────┐
+│ Month end        ││ Card charges     │
+└──────────────────┘└──────────────────┘
 ```
 
 ## Tokens in code

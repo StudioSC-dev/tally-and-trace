@@ -487,6 +487,14 @@ async function expectCash(scope: Locator): Promise<Locator> {
 /** The tile a mark sits on: the bank logo's tile, or the cash mark itself. */
 const tileAround = (mark: Locator): Locator => mark.locator('xpath=ancestor-or-self::*[@data-account-mark][1]')
 
+/** On Home's quick balances (STU-997): `mark` is on the line under `name`, after the type. */
+async function expectUnder(mark: Locator, name: Locator, line: Locator): Promise<void> {
+  const [m, n, l] = await Promise.all([mark.boundingBox(), name.boundingBox(), line.boundingBox()])
+  if (!m || !n || !l) throw new Error('the mark, the name or the line is not laid out')
+  expect(m.y, 'the logo starts under the name').toBeGreaterThanOrEqual(n.y + n.height - 0.5)
+  expect([m.x > l.x, m.x + m.width <= l.x + l.width + 0.5, m.y >= l.y - 0.5, m.y + m.height <= l.y + l.height + 0.5], 'the logo is in the line, after the type').toEqual([true, true, true, true])
+}
+
 /** `mark` sits just before `name`, on the same line: the first one, where a name on a phone's row wraps under its logo. */
 async function expectLeftOf(mark: Locator, name: Locator): Promise<void> {
   const firstLine = (el: Element): { x: number; y: number; width: number; height: number } | null => {
@@ -526,6 +534,15 @@ async function expectByAmount(logo: Locator, row: Locator): Promise<void> {
   if (!l || !b) throw new Error('the logo or the balance is not laid out')
   expect(Math.abs(l.x + l.width - (b.x + b.width)), "the network logo ends at the balance's right edge").toBeLessThanOrEqual(1)
   expect(l.y + l.height, 'the network logo is over the balance').toBeLessThanOrEqual(b.y + 1)
+}
+
+/** On Home's quick balances (STU-997): `logo` is right before the word over the balance, in its line. */
+async function expectOver(logo: Locator, tile: Locator): Promise<void> {
+  const balance = tile.getByTestId('quick-balance-owed')
+  const [l, w, a] = await Promise.all([logo.boundingBox(), balance.getByText(/^(Owed|Paid ahead)$/).boundingBox(), balance.locator('p').last().boundingBox()])
+  if (!l || !w || !a) throw new Error('the logo, the word or the balance is not laid out')
+  expect([l.x + l.width <= w.x + 0.5, w.x - (l.x + l.width) <= 12, l.y < w.y + w.height && w.y < l.y + l.height], 'the network logo is right before the word').toEqual([true, true, true])
+  expect(l.y + l.height, 'and over the balance').toBeLessThanOrEqual(a.y + 1)
 }
 
 /** A tile's size and background colour as drawn. */
@@ -668,29 +685,29 @@ const SURFACES: Surface[] = [
   },
 ]
 
-const AC1_ACCOUNTS: { key: string; account: Account; bank: Bank | null; network?: 'mastercard' }[] = [
+const AC1_ACCOUNTS: { key: string; account: Account; bank: Bank; network?: 'mastercard' }[] = [
   { key: 'BDO savings', account: bdoSavings, bank: 'bdo' },
   { key: 'GCash e_wallet', account: gcash, bank: 'gcash' },
   { key: 'Metrobank Mastercard', account: metroCard, bank: 'metrobank', network: 'mastercard' },
-  { key: 'cash', account: cash, bank: null },
 ]
 
 test.describe('Bank logo shows left of the name on cards, headers and tiles', () => {
   for (const a of AC1_ACCOUNTS) {
-    // Accounts and an account's page have the cash icon in the tile of its type (STU-995): the cases below.
-    for (const surface of SURFACES.filter((x) => x.key === 'quick-balance-tile' || a.bank !== null)) {
+    // Cash has its icon in the tile of its type (STU-995, STU-997): the cases below.
+    for (const surface of SURFACES) {
       test(`Bank logo shows left of the name on cards, headers and tiles: ${a.key}, ${surface.key}`, async ({ page }, testInfo) => {
         const { scope, name, line } = await surface.show(page, a.account)
         await expect(name).toContainText(a.account.name)
         for (const theme of ['light', 'dark'] as const) {
           await setTheme(page, theme)
-          const mark = a.bank === null ? await expectCash(scope) : await expectBank(scope, a.bank)
+          const mark = await expectBank(scope, a.bank)
           await expect(scope.locator(BANK_OR_CASH), 'one bank or cash mark').toHaveCount(1)
           const tile = tileAround(mark)
-          await expectLeftOf(tile, name)
+          if (surface.key === 'quick-balance-tile') await expectUnder(tile, name, line)
+          else await expectLeftOf(tile, name)
           const facts = await tileFacts(tile)
           expect({ width: facts.width, height: facts.height }, `the ${surface.key} tile size`).toEqual(surface.size)
-          if (a.bank !== null) expect(facts.background, `the logo tile is white in the ${theme} theme`).toBe('rgb(255, 255, 255)')
+          expect(facts.background, `the logo tile is white in the ${theme} theme`).toBe('rgb(255, 255, 255)')
           if (a.network) {
             const network = scope.getByRole('img', { name: 'Mastercard', exact: true })
             await expect(network, 'the network logo').toHaveCount(1)
@@ -699,6 +716,8 @@ test.describe('Bank logo shows left of the name on cards, headers and tiles', ()
             if (surface.key === 'account-detail-header' && testInfo.project.name === 'desktop') await expectRightOf(network, name)
             // On Accounts it is beside the amount (STU-995).
             else if (surface.key === 'accounts-card') await expectByAmount(network, scope)
+            // On Home it is before the word over the amount (STU-997).
+            else if (surface.key === 'quick-balance-tile') await expectOver(network, scope)
             else await expectAtLineEnd(network, name, line)
           } else {
             await expect(scope.locator(CARD_LOGO_ROOT), 'no network logo').toHaveCount(0)
@@ -733,6 +752,19 @@ test.describe('Bank logo shows left of the name on cards, headers and tiles', ()
       await expect(row.locator(ANY_MARK), 'and no mark beside the name').toHaveCount(0)
       await expectLeftOf(tile, row.getByTestId('account-name'))
       await shot(page, `accounts-tile-cash-${theme}`)
+    }
+  })
+
+  test('Bank logo shows left of the name on cards, headers and tiles: cash, the tile on Home', async ({ page }) => {
+    await openDashboard(page, surfaces)
+    const row = tileOfId(page, cash.id)
+    for (const theme of ['light', 'dark'] as const) {
+      await setTheme(page, theme)
+      const tile = row.getByTestId('account-type-tile')
+      await expect(tile.locator('svg[data-icon="cash"]'), 'the Money icon through Icon').toHaveCount(1)
+      await expect(row.locator(ANY_MARK), 'and no mark under the name').toHaveCount(0)
+      await expectLeftOf(tile, row.getByTestId('quick-balance-name'))
+      await shot(page, `quick-balance-tile-cash-${theme}`)
     }
   })
 
@@ -1205,7 +1237,7 @@ test.describe('Unlisted accounts keep their bank logo', () => {
     const api = await openDashboard(page, { ...surfaces, accounts: [...base, farSavings], unlisted: [farSavings.id], tiles: [...surfaces.tiles ?? [], tileOf(farSavings)] })
     const tile = tileOfId(page, farSavings.id)
     const logo = await expectBank(tile, 'tonik')
-    await expectLeftOf(tileAround(logo), tile.getByTestId('quick-balance-name'))
+    await expectUnder(tileAround(logo), tile.getByTestId('quick-balance-name'), tile.locator('[data-account-name-line]'))
     expect(api.detailIds(), 'only the unlisted account is looked up').toEqual([farSavings.id])
     expect(api.detailGets(farSavings.id), 'looked up once').toBe(1)
     await shot(page, 'unlisted-savings-tile')
@@ -1318,7 +1350,8 @@ test.describe('Quick-balance tiles follow the refreshed tile', () => {
     await expect(cardTile).toHaveAttribute('data-type', 'savings')
     await page.waitForLoadState('networkidle')
 
-    expect(await markKinds(savingsTile), 'a tile now cash shows the cash mark and no bank logo').toEqual(['cash'])
+    expect(await markKinds(savingsTile), 'a tile now cash shows no bank logo').toEqual([])
+    await expect(savingsTile.getByTestId('account-type-tile').locator('svg[data-icon="cash"]'), 'and the cash icon').toHaveCount(1)
     expect(await markKinds(cardTile), 'a tile no longer credit keeps its bank logo and drops the network logo').toEqual(['metrobank'])
     await expect(cardTile.locator(CARD_LOGO_ROOT), 'no stale network logo').toHaveCount(0)
     await shot(page, 'tile-type-refresh')

@@ -413,6 +413,15 @@ async function expectAtLineEnd(logo: Locator, name: Locator, line: Locator): Pro
   expect(Math.abs(l.x + l.width - (box.x + box.width)), "the logo ends at the line's right edge").toBeLessThanOrEqual(1)
 }
 
+/** On Home's quick balances (STU-997): `logo` is right before the word over the balance, in its line. */
+async function expectOver(logo: Locator, tile: Locator): Promise<void> {
+  const balance = tile.getByTestId('quick-balance-owed')
+  const [l, w, a] = await Promise.all([logo.boundingBox(), balance.getByText(/^(Owed|Paid ahead)$/).boundingBox(), balance.locator('p').last().boundingBox()])
+  if (!l || !w || !a) throw new Error('the logo, the word or the balance is not laid out')
+  expect([l.x + l.width <= w.x + 0.5, w.x - (l.x + l.width) <= 12, l.y < w.y + w.height && w.y < l.y + l.height], 'the network logo is right before the word').toEqual([true, true, true])
+  expect(l.y + l.height, 'and over the balance').toBeLessThanOrEqual(a.y + 1)
+}
+
 /** On Accounts (STU-995): `logo` ends where the balance under it does, at the right end of `row`. */
 async function expectByAmount(logo: Locator, row: Locator): Promise<void> {
   const [l, b] = await Promise.all([logo.boundingBox(), row.getByTestId('account-balance').boundingBox()])
@@ -446,8 +455,8 @@ interface Surface {
   show: (page: Page, account: Account) => Promise<{ scope: Locator; name: Locator }>
   /** The card shown for each network: the standalone cards, or the group's holder and member. */
   cards?: Record<'visa' | 'mastercard', Account>
-  /** Where the logo sits: at the right edge of the name's line (headers, tiles), just before the name (rows), or over the balance (Accounts). */
-  placement: 'line-end' | 'beside' | 'by-amount'
+  /** Where the logo sits: at the right edge of the name's line (headers, tiles), just before the name (rows), over the balance (Accounts), or before the word over it (Home). */
+  placement: 'line-end' | 'beside' | 'by-amount' | 'over'
 }
 
 const SURFACES: Surface[] = [
@@ -482,7 +491,7 @@ const SURFACES: Surface[] = [
   },
   {
     key: 'quick-balance',
-    placement: 'line-end',
+    placement: 'over',
     show: async (page, account) => {
       await openDashboard(page, surfaces)
       const scope = tileOfId(page, account.id)
@@ -510,6 +519,7 @@ test.describe('Card network logo shows on every surface', () => {
         await expect(name).toContainText(account.name)
         if (surface.key === 'account-detail' && testInfo.project.name === 'desktop') await expectAfter(logo, name)
         else if (surface.placement === 'by-amount') await expectByAmount(logo, scope)
+        else if (surface.placement === 'over') await expectOver(logo, scope)
         else if (surface.placement === 'line-end') await expectAtLineEnd(logo, name, scope.locator('[data-account-name-line]'))
         else if (surface.key === 'due-statement') await expectDueLogo(scope, logo)
         else await expectBeside(logo, name)
@@ -541,7 +551,7 @@ test.describe('Card network logo shows on every surface', () => {
     const api = await openDashboard(page, surfaces)
     const tile = tileOfId(page, farCard.id)
     const logo = await expectLogo(tile, 'visa')
-    await expectAtLineEnd(logo, tile.getByTestId('quick-balance-name'), tile.locator('[data-account-name-line]'))
+    await expectOver(logo, tile)
     expect(api.detailIds(), 'only the unlisted card is looked up').toEqual([farCard.id])
     expect(api.detailGets(farCard.id), 'looked up once').toBe(1)
     await shot(page, 'quick-balance-unlisted')

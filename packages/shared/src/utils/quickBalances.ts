@@ -1,5 +1,4 @@
 import type { Account, QuickBalanceTile } from '../types/api'
-import { ACCOUNT_GROUPS, ACCOUNT_TYPE_GROUP } from './accountGroups'
 import { formatCurrency } from './currency'
 import type { CurrencyCode } from './currency'
 import { joinNames } from './cardCredit'
@@ -32,10 +31,13 @@ export function shortDate(day: string): string {
   return `${month} ${date.getUTCDate()}`
 }
 
-/** The group a tile sits in, as the Accounts page labels it: Debit, Credit, E-wallet, Cash or Loan. */
-export function tileGroupLabel(tile: Pick<QuickBalanceTile, 'account_type'>): string {
-  const group = ACCOUNT_TYPE_GROUP[tile.account_type]
-  return ACCOUNT_GROUPS.find((g) => g.group === group)?.label ?? ''
+/**
+ * What a card's or a loan's balance says (STU-995): how much is owed, or paid ahead, with no minus sign, since owing on
+ * one isn't a fault. `money` writes an amount. One it writes as zero is owed like zero.
+ */
+export function owedWords(balance: number, money: (amount: number) => string): { label: 'Owed' | 'Paid ahead'; text: string } {
+  const text = money(Math.abs(balance))
+  return { label: balance > 0 && text !== money(0) ? 'Paid ahead' : 'Owed', text }
 }
 
 /**
@@ -56,7 +58,7 @@ export function tileHasNoLimit(
  * The figures a tile shows, in order, every one in the account's own currency.
  *
  * - Checking, savings, e-wallet, cash: the balance.
- * - A loan, or a credit card with no `card` (an editor or viewer): Owed, the negated balance.
+ * - A loan, or a credit card with no `card` (an editor or viewer): "Owed" or "Paid ahead", by `owedWords`.
  * - A card with `card`: the latest statement's amount due and due date ("Overdue" when past
  *   due, "Nothing due" at 0 (with "may be low" when incomplete), "No statement yet" with none, "may be low" when incomplete),
  *   the unbilled charges as a smaller line (omitted when null or 0), then the available
@@ -74,10 +76,14 @@ export function tileLines(
 ): TileLine[] {
   const format = options.money ?? formatCurrency
   const money = (amount: number) => format(amount, tile.currency)
-  if (tile.account_type === 'loan') return [line('owed', 'Owed', money(-tile.balance))]
+  const owed = (): TileLine[] => {
+    const { label, text } = owedWords(tile.balance, money)
+    return [line('owed', label, text)]
+  }
+  if (tile.account_type === 'loan') return owed()
   if (tile.account_type !== 'credit') return [line('balance', null, money(tile.balance))]
   const card = tile.card
-  if (card === undefined) return [line('owed', 'Owed', money(-tile.balance))]
+  if (card === undefined) return owed()
 
   const lines: TileLine[] = []
   if (card.due_date === null) {

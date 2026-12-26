@@ -38,15 +38,16 @@ const TALL_VIEWPORT = { width: 1280, height: 1300 }
 let stack
 
 // The tour on main 2d8eb26: step order, copy, spotlight target and the route each step opens. Step 5 is
-// STU-688's: it points at the dashboard's leading figure, where the period's totals moved.
+// STU-688's: it points at the dashboard's leading figure, where the period's totals moved. Steps 6 and 7 are
+// named after Home's parts (STU-997).
 const STEPS = [
   { title: 'Welcome to Home', description: 'This is your overview, where you can see all your financial information at a glance.', target: 'nav-home', path: '/' },
   { title: 'Manage your accounts', description: 'Track all your accounts - cash, savings, checking, and credit cards - in one place.', target: 'nav-accounts', path: '/accounts' },
   { title: 'Record transactions', description: 'Add and categorize your income and expenses to keep track of your spending.', target: 'nav-transactions', path: '/transactions' },
   { title: 'Set financial goals', description: 'Create budgets, savings goals, and track your progress toward financial milestones.', target: 'nav-allocations', path: '/allocations' },
   { title: 'Current liquidity', description: 'See the money you can use now and your net worth, with the money in, money out and net for the selected period.', target: 'leading-figure', path: '/' },
-  { title: 'Budget envelope status', description: 'Monitor your spending against budget limits to stay on track with your financial goals.', target: 'budget-envelopes', path: '/' },
-  { title: 'Upcoming planned expenses', description: 'See your scheduled payments and expenses to plan ahead and avoid surprises.', target: 'upcoming-expenses', path: '/' },
+  { title: 'Budgets', description: 'Monitor your spending against budget limits to stay on track with your financial goals.', target: 'budget-envelopes', path: '/' },
+  { title: 'Due next', description: 'See the bills and income of the next 30 days, and mark them paid.', target: 'upcoming-expenses', path: '/' },
   { title: 'Spending breakdown', description: 'Open a breakdown of your posted spending by category for the dates shown, then pick a category to filter the list.', target: 'spending-breakdown', path: '/transactions' },
 ]
 

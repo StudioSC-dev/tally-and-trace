@@ -189,10 +189,11 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     ['button "Week"', 69, 32],
     ['button "Month"', 72, 32],
     ['button "Year"', 61, 32],
-    ['button#quick-balances-edit', 61, 44],
-    ['a#quick-balance-tile', 1182, 60],
-    ['a#quick-balance-tile (2)', 1182, 61],
-    ['a#quick-balance-tile (3)', 1182, 61],
+    // STU-997: its quiet look has no border, and the rows are in half the page, with the budgets beside them.
+    ['button#quick-balances-edit', 59, 44],
+    ['a#quick-balance-tile', 602, 64],
+    ['a#quick-balance-tile (2)', 602, 64],
+    ['a#quick-balance-tile (3)', 602, 64],
     // STU-997: the link of the next 60 days, in place of the cash-flow card's.
     ['a#next-days-forecast', 117, 44],
   ],

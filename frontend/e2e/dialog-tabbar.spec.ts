@@ -515,6 +515,7 @@ const movedTolerance = (name: string): number => (name === 'envelope history' ? 
 /** What each pop-up is asked to do, for the ones that send something. */
 const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
   question: (panel) => panel.getByTestId('confirm-dialog-confirm').click(),
+  'quick balances': (panel) => panel.getByTestId('quick-balances-save').click(),
   'closing day': (panel) => panel.getByTestId('close-day-confirm').click(),
   'statement dates': async (panel) => {
     await panel.getByTestId('statement-dates-close').fill('2026-02-21')

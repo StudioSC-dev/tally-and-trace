@@ -137,8 +137,7 @@ const DASHBOARD: Surface = {
     'Lowest point',
     'Now',
     'On May 10',
-    'Projected',
-    'Available cash',
+    'Bank and shared accounts now',
   ],
 }
 const TRANSACTIONS: Surface = {
@@ -522,7 +521,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     // Every dashboard meta line, with the fixture-backed facts it showed at the PR base (c1910fd).
     await open(page, '/')
     const cashflow = page.getByTestId('next-days')
-    const snapshot = page.locator('[data-onboarding="financial-snapshot"]')
+    const snapshot = page.getByTestId('month-end')
     const leading = page.getByTestId('leading-figure')
     const tile = (name: string): Locator => page.getByTestId('quick-balance-tile').filter({ has: page.getByTestId('quick-balance-name').getByText(name, { exact: true }) })
     // STU-997: one list, in the order of its days, with how a payment is settled in its details.
@@ -533,12 +532,12 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     const lines: [string, Locator, string[]][] = [
       ['the forecast it is of', cashflow, ['Next 60 days', 'All cash accounts', 'On track', "Everyday spending isn't included.", 'Scheduled']],
       ['its figures', cashflow, ['Lowest point', '₱71,769.85', 'Mar 13', 'Now', '₱84,250.40', 'On May 10', '₱106,040.10']],
-      ['the BPI Payroll quick balance', tile('BPI Payroll'), ['Debit', 'BPI Payroll', '₱84,250.40']],
+      ['the BPI Payroll quick balance', tile('BPI Payroll'), ['Checking', 'BPI Payroll', '₱84,250.40']],
       ['the HSBC quick balance', tile('HSBC Red Mastercard'), ['Credit', 'HSBC Red Mastercard', 'Owed', '₱18,742.30']],
       ['the GCash quick balance', tile('GCash'), ['E-wallet', 'GCash', '₱3,415.75']],
       // STU-688: the period totals sit under the leading figure as In, Out and Net.
       ['the period totals', leading, ['Current liquidity', '₱348,506.65', 'Net worth', '₱329,764.35', 'Month to date', 'In', '₱33,500.00', 'Out', '₱51,821.20', 'Net', '−₱18,321.20']],
-      ['the snapshot projection', snapshot, ['Projected', 'Available cash', '₱343,230.90']],
+      ['the month end', snapshot, ['Bank and shared accounts now', '₱343,230.90']],
       ['the Emergency fund top-up', due('Emergency fund top-up'), ['Mar 8', '₱10,000.00', 'BPI Payroll', 'Overdue', ...soon('4 days overdue')]],
       ['the first Payroll', due('Payroll'), ['Mar 15', '+₱41,250.00', ...soon('In 3 days')]],
       ['the HMO dependent add-on', due('HMO dependent add-on'), ['Mar 20', '₱1,450.00', 'BPI Payroll', ...soon('In 8 days')]],
