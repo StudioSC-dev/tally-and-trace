@@ -1,12 +1,13 @@
 // Whether usual spending counts in a forecast (STU-992): worked out and kept here for every page that shows one. It is
 // one choice for the person, for every currency. It answers at once and is saved behind, and answers that were asked
 // for before the save show it too.
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { CashflowTimeline, CurrencyCode, EstimateMode } from '@tally-trace/shared'
 import { useUpdateEstimateSettingsMutation } from '../store/api'
 import { currentSessionGeneration } from '../store/baseQuery'
 import { answerOrder, orderNow } from '../store/visitCache'
-import { countsUnder, figuresIn, modeFor } from '../utils/estimate'
+import { countsUnder, figuresIn, modeFor, usualBalance } from '../utils/estimate'
+import type { UsualBalance } from '../utils/estimate'
 import { useToast } from './useToast'
 
 interface Choice {
@@ -34,8 +35,8 @@ function choose(next: Choice | null): void {
 }
 
 interface UsualSpending {
-  /** Whether it counts for `currency`. Never without figures to show. */
-  counts: (currency: CurrencyCode) => boolean
+  /** The balances with usual spending, of the currencies it counts for. Never one without figures to show. */
+  balances: ReadonlyMap<CurrencyCode, UsualBalance>
   /** A press is being saved. Until it is, another does nothing. */
   saving: boolean
   /** Turns it on or off, from what it is for `currency`. */
@@ -54,6 +55,17 @@ export function useUsualSpending(timeline: CashflowTimeline | undefined): UsualS
       return spent !== undefined && (pressed === null ? spent.counts_by_default : countsUnder(pressed, spent.status))
     },
     [timeline, pressed],
+  )
+
+  const balances = useMemo(
+    () =>
+      new Map(
+        (timeline?.by_currency ?? []).flatMap((r) => {
+          const own = counts(r.currency) ? figuresIn(timeline, r.currency) : null
+          return own ? [[r.currency, usualBalance(r, own.balance)] as const] : []
+        }),
+      ),
+    [timeline, counts],
   )
 
   const send = useCallback(
@@ -75,7 +87,7 @@ export function useUsualSpending(timeline: CashflowTimeline | undefined): UsualS
   )
 
   return {
-    counts,
+    balances,
     saving: made?.saving ?? false,
     toggle: (currency) => {
       const spent = figuresIn(timeline, currency)?.spent

@@ -16,6 +16,11 @@ export const NotIncluded = ({ className }: { className?: string }) => (
   <p className={className} data-testid="usual-not-included">Everyday spending isn't included.</p>
 )
 
+/** Said of an estimate with less than three months behind it. */
+export const RoughGuess = ({ spent, className }: { spent: CurrencyEstimateFigures; className?: string }) => (
+  <p className={className} data-testid="usual-rough">Rough guess: only {months(spent.months_used)}</p>
+)
+
 /** What is said while it counts, a line each. */
 function linesOf(spent: CurrencyEstimateFigures, estimate: SpendingEstimate, usual: UsualBalance): string[] {
   const { currency, status, months_used, purchases } = spent
@@ -68,7 +73,7 @@ export function UsualSpending({ estimate, spent, why, usual, onToggle, saving, o
         </div>
       )}
       <div className={`space-y-1 ${spent ? 'mt-1' : ''}`} data-testid="usual-words">
-        {spent?.status === 'rough_guess' && <p data-testid="usual-rough">Rough guess: only {months(spent.months_used)}</p>}
+        {spent?.status === 'rough_guess' && <RoughGuess spent={spent} />}
         {spent && estimate && usual && linesOf(spent, estimate, usual).map((line) => <p key={line} className="wrap-anywhere">{line}</p>)}
         {why !== null && <p>{why}</p>}
         {!usual && <NotIncluded />}

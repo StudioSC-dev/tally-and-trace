@@ -1,5 +1,5 @@
 import { LoadFailed, RefreshNotice } from '../components/Kept'
-import { useKept } from '../hooks/useKept'
+import { ACTIVE_ACCOUNTS, useForecastTimeline } from '../hooks/useForecastTimeline'
 import { viewKey } from '../store/visitCache'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useAddress } from '../hooks/useAddress'
@@ -8,10 +8,9 @@ import { useAuth } from '../contexts/AuthContext'
 import { useCurrency } from '../hooks/useCurrency'
 import { useManilaDay } from '../hooks/useManilaDay'
 import type { CurrencyCode } from '../utils/currency'
-import { apiErrorStatus } from '../utils/apiError'
 import { isLong } from '../utils/calendarDay'
 import { amountSign, formatAmount, formatSigned, formatWhole } from '../utils/amount'
-import { figuresIn, usualBalance, whyNone } from '../utils/estimate'
+import { figuresIn, whyNone } from '../utils/estimate'
 import { estimateText, estimateTitle } from '../utils/fx'
 import { CurrencyControl } from '../components/CurrencyControl'
 import { useSelectedCurrency } from '../hooks/useSelectedCurrency'
@@ -19,7 +18,7 @@ import { useUsualSpending } from '../hooks/useUsualSpending'
 import { FxNotice } from '../components/FxNotice'
 import { EmptyState } from '../components/EmptyState'
 import { AccountMark } from '../components/bankLogo/BankMark'
-import { useGetAccountsQuery, useGetForecastTimelineQuery } from '../store/api'
+import { useGetAccountsQuery } from '../store/api'
 import { ChartSpace } from '../components/forecast/ChartSpace'
 import { DayLine } from '../components/forecast/DayLine'
 import { ForecastFigures } from '../components/forecast/ForecastFigures'
@@ -33,9 +32,10 @@ import { UsualWindow } from '../components/forecast/UsualWindow'
 import type { UsualFigures } from '../components/forecast/UsualWindow'
 import type { ReadBy } from '../components/forecast/ScheduledItems'
 import { useArrival } from '../components/forecast/arrival'
-import { HORIZONS, periodsFrom } from '../components/forecast/periods'
+import { periodsFrom } from '../components/forecast/periods'
 import type { Period } from '../components/forecast/periods'
 import { useChartFile } from '../components/forecast/chartFile'
+import { fundingShortfallsOf, isBare } from '../components/forecast/timelineParts'
 import { TagFilter } from '../components/TagFilter'
 import { PageHeader } from '../components/PageHeader'
 import { SegmentedControl } from '../components/SegmentedControl'
@@ -58,15 +58,8 @@ const chartName = (days: readonly { date: string }[], usual: boolean) =>
 // The id an overflow move names: a limited event's public id, else its event id.
 const timelineEventId = (e: CashflowTimelineEvent | LimitedTimelineEvent) => (e.view === 'limited' ? e.public_id : e.event_id)
 
-/** The read Home's quick balances make, so coming from there asks for nothing more. */
-const ACTIVE_ACCOUNTS = { is_active: true, limit: 1000 }
-
-// A pinned request the API refuses (the account is no longer usable) falls back to pooled.
-const PIN_REFUSALS: readonly number[] = [400, 404]
-const isPinRefusal = (error: unknown) => PIN_REFUSALS.includes(apiErrorStatus(error) ?? 0)
-
 export function ForecastPage() {
-  const { isAuthenticated, isLoading: authLoading, user, refreshUser } = useAuth()
+  const { isAuthenticated, isLoading: authLoading } = useAuth()
   const navigate = useNavigate()
   const { currencyCode: defaultCurrency } = useCurrency()
   const [choices, choose] = useAddress('/forecast', readForecast)
@@ -78,11 +71,7 @@ export function ForecastPage() {
   const setDays = (next: Period) => choose({ days: next === 60 ? undefined : next })
   const setSelectedTag = (tag: number | undefined) => choose({ tag })
   const setScope = (next: 'main' | 'all') => choose({ scope: next === 'all' ? next : undefined })
-  const [refusedPin, setRefusedPin] = useState<number | null>(null)
   const [mainName, setMainName] = useState<string | null>(null)
-  const pinnedId = user?.main_account_id ?? null
-  const accountId = pinnedId !== null && scope === 'main' && refusedPin !== pinnedId ? pinnedId : undefined
-  const pinLost = refusedPin !== null && (pinnedId === null || pinnedId === refusedPin)
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -90,33 +79,9 @@ export function ForecastPage() {
     }
   }, [isAuthenticated, authLoading, navigate])
 
-  const args = {
-    horizon: HORIZONS[days],
-    // Always asked for, so the switch works at once.
-    estimate: true as const,
-    ...(selectedTag !== undefined ? { tag: selectedTag } : {}),
-    ...(accountId !== undefined ? { account_id: accountId } : {}),
-  }
-  const query = useGetForecastTimelineQuery(args, { skip: !isAuthenticated, refetchOnMountOrArgChange: true })
+  const { args, query, view, data, accountName, pinnedId, accountId, pinLost, refused } = useForecastTimeline({ days, tag: selectedTag, scope })
   const { error } = query
-  // A pinned account's views share a prefix, so a refusal drops every range and tag of it.
-  const pinPrefix = accountId !== undefined ? `forecast/pinned:${accountId}:` : undefined
-  const view = useKept(
-    pinPrefix !== undefined ? `${pinPrefix}${viewKey('timeline', args)}` : viewKey('forecast/timeline', args),
-    query,
-    pinPrefix !== undefined ? { refusals: PIN_REFUSALS, dropPrefix: pinPrefix } : {},
-  )
-  const kept = view.data
-  // Only a response for the scope on screen: never a stale pooled or pinned one.
-  const data = kept && (kept.account?.account_id ?? undefined) === accountId ? kept : undefined
-  const refused = accountId !== undefined && isPinRefusal(error)
   const scopeName = data?.account?.account_name ?? null
-
-  useEffect(() => {
-    if (!refused || accountId === undefined) return
-    setRefusedPin(accountId)
-    void refreshUser()
-  }, [refused, accountId, refreshUser])
 
   useEffect(() => {
     if (scopeName) setMainName(scopeName)
@@ -135,24 +100,13 @@ export function ForecastPage() {
   const [currency, setCurrency] = useSelectedCurrency(currencies, defaultCurrency)
   const format = (amount: number) => formatSigned(amount, currency)
   const row = data?.by_currency.find((r) => r.currency === currency)
-  // Usual spending, in the currencies it counts for.
-  const { counts, saving, toggle } = useUsualSpending(data)
-  const usualIn = useMemo(
-    () =>
-      new Map(
-        (data?.by_currency ?? []).flatMap((r) => {
-          const own = counts(r.currency) ? figuresIn(data, r.currency) : null
-          return own ? [[r.currency, usualBalance(r, own.balance)] as const] : []
-        }),
-      ),
-    [data, counts],
-  )
+  const { balances: usualIn, saving, toggle } = useUsualSpending(data)
   const usual = usualIn.get(currency)
   const estimate = data?.estimate
   const spent = figuresIn(data, currency)?.spent
   const usualNow = useMemo<UsualFigures | null>(
-    () => (data && spent && estimate ? { spent, estimate, account: data.account ? scopeName ?? 'your main account' : undefined, today: data.window_start } : null),
-    [data, spent, estimate, scopeName],
+    () => (data && spent && estimate ? { spent, estimate, account: accountName, today: data.window_start } : null),
+    [data, spent, estimate, accountName],
   )
   // When the window last saved, until the forecast read after it is in: the figures here are from before it. A read that
   // was out by then ends first, and doesn't count.
@@ -164,8 +118,7 @@ export function ForecastPage() {
   if (adjusting && !adjusting.figures && !awaited) setAdjusting(usualNow && { figures: usualNow, old: savedAt !== null && error !== undefined })
   // Every currency has the same days.
   const long = isLong(data?.by_currency[0]?.daily_balances?.length ?? 0)
-  // Funding shortfalls in every currency, whichever one is selected.
-  const fundingShortfalls = data?.by_currency.flatMap((r) => r.account_shortfalls.map((sf) => ({ ...sf, currency: r.currency }))) ?? []
+  const fundingShortfalls = fundingShortfallsOf(data)
   // Pinned: a row an overflow move covers says where the money would come from. A pull
   // out of the account has no row of its own here, so those are listed above the table.
   const overflowNotes = new Map<string, string>()
@@ -182,7 +135,7 @@ export function ForecastPage() {
 
   const failed = !data && view.phase === 'error' && !refused
   // No account counts in this currency. It waits for the accounts, so the button comes with its sentence.
-  const bare = data !== undefined && (!row || (row.by_account.length === 0 && row.events.length === 0))
+  const bare = data !== undefined && isBare(row)
   const loading = !failed && (!data || (bare && !accountsSettled))
   const file = useChartFile()
   const arrived = useArrival(failed ? 'failed' : loading ? 'picture' : bare ? 'none' : file.Chart ? 'chart' : file.failed ? 'failed' : 'picture')
@@ -312,7 +265,7 @@ export function ForecastPage() {
         </>
       ) : (
         <>
-          <ForecastSentence rows={data.by_currency} currency={currency} account={data.account ? scopeName ?? 'your main account' : undefined} endsToday={data.ends_today} usual={usualIn} />
+          <ForecastSentence rows={data.by_currency} currency={currency} account={accountName} endsToday={data.ends_today} usual={usualIn} />
 
           <div className="card p-4 sm:p-6" data-testid="forecast-panel">
             <ForecastFigures
