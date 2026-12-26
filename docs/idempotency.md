@@ -98,6 +98,16 @@ changed since the list was read.
     to keep the held one, or change it in Activity."
   - It is checked last, just before anything is written. A date already paid answers as it always has. Nothing is stored,
     so the same key may be used again.
+- **A payment held on another account** (STU-1023). A bill on a shared account doesn't count a payment that its maker
+  holds, not posted yet, on another account. For that person, and nobody else, the date has `held_elsewhere: true` in `GET
+  /budget-entries/{id}/occurrences`, and recording it again is refused after "already paid" and `due_changed`:
+  - Mark paid and Charged are a 409 "You already have a payment for Oct 5 on another account. It isn't posted yet, so
+    nothing was recorded. To add a second one, use Mark paid in the app." With `second_payment: true`, sent only when the
+    person was told of it, the payment is recorded and the held one stays. Pay from is refused as before, with or without
+    the field.
+  - Post all due is a 409 "You already have a payment for Oct 5 on another account. Mark these dates paid one at a time."
+    when any due date has one. None of the dates is recorded.
+  - Nothing is stored, so the same key records once the held payment is gone. Autopay doesn't ask.
 - **The same key again**, for Mark paid and Post all due, is a 404 once the caller can no longer read a payment in the
   answer, however little of it the answer showed.
 - **The web app** (STU-993) sends what the person was looking at when the form opened, and never a newer marker than the

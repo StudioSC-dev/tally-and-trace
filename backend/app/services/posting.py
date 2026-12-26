@@ -32,7 +32,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 from types import SimpleNamespace
-from typing import Collection, Dict, Iterable, List, Mapping, Optional, Tuple
+from typing import Collection, Dict, Iterable, List, Mapping, Optional, Set, Tuple
 
 from fastapi import HTTPException
 from sqlalchemy import Date, and_, cast, func, or_
@@ -1072,6 +1072,40 @@ def own_payment(entry, txn: Transaction, redactor: Redactor) -> bool:
     return can_stand_for(entry, txn) and redactor.view(txn) == FULL
 
 
+def held_elsewhere(db: Session, entry, actor: User, days: Collection[date]) -> Set[date]:
+    """The ``days`` for which ``actor`` holds a payment of their own that the schedule doesn't
+    count, one on another account than a shared bill's (STU-1023).
+
+    Nothing else may pay the day: no row that counts and ``can_stand_for`` the entry
+    (``confirmed_links``), and no posted row on any account (``payments_by_day``). The held one
+    is an ``own_payment``, the rule by which ``to_pay_count`` (missed.py ``dates_to_pay``)
+    takes the day off, so both say the same of it. Always empty for anyone but the entry's
+    creator, whose rows are the only ones that count for it. The caller who writes holds the
+    creator's budget lock, which every change of those rows takes."""
+    links = own_links(db, [entry], actor.id, {(entry.id, day) for day in days})
+    if not links:
+        return set()
+    rows = {txn.id: txn for txn in payment_rows(db, entry, *_scheduled_within(days))}
+    linked = _linked_rows(db, [entry.id], occurrence_match=True)
+    taken = set(payments_by_day(entry, rows.values(), linked))
+    taken |= {_naive(when).date() for _, when, txn_id, _ in linked if txn_id in rows}
+    redactor = Redactor(db, actor)
+    return {day for txn_id, (_, day) in links.items()
+            if day not in taken and txn_id in rows and own_payment(entry, rows[txn_id], redactor)}
+
+
+def refuse_held_elsewhere(db: Session, entry, actor: User, days: Collection[date],
+                          advice: str) -> None:
+    """A 409 for the first of ``days`` that is ``held_elsewhere``, by the date it falls on,
+    then ``advice``. Asked by the routes and not by ``record_occurrence``, which autopay uses."""
+    held = held_elsewhere(db, entry, actor, days)
+    if held:
+        when = _short(effective(_moved(db, entry), min(held)))
+        raise HTTPException(
+            status_code=409,
+            detail=f"You already have a payment for {when} on another account. {advice}")
+
+
 def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,
                       occurrence: datetime,
                       elsewhere: Optional[Mapping[date, Optional[Transaction]]] = None
@@ -1206,7 +1240,7 @@ def entry_occurrences(db: Session, entry, actor: User, include: Optional[date]) 
     adds ``effective_date``, its forced date or that same day, and ``due``,
     ``oldest_due``, ``latest_due`` and the distance from today read it. An
     occurrence forced into the walked range from past its end is walked too.
-    ``held_currency`` is ``held_currencies``'.
+    ``held_currency`` is ``held_currencies``' and ``held_elsewhere`` the function's.
     """
     if include is not None:
         refuse_far_occurrence(include)
@@ -1227,7 +1261,9 @@ def entry_occurrences(db: Session, entry, actor: User, include: Optional[date]) 
     for _, when, _, is_posted in linked_rows:
         links[_naive(when).date()].append(is_posted)
     posted = Counter({day: sum(flags) for day, flags in links.items()})
-    held = held_currencies(db, entry, actor, {occ.date() for occ in walk}, linked_rows)
+    walked = {occ.date() for occ in walk}
+    held = held_currencies(db, entry, actor, walked, linked_rows)
+    elsewhere = held_elsewhere(db, entry, actor, walked)
 
     rows = []
     unrecorded = due_unposted = 0
@@ -1240,7 +1276,7 @@ def entry_occurrences(db: Session, entry, actor: User, include: Optional[date]) 
         when = effective(moved, day)
         rows.append({"occurrence_date": day, "effective_date": when, "due": when <= today,
                      "linked": linked, "held_currency": held.get(day),
-                     "skipped_before": unrecorded})
+                     "held_elsewhere": day in elsewhere, "skipped_before": unrecorded})
         if posted[day]:
             posted[day] -= 1
             continue

@@ -2,8 +2,13 @@
 
 The first half is the currency. A bill is paid from a peso account, and a dollar account holds
 $20 for its October date, tied to it by hand. Mark paid posts that payment, so an amount sent
-with it must be in dollars. Skips without a database.
+with it must be in dollars.
+
+The second half is a payment held on another account, which the schedule of a bill on a shared
+account doesn't count. Mark paid, Charged and "Post all N due" would record the date again, so
+they refuse until the person says that they want a second payment. Skips without a database.
 """
+import re
 import uuid
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -12,7 +17,9 @@ import pytest
 from sqlalchemy import event, text
 
 from app.tests.conftest import API, sw_db_reachable, sw_post, sw_share
-from app.tests.test_paid_elsewhere_integration import _next, _press
+from app.tests.test_materialize_undo_integration import in_order  # noqa: F401
+from app.tests.test_paid_elsewhere_integration import (
+    _balance, _bill_account, _next, _press, _results, _rows, _shared_card)
 from app.tests.test_recurring_missed_integration import (
     REF, _account, _card, _debit, _entry, _put, pin_clock)
 
@@ -395,7 +402,10 @@ def _statements():
         event.remove(engine, "before_cursor_execute", on_execute)
 
 
-def test_held_payments_cost_a_fixed_number_of_reads(home):
+@pytest.mark.parametrize("bill_on, said", [("peso", ("held_currency", "USD")),
+                                           ("joint", ("held_elsewhere", True))],
+                         ids=["counted", "on_another_account"])
+def test_held_payments_cost_a_fixed_number_of_reads(home, bill_on, said):
     """``/occurrences`` of a bill with one held payment, and with one on every listed date,
     each on an account of its own."""
     client, a = home["client"], home["a"]
@@ -403,11 +413,11 @@ def test_held_payments_cost_a_fixed_number_of_reads(home):
     def reads(entry_id):
         with _statements() as seen:
             rows = _occurrences(home, entry_id)
-        return len(seen), [r["held_currency"] for r in rows.values()].count("USD")
+        return len(seen), [r[said[0]] for r in rows.values()].count(said[1])
 
-    one = _entry(client, a, home["peso"], "2026-07-05", "Water")
+    one = _entry(client, a, home[bill_on], "2026-07-05", "Water")
     _dollars(home, one, "2026-07-05")
-    many = _entry(client, a, home["peso"], "2026-07-05", "Power")
+    many = _entry(client, a, home[bill_on], "2026-07-05", "Power")
     for month in ("07", "08", "09", "10", "11"):
         account = _account(client, a, f"Dollars {month}", balance=100, currency="USD")
         _debit(client, a, account, f"2026-{month}-05", "Power", amount=20, currency="USD",
@@ -415,3 +425,332 @@ def test_held_payments_cost_a_fixed_number_of_reads(home):
     (few, held_one), (more, held_many) = reads(one), reads(many)
     assert (held_one, held_many) == (1, 5)
     assert few == more
+
+
+# --- A payment held on another account --------------------------------------------------------
+#
+# "Water" is 1,000 a month on the shared "Joint account". The owner made it, and holds a payment
+# for its October date on their private account, tied to it by hand. The schedule doesn't count
+# that payment, so nothing stands for the date.
+
+ALREADY = ("You already have a payment for Oct 5 on another account. It isn't posted yet, so "
+           "nothing was recorded. To add a second one, use Mark paid in the app.")
+ONE_AT_A_TIME = ("You already have a payment for Oct 5 on another account. Mark these dates paid "
+                 "one at a time.")
+PAY_FROM_TAKEN = "This occurrence already has a transaction; it stays on its own account"
+ACTIVITY = "This occurrence is already charged; post it on the Activity page"
+PRESSES = pytest.mark.parametrize("press", ["confirmed", "unconfirmed", "charged"])
+
+
+def _water(home, next_day=OCT, account=None, who="a", **extra) -> int:
+    budget = {"category_id": home["utilities"]} if who == "a" else {}
+    return _entry(home["client"], home[who], account or home["joint"], next_day, "Water",
+                  **budget, **extra)
+
+
+def _hold(home, entry_id, day=OCT, account=None, who="a", **extra) -> int:
+    """A payment on ``who``'s private account, tied to the bill by hand."""
+    return _debit(home["client"], home[who], account or home[f"{who}_private"], day, "Water",
+                  **{"budget_entry_id": entry_id, **extra})
+
+
+def _of_kind(home, press) -> tuple:
+    """``(a bill on a shared account, the request of the press)``."""
+    account = _shared_card(home) if press == "charged" else home["joint"]
+    body = {"is_posted": False} if press == "charged" else {}
+    return _water(home, account=account, **({"billing_kind": "bill"} if press == "charged" else {})
+                  ), {**body, "shown": 1_000 if press == "confirmed" else None}
+
+
+def _delete(home, txn_id) -> None:
+    r = home["client"].delete(f"{API}/transactions/{txn_id}", headers=home["a"]["headers"])
+    assert r.status_code == 200, r.text
+
+
+def _created(r) -> int:
+    assert (r.status_code, r.headers["X-Occurrence-Outcome"]) == (201, "created"), r.text
+    return r.json()["id"]
+
+
+def _elsewhere(home, entry_id, day=OCT, who="a") -> bool:
+    return _occurrences(home, entry_id, who)[day]["held_elsewhere"]
+
+
+MAKER = pytest.mark.parametrize("who", ["a", "b"], ids=["the_owner", "an_editor"])
+
+
+@MAKER
+@pytest.mark.parametrize("day", [OCT, "2026-10-18", NOV], ids=["missed", "due_today", "later"])
+def test_held_elsewhere_is_told_to_the_maker(home, who, day):
+    """Whether they own the shared account or are an editor of it."""
+    water = _water(home, day, who=who)
+    assert _elsewhere(home, water, day, who) is False
+    held = _hold(home, water, day, who=who)
+    row = _occurrences(home, water, who)[day]
+    assert (row["held_elsewhere"], row["linked"], row["held_currency"]) == (True, None, None)
+    # Not said of any other date, and not once it is posted.
+    assert [d for d, r in _occurrences(home, water, who).items() if r["held_elsewhere"]] == [day]
+    r = home["client"].put(f"{API}/transactions/{held}", json={"is_posted": True},
+                           headers=home[who]["headers"])
+    assert r.status_code == 200, r.text
+    assert _elsewhere(home, water, day, who) is False
+
+
+@MAKER
+def test_held_elsewhere_agrees_with_to_pay_count(home, who):
+    """A date for each way a payment can be tied to it: ``(on the bill's account, on the maker's
+    private one)``, each a list of ``(held or posted, payment or refund)``."""
+    from app.core.redaction import Redactor
+    from app.models.budget_entry import BudgetEntry
+    from app.models.user import User
+    from app.services.forecast import unrecorded_occurrences
+    from app.services.missed import dates_to_pay
+
+    held, posted, refund = ("debit", False), ("debit", True), ("credit", False)
+    dates = {
+        "2026-02-05": ([], [], False),
+        "2026-03-05": ([], [held], True),
+        "2026-04-05": ([], [posted], False),
+        "2026-05-05": ([], [held, posted], False),
+        "2026-06-05": ([], [refund], False),
+        "2026-07-05": ([refund], [held], True),
+        "2026-08-05": ([held], [held], False),
+        "2026-09-05": ([posted], [held], False),
+        "2026-10-05": ([refund], [], False),
+    }
+    water = _water(home, "2026-02-05", who=who)
+    for day, (own, private, _) in dates.items():
+        for account, rows in ((home["joint"], own), (home[f"{who}_private"], private)):
+            for kind, is_posted in rows:
+                _hold(home, water, day, account, who, transaction_type=kind, posted=is_posted)
+
+    rows = _occurrences(home, water, who)
+    assert {day: rows[day]["held_elsewhere"] for day in dates} == {
+        day: expected for day, (_, _, expected) in dates.items()}
+
+    db = home["db"]
+    db.rollback()
+    entry, user = db.get(BudgetEntry, water), db.get(User, home[who]["id"])
+    for occ in unrecorded_occurrences(db, [entry], REF.date())[water]:
+        day = occ.date().isoformat()
+        own, private, elsewhere = dates[day]
+        if own:
+            continue  # what counts for the schedule has its own rule
+        left = dates_to_pay(db, [entry], {water: [occ]}, Redactor(db, user))[water]
+        assert left == (0 if elsewhere or posted in private else 1), day
+
+
+@pytest.mark.parametrize("what", ["income", "transfer"])
+def test_held_elsewhere_is_for_expenses(home, what):
+    if what == "income":
+        entry, tied = _entry(home["client"], home["a"], home["joint"], OCT, "Pay",
+                             entry_type="income"), {"transaction_type": "credit"}
+    else:
+        savings = _account(home["client"], home["a"], "Savings", "savings", 0)
+        entry, tied = _entry(home["client"], home["a"], home["joint"], OCT, "Save",
+                             transfer_to_account_id=savings), {}
+    _hold(home, entry, **tied)
+    assert _elsewhere(home, entry) is False
+    _created(_mark(home, entry, 1_000))
+
+
+@pytest.mark.parametrize("who, sees_it", [("b", False), ("d", True), ("v", False), ("s", False)],
+                         ids=["editor", "admin_who_sees_the_account", "viewer", "stranger"])
+def test_held_elsewhere_is_only_its_makers(home, who, sees_it):
+    """Two bills alike but for the owner's held payment: every reply about them is the same."""
+    if sees_it:
+        sw_share(home["db"], home["a_private"], home[who]["id"], "editor", home["a"]["id"])
+    client, headers = home["client"], home[who]["headers"]
+    without, water = (_water(home, "2026-09-05") for _ in range(2))
+
+    def replies(entry_id):
+        path = f"{API}/budget-entries/{entry_id}"
+        day = {"occurrence_date": "2026-09-05T00:00:00"}
+        sent = [
+            client.get(f"{path}/occurrences", headers=headers),
+            client.post(f"{path}/materialize", headers=headers, json={
+                **day, "confirmed_due_date": "2026-09-05", "confirmed_amount": 1_000}),
+            client.post(f"{path}/materialize-due", headers=headers)]
+        home["db"].rollback()
+        rows = [str(i) for (i,) in home["db"].execute(text(
+            "SELECT id FROM transactions WHERE budget_entry_id = :e AND account_id = :j "
+            "ORDER BY id"), {"e": entry_id, "j": home["joint"]})]
+        return [_plain(r, str(entry_id), rows) for r in sent], len(rows)
+
+    # A date the first press records and one that "Post all N due" does.
+    _hold(home, water, "2026-09-05")
+    _hold(home, water, OCT)
+    expected, answers = replies(without), replies(water)
+
+    assert answers == expected
+    assert [status for status, *_ in expected[0]] == (
+        [200, 201, 200] if who in "bd" else [404, 404, 404])
+    assert expected[1] == (2 if who in "bd" else 0)
+
+
+def _plain(r, entry_id, rows) -> tuple:
+    """A reply as sent, with the ids and the times of writing, which no two rows share, named."""
+    body = re.sub(r'"(created_at|updated_at)":"[^"]+"', r'"\1":"T"', r.text)
+    for number, name in [(entry_id, "ENTRY"), *((t, f"ROW{i}") for i, t in enumerate(rows))]:
+        body = re.sub(rf'(id":){number}\b', rf"\1{name}", body)
+    return r.status_code, body, {k: v for k, v in r.headers.items() if k.startswith("x-occ")}
+
+
+@PRESSES
+def test_a_second_payment_is_refused(home, press):
+    """The payment is tied after the dates were read."""
+    water, sent = _of_kind(home, press)
+    held = _hold(home, None)
+    assert _elsewhere(home, water) is False
+    _tie(home, held, water)
+    assert _elsewhere(home, water) is True
+    before, key = _stored(home), str(uuid.uuid4())
+
+    for _ in range(2):
+        _refused(home, before, _mark(home, water, key=key, **sent), 409, ALREADY)
+    # Decided before the currency of the amount.
+    r = _mark(home, water, key=key, amount=900, amount_currency="USD", **sent)
+    _refused(home, before, r, 409, ALREADY)
+    _delete(home, held)
+
+    _created(_mark(home, water, key=key, **sent))
+    assert _next(home, water) == NOV
+
+
+@pytest.mark.parametrize("press", ["mark_paid", "post_all", "amount"])
+def test_a_payment_tied_while_the_press_waits(home, in_order, press):  # noqa: F811
+    """The two arrive together. The press waits for the one who ties the payment, then sees it."""
+    water = _water(home, account=home["peso"] if press == "amount" else None)
+    held = _dollars(home, None)
+    path, body, status, sentence = {
+        "mark_paid": ("materialize", {"occurrence_date": f"{OCT}T00:00:00"}, 409, ALREADY),
+        "post_all": ("materialize-due", None, 409, ONE_AT_A_TIME),
+        "amount": ("materialize", {"occurrence_date": f"{OCT}T00:00:00", "amount": 900}, 400,
+                   HELD_IN_USD)}[press]
+
+    _, r = in_order(lambda: _tie(home, held, water),
+                    lambda: _press(home, "a", f"{water}/{path}", body, str(uuid.uuid4())))
+
+    assert (r.status_code, r.json()) == (status, {"detail": sentence})
+    assert [(row[0], row[3]) for row in _rows(home, water)] == [(held, False)]
+    assert _next(home, water) == OCT
+
+
+def test_a_second_payment_is_refused_after_what_changed(home):
+    """The date confirmed another amount: ``due_changed``, as today."""
+    water = _water(home)
+    _hold(home, water)
+    before = _stored(home)
+    r = _mark(home, water, 900, str(uuid.uuid4()))
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "due_changed")
+    assert _stored(home) == before
+
+
+def test_a_second_payment_is_refused_by_the_day_it_falls_on(home):
+    """The date was moved, so the sentence names the day the person sees in their lists."""
+    water = _water(home)
+    r = home["client"].put(f"{API}/budget-entries/{water}/occurrences/{OCT}/date",
+                           json={"effective_date": "2026-10-08"}, headers=home["a"]["headers"])
+    assert r.status_code == 200, r.text
+    _hold(home, water)
+    before = _stored(home)
+    _refused(home, before, _mark(home, water), 409, ALREADY.replace("Oct 5", "Oct 8"))
+
+
+@pytest.mark.parametrize("earlier", ["no_payment", "pending"])
+def test_a_second_payment_is_refused_by_post_all_due(home, earlier):
+    """September is due too, and has no payment or one that waits on the bill's account."""
+    water = _water(home, "2026-09-05")
+    pending = (_hold(home, water, "2026-09-05", home["joint"]) if earlier == "pending" else None)
+    held = _hold(home, water)
+    before, key = _stored(home), str(uuid.uuid4())
+
+    def post_all():
+        return _press(home, "a", f"{water}/materialize-due", key=key)
+
+    for _ in range(2):
+        _refused(home, before, post_all(), 409, ONE_AT_A_TIME)
+    _delete(home, held)
+    r = post_all()
+
+    assert r.status_code == 200, r.text
+    assert _results(r.json()) == [
+        ("2026-09-05", "posted_pending" if pending else "created"), (OCT, "created")]
+    assert [row[1:] for row in _rows(home, water)] == [
+        (home["joint"], "2026-09-05", True), (home["joint"], OCT, True)]
+    assert _balance(home, home["joint"]) == 8_000 and _next(home, water) == NOV
+
+
+def test_post_all_due_ignores_a_later_date(home):
+    """Only what is due now is posted, so November's held payment is in nobody's way."""
+    water = _water(home)
+    _hold(home, water, NOV)
+    r = _press(home, "a", f"{water}/materialize-due")
+    assert (r.status_code, _results(r.json())) == (200, [(OCT, "created")])
+
+
+@PRESSES
+def test_a_second_payment_on_purpose(home, press):
+    water, sent = _of_kind(home, press)
+    held, key = _hold(home, water), str(uuid.uuid4())
+
+    first = _mark(home, water, key=key, second_payment=True, **sent)
+    after = _stored(home)
+    again = _mark(home, water, key=key, second_payment=True, **sent)
+
+    second = _created(first)
+    assert (again.status_code, again.content) == (201, first.content)
+    assert _stored(home) == after
+    assert [(row[0], row[2], row[3]) for row in _rows(home, water)] == [
+        (held, OCT, False), (second, OCT, press != "charged")]
+    assert _payment(home, held) == (home["a_private"], 1_000, "PHP", False)
+    assert _balance(home, home["a_private"]) == 5_000 and _next(home, water) == NOV
+
+
+@PRESSES
+def test_a_second_payment_that_is_the_first(home, press):
+    """Without a held payment the field changes nothing."""
+    replies = []
+    for field in ({}, {"second_payment": True}):
+        water, sent = _of_kind(home, press)
+        r = _mark(home, water, key=str(uuid.uuid4()), **field, **sent)
+        account = _bill_account(home, water)
+        rows = [str(_created(r))]
+        status, body, headers = _plain(r, str(water), rows)
+        replies.append((status, re.sub(rf'(account_id":){account}\b', r"\1ACCOUNT", body), headers))
+        assert len(_rows(home, water)) == 1
+    assert replies[0] == replies[1]
+
+
+@pytest.mark.parametrize("field", [{}, {"second_payment": True}], ids=["without", "with"])
+def test_a_second_payment_from_another_account(home, field):
+    """Pay from has its own refusal, and no way past it."""
+    water = _water(home)
+    _hold(home, water)
+    before = _stored(home)
+    r = _mark(home, water, 1_000, str(uuid.uuid4()), account_id=home["peso"], **field)
+    _refused(home, before, r, 409, PAY_FROM_TAKEN)
+
+
+@PRESSES
+def test_a_second_payment_beside_a_refund(home, press):
+    """A refund waits on the bill's account. It is what is linked to the date, and no payment."""
+    water, sent = _of_kind(home, press)
+    refund = _hold(home, water, account=_bill_account(home, water), transaction_type="credit")
+    held, key = _hold(home, water), str(uuid.uuid4())
+    row = _occurrences(home, water)[OCT]
+    assert (row["linked"], row["held_elsewhere"]) == ("pending", True)
+    before = _stored(home)
+    _refused(home, before, _mark(home, water, key=key, **sent), 409, ALREADY)
+
+    r = _mark(home, water, key=key, second_payment=True, **sent)
+
+    if press == "charged":
+        _refused(home, before, r, 409, ACTIVITY)
+        return
+    rows = {row[0]: row[3] for row in _rows(home, water)}
+    if press == "confirmed":
+        assert rows == {refund: False, held: False, _created(r): True}
+    else:
+        assert (r.status_code, r.json()["id"]) == (200, refund), r.text
+        assert rows == {refund: True, held: False}

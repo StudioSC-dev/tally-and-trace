@@ -560,11 +560,11 @@ def test_the_held_payment_fields_are_described():
     assert set(sent["properties"]) == {
         "occurrence_date", "transaction_date", "amount", "amount_currency", "advance",
         "is_posted", "transfer_fee", "received_amount", "account_id", "make_entry_account",
-        "confirmed_due_date", "confirmed_amount", "due_marker"}
+        "confirmed_due_date", "confirmed_amount", "due_marker", "second_payment"}
     assert "required" not in sent
     assert set(date["properties"]) == {
-        "occurrence_date", "effective_date", "due", "linked", "held_currency", "skipped_before",
-        "omitted_before"}
+        "occurrence_date", "effective_date", "due", "linked", "held_currency", "held_elsewhere",
+        "skipped_before", "omitted_before"}
     assert set(date["required"]) == set(date["properties"]) - {"linked"}
     for field in (sent["properties"]["amount_currency"], date["properties"]["held_currency"]):
         assert field["$ref"] == "#/components/schemas/CurrencyTypeOrNull"
@@ -572,6 +572,14 @@ def test_the_held_payment_fields_are_described():
 
     paid = spec["paths"][f"{V1}/budget-entries/{{entry_id}}/materialize"]["post"]["responses"]
     assert "another currency" in paid["400"]["description"]
+    for field in (sent["properties"]["second_payment"], date["properties"]["held_elsewhere"]):
+        assert field["type"] == "boolean" and field["description"]
+    assert sent["properties"]["second_payment"]["default"] is False
+    assert "`second_payment`" in paid["409"]["description"]
+    due = spec["paths"][f"{V1}/budget-entries/{{entry_id}}/materialize-due"]["post"]["responses"]
+    assert set(due) == {"200", "409", "422"}
+    assert due["409"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/Refusal"}
 
 
 def test_to_pay_count_is_a_required_integer():

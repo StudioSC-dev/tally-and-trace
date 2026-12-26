@@ -127,7 +127,8 @@ def dates_to_pay(db: Session, entries, unrecorded: Dict[int, List[datetime]],
     counts by the projection's rule (``_linked_rows`` with ``occurrence_match``), whoever
     made it, so everyone who sees it in the list counts it once; or, for an expense that is
     no transfer, a row of their own on any account, pending or posted, of the kind that pays
-    the entry and in full view (``posting.own_links`` and ``own_payment``). The number names no row, unlike ``pending_transaction_ids``,
+    the entry and in full view (``posting.own_links`` and ``own_payment``, which
+    ``posting.held_elsewhere`` asks too). The number names no row, unlike ``pending_transaction_ids``,
     and a payment on an account the caller can't see never changes it."""
     entries = {e.id: e for e in entries}
     access = redactor.access

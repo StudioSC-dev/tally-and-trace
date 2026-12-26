@@ -1970,3 +1970,24 @@ def test_mark_bill_paid_held_in_another_currency(mcp_client, mcp_on, sw_client, 
             payload["transaction"]["currency"]) == (waiting, "20.00", "USD")
     assert balance(sw_client, me, dollars) == Decimal("480.00")
     assert balance(sw_client, me, pesos) == Decimal("10000.00")
+
+
+def test_mark_bill_paid_with_a_payment_held_elsewhere(mcp_client, mcp_on, sw_client, sw_db, sw):
+    """The bill is on the shared account, and its maker holds a payment on a private one."""
+    me = sw["a"]
+    token = writer(sw_db, me)
+    entry = bill(sw_client, me, sw["joint"])
+    waiting = post_txn(sw_client, me, sw["a_private"], 1200, "2026-12-25T00:00:00",
+                       is_posted=False, budget_entry_id=entry)["id"]
+    accounts = [sw["joint"], sw["a_private"]]
+    before = state(sw_client, sw_db, me, accounts, [entry], [me["id"]])
+    args = {"entry_id": entry, "occurrence_date": "2026-12-25"}
+
+    for more in ({}, {"amount": "1200"}):
+        _, said = failure(mcp_client, token, "mark_bill_paid", {"request_id": rid(), **args, **more})
+        assert said == ("You already have a payment for Dec 25 on another account. It isn't posted "
+                        "yet, so nothing was recorded. To add a second one, use Mark paid in the "
+                        "app.")
+
+    assert state(sw_client, sw_db, me, accounts, [entry], [me["id"]]) == before
+    assert route_row(sw_client, me, waiting)["is_posted"] is False
