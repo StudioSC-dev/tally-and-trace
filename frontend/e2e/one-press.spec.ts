@@ -352,11 +352,18 @@ for (const place of DUE_PLACES)
         await expect(saveToast(page)).toHaveCount(0)
         await expect(waterRow(page, place)).toHaveAttribute('data-save', 'saving')
         expect(await words(page)).toEqual([])
+        // The list as it is after the payment is held back, so what the row says of it stays.
+        const list = await holdReads(page, DUE_READ)
         await reply()
         await expect(toastState(page)).toHaveText('Saved')
         await expect(toastSays(page)).toHaveText(SAID)
         await expect(undo(page)).toBeVisible()
         expect(await words(page)).toEqual(['reply', 'toast: Saved'])
+        await expect.poll(list.asked).toBeGreaterThan(0)
+        await expect(waterRow(page, place)).toHaveAttribute('data-save', 'said')
+        await expect(rowSays(page, place)).toHaveAccessibleName('Paid')
+        list.answer()
+        await expect(waterRow(page, place)).toHaveCount(0)
         expect(bodies(server)).toEqual([PAID])
         expect(server.recorded).toEqual([{ what: WATER.name, amount: WATER.amount }])
         expect(server.books.entries[0].entry.next_occurrence).toBe(`${WATER.next}T00:00:00`)
@@ -393,6 +400,10 @@ async function holdReads(page: Page, path: RegExp): Promise<{ asked: () => numbe
 const BILL_READ = /\/api\/v1\/budget-entries\/\d+$/
 const DATES_READ = /\/api\/v1\/budget-entries\/\d+\/occurrences/
 const ACCOUNT_READ = /\/api\/v1\/accounts\/\d+$/
+/** What Home and Plans read their due list from. */
+const DUE_READ = /\/api\/v1\/dashboard\/(due|snapshot)/
+/** What the row says of a payment, where its main button was. */
+const rowSays = (page: Page, place: Places): Locator => main(waterRow(page, place))
 
 for (const place of DUE_PLACES)
   test(`the form opens when something isn't certain, on ${place}`, async ({ page }) => {
@@ -742,20 +753,29 @@ for (const place of DUE_PLACES)
     })
 
     /** What someone else did after the bill was read for the press and before the payment was recorded. */
-    const meanwhile = async (then: (server: PayServer) => void): Promise<PayServer> => {
+    const meanwhile = async (then: (server: PayServer) => void | Promise<void>): Promise<PayServer> => {
       const server = await open(page, place, waterBooks())
       const reply = server.hold()
       await main(waterRow(page, place)).click()
       await expect.poll(() => server.tries.length).toBe(1)
-      then(server)
+      await then(server)
       await reply()
       return server
     }
     await test.step('paid by someone else meanwhile', async () => {
-      const server = await meanwhile(({ books }) => void (books.entries[0].days[0].paid = true))
+      let list: Awaited<ReturnType<typeof holdReads>> | undefined
+      const server = await meanwhile(async ({ books }) => {
+        books.entries[0].days[0].paid = true
+        await expect(rowSays(page, place)).toHaveAccessibleName('Saving…')
+        list = await holdReads(page, DUE_READ)
+      })
       await expect(toastState(page)).toHaveText('Already paid')
       await expect(toastSays(page)).toHaveText('Water')
       await expect(undo(page)).toHaveCount(0)
+      await expect(waterRow(page, place)).toHaveAttribute('data-save', 'said')
+      await expect(rowSays(page, place)).toHaveAccessibleName('Already paid')
+      list?.answer()
+      await expect(waterRow(page, place)).toHaveCount(0)
       expect(server.recorded).toEqual([])
     })
     await test.step('a held payment meanwhile', async () => {
