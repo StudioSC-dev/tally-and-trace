@@ -3,11 +3,12 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { chooseAccount } from './accountSelect'
-import { addButton } from './add'
+import { addButton, endMoves } from './add'
 import type { ActionRule, DialogRule, RuleCase } from './pageRules'
+import { descriptionBox } from './entryForm'
 
-const form = (page: Page) => page.getByRole('dialog', { name: 'Add transaction' })
-const save = (page: Page) => form(page).getByRole('button', { name: 'Add transaction', exact: true })
+const form = (page: Page) => page.getByRole('dialog', { name: 'Add entry' })
+const save = (page: Page) => form(page).getByRole('button', { name: 'Save', exact: true })
 
 /** The page's case, with Add's. */
 export function withAdd(c: RuleCase): RuleCase {
@@ -16,11 +17,12 @@ export function withAdd(c: RuleCase): RuleCase {
     open: c.open,
     show: async (page) => {
       await addButton(page).click()
-      // The form itself, not the outline that holds its place.
-      await save(page).waitFor()
+      // The form itself, in its place, not the outline that holds it: that has the same buttons.
+      await descriptionBox(form(page)).waitFor()
+      await endMoves(page)
     },
     panel: form,
-    close: (page) => form(page).getByRole('button', { name: 'Cancel', exact: true }).click(),
+    close: (page) => form(page).getByRole('button', { name: 'Close', exact: true }).click(),
     form: {
       last: (page) => form(page).locator('form input, form select, form textarea, form .seg').filter({ visible: true }).last(),
       main: save,
@@ -36,7 +38,7 @@ export function withAdd(c: RuleCase): RuleCase {
       await c.open(page)
       await addButton(page).click()
       await chooseAccount(form(page), 'account_id', 'BPI Payroll')
-      await form(page).getByPlaceholder('Add notes about this transaction').fill('Snacks')
+      await descriptionBox(form(page)).fill('Snacks')
       await form(page).locator('#transaction-amount').fill('120')
       await expect(save(page)).toBeEnabled()
       return save(page)

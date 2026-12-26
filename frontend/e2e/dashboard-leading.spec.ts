@@ -14,6 +14,7 @@ import { chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
 import { contrast as contrastOf } from './support/contrast'
 import { shot } from './support/shot'
+import { descriptionBox } from './support/entryForm'
 
 /** How long a page may take to first render: the dev server compiles each route on its first visit. */
 const READY_MS = 15_000
@@ -743,10 +744,10 @@ test('one extra read per refresh', async ({ page }) => {
 async function submitEntry(page: Page): Promise<void> {
   await addButton(page).click()
   const form = page.locator('.modal-backdrop form')
-  await form.getByPlaceholder('Add notes about this transaction').fill('Laptop stand')
+  await descriptionBox(form).fill('Laptop stand')
   await form.locator('input[type="number"][placeholder="0.00"]').first().fill('100')
   await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
-  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await form.getByRole('button', { name: 'Save', exact: true }).click()
 }
 
 /** Starts a save on Activity, held on its way, and comes to Home; the returned function lets the save through. */

@@ -15,6 +15,7 @@ import type { TagsFake } from './support/tagsFake'
 import { avatarButton } from './support/avatarMenu'
 import { slowReplies } from './support/saves'
 import { closeTransactionFilters, editEntry, entryRow, onPhone, openDetails, openTransactionFilters } from './support/transactions'
+import { descriptionBox } from './support/entryForm'
 
 test.use({ locale: 'en-US' })
 
@@ -175,14 +176,16 @@ const offeredTags = (page: Page): Promise<{ active: string[]; archived: string[]
       archived: names(select.querySelectorAll(':scope > optgroup[label="Archived"] > option')),
     }
   })
-const addTransactionForm = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
+const addTransactionForm = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Save', exact: true }) })
 const openAddTransaction = async (page: Page): Promise<Locator> => {
   await addButton(page).click()
   const form = addTransactionForm(page)
   await expect(form).toBeVisible()
   return form
 }
-const closeForm = (form: Locator): Promise<void> => form.getByRole('button', { name: 'Cancel', exact: true }).click()
+// The entry form's Close is beside its title, outside the form itself.
+const closeForm = (form: Locator): Promise<void> =>
+  form.page().getByRole('dialog').filter({ has: form }).getByRole('button', { name: /^(Cancel|Close)$/ }).last().click()
 /** Transactions with its rows listed and its Filters panel open, so the tag filter is mounted and subscribed. */
 const transactionsReady = async (page: Page): Promise<void> => {
   await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
@@ -369,7 +372,7 @@ test.describe('Archived tags on records', () => {
     // Transaction: the linked archived tag starts selected and marked, can be removed and picked again.
     await txRow(page, 'Taiwan lunch').click()
     await page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' }).getByRole('button', { name: 'Edit transaction' }).click()
-    const editForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save changes', exact: true }) })
+    const editForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save', exact: true }) })
     await expect(editForm).toBeVisible()
     await expect(option(editForm, 'Taiwan Trip', true)).toHaveAttribute('aria-pressed', 'true')
     await expect(option(editForm, 'Old trip', true), 'an archived tag the record lacks is not offered').toHaveCount(0)
@@ -379,7 +382,7 @@ test.describe('Archived tags on records', () => {
     await option(editForm, 'Taiwan Trip', true).click()
     await expect(option(editForm, 'Taiwan Trip', true)).toHaveAttribute('aria-pressed', 'true')
     await option(editForm, 'Taiwan Trip', true).click()
-    await editForm.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await editForm.getByRole('button', { name: 'Save', exact: true }).click()
     await expect.poll(() => world.writes.length).toBe(1)
     expect(world.writes[0]).toMatchObject({ method: 'PUT', path: `/transactions/${taiwanLunch.id}`, body: { tag_ids: [] } })
     await expect(txRow(page, 'Taiwan lunch').getByTestId('tag-chip')).toHaveCount(0)
@@ -460,13 +463,13 @@ test.describe('Archived tags on records', () => {
     await page.reload()
     await transactionsReady(page)
     const form = await openAddTransaction(page)
-    await form.getByPlaceholder('Add notes about this transaction').fill('Airport transfer')
-    await form.getByPlaceholder('Add notes about this transaction').blur()
+    await descriptionBox(form).fill('Airport transfer')
+    await descriptionBox(form).blur()
     await expect(option(form, 'Cebu weekend'), 'the suggestion fills its active tag').toHaveAttribute('aria-pressed', 'true')
     await expect(option(form, 'Taiwan Trip', true), 'and its archived tag is not selected or offered').toHaveCount(0)
     await expect(option(form, 'Taiwan Trip')).toHaveCount(0)
     await form.locator('input[type="number"][placeholder="0.00"]').first().fill('120')
-    await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(form).toBeHidden()
     await expect.poll(() => world.writes.length).toBe(1)
     expect(world.writes[0]).toMatchObject({ method: 'POST', path: '/transactions/', body: { description: 'Airport transfer', tag_ids: [CEBU.id] } })
@@ -502,7 +505,7 @@ test.describe('Archived tags on records', () => {
         await route.fulfill(json({ items: [suggestion] }))
       },
     )
-    const input = form.getByPlaceholder('Add notes about this transaction')
+    const input = descriptionBox(form)
     await input.fill('Airport transfer')
     await input.blur()
     await expect.poll(() => asked, 'the suggestion is in flight').toBeGreaterThan(0)
@@ -586,14 +589,14 @@ test.describe('Archived tags on records', () => {
     await slowReplies(page)
     await transactionsReady(page)
     const form = await openAddTransaction(page)
-    await form.getByPlaceholder('Add notes about this transaction').fill('Night market')
+    await descriptionBox(form).fill('Night market')
     await chooseAccount(form, 'account_id', 'Cash on hand')
     await form.locator('input[type="number"][placeholder="0.00"]').first().fill('450')
     await option(form, 'Cebu weekend').click()
     await expect(option(form, 'Cebu weekend')).toHaveAttribute('aria-pressed', 'true')
     // The tag is archived while the save waits in the queue, so the create reaches the API after that.
     archiveHere(world, CEBU)
-    await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(form).toBeHidden()
     const toast = page.getByTestId('save-toast').filter({ hasText: 'archived' })
     await expect(toast).toBeVisible()
@@ -601,12 +604,12 @@ test.describe('Archived tags on records', () => {
     expect(world.writes.map((w) => `${w.method} ${w.path}`)).toEqual(['POST /transactions/'])
     await toast.getByTestId('save-toast-edit').click()
     await expect(form, 'Edit reopens the draft').toBeVisible()
-    await expect(form.getByPlaceholder('Add notes about this transaction')).toHaveValue('Night market')
+    await expect(descriptionBox(form)).toHaveValue('Night market')
     await expect(form.locator('input[type="number"][placeholder="0.00"]').first()).toHaveValue('450')
     await expect(page.getByText('Tag "Cebu weekend" is archived').first(), 'the refusal is shown').toBeVisible()
     await expect(option(form, 'Cebu weekend', true), 'the selection shows as archived').toHaveAttribute('aria-pressed', 'true')
     await option(form, 'Cebu weekend', true).click()
-    await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(form).toBeHidden()
     await expect.poll(() => world.writes.length).toBe(2)
     expect(world.writes[1]).toMatchObject({ method: 'POST', path: '/transactions/', body: { description: 'Night market', amount: 450, account_id: CASH, tag_ids: [] } })

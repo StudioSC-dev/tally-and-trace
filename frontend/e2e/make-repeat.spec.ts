@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test'
 import type { Account, FullTransaction, PaginatedResponse, RepeatingCreated, Transaction } from '@tally-trace/shared'
 import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
+import { openMore } from './support/entryForm'
 
 const ID = 98973
 const NAME = 'Card purchase'
@@ -50,8 +51,9 @@ test('make-repeat: lowered amount', async ({ page }) => {
   await page.goto('/transactions')
   await page.locator(`[data-transaction-id="${ID}"]`).getByRole('button', { name: NAME, exact: true }).click()
   await page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' }).getByRole('button', { name: 'Edit transaction' }).click()
-  const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+  const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
   await form.locator('#transaction-amount').fill('2519.70')
+  await openMore(form)
   await form.getByTestId('repeat-toggle').check()
   const fields = form.getByTestId('repeat-fields')
   await fields.locator('select[data-field="cadence"]').selectOption('monthly')
@@ -59,7 +61,7 @@ test('make-repeat: lowered amount', async ({ page }) => {
   await fields.locator('[data-field="max_occurrences"]').fill('3')
 
   const posted = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith(`/transactions/${ID}/repeat`))
-  await form.getByRole('button', { name: 'Save changes', exact: true }).click()
+  await form.getByRole('button', { name: 'Save', exact: true }).click()
   const body = (await posted).postDataJSON()
 
   expect(body.transaction).toMatchObject({

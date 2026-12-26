@@ -568,7 +568,7 @@ for (const [who, data, buttons] of [
     await expect(add).toHaveCount(buttons)
     if (buttons === 0) return
     await add.click()
-    await expect(page.getByRole('heading', { name: 'Add transaction', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Add entry', exact: true })).toBeVisible()
     await expect(page.locator('#transaction-amount')).toBeVisible()
   })
 }

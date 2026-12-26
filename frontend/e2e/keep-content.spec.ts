@@ -1134,9 +1134,9 @@ test('pending saves stay visible during refresh', async ({ page }) => {
   // The save is never answered in this test.
   await page.route('**/api/v1/transactions/*', (route) => (route.request().method() === 'PUT' ? undefined : route.fallback()))
   await rows.first().getByTestId('account-transaction-open').click()
-  const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+  const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
   await form.locator('#transaction-amount').fill('1000')
-  await form.getByRole('button', { name: 'Save changes', exact: true }).click()
+  await form.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(rows.first().getByTestId('row-saving')).toBeVisible()
   await go(page, '/')
   await page.clock.fastForward(CACHE_GONE_MS)

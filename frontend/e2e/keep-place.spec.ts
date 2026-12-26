@@ -25,6 +25,7 @@ import { closeTransactionFilters, expandDue, filterDue, onPhone, openTransaction
 import type { DueFilter } from './support/transactions'
 import { avatarButton } from './support/avatarMenu'
 import { slowReplies } from './support/saves'
+import { descriptionBox } from './support/entryForm'
 
 const READY_MS = 15_000
 const SHARER = household.user.id
@@ -1211,7 +1212,7 @@ test.describe('legacy links still open their views', () => {
       if (suffix === '&from=dashboard') expect(query(page).has('from')).toBe(false)
       expect(query(page).get('q')).toBe('a')
       expect(query(page).get('view')).toBe(suffix === '&view=scheduled' ? 'scheduled' : null)
-      await editForm(page).getByRole('button', { name: 'Close transaction modal' }).click()
+      await editForm(page).getByRole('button', { name: 'Close', exact: true }).click()
       await expect(editForm(page)).toHaveCount(0)
       // Opened from the Dashboard, closing goes back there; otherwise the list stays, as the address had it.
       if (suffix === '&from=dashboard') {
@@ -1233,7 +1234,7 @@ function editable(): FullTransaction {
 }
 
 const editForm = (page: Page): Locator =>
-  page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+  page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
 
 test('unavailable edit links keep their existing fallback', async ({ page }) => {
   await open(page, '/', [errorRoute('GET', '/transactions/999999', 404, 'Transaction not found')])
@@ -1693,7 +1694,7 @@ async function saveFromFiltered(page: Page, status: number): Promise<void> {
   await page.goto(`/transactions?q=a&period=year&edit=${row.id}`)
   await expect(editForm(page)).toHaveCount(1, { timeout: READY_MS })
   await editForm(page).locator('#transaction-amount').fill('1000')
-  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(editForm(page)).toHaveCount(0)
 }
 
@@ -1720,7 +1721,7 @@ test.describe('a message pressed on the Dashboard opens its page from the top', 
     await page.goto(`/transactions?edit=${row.id}`)
     await settled(page)
     await editForm(page).locator('#transaction-amount').fill('1000')
-    await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+    await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
     await expect(editForm(page)).toHaveCount(0)
     await goTab(page, 'Home')
     await scrollTo(page, 300)
@@ -1746,18 +1747,18 @@ test.describe('a message pressed on the Dashboard opens its page from the top', 
     await slowReplies(page)
     await addButton(page).click()
     const form = page.locator('.modal-backdrop form')
-    await form.getByPlaceholder('Add notes about this transaction').fill('Typed before the refusal')
+    await descriptionBox(form).fill('Typed before the refusal')
     await chooseAccount(form, 'account_id', 'BPI Payroll')
     await form.getByPlaceholder('0.00').first().fill('250')
-    await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await form.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(form).toHaveCount(0)
     await goTab(page, 'Home')
     await scrollTo(page, 300)
     await page.getByTestId('save-toast-edit').click()
     await expect(form).toHaveCount(1)
-    await expect(form.getByPlaceholder('Add notes about this transaction')).toHaveValue('Typed before the refusal')
+    await expect(descriptionBox(form)).toHaveValue('Typed before the refusal')
     expect(path(page)).toBe('/')
-    await page.getByRole('button', { name: 'Close transaction modal' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(form).toHaveCount(0)
     await settled(page)
     expect(path(page)).toBe('/')
@@ -1791,7 +1792,7 @@ test.describe('a message about a save keeps the Transactions filters', () => {
     await page.getByTestId('save-toast-edit').click()
     await expect(editForm(page)).toHaveCount(1)
     // The filters are read once the form is out of the way.
-    await editForm(page).getByRole('button', { name: 'Close transaction modal' }).click()
+    await editForm(page).getByRole('button', { name: 'Close', exact: true }).click()
     await expectFiltersKept(page)
   })
 

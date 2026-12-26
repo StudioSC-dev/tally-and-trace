@@ -13,6 +13,7 @@ import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue, filterDue } from './support/transactions'
 import { slowReplies } from './support/saves'
+import { descriptionBox, openMore } from './support/entryForm'
 
 const PAYROLL = 11
 const ID = 98973
@@ -288,7 +289,7 @@ async function openTransactions(page: Page): Promise<void> {
 
 const listRow = (page: Page): Locator => page.locator(`[data-transaction-id="${ID}"]`)
 const editForm = (page: Page): Locator =>
-  page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+  page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
 const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
 const toast = (page: Page): Locator => page.getByTestId('save-toast')
 const failedToast = (page: Page): Locator => page.locator('[data-testid="save-toast"][data-state="failed"]')
@@ -309,7 +310,7 @@ async function openForm(page: Page): Promise<void> {
 }
 
 async function saveForm(page: Page): Promise<void> {
-  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(editForm(page)).toHaveCount(0)
 }
 
@@ -336,6 +337,7 @@ async function remove(page: Page): Promise<void> {
 async function makeRepeat(page: Page): Promise<void> {
   await openForm(page)
   await editForm(page).locator('#transaction-amount').fill('1000')
+  await openMore(editForm(page))
   await editForm(page).getByTestId('repeat-toggle').check()
   await saveForm(page)
 }
@@ -536,20 +538,20 @@ test('load the latest', async ({ page }) => {
     await press(page, 'Load the latest')
     await expect(editForm(page), kind).toHaveCount(1)
     await expect(editForm(page).locator('input[value="Groceries and rice"]')).toHaveCount(1)
-    await expect(editForm(page).locator(kind === 'post' ? '#transaction-projected-amount' : '#transaction-amount')).toHaveValue('700')
+    await expect(editForm(page).locator('#transaction-amount')).toHaveValue('700')
     await expect(toast(page), 'the change is dropped').toHaveCount(0)
     expect(server.sent, kind).toHaveLength(1)
     // The list behind it was outdated too.
     await expect(listRow(page)).toContainText('Groceries and rice')
     // Saved from here, the change is made from the latest.
-    await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+    await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
     await expect(savedToast(page)).toBeVisible()
     expect(versionSent(server.sent[1]), kind).toBe(version(1))
   }
 })
 
 const addForm = (page: Page): Locator =>
-  page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Add transaction' }) })
+  page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Add entry' }) })
 
 test('load the latest does not wait for a form that is fading away', async ({ page }) => {
   await makeStale(page, 'edit')
@@ -567,7 +569,7 @@ test('load the latest does not wait for a form that is fading away', async ({ pa
   })
   await addButton(page).click()
   await expect(addForm(page)).toHaveCount(1)
-  await page.getByRole('button', { name: 'Close transaction modal' }).click()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(addForm(page)).toHaveCount(0)
   await expect(picture.locator('input').first(), 'its fields are still in the picture').toBeAttached()
   await press(page, 'Load the latest')
@@ -581,7 +583,7 @@ test('load the latest waits for an open form', async ({ page }) => {
   const answered = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
   await press(page, 'Load the latest')
   await addButton(page).click()
-  const notes = addForm(page).getByPlaceholder('Add notes about this transaction')
+  const notes = descriptionBox(addForm(page))
   await notes.fill('Typed while reading')
   server.release()
   await answered
@@ -592,7 +594,7 @@ test('load the latest waits for an open form', async ({ page }) => {
 
   // Changed once more before the form is closed: what opens is the entry as it is then.
   server.changeElsewhere({ amount: 650 })
-  await addForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+  await addForm(page).getByRole('button', { name: 'Close', exact: true }).click()
   await expect(editForm(page).locator('#transaction-amount')).toHaveValue('650')
   await expect(failedToast(page)).toHaveCount(0)
   expect(server.sent).toHaveLength(1)
@@ -609,7 +611,7 @@ test('load the latest waits for the save of the open form', async ({ page }) => 
   await page.waitForTimeout(500)
   await expect(editForm(page).locator('#transaction-amount')).toHaveValue('1200')
   server.holdNextChange()
-  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(editForm(page)).toHaveCount(0)
   await page.waitForTimeout(500)
   await expect(editForm(page)).toHaveCount(0)
@@ -695,7 +697,7 @@ for (const kind of ['edit', 'delete'] as const) {
     const asked = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith(`/transactions/${ID}`))
     await press(page, anyway)
     await asked
-    await addForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+    await addForm(page).getByRole('button', { name: 'Close', exact: true }).click()
     await page.waitForTimeout(500)
     await expect(editForm(page)).toHaveCount(0)
     server.release()
@@ -789,11 +791,11 @@ test('load the latest gives way to a new entry reopened since', async ({ page })
   await slowReplies(page)
   await addButton(page).click()
   const form = page.locator('.modal-backdrop form')
-  const text = form.getByPlaceholder('Add notes about this transaction')
+  const text = descriptionBox(form)
   await text.fill('Lunch')
   await chooseAccount(form, 'account_id', 'BPI Payroll')
   await form.getByPlaceholder('0.00').first().fill('250')
-  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await form.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(failedToast(page)).toHaveCount(2)
   // From Home, with Activity's code still to come.
   let release = (): void => undefined
@@ -814,7 +816,7 @@ test('load the latest gives way to a new entry reopened since', async ({ page })
   await page.waitForLoadState('networkidle')
   await expect(page.locator('.modal-backdrop')).toHaveCount(1)
   await expect(text).toHaveValue('Lunch with Lia')
-  await page.getByRole('button', { name: 'Close transaction modal' }).click()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('.modal-backdrop')).toHaveCount(0)
   await latest.click()
   await expect(editForm(page)).toHaveCount(1)
@@ -1178,7 +1180,7 @@ test('a revert being saved locks the dialog', async ({ page }) => {
   server.release()
   await expectActions(page, ['Mark as posted', 'Edit transaction', 'Delete transaction', 'Upload receipt'], 'on')
   await actionModal(page).getByRole('button', { name: 'Edit transaction' }).click()
-  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(savedToast(page)).toBeVisible()
   expect(server.sent.map(versionSent)).toEqual([version(0), version(1)])
 })

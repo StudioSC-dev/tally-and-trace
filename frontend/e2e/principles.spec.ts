@@ -920,11 +920,11 @@ test.describe('the bar holds the rules (STU-1003)', () => {
     await pause(page)
     await addButton(page).click()
     await page.clock.runFor(400)
-    const dialog = page.getByRole('dialog', { name: 'Add transaction' })
+    const dialog = page.getByRole('dialog', { name: 'Add entry' })
     await expect(dialog.getByTestId('entry-form-outline')).toBeVisible({ timeout: 1_000 })
     await page.clock.resume()
     file.release()
-    await expect(dialog.getByRole('button', { name: 'Add transaction', exact: true })).toBeVisible({ timeout: READY_MS })
+    await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeVisible({ timeout: READY_MS })
   })
 
   test('the theme switch and Sign out answer within 400 ms', async ({ page }) => {

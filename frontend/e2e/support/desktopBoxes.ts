@@ -19,9 +19,10 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'close: recurring entry form': [[628, 24, 20, 24]],
   'close: share account': [[467, 25, 20, 24]],
   'close: transaction actions': [[628, 24, 20, 24]],
-  'close: transaction form': [[532, 24, 20, 24]],
+  // The entry form's panel (STU-996): Close is as large as its place, and Posted is a row under More options.
+  'close: transaction form': [[428, 8, 44, 44]],
   // Came with Add in the bar (STU-990): the form's own Close, so nothing moves when the form takes its place.
-  'close: transaction form on its way': [[532, 24, 20, 24]],
+  'close: transaction form on its way': [[428, 8, 44, 44]],
   'close: wishlist item form': [[403, 27, 20, 24]],
   'delete recurring entry: card': [[248, 719, 164, 30]],
   'delete recurring entry: limited': [[161, 719, 164, 30]],
@@ -29,7 +30,7 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'link in an envelope row': [[42, 254, 102, 19], [42, 311, 70, 19]],
   // On the list since Add brought its form to every page (STU-990).
   'loan: controls of its payments': [[1172, 416, 139, 38], [1199, 520, 112, 38], [1199, 576, 112, 38], [1199, 632, 112, 38], [1187, 704, 124, 38]],
-  'mark as posted: transaction form': [[24, 624.8, 115, 20]],
+  'mark as posted: transaction form': [[21, 756, 439, 36]],
   // The theme switch joined the avatar menu with the one bar (STU-990): a third item, the same size.
   'menu items': [[0, 89, 206, 36], [0, 125, 206, 36], [0, 161, 206, 36]],
   'move the next date': [[212, 193, 148, 16]],
@@ -47,7 +48,7 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'skip onboarding': [[280, 17, 23, 16]],
   // Each row is 48px, with a rule between them (STU-996).
   'spending breakdown rows': [[269, 107, 378, 48], [269, 156, 378, 48], [269, 205, 378, 48], [269, 254, 378, 48], [269, 303, 378, 48], [269, 352, 378, 48], [269, 401, 378, 48], [269, 450, 378, 48]],
-  'switch to transfer': [[65, 529.2, 99, 16]],
+  'switch to transfer': [[62, 181, 99, 16]],
   // 16px higher since STU-1004: a save's toast says its state on a line of its own.
   'toast dismiss': [[1375, 789, 28, 24]],
   'mark purchased: wishlist': [[1183, 455, 136, 30], [1183, 512, 136, 30]],
