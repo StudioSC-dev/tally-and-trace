@@ -9,7 +9,6 @@ import { CurrencyControl } from '../components/CurrencyControl'
 import { PageHeader } from '../components/PageHeader'
 import { useSelectedCurrency } from '../hooks/useSelectedCurrency'
 import { useManilaDay } from '../hooks/useManilaDay'
-import { FxNotice } from '../components/FxNotice'
 import { QuickBalances } from '../components/QuickBalances'
 import { TagFilter } from '../components/TagFilter'
 import { CardChargesPanel } from '../components/payables/CardChargesPanel'
@@ -20,8 +19,8 @@ import { viewKey } from '../store/visitCache'
 import { SegmentedControl } from '../components/SegmentedControl'
 import { Budgets } from '../components/home/Budgets'
 import { DueNext } from '../components/home/DueNext'
-import { FinancialSnapshot } from '../components/home/FinancialSnapshot'
 import { LeadPanel } from '../components/home/LeadPanel'
+import { MonthEnd } from '../components/home/MonthEnd'
 import { NextDays } from '../components/home/NextDays'
 import { PeriodTotals } from '../components/home/PeriodTotals'
 import { SnapshotFailed } from '../components/home/SnapshotFailed'
@@ -136,13 +135,9 @@ export function Dashboard() {
 
       <QuickBalances />
 
-      {/* Under the accounts, so a notice that arrives with the snapshot never moves the figure or the accounts. */}
-      <FxNotice fx={snapshot?.fx} />
-
       <NextDays tag={selectedTag} currency={currencyReady || snapshotFailed ? currency : null} />
 
-      {/* Financial Snapshot */}
-      <FinancialSnapshot snapshot={snapshot} currency={currency} pending={snapshotPhase === 'pending'} failed={snapshotFailed} view={snapshotView} tagged={selectedTag !== undefined} />
+      <MonthEnd view={snapshotView} currency={currency} tagged={selectedTag !== undefined} />
 
       <Budgets view={allocationsView} />
 

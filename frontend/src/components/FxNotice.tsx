@@ -3,12 +3,12 @@ import { fxAttribution } from '../utils/fx'
 import { Icon } from './Icon'
 
 /** The unconverted banner (when rows have no stored rate) and the rate attribution. */
-export function FxNotice({ fx }: { fx: FxMeta | undefined }) {
+export function FxNotice({ fx, className = '' }: { fx: FxMeta | undefined; className?: string }) {
   if (!fx) return null
   const attribution = fxAttribution(fx)
   if (fx.unconverted_count === 0 && !attribution) return null
   return (
-    <div className="space-y-2" data-testid="fx-notice">
+    <div className={`space-y-2 ${className}`} data-testid="fx-notice">
       {fx.unconverted_count > 0 && (
         <div className="flex items-start gap-3 rounded border border-warn p-3 text-warn" role="status" data-testid="unconverted-banner">
           <Icon name="warning" />
