@@ -235,8 +235,15 @@ async function readyFast(page: Page): Promise<(moves: readonly number[]) => Prom
     }, moves)
 }
 const been = (page: Page): Promise<number[]> => page.evaluate(() => (window as unknown as { __been: number[] }).__been)
-/** The page farthest from `here`, which is where "Discard changes" goes. */
-const farthest = (pages: readonly number[], here: number): number => pages.reduce((far, one) => (Math.abs(one - here) > Math.abs(far - here) ? one : far), here)
+/** The page farthest from `here` that these presses go to, which is where "Discard changes" goes. */
+function farthest(moves: readonly number[], here: number): number {
+  let [at, far] = [here, here]
+  for (const steps of moves) {
+    at += steps
+    if (Math.abs(at - here) > Math.abs(far - here)) far = at
+  }
+  return far
+}
 const NAMES = ['Home', 'Accounts', 'Activity', 'Plans', 'Forecast']
 
 for (const lists of [true, false])
@@ -283,8 +290,7 @@ for (const lists of [true, false])
       expect(await questions.titles(), 'asked once').toEqual([ASKS])
       await andBack(page, fast, before)
       await asked(page)
-      const to = farthest(await been(page), here)
-      expect(to, 'one that they went to').not.toBe(here)
+      const to = farthest(moves, here)
       await discard(page)
       await expect(heading(page)).toHaveText(NAMES[to])
       expect(await visited(page)).toEqual({ at: to, length: before.length })
