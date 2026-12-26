@@ -519,7 +519,8 @@ test('nothing is fetched before Add: its approach fetches the file, and Edit els
   await expect(formOf(page)).toHaveCount(1)
   await page.waitForLoadState('networkidle')
   expect(seen.files).toHaveLength(1)
-  expect([...seen.reads].sort(), 'each is asked for once').toEqual([...FORM_READS].sort())
+  // The page was idle before the press too, so the wait above can end before they are asked for.
+  await expect.poll(() => [...seen.reads].sort(), 'each is asked for once').toEqual([...FORM_READS].sort())
 })
 
 // ─── Drafts ─────────────────────────────────────────────────────────────────────────────────────
