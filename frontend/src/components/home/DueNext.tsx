@@ -235,7 +235,7 @@ export function DueNext({ snapshot, pending, failed, view, read, tag, manilaDay 
         </>
       )}
       {started && Windows && (
-        <Windows snapshot={snapshot} today={manilaDay} waits={() => waits} stateOf={stateOf} asked={ask !== null && askedItem !== undefined && !lapsed && !held ? { item: askedItem, what: ask.what } : null} onAnswered={drop} />
+        <Windows snapshot={snapshot} today={manilaDay} waits={() => waits} stateOf={stateOf} listed={listed} asked={ask !== null && askedItem !== undefined && !lapsed && !held ? { item: askedItem, what: ask.what } : null} onAnswered={drop} />
       )}
     </section>
   )

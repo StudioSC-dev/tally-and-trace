@@ -869,6 +869,8 @@ it is another year's). A name takes two lines at most, and is never cut on a row
 - **A press on the row** opens its details: the same name and states in full, what else is known as pairs, and a button for
   everything the row and its entry can do. A held or upcoming transaction opens its own dialog instead, an installment to
   review its review, and someone else's hidden row nothing.
+- **Open details follow the list.** When it is read again they show the row, and offer what it offers, as it is now. Once
+  the row has gone they stay to be read, and what pays it or moves its date is switched off.
 - **Nothing left:** "Nothing left to pay", with "You're clear for now".
 - **Between rules** a row is 56px from 768px and 64px on a phone. A name on two lines or a state under it makes it taller.
 

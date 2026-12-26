@@ -63,13 +63,15 @@ const shared = (entry: BudgetEntry): { tags: readonly TagRef[]; source: string; 
   transaction: null,
 })
 
+export const recurringKey = (entry: BudgetEntry): string => `entry:${entry.id}`
+
 /** Someone else's entry on a shared account: only this much of it may be seen, and it opens nothing. */
 function limitedItem(entry: LimitedBudgetEntry, look: RecurringLookups): DueItem {
   const income = entry.entry_type === 'income'
   const day = entry.next_occurrence.slice(0, 10)
   return {
     ...shared(entry),
-    key: `entry:${entry.id}`,
+    key: recurringKey(entry),
     kind: 'entry',
     view: 'limited',
     name: entry.display_name ?? 'Recurring entry',
@@ -145,7 +147,7 @@ export function recurringItem(entry: BudgetEntry, look: RecurringLookups): DueIt
 
   return {
     ...shared(entry),
-    key: `entry:${entry.id}`,
+    key: recurringKey(entry),
     kind: 'entry',
     view: entry.view,
     plan: kind ?? undefined,

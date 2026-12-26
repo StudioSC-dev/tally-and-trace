@@ -29,7 +29,7 @@ import { TagFilter } from '../TagFilter'
 import { DueRow } from '../due/DueRow'
 import { useDueActions } from '../due/useDueActions'
 import type { DueEntryActions } from '../due/useDueActions'
-import { FIRST_PAGES, onlyDeletes, recurringItem } from './recurringItem'
+import { FIRST_PAGES, onlyDeletes, recurringItem, recurringKey } from './recurringItem'
 import type { GroupState, GroupStates, RecurringLookups, RecurringPlace } from './recurringItem'
 
 const SORTS: ReadonlyArray<[RecurringSortKey, string]> = [['due', 'Next due'], ['amount', 'Largest first'], ['name', 'Name']]
@@ -177,6 +177,10 @@ export function RecurringList({ place, setPlace, entries, failed, onRetry, choic
     waits: () => false,
     // What the due list above is paying for the same entry is said there, not here.
     stateOf: () => ({ phase: 'ready' }),
+    itemOf: (key) => {
+      const entry = entries?.find((of) => recurringKey(of) === key)
+      return entry && recurringItem(entry, look)
+    },
     entryDueOf: () => undefined,
     paysInForm: true,
     cardDueOf: () => ({ marker: null }),

@@ -15,7 +15,7 @@ import { useOccurrenceDialogs } from '../transactions/useOccurrenceDialogs'
 import type { DueSaveState } from './DueButton'
 import { DueDetails } from './DueDetails'
 import { DueEntryRead } from './DueEntryRead'
-import { DUE_CHOICES } from './dueItemParts'
+import { DUE_CHOICES, offered, offersDate } from './dueItemParts'
 import type { DueAction, DueItem } from './dueItem'
 import { paysItem } from './dueSaves'
 
@@ -33,6 +33,8 @@ export interface DueHost {
   /** The list is being read again: nothing may be recorded from what is about to change. */
   waits: (item: DueItem) => boolean
   stateOf: (item: DueItem) => DueSaveState
+  /** The item as the list has it now, whichever page of it is shown: what a window that is open goes by. */
+  itemOf: (key: string) => DueItem | undefined
   /** What the list shows for the entry or card as its form opens, which its payment confirms. */
   entryDueOf: (entryId: number) => EntryDue | undefined
   /**
@@ -96,13 +98,15 @@ const fullEntry = (item: DueItem): OwnEntry | undefined => (item.entry !== undef
  * what the rows were read with and what to call afterwards; it reads no address, filter or list.
  */
 export function useDueActions(host: DueHost): DueActions {
-  const { waits, stateOf, entryDueOf, paysInForm = false, cardDueOf, onChanged, onPost, openTransaction, transactionOpens, postDue, entryActions, answersEdit = true } = host
+  const { waits, stateOf, itemOf, entryDueOf, paysInForm = false, cardDueOf, onChanged, onPost, openTransaction, transactionOpens, postDue, entryActions, answersEdit = true } = host
   const dispatch = useDispatch<AppDispatch>()
   const navigate = useNavigate()
   const entries = useSelector((state: RootState) => state.outbox.entries)
   const [details, setDetails] = useState<DueItem | null>(null)
   // The installment under review, for what else its row could do.
   const [reviewed, setReviewed] = useState<DueItem | null>(null)
+  // The one of these two whose own button started what is under way.
+  const [working, setWorking] = useState<DueItem | null>(null)
 
   // The card whose statement is being paid, with the marker its row had as Pay opened: what the payment is checked against.
   const [pay, setPay] = useState<{ cardId: number; due?: CardDue; restore?: CardPayRestore; of?: string } | null>(null)
@@ -129,11 +133,27 @@ export function useDueActions(host: DueHost): DueActions {
     return waits(item) || paying(item)
   }
 
+  /**
+   * What an open window shows of the item it was opened on: the item as the list has it now. One that has left the list
+   * stays to be read, and so does what a button of the window's own is at work on. `now` is what it may still do: a
+   * choice that the list no longer offers is off.
+   */
+  const windowOf = (opened: DueItem): { item: DueItem; now: DueItem | null } => {
+    const listed = itemOf(opened.key)
+    // The entry that the window had read is still there for its other choices.
+    const now = (listed?.withEntry && opened.entry ? listed.withEntry(opened.entry, () => undefined) : listed) ?? null
+    return { item: now === null || working === opened ? opened : now, now }
+  }
+
   /** The item's details stay until this work is done, as their button is what says that it is under way. Others opened since stay open. */
   const staysFor = (item: DueItem, work: Promise<void>): void => {
     // The item may have its entry by now, which the one the details opened on didn't.
-    const shown = details?.key === item.key ? details : item
-    void work.then(() => setDetails((open) => (open === shown ? null : open)))
+    const shown = [details, reviewed].find((open) => open?.key === item.key) ?? item
+    setWorking(shown)
+    void work.then(() => {
+      setWorking((of) => (of === shown ? null : of))
+      setDetails((open) => (open === shown ? null : open))
+    })
   }
 
   const act = (item: DueItem, action: DueAction, focusAmount = false) => {
@@ -154,7 +174,8 @@ export function useDueActions(host: DueHost): DueActions {
     }
   }
 
-  const changeDateOf = (item: DueItem): DueChoice[] => {
+  // `now` as in `windowOf`. A row's is the item itself.
+  const changeDateOf = (item: DueItem, now: DueItem | null): DueChoice[] => {
     const { changeDate, entryId } = item
     if (changeDate === null || entryId === null) return []
     const run = () => {
@@ -162,7 +183,7 @@ export function useDueActions(host: DueHost): DueActions {
       setReviewed(null)
       openChangeDate(entryId, item.name, changeDate.occurrenceDate, changeDate.effectiveDate)
     }
-    return [{ ...DUE_CHOICES.date, run, off: offOf(item) }]
+    return [{ ...DUE_CHOICES.date, run, off: offOf(item) || !offersDate(now, changeDate) }]
   }
   const editOf = (item: DueItem): DueChoice[] => {
     const entry = fullEntry(item)
@@ -175,20 +196,20 @@ export function useDueActions(host: DueHost): DueActions {
     return [{ label: 'Edit recurring entry', run, off: paying(item), testId: 'edit-entry' }]
   }
 
-  const moreOf = (item: DueItem): DueChoice[] => {
+  const moreOf = (item: DueItem, now: DueItem | null = item): DueChoice[] => {
     const record = item.actions.find((action) => action.does === 'record')
-    const others = [...changeDateOf(item), ...editOf(item)]
+    const others = [...changeDateOf(item, now), ...editOf(item)]
     // The first alone is what the main button does.
     if (others.length === 0) return []
-    return record === undefined ? others : [{ ...DUE_CHOICES.amount, run: () => act(item, record, true), off: offOf(item, record) }, ...others]
+    return record === undefined ? others : [{ ...DUE_CHOICES.amount, run: () => act(item, record, true), off: offOf(item, record) || !offered(now, record) }, ...others]
   }
 
   /** What else its details hold: every action but `shown`, then what the menu has, then what can be done to its entry. */
-  const restOf = (item: DueItem, shown: DueAction | undefined): DueChoice[] => {
+  const restOf = (item: DueItem, now: DueItem | null, shown: DueAction | undefined): DueChoice[] => {
     const rest: DueChoice[] = item.actions
       .filter((action) => action !== shown)
-      .map((action) => ({ label: action.label, run: () => act(item, action), off: offOf(item, action), ...busyOf(action), testId: action.testId }))
-    rest.push(...moreOf(item))
+      .map((action) => ({ label: action.label, run: () => act(item, action), off: offOf(item, action) || !offered(now, action), ...busyOf(action), testId: action.testId }))
+    rest.push(...moreOf(item, now))
     const accountId = item.opensAccount === undefined ? item.account?.id : item.opensAccount
     const entry = fullEntry(item)
     if (entry !== undefined && entryActions !== undefined) rest.push(...entryChoices(item, entry, entryActions))
@@ -218,11 +239,12 @@ export function useDueActions(host: DueHost): DueActions {
   const busyOf = (action: DueAction): Pick<DueChoice, 'busy'> => (action.does === 'post_due' && postDue.busy ? { busy: 'Posting…' } : {})
   const labelOf = (action: DueAction): string => busyOf(action).busy ?? action.label
 
-  const reviewAction = reviewed?.actions.find((action) => action.does === 'review')
+  const reviewing = reviewed && windowOf(reviewed)
+  const reviewAction = reviewing?.item.actions.find((action) => action.does === 'review')
   const { openRecord, openChangeDate, openReview, dialogs: forms } = useOccurrenceDialogs(onChanged, {
     background: !paysInForm,
     answersEdit,
-    reviewExtras: reviewed && restOf(reviewed, reviewAction).map((choice) => ({ ...choice, testId: `due-review-${choice.testId}` })),
+    reviewExtras: reviewing && restOf(reviewing.item, reviewing.now, reviewAction).map((choice) => ({ ...choice, testId: `due-review-${choice.testId}` })),
   })
   const review = useCallback(
     (entryId: number, name: string, item?: DueItem) => {
@@ -237,17 +259,18 @@ export function useDueActions(host: DueHost): DueActions {
     if (item.opens === 'transaction') return (item.transaction && openTransaction(item.transaction)) ?? undefined
     if (item.opens === 'nothing') return undefined
     if (item.opens === 'payment') return () => act(item, item.actions[0])
-    const reviewing = item.opens === 'review' ? item.actions.find((action) => action.does === 'review') : undefined
-    return reviewing ? () => act(item, reviewing) : () => setDetails(item)
+    const toReview = item.opens === 'review' ? item.actions.find((action) => action.does === 'review') : undefined
+    return toReview ? () => act(item, toReview) : () => setDetails(item)
   }
 
   const opens = (item: DueItem): boolean => (item.opens === 'transaction' ? item.transaction !== null && transactionOpens(item.transaction) : item.opens !== 'nothing')
 
-  const detailsOf = (item: DueItem, toCome?: ReactNode) => (
+  const opened = details && windowOf(details)
+  const detailsOf = (item: DueItem, now: DueItem | null, toCome?: ReactNode) => (
     <DueDetails
       item={item}
-      main={item.actions[0] && { label: item.actions[0].label, run: () => act(item, item.actions[0]), off: offOf(item, item.actions[0]), ...busyOf(item.actions[0]), testId: item.actions[0].testId }}
-      rest={restOf(item, item.actions[0])}
+      main={item.actions[0] && { label: item.actions[0].label, run: () => act(item, item.actions[0]), off: offOf(item, item.actions[0]) || !offered(now, item.actions[0]), ...busyOf(item.actions[0]), testId: item.actions[0].testId }}
+      rest={restOf(item, now, item.actions[0])}
       onClose={() => setDetails(null)}
       toCome={toCome}
     />
@@ -255,11 +278,11 @@ export function useDueActions(host: DueHost): DueActions {
 
   const dialogs = (
     <>
-      {details &&
-        (details.withEntry && details.entryId !== null ? (
-          <DueEntryRead item={details} entryId={details.entryId} withEntry={details.withEntry}>{detailsOf}</DueEntryRead>
+      {opened &&
+        (opened.item.withEntry && opened.item.entryId !== null ? (
+          <DueEntryRead item={opened.item} entryId={opened.item.entryId} withEntry={opened.item.withEntry}>{(item, toCome) => detailsOf(item, opened.now, toCome)}</DueEntryRead>
         ) : (
-          detailsOf(details)
+          detailsOf(opened.item, opened.now)
         ))}
       {pay && (
         <CardPayDialog

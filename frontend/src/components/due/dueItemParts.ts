@@ -60,6 +60,13 @@ export const recordAction = (action: RecurringAction, entryId: number, occurrenc
 export const payAction = (cardId: number): DueAction => ({ does: 'pay', cardId, label: 'Pay', saved: 'Paid', testId: 'due-pay' })
 export const reviewAction = (entryId: number, testId: string, waits = false): DueAction => ({ does: 'review', entryId, waits, label: 'Review', saved: 'Saved', testId })
 
+/** The item's action that does what `pressed` was to do, for the same date. Undefined once it no longer offers that. */
+export const offered = (item: DueItem | null, pressed: DueAction): DueAction | undefined =>
+  item?.actions.find((action) => (action.does === 'record' ? pressed.does === 'record' && pressed.occurrenceDate === action.occurrenceDate : pressed.does === action.does) && action.testId === pressed.testId)
+/** Whether the item's date can be changed for the date that `pressed` had. */
+export const offersDate = (item: DueItem | null, pressed: DueItem['changeDate']): boolean =>
+  item !== null && item.changeDate !== null && item.changeDate.occurrenceDate === pressed?.occurrenceDate
+
 export const ENTRY_TEST_IDS: Record<RecurringAction, string> = { mark_paid: 'due-mark-paid', mark_received: 'due-mark-received', charged: 'due-charged', posted: 'due-posted' }
 
 const entryAccount = (entry: BudgetEntry | undefined, { accountOf }: DueLookups): Account | undefined =>

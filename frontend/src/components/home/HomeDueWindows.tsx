@@ -20,6 +20,8 @@ interface Props extends Pick<DueHost, 'waits' | 'stateOf'> {
   snapshot: DashboardSnapshot | undefined
   /** The Manila day. */
   today: string
+  /** The list as it is now. */
+  listed: readonly HomeDueItem[]
   /** The press to answer now. */
   asked: { item: HomeDueItem; what: DueAsk } | null
   onAnswered: () => void
@@ -61,13 +63,17 @@ const EDIT = { title: 'Edit recurring entry', back: 'Close', testId: 'due-entry-
 /** Every save here has the snapshot read again by itself. */
 const nothing = () => undefined
 
-export function HomeDueWindows({ snapshot, today, waits, stateOf, asked, onAnswered }: Props) {
+export function HomeDueWindows({ snapshot, today, waits, stateOf, listed, asked, onAnswered }: Props) {
   const [editing, setEditing] = useState<BudgetEntry | null>(null)
   const closeEdit = useCallback(() => setEditing(null), [])
   const work = useEntryWork()
   const actions = useDueActions({
     waits,
     stateOf,
+    itemOf: (key) => {
+      const item = listed.find((of) => of.key === key)
+      return item && withDetails(item, today)
+    },
     entryDueOf: (id) => snapshot && entryDue(snapshot, id),
     cardDueOf: (id) => ({ marker: snapshot ? cardDueMarker(snapshot, id) : null }),
     onChanged: nothing,
