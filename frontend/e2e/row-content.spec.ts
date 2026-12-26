@@ -384,21 +384,35 @@ test('rows on an account: a row opens the details of the same entry by the same 
   }
 })
 
-for (const late of ['/categories/', '/budget-entries/', '/accounts/'])
+const NAMES = ['/categories/', '/budget-entries/', '/accounts/']
+for (const late of NAMES)
   test(`rows on an account: nothing comes into a row later when ${late} is late`, async ({ page }, info) => {
     if (info.project.name === 'phone') await page.setViewportSize({ width: 360, height: 800 })
     let held: Awaited<ReturnType<typeof holdReads>> | undefined
-    await openAccountRows(page, { before: async () => { held = await holdReads(page, (asked) => asked === late) } })
+    await openAccountRows(page, { before: async () => { held = await holdReads(page, (asked) => asked === '/transactions/' || NAMES.includes(asked)) } })
     const { replies, open } = held ?? { replies: [], open: () => undefined }
-    await expect.poll(() => replies.length).toBeGreaterThan(0)
-    // The rows themselves are here, so the page waits for the held reply only.
+    const of = (path: string): typeof replies => replies.filter(({ asked }) => asked.split('?')[0] === path)
+    for (const path of ['/transactions/', ...NAMES]) await expect.poll(() => of(path).length, path).toBeGreaterThan(0)
+    // The entries come last of all but the late one, so what stands for them shows that the page has the others as well.
+    for (const path of [...NAMES.filter((name) => name !== late), '/transactions/']) for (const reply of of(path)) await reply.let()
     await expect(page.getByTestId('account-transactions-names-pending')).toHaveCount(1)
     await expect(accountRows(page)).toHaveCount(0)
+    const first = await page.evaluateHandle(() => {
+      const texts = (): (string | null)[] => [...document.querySelectorAll('[data-testid="account-transaction"]')].map((row) => row.textContent)
+      const seen = { rows: texts() }
+      new MutationObserver((_, observer) => {
+        seen.rows = texts()
+        if (seen.rows.length > 0) observer.disconnect()
+      }).observe(document.body, { childList: true, subtree: true })
+      return seen
+    })
     open()
-    for (const reply of [...replies]) await reply.let()
+    for (const reply of of(late)) await reply.let()
     await expect(accountRows(page)).toHaveCount(ACCOUNT_ROWS.length)
+    await page.waitForLoadState('networkidle')
     const fact = ALL_ACCOUNT_FACTS[0]
-    expect(await linesOf(accountRow(page, 9701)), 'the first rows drawn have every fact').toBe((info.project.name === 'phone' ? phoneLines(fact) : [fact.date, fact.what, fact.category, fact.amount]).join(' | '))
+    expect(await linesOf(accountRow(page, 9701))).toBe((info.project.name === 'phone' ? phoneLines(fact) : [fact.date, fact.what, fact.category, fact.amount]).join(' | '))
+    expect((await first.jsonValue()).rows, 'the first rows drawn have every fact').toEqual(await accountRows(page).evaluateAll((all) => all.map((row) => row.textContent)))
   })
 
 for (const theme of ['light', 'dark'] as const)
