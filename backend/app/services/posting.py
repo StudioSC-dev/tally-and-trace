@@ -32,14 +32,17 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 from types import SimpleNamespace
-from typing import Collection, Dict, Iterable, List, Mapping, Optional, Tuple
+from typing import Collection, Dict, Iterable, List, Mapping, Optional, Set, Tuple
 
 from fastapi import HTTPException
 from sqlalchemy import Date, and_, cast, func, or_
 from sqlalchemy.orm import Session
 
 from app.core import locking
-from app.core.access import MANAGE_ROLES, RecordAccess, access_map, account_role, record_access_for
+from app.core.access import (
+    MANAGE_ROLES, RecordAccess, access_map, account_role, record_access_for, record_account_ids,
+)
+from app.core.redaction import FULL, Redactor
 from app.core.record_dates import refuse_record_date
 from app.core.tags import copy_explicit_tags
 from app.core.time import manila_today, utc_now
@@ -47,7 +50,7 @@ from app.models.account import Account, AccountType
 from app.models.budget_entry import BudgetEntry, BudgetEntryType
 from app.models.payment_date_override import PaymentDateOverride
 from app.models.transaction import RecurrenceFrequency, Transaction, TransactionType
-from app.models.user import User
+from app.models.user import CurrencyType, User
 from app.schemas.budget_entry import BudgetEntryMaterialize
 from app.schemas.transaction import TransactionUpdate
 from app.services import loans as loan_svc
@@ -223,6 +226,39 @@ def resolve_occurrence(db: Session, entry, requested: Optional[datetime]
     return match, skipped
 
 
+def refuse_other_currency(payload: BudgetEntryMaterialize, currency: CurrencyType) -> None:
+    """A 400 when ``payload``'s ``amount`` is said to be in another currency than
+    ``currency``, that of the account the payment is recorded on (STU-1023)."""
+    if payload.amount is not None and payload.amount_currency not in (None, currency):
+        raise HTTPException(
+            status_code=400,
+            detail=f"This payment is in {currency.value}. Enter the amount in {currency.value}.")
+
+
+def _amount_account_id(txn: Transaction) -> int:
+    """The account whose currency a payment's ``amount`` is in: a transfer's source, else its
+    own."""
+    return txn.transfer_from_account_id or txn.account_id
+
+
+def _refuse_held_currency(db: Session, entry, txn: Transaction,
+                          payload: BudgetEntryMaterialize) -> None:
+    """``refuse_other_currency`` for a held payment. An ``amount`` sent without its currency
+    was asked for in that of the entry's account, so it is a 400 on a payment held in
+    another one. The caller holds the lock on the payment's accounts."""
+    if payload.amount is None:
+        return
+    held = db.get(Account, _amount_account_id(txn)).currency
+    refuse_other_currency(payload, held)
+    account = db.get(Account, entry.account_id) if entry.account_id else None
+    asked = account.currency if account is not None else entry.currency
+    if payload.amount_currency is None and held != asked:
+        raise HTTPException(
+            status_code=400,
+            detail=f"This payment is held in {held.value}. Leave the amount out to keep the "
+                   "held one, or change it in Activity.")
+
+
 def pending_update_for(db: Session, actor: User, entry, txn: Transaction,
                        payload: BudgetEntryMaterialize) -> TransactionUpdate:
     """The update that posts a pending linked row with the materialise money,
@@ -236,7 +272,16 @@ def pending_update_for(db: Session, actor: User, entry, txn: Transaction,
     the principal and the fee the interest; no ``amount`` keeps the row's own
     principal and interest. On any other row ``amount`` when supplied, and
     ``transfer_fee`` only when sent.
+
+    An ``amount`` in another currency than the row's account is refused first
+    (``_refuse_held_currency``).
     """
+    if payload.amount is not None or txn.loan_payment_kind:
+        # The accounts ``apply_transaction_update`` locks, so the currency read here is the
+        # one the amount is posted in.
+        locking.lock_accounts(db, [txn.account_id, txn.transfer_from_account_id,
+                                   txn.transfer_to_account_id])
+    _refuse_held_currency(db, entry, txn, payload)
     fields: dict = {"is_posted": True}
     if payload.transaction_date is not None:
         fields["transaction_date"] = payload.transaction_date
@@ -244,7 +289,6 @@ def pending_update_for(db: Session, actor: User, entry, txn: Transaction,
         fields["received_amount"] = payload.received_amount
     fee_sent = "transfer_fee" in payload.model_fields_set
     if txn.loan_payment_kind:
-        locking.lock_accounts(db, [txn.transfer_from_account_id, txn.transfer_to_account_id])
         if payload.amount is not None:
             if fee_sent:
                 fields["amount"] = payload.amount
@@ -797,6 +841,10 @@ def _create(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,
     # source's) posts the figure the account was actually charged, which only
     # the caller knows; the entry's own figure is kept as the face.
     account = db.get(Account, account_id)
+    if payload.amount is not None and payload.amount_currency is not None and account is not None:
+        # The accounts ``add_transaction`` locks: the currency is read under that lock.
+        locking.lock_accounts(db, [account_id, entry.transfer_to_account_id])
+        refuse_other_currency(payload, account.currency)
     # The occurrence's own amount: an installment's last bills ``final_amount`` (STU-658).
     face = occurrence_amount(entry, occurrence)
     if account is not None and entry.currency != account.currency:
@@ -911,6 +959,33 @@ def confirmed_links(db: Session, entry, day: date) -> List[tuple]:
             if can_stand_for(entry, db.get(Transaction, link[0]))]
 
 
+def held_currencies(db: Session, entry, actor: User, days: Collection[date],
+                    linked: Iterable[tuple]) -> Dict[date, CurrencyType]:
+    """The currency of the one held payment a confirmed Mark paid by ``actor`` would post for
+    each of ``days``, by its own rules (STU-1023).
+
+    ``linked`` are the entry's ``_linked_rows`` with ``occurrence_match``, whose rows that
+    ``can_stand_for`` it are ``confirmed_links``. A day is left out when it has no such row
+    or several, when that one is posted or ``actor`` can't edit it, and when a payment they
+    can read pays the day already, on whatever account (``payments_by_day``)."""
+    linked = [row for row in linked if _naive(row[1]).date() in days]
+    if all(is_posted for *_, is_posted in linked):
+        return {}
+    rows = {txn.id: txn for txn in payment_rows(db, entry, *_scheduled_within(days))}
+    access = RecordAccess(db, actor)
+    for txn in rows.values():
+        access.load(record_account_ids(txn))
+    paying = payments_by_day(entry, rows.values(), linked)
+    standing: Dict[date, List[Transaction]] = defaultdict(list)
+    for _, when, txn_id, _ in linked:
+        if txn_id in rows:
+            standing[_naive(when).date()].append(rows[txn_id])
+    return {day: access.account(_amount_account_id(txn)).currency
+            for day, (txn, *more) in standing.items()
+            if not more and not txn.is_posted and access.permissions(txn)["can_edit"]
+            and not any(access.readable(paid) for paid in paying.get(day, []))}
+
+
 def paid_from_any_account(entry) -> bool:
     """Whether a payment of ``entry`` counts whatever account it sits on: an expense that is
     no transfer. A transfer is paid between its own two accounts, and income on its own."""
@@ -926,6 +1001,12 @@ def payment_rows(db: Session, entry, *criteria) -> List[Transaction]:
         *criteria,
     ).order_by(Transaction.id)
     return [t for t in rows if can_stand_for(entry, t)]
+
+
+def _scheduled_within(days: Collection[date]) -> tuple:
+    """``payment_rows`` criteria: from the first of ``days`` to the last."""
+    when = func.coalesce(Transaction.occurrence_date, Transaction.transaction_date)
+    return when >= datetime.combine(min(days), datetime.min.time()), when < _day_after(max(days))
 
 
 def payments_by_day(entry, rows: Iterable[Transaction], linked: Iterable[tuple]
@@ -967,14 +1048,62 @@ def paid_elsewhere(db: Session, entry, actor: User, days: Iterable[date]
     if not open_days:
         return {}
     rows = payment_rows(
-        db, entry, Transaction.is_posted.is_(True),
-        func.coalesce(Transaction.occurrence_date, Transaction.transaction_date)
-        >= datetime.combine(min(open_days), datetime.min.time()),
-        func.coalesce(Transaction.occurrence_date, Transaction.transaction_date)
-        < _day_after(max(open_days)))
+        db, entry, Transaction.is_posted.is_(True), *_scheduled_within(open_days))
     access = RecordAccess(db, actor)
     return {day: next((txn for txn in paying if access.readable(txn)), None)
             for day, paying in payments_by_day(entry, rows, linked).items() if day in open_days}
+
+
+def own_links(db: Session, entries: Iterable, uid: int,
+              wanted: Collection[Tuple[int, date]]) -> Dict[int, Tuple[int, date]]:
+    """``{transaction id: (entry id, day)}``: the rows on the ``wanted`` days of the
+    ``entries`` that user ``uid`` made and that count whatever account they are paid from
+    (``paid_from_any_account``). On any account, posted or held; ``own_payment`` says which of
+    them pay their day. Only for what is told to that user."""
+    own = [e.id for e in entries if e.user_id == uid and paid_from_any_account(e)]
+    keyed = {txn_id: (entry_id, _naive(when).date()) for entry_id, when, txn_id, _ in
+             _linked_rows(db, own, any_account=True)}
+    return {txn_id: key for txn_id, key in keyed.items() if key in wanted}
+
+
+def own_payment(entry, txn: Transaction, redactor: Redactor) -> bool:
+    """Whether ``txn``, one of ``own_links``, pays its day for the person who made it: of the
+    kind that pays the entry, and one they see in full."""
+    return can_stand_for(entry, txn) and redactor.view(txn) == FULL
+
+
+def held_elsewhere(db: Session, entry, actor: User, days: Collection[date]) -> Set[date]:
+    """The ``days`` for which ``actor`` holds a payment of their own that the schedule doesn't
+    count, one on another account than a shared bill's (STU-1023).
+
+    Nothing else may pay the day: no row that counts and ``can_stand_for`` the entry
+    (``confirmed_links``), and no posted row on any account (``payments_by_day``). The held one
+    is an ``own_payment``, the rule by which ``to_pay_count`` (missed.py ``dates_to_pay``)
+    takes the day off, so both say the same of it. Always empty for anyone but the entry's
+    creator, whose rows are the only ones that count for it. The caller who writes holds the
+    creator's budget lock, which every change of those rows takes."""
+    links = own_links(db, [entry], actor.id, {(entry.id, day) for day in days})
+    if not links:
+        return set()
+    rows = {txn.id: txn for txn in payment_rows(db, entry, *_scheduled_within(days))}
+    linked = _linked_rows(db, [entry.id], occurrence_match=True)
+    taken = set(payments_by_day(entry, rows.values(), linked))
+    taken |= {_naive(when).date() for _, when, txn_id, _ in linked if txn_id in rows}
+    redactor = Redactor(db, actor)
+    return {day for txn_id, (_, day) in links.items()
+            if day not in taken and txn_id in rows and own_payment(entry, rows[txn_id], redactor)}
+
+
+def refuse_held_elsewhere(db: Session, entry, actor: User, days: Collection[date],
+                          advice: str) -> None:
+    """A 409 for the first of ``days`` that is ``held_elsewhere``, by the date it falls on,
+    then ``advice``. Asked by the routes and not by ``record_occurrence``, which autopay uses."""
+    held = held_elsewhere(db, entry, actor, days)
+    if held:
+        when = _short(effective(_moved(db, entry), min(held)))
+        raise HTTPException(
+            status_code=409,
+            detail=f"You already have a payment for {when} on another account. {advice}")
 
 
 def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,
@@ -1088,8 +1217,8 @@ OCCURRENCES_FIRST = 30   # the first occurrences from next_occurrence always lis
 OCCURRENCES_AROUND = 31  # and every one within this many days of today
 
 
-def entry_occurrences(db: Session, entry, include: Optional[date]) -> dict:
-    """The occurrences Mark paid offers (``GET /budget-entries/{id}/occurrences``).
+def entry_occurrences(db: Session, entry, actor: User, include: Optional[date]) -> dict:
+    """The occurrences Mark paid offers ``actor`` (``GET /budget-entries/{id}/occurrences``).
 
     The schedule is walked from ``next_occurrence`` to the later of Manila's
     today + 31 days and ``include``. Listed: the first 30 occurrences, every
@@ -1111,6 +1240,7 @@ def entry_occurrences(db: Session, entry, include: Optional[date]) -> dict:
     adds ``effective_date``, its forced date or that same day, and ``due``,
     ``oldest_due``, ``latest_due`` and the distance from today read it. An
     occurrence forced into the walked range from past its end is walked too.
+    ``held_currency`` is ``held_currencies``' and ``held_elsewhere`` the function's.
     """
     if include is not None:
         refuse_far_occurrence(include)
@@ -1127,9 +1257,13 @@ def entry_occurrences(db: Session, entry, include: Optional[date]) -> dict:
         raise HTTPException(status_code=422, detail="Not an occurrence of this schedule")
 
     links = defaultdict(list)
-    for _, when, _, is_posted in _linked_rows(db, [entry.id], occurrence_match=True):
+    linked_rows = _linked_rows(db, [entry.id], occurrence_match=True)
+    for _, when, _, is_posted in linked_rows:
         links[_naive(when).date()].append(is_posted)
     posted = Counter({day: sum(flags) for day, flags in links.items()})
+    walked = {occ.date() for occ in walk}
+    held = held_currencies(db, entry, actor, walked, linked_rows)
+    elsewhere = held_elsewhere(db, entry, actor, walked)
 
     rows = []
     unrecorded = due_unposted = 0
@@ -1141,7 +1275,8 @@ def entry_occurrences(db: Session, entry, include: Optional[date]) -> dict:
                   else "posted" if flags[0] else "pending")
         when = effective(moved, day)
         rows.append({"occurrence_date": day, "effective_date": when, "due": when <= today,
-                     "linked": linked, "skipped_before": unrecorded})
+                     "linked": linked, "held_currency": held.get(day),
+                     "held_elsewhere": day in elsewhere, "skipped_before": unrecorded})
         if posted[day]:
             posted[day] -= 1
             continue
