@@ -54,8 +54,8 @@ export interface Motion {
   /** `transition:<property>`, `animation:<name>` or `move` (an `element.animate` call). */
   what: string
   ms: number
-  /** The part it is on, of those that may move: a fill, a switch's knob and track, the account box and the page that comes with it, a button that says "Saved", a toast's check, a toast, the entry form, an icon that changes, Forecast's chart, a budget's card or a row that can be put in order. */
-  piece: 'fill' | 'knob' | 'track' | 'account' | 'button' | 'check' | 'toast' | 'form' | 'icon' | 'chart' | 'card' | 'row' | null
+  /** The part it is on, of those that may move: a fill, a switch's knob and track, the account box and the page that comes with it, a button that says "Saved", a toast's check, a toast, the entry form, an icon that changes, Forecast's chart, a budget's card, a row that can be put in order or Home's list with the rest of its rows. */
+  piece: 'fill' | 'knob' | 'track' | 'account' | 'button' | 'check' | 'toast' | 'form' | 'icon' | 'chart' | 'card' | 'row' | 'list' | null
   /** Whether it is inside what the action says must stay still. */
   still: boolean
 }
@@ -69,6 +69,7 @@ export async function recordMotion(page: Page): Promise<void> {
       fill: '.seg-pill',
       // Before the account's page, which every page's parts are inside the root of.
       card: '[data-testid="budget-card"], [data-testid="budget-card"] [data-part]',
+      list: '[data-testid="due-next-rows"], [data-testid="due-next-rest"]',
       knob: '.switch-track > *',
       track: '.switch-track',
       account: '[data-account-move] *, [data-route-root], [data-route-root] :is([data-part], [data-account-mark], [data-card-network])',
@@ -123,7 +124,7 @@ export async function recordMotion(page: Page): Promise<void> {
 /** `docs/design-system.md` "Motion": --dur-base, and how long each part may move by a script. */
 const DUR_BASE = 160
 const FILL = 320
-const MOVES: Partial<Record<NonNullable<Motion['piece']>, readonly number[]>> = { account: [520], button: [480], check: [480], toast: [320], form: [400, 300], icon: [360], chart: [400], card: [480], row: [360, 640] }
+const MOVES: Partial<Record<NonNullable<Motion['piece']>, readonly number[]>> = { account: [520], button: [480], check: [480], toast: [320], form: [400, 300], icon: [360], chart: [400], card: [480], row: [360, 640], list: [480, 400] }
 const COLOUR = /^transition:(color|background-color|border(-(top|right|bottom|left))?-color|outline-color|text-decoration-color|fill|stroke|opacity|--tw-gradient-(from|via|to))$/
 
 /** Whether the document lets it move, for that long. */

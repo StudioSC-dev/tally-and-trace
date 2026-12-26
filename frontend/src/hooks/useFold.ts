@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { MOTION, mayMove, move } from '../utils/motion'
+import type { RefObject } from 'react'
+import { MOTION, mayMove, move, wipeIn } from '../utils/motion'
 
 /** Where a part is within its box, and the type it is set in. */
 interface Spot {
@@ -46,13 +47,18 @@ function framesOf(part: HTMLElement, base: DOMRect, from: Spot): Keyframe[] {
  * height moves, and what is below it on the page with it, while each `data-part` inside goes to its new place. Pressed
  * again midway, everything goes on from where it is on screen. `data-part="more"` is what shows only while it is open:
  * render it while `shown`, which lasts until the box has closed.
+ *
+ * With `wipes`, for a list whose first rows never move, what shows only while it is open is wiped in where it stands and
+ * nothing else inside moves. `keep` is in the window once the box has closed: the page scrolls to it at once.
  */
-export function useFold() {
+export function useFold({ wipes = false, keep }: { wipes?: boolean; keep?: RefObject<HTMLElement | null> } = {}) {
   const box = useRef<HTMLElement>(null)
   const seen = useRef<Seen | null>(null)
   const running = useRef<Animation[]>([])
   const [open, setOpen] = useState(false)
   const [moving, setMoving] = useState(false)
+  /** The state that the page was last drawn in. */
+  const drawn = useRef(open)
 
   const toggle = useCallback(() => {
     const element = box.current
@@ -71,14 +77,24 @@ export function useFold() {
     seen.current = null
     for (const last of running.current) last.cancel()
     running.current = []
-    if (!element || !from) return
+    const closes = drawn.current && !open
+    drawn.current = open
+    // Whether it shows is judged by the page as it will be: with nothing moving it already is.
+    const scrollToKept = () => {
+      if (closes) keep?.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    }
+    if (!element || !from) return scrollToKept()
     const base = element.getBoundingClientRect()
     const parts = partsOf(element)
     const more = parts.find((part) => part.dataset.part === MORE)
     if (more && !open) more.style.display = 'none'
     const { height } = element.getBoundingClientRect()
+    scrollToKept()
     if (more) more.style.display = ''
-    const frames = parts.map((part) => {
+    // What was there already, midway, is not wiped in again.
+    if (wipes && more && open && !from.parts.has(MORE)) wipeIn(more)
+    const moved = wipes ? [] : parts
+    const frames = moved.map((part) => {
       const name = part.dataset.part!
       const end = spotOf(part, base)
       // What wasn't there yet comes out from under the closed box.
@@ -86,10 +102,10 @@ export function useFold() {
     })
     running.current = [
       move(element, [{ height: `${from.height}px` }, { height: `${height}px` }], MOTION.card),
-      ...parts.map((part, at) => move(part, frames[at], MOTION.card)),
+      ...moved.map((part, at) => move(part, frames[at], MOTION.card)),
     ]
     running.current[0].finished.then(() => setMoving(false), () => undefined)
-  }, [open])
+  }, [open, wipes, keep])
 
   return { box, open, moving, shown: open || moving, toggle }
 }

@@ -10,6 +10,7 @@ import { shot } from './support/shot'
 import { expandDue } from './support/transactions'
 import { calmHousehold, emptyHousehold, household, mockHousehold, SHARED_ACCOUNT_IDS, transactionsFor } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
+import { dueOnHome, homeParts } from './support/homeDue'
 import type { BudgetEntry, CashflowTimelineEvent, PaginatedResponse, Transaction } from '@tally-trace/shared'
 import { switchTheme } from './support/avatarMenu'
 import { MOTION } from '../src/utils/motion'
@@ -250,7 +251,8 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
   })
 
   test('light tokens match Columnar pad', async ({ page }) => {
-    await openDashboard(page)
+    // With something overdue and something missed: a row on a phone doesn't say how soon it is due.
+    await openDashboard(page, dueOnHome(homeParts))
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
     for (const [name, hex] of Object.entries(LIGHT)) {
       expect.soft(await token(page, name), `--${name} is ${hex}`).toBe(channels(hex))

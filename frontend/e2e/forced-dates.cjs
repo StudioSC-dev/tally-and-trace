@@ -18,7 +18,7 @@
 //   (f) roles: an editor changes a date from the card; a viewer has no Change date on the
 //       card or on the loan page and the API answers a viewer's PUT with 404
 //   (g) a card subscription moved past the statement close confirms "Now on the statement
-//       closing ..." and the statement total in the dashboard payables moves
+//       closing ..." and the statement total on the dashboard moves
 //   (h) a date inside a closed statement shows the server's reason in the dialog
 //   (i) an installment's plan row on the Installments tab reads "Next charge" on the effective date
 //       with "(moved from ...)" once its occurrence is moved (the API's `next_charge` stays the
@@ -79,6 +79,11 @@ const fmt = (day) => {
   const d = new Date(`${day}T00:00:00Z`)
   const month = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(d)
   return `${month} ${d.getUTCDate()}${suffix(d.getUTCDate())}, ${d.getUTCFullYear()}`
+}
+/** A day as a due row says it: "Mar 15", with the year when it is another one than today's. */
+const short = (day) => {
+  const year = day.slice(0, 4) === manilaToday().slice(0, 4) ? {} : { year: 'numeric' }
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', ...year, timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
 }
 const moved = (forced, scheduled) => `${fmt(forced)} (moved from ${fmt(scheduled)})`
 /** The first day on or after `from` that is a statement close day (day of month `cycleDay`, at most 28). */
@@ -158,7 +163,7 @@ async function uiLogin(page, u) {
   await page.locator('#password').fill(u.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.waitForURL((url) => url.pathname === '/')
-  await page.locator('[data-testid="payables"], [data-onboarding="upcoming-expenses"]').first().waitFor()
+  await page.locator('[data-testid="due-next"]').first().waitFor()
 }
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500); await waitQuiet(page) }
 async function openTransactions(page) {
@@ -377,15 +382,15 @@ async function dashboard(browser) {
   await force(u, rent.id, addDays(today, 4), addDays(today, 7))
   const { ctx, page, native } = await newPage(browser)
   await uiLogin(page, u)
-  const rows = page.locator('[data-testid="payable-row"]')
+  const rows = page.locator('[data-testid="due-next"] [data-testid="due-row"]')
   const rentRow = rows.filter({ hasText: 'E Rent' })
-  check('(e) the rent reads its new date and where it moved from', (await rentRow.locator('[data-testid="payable-moved"]').textContent())?.trim(), `(moved from ${fmt(addDays(today, 4))})`)
-  check('(e) the rent\'s date is the forced one', ((await rentRow.first().textContent()) ?? '').includes(fmt(addDays(today, 7))), true)
+  check('(e) the rent reads its new date and where it moved from', (await rentRow.locator('[data-testid="due-moved"]').textContent())?.trim(), `Moved from ${short(addDays(today, 4))}`)
+  check('(e) the rent\'s date is the forced one', ((await rentRow.first().textContent()) ?? '').includes(short(addDays(today, 7))), true)
   const loanRow = rows.filter({ hasText: 'E Loan' }).first()
   check('(e) the loan reads its forced date and where it moved from',
-    [((await loanRow.textContent()) ?? '').includes(fmt(addDays(today, 8))), (await loanRow.locator('[data-testid="payable-moved"]').textContent())?.trim()],
-    [true, `(moved from ${fmt(addDays(today, 6))})`])
-  check('(e) an unmoved payable says nothing', await rows.filter({ hasText: 'E Plain' }).locator('[data-testid="payable-moved"]').count(), 0)
+    [((await loanRow.textContent()) ?? '').includes(short(addDays(today, 8))), (await loanRow.locator('[data-testid="due-moved"]').textContent())?.trim()],
+    [true, `Moved from ${short(addDays(today, 6))}`])
+  check('(e) an unmoved row says nothing', await rows.filter({ hasText: 'E Plain' }).locator('[data-testid="due-moved"]').count(), 0)
   checkNoNative('e', native)
   await ctx.close()
 }
@@ -447,14 +452,14 @@ async function cardStatement(browser) {
   const day = addDays(today, 2)
   const forcedTo = addDays(close, 2)
   const spotify = await entry(u, { name: 'G Spotify', amount: 500, account_id: visa.id, next_occurrence: wire(day) })
-  // A recorded charge in the open cycle makes it a statement payable; the subscription adds to its total.
+  // A recorded charge in the open cycle makes it a statement that is due; the subscription adds to its total.
   await post(u.token, '/transactions/', { account_id: visa.id, transaction_type: 'debit', amount: 1000, description: 'G Lunch', transaction_date: wire(today), is_posted: true })
   console.log(`    cycle day ${cycleDay}, close ${close}, charge ${day} -> ${forcedTo}`)
   const { ctx, page, native, puts } = await newPage(browser)
   await uiLogin(page, u)
-  const statementRows = () => page.locator('[data-testid="payable-row"]').filter({ hasText: 'G Visa' })
-  const amountOf = async () => (await statementRows().locator('[data-testid="payable-amount"]').first().textContent().catch(() => null))?.replace(/[^0-9.]/g, '') ?? null
-  check('(g) before: the statement\'s payable totals the lunch and the subscription', await amountOf(), '1500.00')
+  const statementRows = () => page.locator('[data-testid="due-next"] [data-testid="due-row"]').filter({ hasText: 'G Visa' })
+  const amountOf = async () => (await statementRows().locator('[data-testid="due-amount"]').first().textContent().catch(() => null))?.replace(/[^0-9.]/g, '') ?? null
+  check('(g) before: the statement\'s row totals the lunch and the subscription', await amountOf(), '1500.00')
   await openTransactions(page)
   const row = await upcomingRow(page, spotify.id, day, 'subscriptions')
   check('(g) the subscription row has Change date', await offersChangeDate(row), true)
@@ -472,9 +477,9 @@ async function cardStatement(browser) {
   await dialog(page).waitFor({ state: 'detached' })
   await settle(page)
   await page.goto(`${stack.webUrl}/`)
-  await page.locator('[data-testid="payables"], [data-onboarding="upcoming-expenses"]').first().waitFor()
+  await page.locator('[data-testid="due-next"]').first().waitFor()
   await settle(page)
-  check('(g) after: the statement\'s payable total no longer holds the subscription', await amountOf(), '1000.00')
+  check('(g) after: the statement\'s total no longer holds the subscription', await amountOf(), '1000.00')
   checkNoNative('g', native)
   await ctx.close()
 }

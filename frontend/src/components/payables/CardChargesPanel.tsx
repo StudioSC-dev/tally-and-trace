@@ -61,8 +61,8 @@ const dayText = (charge: FullCharge | LimitedCharge): string => {
  * Upcoming charges on each card over the next 30 days: recurring card expenses,
  * unposted card transactions and cash advances, plus any subscription or bill with
  * months nobody recorded. A card's charges reach cash through its statement, so they
- * are listed here rather than as payables; a card with no statement cycle keeps its
- * payables too. No total is shown.
+ * are listed here rather than in Due next; a card with no statement cycle has its
+ * bills there too. No total is shown.
  *
  * An owner or admin sees the card's available credit under its name (`credit`, which the
  * API serves to no one else), and a badge on each charge the credit check flags: it would
@@ -88,7 +88,7 @@ export function CardChargesPanel({ cards }: Props) {
               <h3 className="font-medium text-ink" data-testid="card-charges-name">{card.account_name}</h3>
               <span className="text-xs text-muted">
                 {card.currency}
-                {!card.statement_cycle && <span data-testid="card-charges-no-cycle"> · no statement cycle, also in payables</span>}
+                {!card.statement_cycle && <span data-testid="card-charges-no-cycle"> · no statement cycle, so its bills are also in Due next</span>}
               </span>
             </div>
 

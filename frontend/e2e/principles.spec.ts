@@ -136,8 +136,9 @@ test.describe('a slow page change says so (AC1, AC2)', () => {
 
   test('page change answers under an open dialog', async ({ page }) => {
     await onHome(page)
-    await page.getByTestId('payable-open').filter({ hasText: 'HSBC Red Mastercard statement' }).click()
-    await expect(page.getByTestId('payable-dialog')).toBeVisible()
+    await page.getByTestId('due-next-more').click()
+    await page.getByTestId('due-row').filter({ hasText: 'HSBC Red Mastercard statement' }).getByTestId('due-name').click()
+    await expect(page.getByTestId('due-details')).toBeVisible()
     const file = await holdFile(page, 'Accounts')
     await pause(page)
     await page.evaluate(() => window.history.pushState({}, '', '/accounts'))

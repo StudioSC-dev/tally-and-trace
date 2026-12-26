@@ -53,9 +53,10 @@ export interface OccurrenceDialogs {
  * (`ForceDateDialog`) and installment Review (`InstallmentReviewDialog`). The Due card and the
  * Scheduled view both host them; `onChanged` runs after any of them changes a record. With
  * `background` (the Due card, STU-605) Mark paid saves through the outbox and closes at once. `reviewExtras` is what else
- * can be done from the review: an installment's row opens it in place of its details.
+ * can be done from the review: an installment's row opens it in place of its details. `answersEdit` is false for a page that a
+ * refused save's Edit leaves for Plans' due list, where the form opens again.
  */
-export function useOccurrenceDialogs(onChanged: () => void, { background = false, reviewExtras }: { background?: boolean; reviewExtras?: ReviewExtra[] | null } = {}): OccurrenceDialogs {
+export function useOccurrenceDialogs(onChanged: () => void, { background = false, answersEdit = true, reviewExtras }: { background?: boolean; answersEdit?: boolean; reviewExtras?: ReviewExtra[] | null } = {}): OccurrenceDialogs {
   const [target, setTarget] = useState<RecordTarget | null>(null)
   // The occurrence whose date is being changed.
   const [forceTarget, setForceTarget] = useState<ForceDateTarget | null>(null)
@@ -69,12 +70,12 @@ export function useOccurrenceDialogs(onChanged: () => void, { background = false
     state.outbox.editRequest === null ? undefined : state.outbox.entries.find((e) => e.clientId === state.outbox.editRequest),
   )
   useEffect(() => {
-    if (!background || !editEntry || editEntry.form !== DUE_ENTRY_FORM || editEntry.draft === null) return
+    if (!background || !answersEdit || !editEntry || editEntry.form !== DUE_ENTRY_FORM || editEntry.draft === null) return
     const draft = editEntry.draft as MarkPaidDraft
     const error = apiErrorMessage(editEntry.error?.raw) || editEntry.error?.message || 'Could not record the entry.'
     dispatch(outboxActions.editHandled(editEntry.clientId))
     setTarget({ entryId: draft.entryId, name: draft.name, occurrenceDate: draft.occurrenceDate, action: draft.action ?? undefined, restore: { draft, error, changed: readDueChanged(editEntry.error?.raw) }, due: 'read', editOf: editEntry.clientId })
-  }, [background, editEntry, dispatch])
+  }, [background, answersEdit, editEntry, dispatch])
 
   const openRecord = useCallback<OccurrenceDialogs['openRecord']>(
     (entryId, name, occurrenceDate, action, due, options) =>

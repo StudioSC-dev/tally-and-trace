@@ -592,7 +592,9 @@ test('sentences name the pages as they are now', async ({ page }) => {
     await d.ready(page)
     return openCase(page, d)
   }
-  await expect((await dialog('payable detail')).getByTestId('payable-edit-hint')).toHaveText('Edit recurring entries in Plans and transactions on the Activity page.')
+  await mockEveryPage(page)
+  await openEveryPage(page, EVERY_PAGE.find((p) => p.name === 'Home') as EveryPage)
+  await expect(page.getByTestId('due-next')).toContainText('The next 30 days. Subscriptions are in Plans.')
   await page.goto('about:blank')
   const form = await dialog('recurring entry form')
   await chooseAccount(form, 'account_id', 'BPI Payroll')

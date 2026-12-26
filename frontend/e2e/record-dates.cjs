@@ -145,7 +145,7 @@ async function uiLogin(page, u) {
   await page.locator('#password').fill(u.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.waitForURL((url) => url.pathname === '/')
-  await page.locator('[data-testid="payables"], [data-onboarding="upcoming-expenses"]').first().waitFor()
+  await page.locator('[data-testid="due-next"]').first().waitFor()
 }
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500) }
 

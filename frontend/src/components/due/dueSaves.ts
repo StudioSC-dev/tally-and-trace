@@ -9,7 +9,7 @@ import { CARD_PAY_FORM, DUE_ENTRY_FORM } from '../../store/outboxForms'
 import type { MarkPaidDraft } from '../../store/outboxForms'
 import { MOTION, mayMove } from '../../utils/motion'
 import type { DueSaveState } from './DueButton'
-import { SAVED_WORDS } from './dueItem'
+import { SAVED_WORDS } from './dueItemParts'
 import type { DueItem } from './dueItem'
 
 const onItsWay = (entry: OutboxEntry): boolean => entry.status !== 'failed'
@@ -19,7 +19,7 @@ export function paysItem(entry: OutboxEntry, item: DueItem): boolean {
   if (!onItsWay(entry) || entry.targetId === undefined) return false
   if (entry.form === DUE_ENTRY_FORM) return item.entryId === entry.targetId
   if (entry.form === CARD_PAY_FORM) return item.cardId === entry.targetId
-  return (entry.form === HELD_PAYMENT_FORM || entry.form === 'transaction') && item.transaction?.id === entry.targetId
+  return (entry.form === HELD_PAYMENT_FORM || entry.form === 'transaction') && (item.transaction?.id ?? item.heldId) === entry.targetId
 }
 
 /**
@@ -42,20 +42,22 @@ export function rowOfSave(entry: OutboxEntry, items: readonly DueItem[]): RowSav
   return own[0] ? { clientId: entry.clientId, key: own[0].key, word: entry.form === CARD_PAY_FORM ? SAVED_WORDS.mark_paid : SAVED_WORDS.posted } : null
 }
 
-interface ShownList {
+interface ShownList<T> {
   /** The rows on the screen. */
-  items: readonly DueItem[]
+  items: readonly T[]
   /** Which part of the list they are, such as its filter and page. */
   view: string
   /** The read the rows come from, by its request's id; undefined while one is out or after one failed. */
   answer: string | undefined
+  /** How many of the rows are on the screen, when the last ones aren't: those say nothing of a payment. */
+  first?: number | undefined
 }
 
 const NO_SAVES: readonly RowSave[] = []
 
-export interface DueSaves {
+export interface DueSaves<T = DueItem> {
   /** The rows to draw: those of the list, or for a moment those that a payment was just recorded on. */
-  items: readonly DueItem[]
+  items: readonly T[]
   /** The rows stand still: the new list shows once every row has said its word for the pulse's time. */
   still: boolean
   stateOf: (item: DueItem) => DueSaveState
@@ -67,11 +69,11 @@ export interface DueSaves {
  * then the shown rows stand still, so that no other one moves under the pointer. The time is an ordinary timer, and with
  * animations off there is none. Rows no longer on the screen say nothing: the toast's check pulses instead.
  */
-export function useDueSaves({ items: listed, view, answer }: ShownList): DueSaves {
+export function useDueSaves<T extends DueItem>({ items: listed, view, answer, first }: ShownList<T>): DueSaves<T> {
   const dispatch = useDispatch<AppDispatch>()
   const entries = useSelector((state: RootState) => state.outbox.entries)
   const onRows = useSelector((state: RootState) => state.outbox.onRows)
-  const [held, setHeld] = useState<{ view: string; items: readonly DueItem[]; answer: string | undefined } | null>(null)
+  const [held, setHeld] = useState<{ view: string; items: readonly T[]; answer: string | undefined } | null>(null)
   // The payments whose word has had its time.
   const [over, setOver] = useState<ReadonlySet<string>>(() => new Set())
 
@@ -86,8 +88,11 @@ export function useDueSaves({ items: listed, view, answer }: ShownList): DueSave
   const items = holding && held?.view === view ? held.items : listed
 
   const saving = useMemo(
-    () => entries.flatMap((entry) => (onItsWay(entry) ? (rowOfSave(entry, items) ?? []) : [])),
-    [entries, items],
+    () => {
+      const shown = first === undefined ? items : items.slice(0, first)
+      return entries.flatMap((entry) => (onItsWay(entry) ? (rowOfSave(entry, shown) ?? []) : []))
+    },
+    [entries, items, first],
   )
   // Before the page is drawn, and well before any answer, so that the toast knows whether a row pulses.
   const known = useMemo(() => JSON.stringify([view, saving]), [view, saving])

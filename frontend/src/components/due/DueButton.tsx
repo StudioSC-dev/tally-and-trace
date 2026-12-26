@@ -11,23 +11,29 @@ interface Props {
   name: string
   state: DueSaveState
   disabled: boolean
+  /** What it opens is on its way: it says so and keeps the focus. */
+  opening?: boolean
   /** A phone's: 44 by 44 px with a check, named by its words. */
   iconOnly: boolean
+  /** It only goes somewhere, so a phone's has an arrow: a check would say that it pays. */
+  leads?: boolean
   onPress: () => void
 }
 
 /**
  * A due row's main button. It is given its action and knows only its three states: ready, "Saving…", and what was
- * recorded, with one pulse. Whether a form comes between the press and the save is none of its business (STU-993).
+ * recorded, with one pulse. On a page that loads its forms when they are first asked for it also says "Opening…".
+ * Whether a form comes between the press and the save is none of its business (STU-993).
  */
-export function DueButton({ label, testId, name, state, disabled, iconOnly, onPress }: Props) {
+export function DueButton({ label, testId, name, state, disabled, opening = false, iconOnly, leads = false, onPress }: Props) {
   return (
     <Button
       variant={iconOnly ? 'quiet' : 'secondary'}
       onClick={onPress}
       // One on its way keeps the focus, so it is not switched off.
-      disabled={disabled && state.phase === 'ready'}
-      pending={state.phase !== 'ready'}
+      disabled={disabled && state.phase === 'ready' && !opening}
+      pending={state.phase !== 'ready' || opening}
+      {...(state.phase === 'ready' && opening ? { pendingLabel: 'Opening…' } : {})}
       saved={state.phase === 'said'}
       {...(state.phase === 'said' ? { savedLabel: state.word, pulses: state.pulses } : {})}
       iconOnly={iconOnly}
@@ -36,7 +42,7 @@ export function DueButton({ label, testId, name, state, disabled, iconOnly, onPr
       data-testid={testId}
       data-due-main=""
     >
-      {iconOnly ? <Icon name="success" /> : label}
+      {iconOnly ? <Icon name={leads ? 'caret-right' : 'success'} /> : label}
     </Button>
   )
 }

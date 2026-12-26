@@ -238,11 +238,11 @@ export const TARGETS: readonly Target[] = [
     },
   },
   {
-    name: 'show and hide: more payables',
+    name: 'show and hide: more of what is due',
     reach: async (page) => {
       const many = [0, 1, 2].flatMap(() => household.snapshot.payables)
       await openPage(page, '/', 'Home', { ...household, snapshot: { ...household.snapshot, payables: many } })
-      return page.getByTestId('payables-more')
+      return page.getByTestId('due-next-more')
     },
   },
   {

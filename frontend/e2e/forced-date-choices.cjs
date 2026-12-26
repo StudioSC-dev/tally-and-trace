@@ -18,7 +18,7 @@
 //       one date-options request that found neither choice; a loan's dialog never asks for or
 //       shows choices
 //   (e) a card subscription: the choices carry "statement closing" lines; after Delay all the
-//       confirmation names the new statement and the dashboard payable's total drops the charge
+//       confirmation names the new statement and the statement's total on the dashboard drops the charge
 //   (f) an API that answers date-options with 404, 405 or 422 leaves the original refusal alone
 //   (h) the date field is locked while the save is in flight; a date typed after the refusal, before
 //       its choices arrive (held), never leaves choices for another date and sends nothing for the old date
@@ -168,7 +168,7 @@ async function uiLogin(page, u) {
   await page.locator('#password').fill(u.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.waitForURL((url) => url.pathname === '/')
-  await page.locator('[data-testid="payables"], [data-onboarding="upcoming-expenses"]').first().waitFor()
+  await page.locator('[data-testid="due-next"]').first().waitFor()
 }
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await waitQuiet(page) }
 async function openTransactions(page) {
@@ -418,9 +418,9 @@ async function cardChoices(browser) {
   check('(e) control: the API previews statement closes for both choices', [probe.overlap.statement_close !== null, probe.cascade.moves.every((m) => m.statement_close !== null)], [true, true])
   const { ctx, page, native, log } = await newPage(browser)
   await uiLogin(page, u)
-  const rows = () => page.locator('[data-testid="payable-row"]').filter({ hasText: 'E Visa' })
-  const amountOf = async () => (await rows().locator('[data-testid="payable-amount"]').first().textContent().catch(() => null))?.replace(/[^0-9.]/g, '') ?? null
-  check('(e) before: the statement\'s payable totals the lunch and the subscription', await amountOf(), '1500.00')
+  const rows = () => page.locator('[data-testid="due-next"] [data-testid="due-row"]').filter({ hasText: 'E Visa' })
+  const amountOf = async () => (await rows().locator('[data-testid="due-amount"]').first().textContent().catch(() => null))?.replace(/[^0-9.]/g, '') ?? null
+  check('(e) before: the statement\'s row totals the lunch and the subscription', await amountOf(), '1500.00')
   await openTransactions(page)
   const row = await upcomingRow(page, spotify.id, day, 'subscriptions')
   await pressChangeDate(row)
@@ -444,9 +444,9 @@ async function cardChoices(browser) {
   await dialog(page).waitFor({ state: 'detached' })
   await settle(page)
   await page.goto(`${stack.webUrl}/`)
-  await page.locator('[data-testid="payables"], [data-onboarding="upcoming-expenses"]').first().waitFor()
+  await page.locator('[data-testid="due-next"]').first().waitFor()
   await settle(page)
-  check('(e) after: the statement\'s payable total no longer holds the subscription', await amountOf(), '1000.00')
+  check('(e) after: the statement\'s total no longer holds the subscription', await amountOf(), '1000.00')
   checkNoNative('e', native)
   await ctx.close()
 }

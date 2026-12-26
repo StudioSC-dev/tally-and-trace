@@ -1,13 +1,13 @@
-// Browser check for STU-343 (ported by STU-384): expandable payables on the
+// Browser check for STU-343 (ported by STU-384): the list of what is due on the
 // dashboard, and Mark paid on a chosen occurrence and date, recorded from the
-// "Due and overdue" section of Plans (the dashboard is read-only).
+// "Due and overdue" section of Plans.
 // Starts its own API and web app against a throwaway
 // database (./_local_stack.cjs). Not wired into CI and not part of `pnpm build`.
 // Run steps: see ./README.md.
 //
 // Scenarios:
-//   (a) seven payables show six rows and the dashboard has no Mark paid button;
-//       "+1 more" expands to rent; on Transactions, Mark paid on rent's future
+//   (a) of seven bills the dashboard shows five; "2 more" opens the rest, with
+//       rent; on Transactions, Mark paid on rent's future
 //       occurrence (in Upcoming) with yesterday's date removes its row and dates the
 //       transaction yesterday
 //   (b) a stale rent: the dialog shows the /occurrences response's due count and
@@ -140,10 +140,10 @@ async function uiLogin(page, u) {
   await page.locator('#password').fill(u.password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.waitForURL((url) => url.pathname === '/')
-  await page.locator('[data-testid="payables"], [data-onboarding="upcoming-expenses"]').first().waitFor()
+  await page.locator('[data-testid="due-next"]').first().waitFor()
 }
 
-const rows = (page) => page.locator('[data-testid="payable-row"]')
+const rows = (page) => page.locator('[data-testid="due-next"] [data-testid="due-row"]')
 const rowsNamed = (page, name) => rows(page).filter({ has: page.getByText(name, { exact: true }) })
 const dialog = (page) => page.locator('[data-testid="mark-paid-dialog"]')
 const settle = async (page) => { await page.waitForLoadState('networkidle'); await page.waitForTimeout(500) }
@@ -195,9 +195,9 @@ function staleSchedule() {
   return { today, anchor, current, start: addMonths(current, -3, anchor) }
 }
 
-// (a) Seven payables, six shown; "+1 more" reaches rent; Mark paid dated yesterday.
+// (a) Seven bills, five shown; "2 more" reaches rent; Mark paid dated yesterday.
 async function expandAndMarkPaid(browser) {
-  console.log('\n=== (a) seven payables, "+1 more", Mark paid with yesterday\'s date')
+  console.log('\n=== (a) seven bills, "2 more", Mark paid with yesterday\'s date')
   const u = await makeUser('a')
   const bank = await checking(u, 100000)
   const today = manilaToday()
@@ -210,15 +210,13 @@ async function expandAndMarkPaid(browser) {
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, u)
   await settle(page)
-  check('(a) the payables count reads 7', (await page.locator('[data-testid="payables-count"]').textContent())?.trim(), '7')
-  check('(a) six rows are shown', await rows(page).count(), 6)
+  check('(a) five rows are shown', await rows(page).count(), 5)
   check('(a) rent is not among them', await rowsNamed(page, 'Rent').count(), 0)
-  const more = page.locator('[data-testid="payables-more"]')
-  check('(a) the toggle reads "+1 more in the next 30 days"', (await more.textContent())?.trim(), '+1 more in the next 30 days')
+  const more = page.locator('[data-testid="due-next-more"]')
+  check('(a) the button reads "2 more in the next 30 days"', (await more.textContent())?.trim(), '2 more in the next 30 days')
   await more.click()
   check('(a) expanded: seven rows', await rows(page).count(), 7)
   check('(a) expanded: rent is listed', await rowsNamed(page, 'Rent').count(), 1)
-  check('(a) the dashboard has no Mark paid button', await page.locator('[data-testid="payable-mark-paid-button"]').count(), 0)
 
   await openTransactions(page)
   // Rent's occurrence is in the future, so it is in the Upcoming tab, not in Due.
@@ -334,10 +332,9 @@ async function staleInstallment(browser) {
   const { ctx, page } = await newPage(browser)
   await uiLogin(page, u)
   await settle(page)
-  const more = page.locator('[data-testid="payables-more"]')
+  const more = page.locator('[data-testid="due-next-more"]')
   if (await more.count()) await more.click()
-  const statuses = await rowsNamed(page, 'Gadget').locator('[data-testid="payable-status"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))
-  check('(c) the missed months show as overdue on the dashboard', statuses.includes('Overdue'), true)
+  check('(c) the missed months show as overdue on the dashboard', (await rowsNamed(page, 'Gadget').locator('[data-testid="due-overdue"]').count()) > 0, true)
   await openTransactions(page)
   const gadgetRows = dueRows(page, 'Gadget')
   const listedGadget = await rowsOf(page, 'Gadget')

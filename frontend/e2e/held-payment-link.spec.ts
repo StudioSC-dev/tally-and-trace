@@ -5,7 +5,7 @@
 // browser with the shared household fixture plus its housing loan; there is no backend.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { AutopayDueRow, FullTransaction, RecordPermissions } from '@tally-trace/shared'
+import type { AutopayDueRow, FullTransaction, Payable, RecordPermissions } from '@tally-trace/shared'
 import { HOUSEHOLD_TODAY, household, housingLoan, loanScheduleRoute, mockHousehold, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
@@ -110,3 +110,34 @@ test('a planned payment dated today the caller cannot edit: the link opens its a
   await shot(page, 'action-dialog')
   await expect(page.getByRole('heading', { level: 2, name: 'Edit entry' })).toHaveCount(0)
 })
+
+// STU-997: the payment's own row under Due next opens it in Activity too, on the same side of today as the line does.
+for (const { when, day, view } of [
+  { when: 'before today', day: '2026-03-02', view: '' },
+  { when: 'today', day: HOUSEHOLD_TODAY, view: '' },
+  { when: 'after today', day: '2026-03-20', view: '&view=scheduled' },
+])
+  test(`a held payment of ${when}: its row and its line open it in Activity`, async ({ page }) => {
+    const txn = planned(98811, day, EDITABLE)
+    const base = withLoan(household)
+    const row: Payable = { name: 'Car Insurance', source: 'transaction', source_id: txn.id, due_date: day < HOUSEHOLD_TODAY ? HOUSEHOLD_TODAY : day, original_date: day, overdue: day < HOUSEHOLD_TODAY, amount: 36803.29, currency: 'PHP', account_id: PAYROLL_ID, account_name: 'BPI Payroll', overflow_account_id: null, overflow_account_name: null }
+    await mockHousehold(page, { ...base, snapshot: { ...base.snapshot, payables: [row], upcoming_this_month: [], autopay_due: [heldRow(txn)] } })
+    await addRoutes(page, [apiRoute<FullTransaction>('GET', `/transactions/${txn.id}`, txn), loanScheduleRoute()])
+    const asked: string[] = []
+    page.on('framenavigated', (frame) => void asked.push(new URL(frame.url()).pathname + new URL(frame.url()).search))
+    const held = page.getByTestId('due-row').filter({ hasText: 'Car Insurance' })
+    const ways: Record<string, Locator> = {
+      'its line': page.getByTestId('autopay-notice').getByRole('link', { name: 'Open Car Insurance' }),
+      "its row's button": held.locator('[data-due-main]'),
+      "its row's name": held.getByTestId('due-name'),
+    }
+    for (const [way, press] of Object.entries(ways)) {
+      await page.goto('/')
+      await expect(held).toHaveCount(1)
+      asked.length = 0
+      await press.click()
+      const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+      await expect(form.locator('input[value="Car Insurance"]'), way).toHaveCount(1, { timeout: 15_000 })
+      expect(asked[0], way).toBe(`/transactions?edit=${txn.id}${view}`)
+    }
+  })

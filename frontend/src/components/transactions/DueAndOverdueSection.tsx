@@ -339,6 +339,24 @@ interface BatchResultView {
 const ROW_ACTION = 'px-2.5 py-1 text-xs'
 const WAS_FILLED_ROW_ACTION = 'min-h-6 px-2.5 py-0.5 text-xs'
 
+/** A filter's rows as the due row takes them: those of the page shown, and any one of them all by its key. */
+interface Listed {
+  page: () => DueItem[]
+  itemOf: (key: string) => DueItem | undefined
+}
+function listedOf<Row>(all: readonly Row[], shown: readonly Row[], toItem: (row: Row) => DueItem): Listed {
+  return {
+    page: () => shown.map(toItem),
+    itemOf: (key) => {
+      for (const row of all) {
+        const item = toItem(row)
+        if (item.key === key) return item
+      }
+      return undefined
+    },
+  }
+}
+
 export function DueAndOverdueSection({
   today,
   filter,
@@ -745,29 +763,26 @@ export function DueAndOverdueSection({
   // The shown page's rows, as the due row takes them: `dueSection.ts` made them, and these add the names they are read with.
   const entriesById = useMemo(() => new Map((entries ?? []).map((entry) => [entry.id, entry])), [entries])
   const look: DueLookups = { today, localDay, entryOf: (id) => entriesById.get(id), accountOf, categoryOf, creditFor }
-  const listed: Record<DueTab, () => DueItem[]> = {
-    due: () =>
-      visible.map((row) => {
-        if (row.kind === 'pending') return pendingItem(row, look)
-        if (row.kind === 'statement') return statementItem(row, look)
-        if (row.view === 'limited') return limitedItem(row, look)
-        return row.kind === 'missed' ? missedItem(row, look) : entryItem(row, look)
-      }),
-    not_posted: () => notPostedVisible.map((row) => notPostedItem(row, look)),
-    upcoming: () =>
-      upcomingVisible.map((row) =>
-        row.kind === 'transaction'
-          ? upcomingTransactionItem(row.transaction, row.key, look)
-          : occurrenceItem(row.occurrence, row.key, upcomingOccs?.auto_post_scheduled ?? false, look),
-      ),
-    subscriptions: () =>
-      subscriptionVisible.map((row) => {
-        if (row.kind === 'missed') return missedItem(row, look, 'subscription')
-        if (row.kind === 'recurring') return entryItem(row, look, 'subscription')
-        const occ = row.occurrence
-        return occurrenceItem(occ, row.key, subscriptionOccs?.auto_post_scheduled ?? false, look, creditFor(occ.entry_id, occ.occurrence_date))
-      }),
-    installments: () => planVisible.map((plan) => planItem(plan, plans?.auto_post_scheduled ?? false, look)),
+  const listed: Record<DueTab, Listed> = {
+    due: listedOf(rows, visible, (row) => {
+      if (row.kind === 'pending') return pendingItem(row, look)
+      if (row.kind === 'statement') return statementItem(row, look)
+      if (row.view === 'limited') return limitedItem(row, look)
+      return row.kind === 'missed' ? missedItem(row, look) : entryItem(row, look)
+    }),
+    not_posted: listedOf(notPosted, notPostedVisible, (row) => notPostedItem(row, look)),
+    upcoming: listedOf(upcomingRows, upcomingVisible, (row) =>
+      row.kind === 'transaction'
+        ? upcomingTransactionItem(row.transaction, row.key, look)
+        : occurrenceItem(row.occurrence, row.key, upcomingOccs?.auto_post_scheduled ?? false, look),
+    ),
+    subscriptions: listedOf(subscriptionRows, subscriptionVisible, (row) => {
+      if (row.kind === 'missed') return missedItem(row, look, 'subscription')
+      if (row.kind === 'recurring') return entryItem(row, look, 'subscription')
+      const occ = row.occurrence
+      return occurrenceItem(occ, row.key, subscriptionOccs?.auto_post_scheduled ?? false, look, creditFor(occ.entry_id, occ.occurrence_date))
+    }),
+    installments: listedOf(planItems, planVisible, (plan) => planItem(plan, plans?.auto_post_scheduled ?? false, look)),
   }
   // The read each filter's rows come from, by its request: what tells a payment's row that the new list is there.
   const read = (result: { isSuccess: boolean; isFetching: boolean; requestId?: string | undefined }): string | undefined =>
@@ -782,7 +797,7 @@ export function DueAndOverdueSection({
   }
   const answers = reads[tab]
   const { items, still: standing, stateOf } = useDueSaves({
-    items: listed[tab](),
+    items: listed[tab].page(),
     // The page as chosen: a shorter list moves it back only once the rows have had their say.
     view: `${tab} ${effectiveDuePage(pageStates[tab], today)}`,
     answer: answers.includes(undefined) ? undefined : answers.join(' '),
@@ -795,6 +810,7 @@ export function DueAndOverdueSection({
       (item.kind === 'occurrence' ? occurrencesFetching : listsFetching || (item.kind === 'installment' && plansResult.isFetching)) ||
       (standing && !answers.includes(undefined)),
     stateOf,
+    itemOf: listed[tab].itemOf,
     entryDueOf,
     cardDueOf: (cardId) => ({ marker: snapshot ? cardDueMarker(snapshot, cardId) : null }),
     onChanged,

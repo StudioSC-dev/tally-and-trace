@@ -1,4 +1,5 @@
 import { useId, useRef } from 'react'
+import type { ReactNode } from 'react'
 import type { DueChoice } from './useDueActions'
 import type { DueItem } from './dueItem'
 import { DueNotes } from './DueRow'
@@ -13,6 +14,8 @@ interface Props {
   /** Everything else it can do. */
   rest: readonly DueChoice[]
   onClose: () => void
+  /** Where the rest of its facts has got to, when they are still to come. */
+  toCome?: ReactNode
 }
 
 /** One that is at work says so and keeps the focus; the others are switched off meanwhile. */
@@ -35,7 +38,7 @@ function DetailButton({ choice, main = false }: { choice: DueChoice; main?: bool
  * One due item in full (STU-993): what its row says, uncut, the rest of what is known in pairs, and everything that the
  * row, its menu and its recurring entry can do. On a phone this is where the menu's choices are.
  */
-export function DueDetails({ item, main, rest, onClose }: Props) {
+export function DueDetails({ item, main, rest, onClose, toCome }: Props) {
   const titleId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
   return (
@@ -61,6 +64,7 @@ export function DueDetails({ item, main, rest, onClose }: Props) {
         ))}
       </dl>
       {item.amount?.tip !== undefined && <p className="text-xs text-muted">{item.amount.tip}</p>}
+      {toCome}
 
       <div className="flex flex-wrap gap-2" data-testid="due-details-actions">
         {main && <DetailButton choice={main} main />}
