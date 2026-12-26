@@ -88,6 +88,21 @@ export interface OutboxEntry {
   undoable?: boolean
   /** A Mark paid of an occurrence known to be recorded, which only moves the schedule on: it is saved, not "already paid". */
   onlyAdvances?: boolean
+  /**
+   * A bill paid in one press (STU-1020), and the account that was to pay it: its row says that it is on its way, so it has
+   * no toast before the answer, and the toast then says what the answer holds.
+   */
+  onePress?: { id: number; name: string }
+  /** What its toast says once it is recorded, in place of `description`. */
+  said?: string
+}
+
+/** What a save's answer adds to its toast. */
+export interface OutboxAnswerWords {
+  /** In place of `description`. */
+  said?: string
+  /** What Undo sends. */
+  undo?: NewOutboxEntry
 }
 
 /** A settled success, kept for its toast and until the list it belongs to has refetched. */
@@ -104,6 +119,8 @@ export interface OutboxCompletion {
   display?: OutboxDisplay
   /** The occurrence had been paid elsewhere: nothing was recorded. */
   alreadyPaid?: boolean
+  /** What Undo sends, for a save whose answer decides whether it can be undone. */
+  undo?: NewOutboxEntry
   /** The drain this success was handed out in; 0 until the queue drains. */
   drainSeq: number
 }
@@ -201,15 +218,16 @@ export function markSending(state: OutboxState, clientId: string): OutboxState {
  * The entry succeeded: it leaves the queue, its tags wait for the drain, and a completion is kept. `alreadyRecorded`: the
  * server found the occurrence paid and wrote nothing, which is news unless the form said so (`onlyAdvances`).
  */
-export function succeedEntry(state: OutboxState, clientId: string, serverId?: number, alreadyRecorded = false): OutboxState {
+export function succeedEntry(state: OutboxState, clientId: string, serverId?: number, alreadyRecorded = false, { said, undo }: OutboxAnswerWords = {}): OutboxState {
   const entry = state.entries.find((e) => e.clientId === clientId)
   if (!entry) return state
   const completion: OutboxCompletion = {
     clientId,
     kind: entry.kind,
     form: entry.form,
-    description: entry.description,
+    description: said ?? entry.said ?? entry.description,
     drainSeq: 0,
+    ...(undo ? { undo } : {}),
     ...(serverId !== undefined ? { serverId } : {}),
     ...(entry.targetId !== undefined ? { targetId: entry.targetId } : {}),
     ...(entry.viewable ? { viewable: true } : {}),
