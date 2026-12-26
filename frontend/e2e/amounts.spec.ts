@@ -62,7 +62,7 @@ async function openTransactions(page: Page, data: HouseholdData = household): Pr
   await open(page, '/transactions', data)
   await expect(page.getByTestId('transactions-list-card')).toBeVisible()
   const list = page.locator('main')
-  await expect(list.locator('article[data-transaction-id]').first()).toBeVisible()
+  await expect(list.locator('[data-transaction-id]').first()).toBeVisible()
   return list
 }
 
@@ -73,11 +73,11 @@ async function openRecurring(page: Page, data: HouseholdData = household): Promi
   return page.locator('main')
 }
 
-const amountOf = (rows: Locator): Locator => rows.locator('p.text-lg.font-bold, [data-testid="due-amount"]')
+const amountOf = (rows: Locator): Locator => rows.locator('[data-testid="row-amount"], [data-testid="due-amount"]')
 // A recurring row does not say its type under a heading that does (STU-689), so its group tells the rows apart (STU-993):
 // Income holds the income, the next three the expenses and the transfers, and a row of Shared with you says which it is.
 const group = (...keys: string[]): string => keys.map((key) => `[data-testid="kind-section-${key}"] [data-testid="due-row"]`).join(', ')
-const typed = (scope: Locator, word: RegExp): Locator => scope.locator(`article, ${group('shared')}`).filter({ hasText: word })
+const typed = (scope: Locator, word: RegExp): Locator => scope.locator(`[data-testid="row"], ${group('shared')}`).filter({ hasText: word })
 const expenseRows = (scope: Locator): Locator => typed(scope, /[Ee]xpense/).or(scope.locator(group('bills', 'subscriptions', 'cards')))
 const incomeRows = (scope: Locator): Locator => typed(scope, /[Ii]ncome/).or(scope.locator(group('income')))
 
@@ -152,7 +152,7 @@ test.describe('amount colours (STU-680)', () => {
 
   test('red means overdue, negative or failed only: nothing red in a calm transfer with a fee', async ({ page }) => {
     const list = await openTransactions(page, calmHousehold)
-    await list.locator('article[data-transaction-id]').filter({ hasText: 'Move to emergency fund' }).click()
+    await list.locator('[data-transaction-id]').filter({ hasText: 'Move to emergency fund' }).click()
     const fee = page.locator('.modal-backdrop').getByText('Transfer Fee')
     await expect(fee).toBeVisible()
     expect(await colourOf(fee.locator('xpath=following-sibling::dd')), 'the transfer fee amount').toBe(LIGHT.ink)
@@ -188,7 +188,8 @@ test.describe('amount colours (STU-680)', () => {
 
   test('red means overdue, negative or failed only: a failed save is red', async ({ page }) => {
     const list = await openTransactions(page)
-    const row = list.locator('article[data-transaction-id]').filter({ hasText: 'Posted' }).first()
+    // A posted row says nothing about its state (STU-996).
+    const row = list.locator('[data-transaction-id]').filter({ hasNot: page.getByTestId('transaction-status') }).first()
     const id = await row.getAttribute('data-transaction-id')
     await addRoutes(page, [errorRoute('PUT', `/transactions/${id}`, 500, 'Could not save this change.')])
     await row.click()
@@ -210,31 +211,17 @@ interface RowBox {
   /** Top of the amount's rendered text inside its row. */
   textTop: number
   align: string
-  /** Shows an account mark (its accounts line, `data-row-accounts`); measured now, not in the baseline. */
-  marked?: boolean
 }
-
-/**
- * STU-815: on a phone, a Transactions row that shows an account mark puts the marks and names on a line of their own
- * across the row, under the date and the amount, so it is one 16px meta line taller and every row below it starts that
- * much lower. Desktop has none.
- */
-const MARKED_LINE = 16
-/**
- * STU-815: on a phone, a marked row's figure sits on the title line, centred on its 24px, where the other rows centre it
- * on the title and date lines together (24px + 16px): its text is (40 - 24) / 2 = 8px higher in its row. Desktop has none.
- */
-const MARKED_TEXT_TOP = -8
 
 async function rowBoxes(page: Page, list: Locator): Promise<RowBox[]> {
   await page.evaluate(() => document.fonts.ready)
   return list.evaluate((main) => {
-    const rows = [...main.querySelectorAll<HTMLElement>('article[data-transaction-id]')]
+    const rows = [...main.querySelectorAll<HTMLElement>('[data-transaction-id]')]
     const first = rows[0].getBoundingClientRect()
     const left = main.getBoundingClientRect().left
     return rows.map((row) => {
       const r = row.getBoundingClientRect()
-      const el = row.querySelector<HTMLElement>('p.text-lg.font-bold')
+      const el = row.querySelector<HTMLElement>('[data-testid="row-amount"]')
       const range = document.createRange()
       if (el) range.selectNodeContents(el)
       const t = range.getBoundingClientRect()
@@ -245,7 +232,6 @@ async function rowBoxes(page: Page, list: Locator): Promise<RowBox[]> {
         textRight: Math.round(t.right - left),
         textTop: Math.round(t.top - r.top),
         align: el ? getComputedStyle(el).textAlign : '',
-        marked: row.querySelector('[data-row-accounts]') !== null,
       }
     })
   })
@@ -255,7 +241,7 @@ test('amount styling preserves transaction layout', async ({ page }, testInfo) =
   const list = await openTransactions(page)
   const boxes = await rowBoxes(page, list)
   await shot(page, 'layout')
-  // `AMOUNTS_RECORD=1` rewrites the baseline: it is recorded once, on the PR base, before the amounts are restyled.
+  // `AMOUNTS_RECORD=1` rewrites the baseline. It was taken again when the list became a table and days (STU-996).
   const project = testInfo.project.name
   if (process.env.AMOUNTS_RECORD) {
     const all = fs.existsSync(BASELINE) ? (JSON.parse(fs.readFileSync(BASELINE, 'utf8')) as Record<string, RowBox[]>) : {}
@@ -267,19 +253,7 @@ test('amount styling preserves transaction layout', async ({ page }, testInfo) =
   expect(base?.length, 'the baseline has rows for this project').toBeGreaterThan(5)
   expect(boxes.map((b) => b.id), 'row order').toEqual(base.map((b) => b.id))
   expect(boxes.map((b) => b.align), 'the amount keeps its text-align').toEqual(base.map((b) => b.align))
-  // On a phone each marked row above a row moves it down one marked line, a marked row is that much taller, and its
-  // figure sits on its title line.
-  const line = project === 'phone' ? MARKED_LINE : 0
-  const textTop = project === 'phone' ? MARKED_TEXT_TOP : 0
-  const allowance = (key: 'top' | 'height' | 'textRight' | 'textTop', i: number): number =>
-    key === 'top'
-      ? line * boxes.slice(0, i).filter((b) => b.marked).length
-      : key === 'height' && boxes[i].marked
-        ? line
-        : key === 'textTop' && boxes[i].marked
-          ? textTop
-          : 0
-  const near = (key: 'top' | 'height' | 'textRight' | 'textTop'): number[] => boxes.map((b, i) => b[key] - base[i][key] - allowance(key, i))
+  const near = (key: 'top' | 'height' | 'textRight' | 'textTop'): number[] => boxes.map((b, i) => b[key] - base[i][key])
   expect(Math.max(...near('top').map(Math.abs)), 'row spacing: largest shift of a row from its base position').toBeLessThanOrEqual(1)
   expect(Math.max(...near('height').map(Math.abs)), 'row height: largest change from base').toBeLessThanOrEqual(1)
   expect(Math.max(...near('textRight').map(Math.abs)), 'amount column alignment: largest shift of the text right edge').toBeLessThanOrEqual(1)
@@ -368,7 +342,7 @@ test.describe('amount classes', () => {
       ...['BudgetEnvelopes.tsx', 'FinancialSnapshot.tsx', 'homeDueItem.ts', 'LeadPanel.tsx', 'PeriodTotals.tsx'].map((name) => `src/components/home/${name}`),
       'src/pages/Accounts.tsx',
       'src/components/AccountTransactionList.tsx',
-      'src/components/transactions/UpcomingOccurrenceRow.tsx',
+      'src/components/due/dueItem.ts',
     ]
     const lines = (source: string, pattern: RegExp): string[] => source.split('\n').filter((l) => pattern.test(l))
     const count = (source: string, pattern: RegExp): number => (source.match(pattern) ?? []).length
@@ -404,7 +378,7 @@ test.describe('amount classes', () => {
     expect(count(panel, /balanceWords\(account\)/g), 'the account page balance takes its words from balanceWords(').toBe(1)
     expect(count(panel, /\$\{negative \? 'text-on-spine-danger' : 'text-ink'\}/g), 'the account page balance is red only below zero').toBe(1)
     expectCalls('src/components/AccountTransactionList.tsx', /const amountClassName = amountClass\(leg\.effectKnown && leg\.direction === 'in' \? 'in' : 'out'\)/g, 1, 'the row amount takes amountClass(')
-    expectCalls('src/components/transactions/UpcomingOccurrenceRow.tsx', /const amountClassName = amountClass\(/g, 1, 'the occurrence amount takes amountClass(')
+    expectCalls('src/components/due/dueItem.ts', /className: amountClass\(/g, 6, 'every due amount takes amountClass(')
     expectCalls('src/components/home/PeriodTotals.tsx', /color: amountClass\('out'\)/g, 1, 'Total expenses takes amountClass(')
     const helper = readFrontend('src/utils/amount.ts')
     expect(helper, 'the helper maps out, in and negative to the three classes').toMatch(/'amount-out'[\s\S]*'amount-in'[\s\S]*'amount-negative'/)
@@ -460,7 +434,7 @@ test.describe('amount classes', () => {
   ] as const) {
     test(`amount colour is a class, not a selector shim: transaction modal ${kind}`, async ({ page }) => {
       const list = await openTransactions(page)
-      await list.locator('article[data-transaction-id]').filter({ hasText: description }).click()
+      await list.locator('[data-transaction-id]').filter({ hasText: description }).click()
       const amount = page.locator('.modal-backdrop').getByText('Amount', { exact: true }).locator('xpath=following-sibling::dd')
       await expect(amount).toBeVisible()
       expect(await semanticOf(amount), `the modal Amount row for an ${kind}`).toEqual([cls])
@@ -470,7 +444,7 @@ test.describe('amount classes', () => {
 
   test('amount colour is a class, not a selector shim: transfer fee', async ({ page }) => {
     const list = await openTransactions(page)
-    await list.locator('article[data-transaction-id]').filter({ hasText: 'Move to emergency fund' }).click()
+    await list.locator('[data-transaction-id]').filter({ hasText: 'Move to emergency fund' }).click()
     const fee = page.locator('.modal-backdrop').getByText('Transfer Fee').locator('xpath=following-sibling::dd')
     await expect(fee).toBeVisible()
     expect(await semanticOf(fee), 'the transfer fee amount').toEqual(['amount-out'])
@@ -536,7 +510,7 @@ test.describe('amount classes', () => {
 
   test('amount colour is a class, not a selector shim: rendered', async ({ page }) => {
     const list = await openTransactions(page)
-    const classes = await amountOf(list.locator('article')).evaluateAll((all) => all.map((e) => [...e.classList].filter((c) => c.startsWith('amount-')).join(' ')))
+    const classes = await amountOf(list.getByTestId('row')).evaluateAll((all) => all.map((e) => [...e.classList].filter((c) => c.startsWith('amount-')).join(' ')))
     expect(classes.filter((c) => c === ''), 'every Transactions amount carries a semantic class').toEqual([])
     expect(new Set(classes), 'Transactions amounts use amount-out and amount-in').toEqual(new Set(['amount-out', 'amount-in']))
     await shot(page, 'classes-transactions')

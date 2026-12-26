@@ -63,7 +63,7 @@ const tid = (id) => `[data-testid="${id}"]`
 
 const toasts = (page) => page.locator(tid('save-toast'))
 const toastFor = (page, description) => toasts(page).filter({ hasText: description })
-const rows = (page) => page.locator('article[data-transaction-id]')
+const rows = (page) => page.locator('[data-transaction-id]')
 const formOf = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: /^(Create|Update) Transaction$/ }) })
 
 async function shot(page, name) {
@@ -228,7 +228,7 @@ async function lastRowInView(page) {
  */
 async function lowestVisibleRow(page) {
   const index = await page.evaluate(() => {
-    const items = [...document.querySelectorAll('article[data-transaction-id]')]
+    const items = [...document.querySelectorAll('[data-transaction-id]')]
     const bars = [...document.querySelectorAll('nav')].filter((n) => getComputedStyle(n).position === 'fixed' && getComputedStyle(n).display !== 'none')
     const stackEl = document.querySelector('[data-testid="toast-stack"]')
     let floor = window.innerHeight
@@ -473,7 +473,7 @@ async function scenarioG(browser) {
       await page.evaluate(() => {
         const bar = document.querySelector('nav')
         const ceiling = bar ? bar.getBoundingClientRect().bottom : 0
-        const row = document.querySelectorAll('article[data-transaction-id]')[5]
+        const row = document.querySelectorAll('[data-transaction-id]')[5]
         window.scrollBy({ top: row.getBoundingClientRect().top - ceiling - 8, behavior: 'instant' })
       })
       await settle(page)

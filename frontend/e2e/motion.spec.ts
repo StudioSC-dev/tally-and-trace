@@ -709,7 +709,7 @@ async function refuseSaves(page: Page): Promise<void> {
   )
 }
 async function openChange(page: Page): Promise<void> {
-  await page.locator(`article[data-transaction-id="${EDITABLE.id}"]`).first().click()
+  await page.locator(`[data-transaction-id="${EDITABLE.id}"]`).first().click()
   await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit transaction' }).click()
   await expect(entryForm(page).getByRole('heading', { name: 'Edit transaction' })).toHaveCount(1)
 }
@@ -727,7 +727,7 @@ test('add opens', async ({ page }) => {
   await begunMoves(page)
 
   // From a row. The dialog of its actions, like every other, is just there.
-  await page.locator(`article[data-transaction-id="${EDITABLE.id}"]`).first().click()
+  await page.locator(`[data-transaction-id="${EDITABLE.id}"]`).first().click()
   await expect(page.locator('.modal-backdrop')).toHaveCount(1)
   expect(await begunMoves(page), 'another dialog').toEqual([])
   await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit transaction' }).click()
@@ -848,7 +848,7 @@ test('never blocks', async ({ page }) => {
   const { left, top, width, height } = await formLook(page, 'picture')
   const pressed = await page.evaluate(
     ([x, right, y, bottom]) => {
-      const row = [...document.querySelectorAll('article[data-transaction-id]')].find((el) => {
+      const row = [...document.querySelectorAll('[data-transaction-id]')].find((el) => {
         const box = el.getBoundingClientRect()
         const [midX, midY] = [box.left + box.width / 2, box.top + box.height / 2]
         return midX > x && midX < right && midY > Math.max(y, 100) && midY < Math.min(bottom, window.innerHeight - 120)
@@ -1090,7 +1090,7 @@ test('pulse after success only', async ({ page }) => {
   await page.clock.runFor(6_000)
 
   // A delete is no save.
-  await page.locator(`article[data-transaction-id="${EDITABLE.id}"]`).first().click()
+  await page.locator(`[data-transaction-id="${EDITABLE.id}"]`).first().click()
   await page.locator('.modal-backdrop').getByRole('button', { name: 'Delete transaction' }).click()
   await page.getByTestId('confirm-dialog-confirm').click()
   await says(page, 'Deleted')

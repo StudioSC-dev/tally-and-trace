@@ -33,6 +33,43 @@ interface Props {
   onClose: () => void
 }
 
+interface SpendRowProps {
+  name: string
+  color: string
+  amount: string
+  /** Its part of the total. */
+  share?: string
+  /** Why it can't be picked. */
+  note?: string | undefined
+  /** Filters the list by it. Undefined for one the list can't be filtered by. */
+  onPick: (() => void) | undefined
+}
+
+/** One category and what was spent on it. The whole row picks it. */
+function SpendRow({ name, color, amount, share, note, onPick }: SpendRowProps) {
+  const className = 'grid min-h-12 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-2 py-2 text-left'
+  const cells = (
+    <>
+      <span className="flex min-w-0 items-center gap-3">
+        <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+        <span className="min-w-0">
+          <span className="block truncate text-base font-semibold text-ink">{name}</span>
+          {note && <span className="block text-sm text-muted">{note}</span>}
+        </span>
+      </span>
+      <span className="flex items-baseline gap-3">
+        {share && <span className="tnum text-sm text-muted">{share}</span>}
+        <span className="tnum min-w-24 text-right text-base font-semibold text-ink">{amount}</span>
+      </span>
+    </>
+  )
+  return (
+    <li data-testid="spend-row">
+      {onPick === undefined ? <div className={className}>{cells}</div> : <button type="button" onClick={onPick} className={`${className} focus-ring rounded hover:bg-sunken`}>{cells}</button>}
+    </li>
+  )
+}
+
 /**
  * Spending by category for the Transactions page's dates and tag, as a donut and a
  * table. A category can be picked to filter the list by its name.
@@ -62,6 +99,7 @@ export function SpendingBreakdownDialog({
   )
 
   const format = (amount: number) => formatSigned(amount, currency)
+  const pick = (drill: SpendingDrill | null) => (drill === null ? undefined : () => onSelectCategory(drill))
   // Drillable slices and rows cycle through the chart tokens; a saved category colour is not used here.
   const colorFor = (index: number, drillable: boolean) =>
     !drillable ? NEUTRAL_COLOR : chartColor(index)
@@ -92,9 +130,9 @@ export function SpendingBreakdownDialog({
         No posted spending from your accounts in this range.
       </p>
     ) : (
-      <div className={`grid gap-6 lg:grid-cols-[minmax(0,220px)_minmax(0,1fr)] lg:items-center ${isFetching ? 'opacity-60' : ''}`}>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,220px)_minmax(0,1fr)] lg:items-start">
         <div className="flex justify-center">
-          <div className="relative h-44 w-44">
+          <div className="relative size-48">
             <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" role="img" aria-label="Spending by category">
               {breakdown.slices.map((slice, index) => {
                 const sliceDrill = slice.drill
@@ -110,7 +148,7 @@ export function SpendingBreakdownDialog({
                     strokeWidth="18"
                     strokeDasharray={`${length} ${DONUT_CIRCUMFERENCE - length}`}
                     strokeDashoffset={-slice.offset * DONUT_CIRCUMFERENCE}
-                    className={drillable ? 'cursor-pointer hover:opacity-80' : undefined}
+                    className={drillable ? 'cursor-pointer' : undefined}
                     style={{ stroke: colorFor(index, drillable) }}
                     onClick={sliceDrill ? () => onSelectCategory(sliceDrill) : undefined}
                   >
@@ -120,44 +158,23 @@ export function SpendingBreakdownDialog({
               })}
             </svg>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 px-6 text-center">
-              <span className="text-xs text-muted">Total of the categories shown</span>
-              <span className="text-base font-semibold text-ink">{format(breakdown.total)}</span>
+              <span className="max-w-24 text-xs text-muted">Total of the categories shown</span>
+              <span className="tnum text-lg font-semibold text-ink">{format(breakdown.total)}</span>
             </div>
           </div>
         </div>
-        <ul className="divide-y divide-line/50 text-sm">
-          {breakdown.rows.map((row, index) => {
-            const rowDrill = row.drill
-            const color = colorFor(index, rowDrill !== null)
-            const cells = (
-              <>
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-                  <span className="truncate font-medium text-ink">{row.name}</span>
-                </span>
-                <span className="text-right font-medium text-ink">{format(row.amount)}</span>
-                <span className="w-14 text-right text-muted">{(row.share * 100).toFixed(1)}%</span>
-              </>
-            )
-            return (
-              <li key={row.key}>
-                {rowDrill !== null ? (
-                  <button
-                    type="button"
-                    onClick={() => onSelectCategory(rowDrill)}
-                    className="tap-target focus-ring grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 py-2 text-left transition-colors hover:bg-sunken/50"
-                  >
-                    {cells}
-                  </button>
-                ) : (
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 py-2">
-                    {cells}
-                    <span className="col-span-3 -mt-1 pl-5 text-xs text-muted">Can't filter the list by this.</span>
-                  </div>
-                )}
-              </li>
-            )
-          })}
+        <ul className="divide-y divide-line">
+          {breakdown.rows.map((row, index) => (
+            <SpendRow
+              key={row.key}
+              name={row.name}
+              color={colorFor(index, row.drill !== null)}
+              amount={format(row.amount)}
+              share={`${(row.share * 100).toFixed(1)}%`}
+              note={row.drill === null ? "Can't filter the list by this." : undefined}
+              onPick={pick(row.drill)}
+            />
+          ))}
         </ul>
       </div>
     )
@@ -165,47 +182,20 @@ export function SpendingBreakdownDialog({
       <>
         {main}
         {household.rows.length > 0 && (
-          <section className={`mt-6 border-t border-line/50 pt-4 ${isFetching ? 'opacity-60' : ''}`}>
+          <section className="mt-6 border-t border-line pt-4">
             <h3 className="text-sm font-semibold text-ink">Household: paid from other accounts</h3>
             <p className="mt-1 text-xs text-muted">
               Household-tagged spending a household member paid from their own accounts. Not included in
               the total or chart above; some of it may have been paid with money moved from accounts you see.
             </p>
-            <ul className="mt-2 divide-y divide-line/50 text-sm">
-              {household.rows.map((row, index) => {
-                const rowDrill = row.drill
-                const cells = (
-                  <>
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: colorFor(index, rowDrill !== null) }}
-                      />
-                      <span className="truncate font-medium text-ink">{row.name}</span>
-                    </span>
-                    <span className="text-right font-medium text-ink">{format(row.amount)}</span>
-                  </>
-                )
-                return (
-                  <li key={row.key}>
-                    {rowDrill !== null ? (
-                      <button
-                        type="button"
-                        onClick={() => onSelectCategory(rowDrill)}
-                        className="tap-target focus-ring grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-2 text-left transition-colors hover:bg-sunken/50"
-                      >
-                        {cells}
-                      </button>
-                    ) : (
-                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-2">{cells}</div>
-                    )}
-                  </li>
-                )
-              })}
+            <ul className="mt-2 divide-y divide-line">
+              {household.rows.map((row, index) => (
+                <SpendRow key={row.key} name={row.name} color={colorFor(index, row.drill !== null)} amount={format(row.amount)} onPick={pick(row.drill)} />
+              ))}
             </ul>
-            <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-4 border-t border-line/50 py-2 text-sm font-semibold text-ink">
-              <span>Total paid from other accounts</span>
-              <span className="text-right">{format(household.total)}</span>
+            <div className="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-t border-line px-2 py-2 font-semibold text-ink">
+              <span className="text-sm">Total paid from other accounts</span>
+              <span className="tnum text-right text-base">{format(household.total)}</span>
             </div>
           </section>
         )}
@@ -227,6 +217,8 @@ export function SpendingBreakdownDialog({
         <div>
           <h2 id={titleId} className="text-lg font-semibold text-ink">Spending breakdown</h2>
           <p className="text-sm text-muted">{rangeLabel}</p>
+          {/* Its line is kept, so that the figures stay in place as they are read again. */}
+          <p className="h-5 text-sm text-muted" role="status">{isFetching && !isLoading && 'Updating...'}</p>
         </div>
         <Button
           variant="secondary"
@@ -236,7 +228,7 @@ export function SpendingBreakdownDialog({
           Close
         </Button>
       </div>
-      <div className="mt-4">
+      <div className="mt-2">
         <CurrencyControl
           currencies={currencies}
           value={currency}

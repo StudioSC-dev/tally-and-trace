@@ -438,7 +438,7 @@ test.describe('one form answers Edit', () => {
   const editForm = (page: Page): Locator => anyForm(page).filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
   /** Opens the row's form from Activity's list. */
   async function openChange(page: Page): Promise<Locator> {
-    await page.locator(`article[data-transaction-id="${row.id}"]`).first().click()
+    await page.locator(`[data-transaction-id="${row.id}"]`).first().click()
     await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit transaction' }).click()
     await expect(editForm(page)).toHaveCount(1)
     return editForm(page).getByPlaceholder(DESCRIPTION)
@@ -843,7 +843,7 @@ for (const [what, address] of NEEDS) {
   }
 }
 
-const inEmptyList = (page: Page): Locator => page.locator('#main-content').getByRole('button', { name: 'Add transaction', exact: true })
+const inEmptyList = (page: Page): Locator => page.locator('#main-content').getByRole('button', { name: 'Add an entry', exact: true })
 const CATEGORIES = NEEDS[2][1]
 // Activity has read both lists by the time it shows that it is empty: with the file ready too, nothing is waited for.
 for (const [from, url, data, add, file, waitsFor] of [
@@ -1007,7 +1007,7 @@ for (const [who, data] of [
     expect(sent, 'nothing is sent').toEqual([])
     // The empty list says so without a button.
     await page.goto('/transactions')
-    await expect(page.locator('#main-content').getByText('No transactions found', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('#main-content').getByText(/^No entries in /)).toBeVisible({ timeout: 15_000 })
     await page.waitForLoadState('networkidle')
     await expect(page.locator('#main-content').getByRole('button', { name: 'Add transaction' })).toHaveCount(0)
   })
@@ -1107,7 +1107,7 @@ test('closing returns you to the Add on screen after the window crosses 768px', 
 test('closing returns you to the button in the empty list that opened it', async ({ page }) => {
   await mockEveryPage(page, emptyHousehold)
   await page.goto('/transactions')
-  const inList = page.locator('#main-content').getByRole('button', { name: 'Add transaction', exact: true })
+  const inList = inEmptyList(page)
   await inList.last().click({ timeout: 15_000 })
   await expect(formOf(page)).toHaveCount(1)
   await closeForm(page)
@@ -1508,10 +1508,10 @@ for (const { name, url, again } of STORE_READS) {
   })
 }
 
-/** The pages that read their own list by hand, anew for each save, and what the store reads for them: nothing on Activity. */
+/** The pages that read their own list by hand, anew for each save, and what the store reads for them: on Activity, the bills that its line counts. */
 const HAND_READS = [
   { ...SHOWS[1], own: ['/accounts/'], store: ['/cards/credit'] },
-  { ...SHOWS[2], own: ['/transactions/'], store: [] },
+  { ...SHOWS[2], own: ['/transactions/'], store: ['/dashboard/snapshot'] },
   // With the due list (STU-993).
   { ...SHOWS[3], own: ['/allocations/', '/budget-entries/'], store: ['/accounts/', '/budget-entries/installment-plans', '/cards/credit', '/dashboard/due', '/transactions/'] },
   { ...SHOWS[4], own: ['/allocations/'], store: ['/accounts/', '/cards/credit'] },
@@ -1727,13 +1727,14 @@ test('recent picks after closing', async ({ page }) => {
   await navTab(page, 'Activity').click()
   await expect(addButton(page)).toBeVisible()
   await page.getByRole('button', { name: /^Filters/ }).click()
-  const card = page.getByTestId('transactions-list-card')
-  expect(await recentIn(await openAccountList(card, 'filter_accounts')), 'not until it is saved').toEqual([])
+  const filters = page.getByTestId('transactions-filters')
+  expect(await recentIn(await openAccountList(filters, 'filter_accounts')), 'not until it is saved').toEqual([])
   await page.keyboard.press('Escape')
   answer()
   await expect.poll(() => page.evaluate(() => window.localStorage.getItem('tt:recent:1:account'))).toBe('[13]')
-  expect(await recentIn(await openAccountList(card, 'filter_accounts'))).toEqual(['13'])
+  expect(await recentIn(await openAccountList(filters, 'filter_accounts'))).toEqual(['13'])
   await page.keyboard.press('Escape')
+  await page.getByTestId('show-results').click()
   expect(await recentIn(await openAccountList(await openForm(page), 'account_id'))).toEqual(['13'])
 })
 
@@ -2669,7 +2670,7 @@ for (const [what, open, submit, first, last] of [
   [
     'Post',
     async (page: Page) => {
-      await page.locator(`article[data-transaction-id="${changed.id}"]`).first().click()
+      await page.locator(`[data-transaction-id="${changed.id}"]`).first().click()
       await page.locator('.modal-backdrop').getByRole('button', { name: 'Mark as posted' }).click()
     },
     (page: Page) => page.locator('.modal-backdrop').getByRole('button', { name: 'Save posted amount' }).click(),
@@ -2679,7 +2680,7 @@ for (const [what, open, submit, first, last] of [
   [
     'Delete',
     async (page: Page) => {
-      await page.locator(`article[data-transaction-id="${changed.id}"]`).first().click()
+      await page.locator(`[data-transaction-id="${changed.id}"]`).first().click()
       await page.locator('.modal-backdrop').getByRole('button', { name: 'Delete transaction' }).click()
     },
     (page: Page) => page.getByTestId('confirm-dialog-confirm').click(),

@@ -30,14 +30,8 @@ const LINE = 'rgb(188, 201, 184)'
 const RADIUS = '12px'
 /** The panel shadow, as Tailwind's utility draws it: after layers that draw nothing. */
 const PANEL_SHADOW = /rgba\(12, 19, 15, 0\.14\) 0px 1px 2px 0px$/
-/** A row with one meta line, between rules: 56px on desktop and 64px on a phone. */
+/** A row, between rules: 56px on desktop and 64px on a phone. */
 const PITCH: Record<string, number> = { desktop: 56, phone: 64 }
-/**
- * STU-815: on a phone, a Transactions row that shows an account mark puts the marks and names on a line of their own
- * across the row, under the date and the amount, so its pitch is one 16px meta line more. Desktop has none.
- */
-const MARKED_LINE = 16
-const pitchOf = (project: string, marked: boolean): number => PITCH[project] + (project === 'phone' && marked ? MARKED_LINE : 0)
 
 /** The month Transactions opens on (the frozen clock's month), as the fixture dates its rows. */
 const MONTH = household.today.slice(0, 7)
@@ -70,7 +64,7 @@ async function open(page: Page, url: string): Promise<ApiMock> {
 /** Transactions, once its rows are listed. */
 async function openTransactions(page: Page): Promise<ApiMock> {
   const api = await open(page, '/transactions')
-  await expect(page.locator('article[data-transaction-id]').first()).toBeVisible()
+  await expect(page.locator('[data-transaction-id]').first()).toBeVisible()
   await page.waitForLoadState('networkidle')
   return api
 }
@@ -111,17 +105,22 @@ interface RowRule {
   bottom: string
   top: string
   radius: string[]
+  endsDay: boolean
 }
 
 const rowRules = (rows: Locator): Promise<RowRule[]> =>
   rows.evaluateAll((all) =>
     all.map((e) => {
       const s = getComputedStyle(e)
+      // A table's row can't be rounded, so the cells at its two ends are.
+      const [left, right] = e instanceof HTMLTableRowElement ? [getComputedStyle(e.cells[0]), getComputedStyle(e.cells[e.cells.length - 1])] : [s, s]
       return {
-        name: (e.querySelector('p')?.textContent ?? '').trim(),
+        name: (e.querySelector('[data-row-title], p')?.textContent ?? '').trim(),
         bottom: `${s.borderBottomWidth} ${s.borderBottomStyle} ${s.borderBottomColor}`,
         top: `${s.borderTopWidth} ${s.borderTopStyle} ${s.borderTopColor}`,
-        radius: ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map((c) => s.getPropertyValue(`border-${c}-radius`)),
+        radius: [left.borderTopLeftRadius, right.borderTopRightRadius, right.borderBottomRightRadius, left.borderBottomLeftRadius],
+        // On a phone the next day's heading has the rule over it, so a day's last row needs none.
+        endsDay: e.matches('[data-day] :last-child'),
       }
     }),
   )
@@ -130,15 +129,13 @@ const RULE = `1px solid ${LINE}`
 const NO_RULE = /^0px /
 /**
  * A row is square but for the corners it shares with the sheet (STU-692): the sheet clips nothing, so a focused row's
- * ring shows in full, and the first and last rows round their outer corners to the sheet's inner radius instead.
+ * ring shows in full, and the last row rounds its outer corners to the sheet's inner radius instead. The table's head and
+ * a phone's first day are over the first row (STU-996).
  */
 const INNER = '11px'
-const cornersOf = (i: number, n: number): string[] => [
-  i === 0 ? INNER : '0px',
-  i === 0 ? INNER : '0px',
-  i === n - 1 ? INNER : '0px',
-  i === n - 1 ? INNER : '0px',
-]
+const cornersOf = (i: number, n: number): string[] => (i === n - 1 ? ['0px', '0px', INNER, INNER] : ['0px', '0px', '0px', '0px'])
+/** Rows with no rule under them that should have one. A day's last row ends at the next day's heading. */
+const unruled = (rules: RowRule[]): string[] => rules.slice(0, -1).filter((r) => !r.endsDay && r.bottom !== RULE).map((r) => r.name)
 const offCorners = (rules: RowRule[]): string[] =>
   rules.filter((r, i) => r.radius.join(' ') !== cornersOf(i, rules.length).join(' ')).map((r) => `${r.name}: ${r.radius.join(' ')}`)
 
@@ -157,8 +154,8 @@ test('transactions are one sheet', async ({ page }) => {
   expect(style.radius, 'the radius on every corner').toEqual(new Array<string>(4).fill(RADIUS))
   expect(style.shadow, 'the panel shadow').toMatch(PANEL_SHADOW)
   expect(await sheet.getByTestId('row').count(), "the sheet's rows match the fixture's rows for the month").toBe(monthRows.length)
-  expect(await main.locator('article[data-transaction-id]').count(), 'every transaction row on the page').toBe(monthRows.length)
-  expect(await sheet.locator('article[data-transaction-id]').count(), 'every transaction row sits on the sheet').toBe(monthRows.length)
+  expect(await main.locator('[data-transaction-id]').count(), 'every transaction row on the page').toBe(monthRows.length)
+  expect(await sheet.locator('[data-transaction-id]').count(), 'every transaction row sits on the sheet').toBe(monthRows.length)
   await shot(page, 'transactions-sheet')
 })
 
@@ -169,11 +166,11 @@ test('rows are ruled', async ({ page }) => {
   const rules = await rowRules(page.getByTestId('list-sheet').getByTestId('row'))
   expect(rules.length, 'rows on the sheet').toBe(monthRows.length)
   for (const [i, r] of rules.entries()) {
-    if (i < rules.length - 1) expect.soft(r.bottom, `row ${i + 1} (${r.name}) has a 1px line rule under it`).toBe(RULE)
+    if (i < rules.length - 1 && !r.endsDay) expect.soft(r.bottom, `row ${i + 1} (${r.name}) has a 1px line rule under it`).toBe(RULE)
     else expect.soft(r.bottom, `the last row (${r.name}) has no rule`).toMatch(NO_RULE)
     expect.soft(r.radius, `row ${i + 1} (${r.name}) is square but for the sheet's corners`).toEqual(cornersOf(i, rules.length))
   }
-  expect(rules.slice(0, -1).filter((r) => r.bottom !== RULE).map((r) => r.name), 'rows without a rule, last excepted').toEqual([])
+  expect(unruled(rules), 'rows without a rule, last excepted').toEqual([])
   expect(rules[rules.length - 1]?.bottom, 'the last row has no rule').toMatch(NO_RULE)
   expect(offCorners(rules), "rows rounded anywhere but the sheet's corners").toEqual([])
   await shot(page, 'rows-ruled')
@@ -184,42 +181,33 @@ test('rows are ruled', async ({ page }) => {
 interface Measured {
   name: string
   height: number
-  metaLines: number
   /** Whether the row carries tags, shown as chips or summarised as "+N". */
   tagged: boolean
-  /** Whether the row shows an account mark (its accounts line, `data-row-accounts`). */
-  marked: boolean
 }
 
 /** How far a row's measured pitch may drift from the fixture (subpixel layout), in px. */
 const PITCH_SLACK = 0.5
 
-/** Every row's pitch (its height between rules: the box less its bottom rule), its meta lines, and whether it carries tags. */
+/** Every row's pitch (its height between rules: the box less its bottom rule), and whether it carries tags. */
 const measure = (rows: Locator): Promise<Measured[]> =>
   rows.evaluateAll((all) =>
     all.map((e) => ({
       name: (e.querySelector('[data-row-title]')?.textContent ?? '').trim(),
       height: e.getBoundingClientRect().height - parseFloat(getComputedStyle(e).borderBottomWidth),
-      metaLines: e.querySelectorAll('[data-testid="row-meta"]').length,
       tagged: e.querySelector('[data-testid="row-tags"]') !== null,
-      marked: e.querySelector('[data-row-accounts]') !== null,
     })),
   )
 
 const offPitch = (rows: Measured[], project: string): string[] =>
-  rows.filter((r) => Math.abs(r.height - pitchOf(project, r.marked)) > PITCH_SLACK).map((r) => `${r.name}: ${r.height}px`)
+  rows.filter((r) => Math.abs(r.height - PITCH[project]) > PITCH_SLACK).map((r) => `${r.name}: ${r.height}px`)
 
 test('rows keep an even pitch: transactions', async ({ page }, testInfo) => {
   await openTransactions(page)
   await page.evaluate(() => document.fonts.ready)
   const rows = await measure(page.locator('main').getByTestId('list-sheet').getByTestId('row'))
-  const one = rows.filter((r) => r.metaLines === 1)
-  // From the fixture: every transaction row carries one meta line; its tags sit on the title line.
-  const expected = monthRows.map((t) => (t.view === 'limited' ? '' : t.description))
-  expect(expected.length, 'the fixture has at least two transactions with one meta line').toBeGreaterThanOrEqual(2)
-  expect(one.map((r) => r.name).sort(), "the transactions with one meta line are the fixture's").toEqual([...expected].sort())
-  expect(one.filter((r) => r.tagged).length, 'transactions with tags among them').toBeGreaterThanOrEqual(2)
-  expect(offPitch(one, testInfo.project.name), 'transactions with one meta line that are not at their pitch').toEqual([])
+  expect(rows.map((r) => r.name).sort(), "the rows are the fixture's").toEqual(monthRows.map((t) => (t.view === 'limited' ? '' : t.description)).sort())
+  expect(rows.filter((r) => r.tagged).length, 'rows with tags among them').toBeGreaterThanOrEqual(2)
+  expect(offPitch(rows, testInfo.project.name), 'rows that are not at the pitch').toEqual([])
   await shot(page, 'pitch-transactions')
 })
 
@@ -254,13 +242,15 @@ test('rows keep an even pitch: recurring', async ({ page }, testInfo) => {
 const MANY = colouredHousehold.transactions.find((t) => t.view !== 'limited' && t.description === 'Tag colour check')
 /** The title keeps at least this much of its line (or all of itself, when shorter). */
 const TITLE_MIN = 96
+/** And this much on a phone beside "Deleting…", where the amount is on the same line (STU-996). */
+const TITLE_MIN_SAVING = 64
 
 /**
  * Checks a tagged row's title line: the title keeps its minimum (or all of itself) from its first character, every
  * chip and "+N" sits between the title (and any badge) and the amount's box, the chips shown are the first tags in
- * order with a "+N" naming the rest, and the row holds one meta line at the project's pitch. Returns the tags in "+N".
+ * order with a "+N" naming the rest, and the row is at the project's pitch. Returns the tags in "+N".
  */
-async function checkTagLine(row: Locator, tags: string[], project: string, label: string): Promise<string[]> {
+async function checkTagLine(row: Locator, tags: string[], project: string, label: string, titleMin = TITLE_MIN): Promise<string[]> {
   const m = await row.evaluate((r) => {
     const box = (e: Element) => {
       const b = e.getBoundingClientRect()
@@ -276,8 +266,6 @@ async function checkTagLine(row: Locator, tags: string[], project: string, label
     const marks = [...r.querySelectorAll<HTMLElement>('[data-testid="row-tags"] > [data-testid="tag-chip"], [data-testid="row-tags-more"]')]
     return {
       height: r.getBoundingClientRect().height - parseFloat(getComputedStyle(r).borderBottomWidth),
-      metaLines: r.querySelectorAll('[data-testid="row-meta"]').length,
-      marked: r.querySelector('[data-row-accounts]') !== null,
       title: title ? { ...box(title), natural: title.scrollWidth, scrolled: title.scrollLeft, firstChar: range.getBoundingClientRect().left } : null,
       badges: badges ? box(badges) : null,
       amount: box(r.querySelector('[data-testid="row-amount"]') as Element),
@@ -288,7 +276,7 @@ async function checkTagLine(row: Locator, tags: string[], project: string, label
   const title = m.title
   if (!title) throw new Error(`${label}: the row has no title`)
   // The title stays readable: its minimum width (or all of it when shorter), starting at its first character.
-  expect(title.width, `${label}: the title keeps ${TITLE_MIN}px or all of itself (measured ${title.width}px of ${title.natural}px)`).toBeGreaterThanOrEqual(Math.min(title.natural, TITLE_MIN) - 1)
+  expect(title.width, `${label}: the title keeps ${titleMin}px or all of itself (measured ${title.width}px of ${title.natural}px)`).toBeGreaterThanOrEqual(Math.min(title.natural, titleMin) - 1)
   expect(title.scrolled, `${label}: the title is not scrolled`).toBe(0)
   expect(Math.abs(title.firstChar - title.left), `${label}: the title's first character is at its left edge`).toBeLessThanOrEqual(1)
   // Nothing on the title line paints over the title, a badge or the amount.
@@ -310,8 +298,7 @@ async function checkTagLine(row: Locator, tags: string[], project: string, label
   expect(m.more.map((x) => x.text), `${label}: a "+N" for the tags that do not fit`).toEqual(rest.length > 0 ? [`+${rest.length}`] : [])
   if (rest.length > 0) expect(m.more[0].label, `${label}: "+N" names the rest`).toBe(`Show ${rest.length} more tags: ${rest.join(', ')}`)
   // The row holds the pitch.
-  const want = pitchOf(project, m.marked)
-  expect(m.metaLines, `${label}: the row carries one meta line`).toBe(1)
+  const want = PITCH[project]
   expect(Math.abs(m.height - want), `${label}: the row is ${want}px (measured ${m.height}px)`).toBeLessThanOrEqual(PITCH_SLACK)
   return rest
 }
@@ -324,46 +311,25 @@ async function openManyTags(page: Page, amount?: number): Promise<{ row: Locator
   const many = MANY
   await mockHousehold(page, amount === undefined ? colouredHousehold : { ...colouredHousehold, transactions: colouredHousehold.transactions.map((t) => (t === many ? { ...many, amount } : t)) })
   await page.goto('/transactions')
-  const row = page.locator('article[data-transaction-id]').filter({ has: page.getByText(MANY.description ?? '', { exact: true }) })
+  const row = page.locator('[data-transaction-id]').filter({ has: page.getByText(MANY.description ?? '', { exact: true }) })
   await expect(row).toHaveCount(1)
   await page.evaluate(() => document.fonts.ready)
   return { row, tags }
 }
 
-/**
- * STU-815: the many-tags row shows an account mark (its account is cash). Its meta lines read in order: the date, then
- * its accounts line, then the opened tags. On a phone the accounts line is a line of its own under the date, clear of
- * the amount; from `sm` up it shares the date's line.
- */
-async function checkMetaOrder(row: Locator, project: string, label: string): Promise<void> {
-  const m = await row.evaluate((r) => {
-    const box = (e: Element | null) => {
-      if (!e) return null
-      const b = e.getBoundingClientRect()
-      return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }
-    }
-    const line = r.querySelector('[data-row-accounts]')?.parentElement ?? null
-    return {
-      date: box(line?.previousElementSibling ?? null),
-      line: box(line),
-      rest: box(r.querySelector('[data-row-tags-rest]')),
-      amount: box(r.querySelector('[data-testid="row-amount"]')),
-    }
-  })
-  const { date, line, rest, amount } = m
-  if (!date || !line || !rest || !amount) throw new Error(`${label}: the row lacks a date, an accounts line, an opened tag line or an amount`)
-  if (project === 'phone') {
-    expect(line.top, `${label}: the accounts line starts under the date`).toBeGreaterThanOrEqual(date.bottom - 0.5)
-    expect(line.top, `${label}: the accounts line starts under the amount`).toBeGreaterThanOrEqual(amount.bottom - 0.5)
-  } else {
-    expect(line.left, `${label}: the accounts line follows the date on its line`).toBeGreaterThanOrEqual(date.right - 0.5)
-    expect(Math.abs(line.top + line.bottom - date.top - date.bottom) / 2, `${label}: the accounts line shares the date's line`).toBeLessThanOrEqual(2)
+/** The opened tags are a line of their own, after what is under the name, and in the table they stay in the name's column. */
+async function checkOpenedTags(row: Locator, project: string, label: string): Promise<void> {
+  const boxOf = async (part: string) => {
+    const box = await row.locator(part).boundingBox()
+    if (!box) throw new Error(`${label}: the row lacks ${part}`)
+    return { ...box, right: box.x + box.width, bottom: box.y + box.height }
   }
-  expect(rest.top, `${label}: the opened tags come after the accounts line`).toBeGreaterThanOrEqual(line.bottom - 0.5)
-  expect(rest.top, `${label}: the opened tags come after the date`).toBeGreaterThanOrEqual(date.bottom - 0.5)
+  const [rest, over, after] = [await boxOf('[data-row-tags-rest]'), await boxOf(project === 'phone' ? 'p[data-testid="row-meta"]' : '[data-row-title]'), await boxOf(project === 'phone' ? '[data-testid="row-amount"]' : '[data-col="account"]')]
+  expect(rest.y, `${label}: the opened tags come after the line over them`).toBeGreaterThanOrEqual(over.bottom - 0.5)
+  expect(rest.right, `${label}: and end before the next column`).toBeLessThanOrEqual(after.x + 0.5)
 }
 
-/** The tags a row's "+N" holds, once the row is checked to hold its pitch with one meta line and its chips in order. */
+/** The tags a row's "+N" holds, once the row is checked to hold its pitch and its chips in order. */
 async function restAtPitch(row: Locator, tags: string[], project: string): Promise<string[]> {
   const shown = await row.locator('[data-testid="row-tags"] > [data-testid="tag-chip"]').allTextContents()
   expect(shown.map((t) => t.trim()), 'the shown chips are the first tags').toEqual(tags.slice(0, shown.length))
@@ -372,11 +338,8 @@ async function restAtPitch(row: Locator, tags: string[], project: string): Promi
   await expect(row.getByTestId('row-tags-more')).toHaveText(`+${rest.length}`)
   const m = await row.evaluate((r) => ({
     height: r.getBoundingClientRect().height - parseFloat(getComputedStyle(r).borderBottomWidth),
-    metaLines: r.querySelectorAll('[data-testid="row-meta"]').length,
-    marked: r.querySelector('[data-row-accounts]') !== null,
   }))
-  const want = pitchOf(project, m.marked)
-  expect(m.metaLines, 'the row carries one meta line').toBe(1)
+  const want = PITCH[project]
   expect(Math.abs(m.height - want), `the row is ${want}px (measured ${m.height}px)`).toBeLessThanOrEqual(PITCH_SLACK)
   return rest
 }
@@ -404,7 +367,7 @@ for (const a of MANY_AMOUNTS) {
       await expect(more).toHaveAttribute('aria-expanded', 'true')
       expect(await row.locator('[data-row-tags-rest] [data-testid="tag-chip"]').allTextContents(), 'the opened line lists the rest').toEqual(rest)
       expect(await actionModal(page).count(), '"+N" does not open the row').toBe(0)
-      await checkMetaOrder(row, project, 'opened by click')
+      await checkOpenedTags(row, project, 'opened by click')
       await viewportShot(page, `${a.shot}-open`)
       await more.focus()
       await page.keyboard.press('Enter')
@@ -415,7 +378,7 @@ for (const a of MANY_AMOUNTS) {
       await expect(more).toHaveAttribute('aria-expanded', 'true')
       expect(await row.locator('[data-row-tags-rest] [data-testid="tag-chip"]').allTextContents(), 'Enter opens the line again').toEqual(rest)
       expect(await actionModal(page).count(), 'Enter on "+N" does not open the row').toBe(0)
-      await checkMetaOrder(row, project, 'opened by keyboard')
+      await checkOpenedTags(row, project, 'opened by keyboard')
     }
   })
 }
@@ -430,7 +393,7 @@ test('rows keep an even pitch: many tags while saving', async ({ page }, testInf
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction', exact: true }).click()
   await expect(row.getByTestId('row-saving')).toHaveText('Deleting…')
   // The tags refit around the badge in the same frame: no resize of the line is needed.
-  await checkTagLine(row, tags, testInfo.project.name, 'while deleting')
+  await checkTagLine(row, tags, testInfo.project.name, 'while deleting', testInfo.project.name === 'phone' ? TITLE_MIN_SAVING : TITLE_MIN)
   await row.scrollIntoViewIfNeeded()
   await viewportShot(page, 'many-tags-saving')
   await page.unrouteAll({ behavior: 'ignoreErrors' })
@@ -451,7 +414,7 @@ async function addRefusedTransaction(page: Page, description: string): Promise<L
   await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
   await expect(form).toBeHidden()
   // By its save state, so the AC6 cases run on the PR base too; the pitch case checks the row kind itself.
-  const row = page.locator('article[data-state]').filter({ hasText: description })
+  const row = page.locator('[data-testid="row"][data-state]').filter({ hasText: description })
   await expect(row).toHaveAttribute('data-state', 'failed')
   await stop()
   return row
@@ -467,13 +430,12 @@ test('rows keep an even pitch: pending row', async ({ page }, testInfo) => {
   expect(await sheet.locator('[data-row-kind="pending-row"]').count(), 'the pending row sits on the sheet').toBe(1)
   expect(await sheet.getByTestId('row').count(), 'the sheet lists the month and the pending row').toBe(monthRows.length + 1)
   const rules = await rowRules(sheet.getByTestId('row'))
-  expect(rules.slice(0, -1).filter((r) => r.bottom !== RULE).map((r) => r.name), 'rows without a rule, last excepted').toEqual([])
+  expect(unruled(rules), 'rows without a rule, last excepted').toEqual([])
   expect(rules[rules.length - 1]?.bottom, 'the last row has no rule').toMatch(NO_RULE)
   expect(offCorners(rules), "rows rounded anywhere but the sheet's corners").toEqual([])
   await page.evaluate(() => document.fonts.ready)
   const [measured] = await measure(pending)
   const want = PITCH[testInfo.project.name]
-  expect(measured.metaLines, 'the pending row carries one meta line').toBe(1)
   expect(Math.abs(measured.height - want), `the pending row is ${want}px (measured ${measured.height}px)`).toBeLessThanOrEqual(PITCH_SLACK)
   await shot(page, 'pitch-pending')
 })
@@ -642,7 +604,7 @@ for (const state of ['editing', 'adding an account'] as const) {
 // ─── AC6 ────────────────────────────────────────────────────────────────────────────────────────
 
 const txRow = (page: Page, description: string): Locator =>
-  page.locator('article[data-transaction-id]').filter({ has: page.getByText(description, { exact: true }) })
+  page.locator('[data-transaction-id]').filter({ has: page.getByText(description, { exact: true }) })
 /** A group lists 10 entries a page, so a row past page 1 is reached through the page search. */
 async function findRecurring(page: Page, name: string): Promise<Locator> {
   await page.getByLabel('Search recurring entries').fill(name)
@@ -698,7 +660,7 @@ for (const gesture of ['click', 'Enter'] as const) {
   test(`rows still open their records and keep their actions: pending row, ${gesture}`, async ({ page }) => {
     await openTransactions(page)
     const pending = await addRefusedTransaction(page, 'Refused lunch')
-    await trigger(page, pending, gesture, 'row')
+    await trigger(page, gesture === 'click' ? pending : pending.getByRole('button', { name: 'Refused lunch', exact: true }), gesture, 'row')
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
     await expect(form).toBeVisible()
     await expect(form.locator('input[placeholder="Add notes about this transaction"]'), 'the form reopens on the same unsaved entry').toHaveValue('Refused lunch')
@@ -785,8 +747,9 @@ test('list sheet is a component and other allocation panels are unchanged: sourc
   const transactions = read('src/pages/Transactions.tsx')
   const rowCards = transactions.split('\n').filter((l) => /className=/.test(l) && /\bcard\b/.test(l) && l.includes('p-4 sm:p-5'))
   expect(rowCards, 'transactions.tsx classNames with both card and p-4 sm:p-5').toEqual([])
-  expect(transactions, 'Transactions imports ListSheet').toMatch(/import \{ ListSheet \} from '\.\.\/components\/ListSheet'/)
-  expect(transactions, 'Transactions imports Row').toMatch(/import \{ Row \} from '\.\.\/components\/Row'/)
+  for (const list of ['EntryTable', 'EntryDays', 'ScheduledRows']) {
+    expect(read(`src/components/transactions/${list}.tsx`), `${list} draws its rows on a ListSheet`).toMatch(/import \{ ListSheet \} from '\.\.\/ListSheet'/)
+  }
   expect(read('src/components/plans/RecurringList.tsx'), 'the recurring list draws the due row').toMatch(/import \{ DueRow \} from '\.\.\/due\/DueRow'/)
   expect(read('src/components/Row.tsx'), 'Row carries the row hook').toContain('data-testid="row"')
   expect(read('src/components/Row.tsx'), 'Row carries the meta hook').toContain('data-testid="row-meta"')
@@ -847,11 +810,12 @@ const amountEdges = (rows: Locator): Promise<AmountEdge[]> =>
   rows.evaluateAll((all) =>
     all.map((row) => {
       const slot = row.querySelector<HTMLElement>('[data-testid="row-amount"]')
-      const amount = slot?.querySelector<HTMLElement>('p')
+      // The figure is a line of its own in the slot, or the slot itself.
+      const amount = slot?.querySelector<HTMLElement>('p') ?? slot
       const range = document.createRange()
       if (amount) range.selectNodeContents(amount)
       return {
-        name: (row.querySelector('p')?.textContent ?? '').trim(),
+        name: (row.querySelector('[data-row-title], p')?.textContent ?? '').trim(),
         align: amount ? getComputedStyle(amount).textAlign : '',
         text: amount ? range.getBoundingClientRect().right : NaN,
         slot: slot ? slot.getBoundingClientRect().right : NaN,

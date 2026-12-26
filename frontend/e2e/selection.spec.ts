@@ -345,8 +345,9 @@ const INVENTORY: Group[] = [
       await expect(page.getByTestId('scheduled-view').getByText('Palengke run').first()).toBeVisible()
     },
     gone: {
-      controls: ['Period › Month', 'Period › Year', 'Transactions pages › 1'],
-      why: 'Scheduled replaces the month list, and the period switch and list pager go with it',
+      wide: ['Period › Month', 'Period › Year'],
+      controls: ['Transactions pages › 1'],
+      why: 'Scheduled replaces the month list, and the period switch and list pager go with it. A phone has that switch in Filters',
       check: async (page) => {
         await expect(page.getByRole('navigation', { name: 'Transactions pages' })).toHaveCount(0)
       },
@@ -422,6 +423,7 @@ const INVENTORY: Group[] = [
       const api = await openFilters(page)
       // From 1 February the list holds 28 rows: two pages of 25.
       await page.locator('input[type="date"]').first().fill('2026-02-01')
+      await page.getByTestId('show-results').click()
       await expect(page.getByTestId('transactions-pager').getByRole('button', { name: '2', exact: true })).toBeVisible()
       return api
     },
@@ -750,7 +752,7 @@ const INVENTORY: Group[] = [
     dialog: true,
     open: async (page) => {
       const api = await openPage(page, '/transactions', 'Activity', withDollars(household))
-      await page.getByRole('button', { name: /Spending breakdown/ }).click()
+      await page.getByRole('button', { name: 'Breakdown', exact: true }).click()
       await expect(page.getByRole('dialog').getByRole('group', { name: 'Currency' })).toBeVisible()
       return api
     },
@@ -1110,7 +1112,7 @@ const INVENTORY: Group[] = [
 /** The groups that sit in a sunken strip. Every other group's choices stand on their own. */
 const STRIPS = [
   'due-tabs', 'dashboard-period', 'dashboard-currency', 'breakdown-currency', 'recurring-entry-type',
-  'forecast-scope', 'forecast-days', 'forecast-currency', 'household-tabs',
+  'forecast-scope', 'forecast-days', 'forecast-currency', 'household-tabs', 'transactions-list-view',
 ]
 /** The sliding fill of a strip's chosen segment. */
 const pillOf = (el: Locator): Locator => el.getByTestId('selection-pill')

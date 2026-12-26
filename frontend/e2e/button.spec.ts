@@ -35,6 +35,10 @@
 // pickers became 44px tall.
 // Next 60 days then took the place of the cash-flow timeline, with a link to Forecast for its Details, so Home was recorded
 // once more.
+//
+// STU-996 rebuilt Activity's page, so its own entries were recorded again: the page, and the Spending breakdown window. The
+// dialogs that open over the page kept theirs. What their buttons do was recorded again only for the page behind them: its
+// buttons, its rows and its days, and the read of the bills after a save. What they send stayed the same.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -266,7 +270,7 @@ async function openDialog(
   return api
 }
 
-const transactionRow = (page: Page, description: string): Locator => page.locator('article[data-transaction-id]').filter({ hasText: description }).first()
+const transactionRow = (page: Page, description: string): Locator => page.locator('[data-transaction-id]').filter({ hasText: description }).first()
 
 /** The account Add account saves in the native-semantics tests, answered by the fixture's create route. */
 const createdAccounts: Account[] = [createdAccount(household, 90, { ...newAccountInput, tag_ids: [...newAccountInput.tag_ids] })]
@@ -434,9 +438,9 @@ const PAGES: Surface[] = [
   {
     key: 'transactions',
     dialog: false,
-    // The list's controls are the view switch with Spending breakdown, then one toolbar row ending in Filters.
+    // The list's controls are the view switch with Spending breakdown, the line about bills, then one toolbar row ending in Filters.
     open: (p) => openPage(p, '/transactions', 'Activity'),
-    migrated: ['Spending breakdown', 'View previous month', 'View next month', 'Filters', 'Previous', 'Next'],
+    migrated: ['Breakdown', 'See due list', 'View previous month', 'View next month', 'Filters', 'Previous', 'Next'],
   },
   {
     key: 'allocations-recurring',
@@ -567,7 +571,7 @@ const DIALOGS: Surface[] = [
   {
     key: 'spending-breakdown',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Spending breakdown' }), /Spending breakdown/i),
+    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Breakdown', exact: true }), /Spending breakdown/i),
     migrated: ['Close'],
   },
   {

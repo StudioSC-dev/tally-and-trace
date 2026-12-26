@@ -332,7 +332,7 @@ async function openTransactions(page: Page, world: World): Promise<Api> {
   const api = await fake(page, world)
   await page.goto('/transactions')
   await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
-  await expect(page.locator('article[data-transaction-id]').first()).toBeVisible()
+  await expect(page.locator('[data-transaction-id]').first()).toBeVisible()
   await page.waitForLoadState('networkidle')
   return api
 }
@@ -369,7 +369,7 @@ async function showStatement(page: Page, id: number): Promise<Locator> {
   await expect(row, `card ${id}'s statement row`).toBeVisible()
   return row
 }
-const rowOf = (page: Page, id: number): Locator => page.locator(`article[data-transaction-id="${id}"]`)
+const rowOf = (page: Page, id: number): Locator => page.locator(`[data-transaction-id="${id}"]`)
 const logos = (scope: Locator): Locator => scope.locator(CARD_LOGO_ROOT)
 
 /** The one logo in `scope`: named after its network, with `data-card-network` set, shown. */
@@ -1208,7 +1208,7 @@ test.describe('Card logos preserve existing account and row behavior', () => {
     await form.locator('input[type="number"][placeholder="0.00"]').first().fill('777')
     await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
     await expect(form).toBeHidden()
-    const pending = page.locator('article[data-state]').filter({ hasText: 'Refused card purchase' })
+    const pending = page.locator('[data-testid="row"][data-state]').filter({ hasText: 'Refused card purchase' })
     await expect(pending).toHaveAttribute('data-state', 'failed')
     await expect(pending).toContainText(mastercard.name)
     await expect(logos(pending), 'no logo on an unsaved row').toHaveCount(0)

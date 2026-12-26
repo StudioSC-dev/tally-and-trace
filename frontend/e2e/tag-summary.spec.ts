@@ -268,7 +268,7 @@ test.describe('Tag summary', () => {
     expect(optionGroups, 'Taiwan Trip is in the Archived group and Cebu weekend is not').toEqual({ archived: 'Archived', active: null })
     const before = world.requests.length
     await page.getByTestId('tag-filter').selectOption({ label: 'Cebu weekend' })
-    const hotelRow = page.locator('article[data-transaction-id="7002"]')
+    const hotelRow = page.locator('[data-transaction-id="7002"]')
     await expect(hotelRow, 'the tag-only list holds the hotel debit').toBeVisible({ timeout: READY_MS })
     await page.getByLabel('Custom start date').fill('2026-03-09')
     await page.getByLabel('Custom end date').fill('2026-03-11')

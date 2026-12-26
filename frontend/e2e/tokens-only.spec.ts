@@ -17,12 +17,11 @@ import {
   legacyTags,
   mockHousehold,
   upperBlueTag,
-  withTransferFees,
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { shot } from './support/shot'
 import { CARD_LOGO_SOURCE } from './support/cardLogos'
-import type { Category, Tag, TransactionSummary } from '@tally-trace/shared'
+import type { Category, Tag } from '@tally-trace/shared'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -281,10 +280,8 @@ test.describe('tokens-only sweep (STU-691)', () => {
   const PX_ALLOW: { file: string; token: string; reason: string }[] = []
   const ARBITRARY_PX = /-\[\d+px\]/g
   const SCOPED = ['w-[59px]', 'h-[38px]', 'h-[150px]', 'min-h-[126px]', 'pl-[18px]']
-  /** Each scoped class, where it was, and what replaces it. Three went with the card's credit panel (STU-995), and one with Home's old forecast (STU-997). */
-  const REPLACED = [
-    { was: 'pl-[18px]', file: 'src/components/SpendingBreakdownDialog.tsx', now: 'pl-5' },
-  ]
+  // What took the place of each is gone too: the card's credit panel (STU-995), Breakdown's line (STU-996), Home's old
+  // forecast (STU-997).
 
   test('no arbitrary pixel sizes', async ({ page }) => {
     await open(page, '/')
@@ -296,48 +293,6 @@ test.describe('tokens-only sweep (STU-691)', () => {
     expect(scan(ARBITRARY_PX).filter((hit) => !allowed.has(hit.replace(/:\d+:/, ':')))).toEqual([])
     await shot(page, 'no-arbitrary-px')
   })
-
-  /** The real element for the scoped class: the line in the open dialog. */
-  const measured = async (page: Page): Promise<{ box: { width: number; height: number }; px: Record<string, number> }> => {
-    // A computed row ("Transfer fees") has no category to filter by, so its line carries the padding.
-    await mockHousehold(page)
-    await mockApi(page, [], {
-      allow: [
-        apiRoute<TransactionSummary>('GET', '/transactions/summary/period', withTransferFees(household, 120)),
-      ],
-    })
-    await page.goto('/transactions')
-    await page.getByRole('button', { name: 'Spending breakdown' }).click()
-    const el = page.getByText("Can't filter the list by this.").first()
-    await expect(el).toBeVisible()
-    // The page fades in under a translateY; a box read mid-animation carries float rounding (144.00006). Wait for the
-    // finite animations to end (the skeletons' pulse is infinite and never does).
-    await el.evaluate(() =>
-      Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))),
-    )
-    const box = await el.boundingBox()
-    const px = await el.evaluate((e) => {
-      const c = getComputedStyle(e)
-      return { width: parseFloat(c.width), height: parseFloat(c.height), 'min-height': parseFloat(c.minHeight), 'padding-left': parseFloat(c.paddingLeft) }
-    })
-    return { box: { width: box?.width ?? NaN, height: box?.height ?? NaN }, px }
-  }
-
-  const EXPECT: Record<string, { measure: (m: Awaited<ReturnType<typeof measured>>) => number; px: number }> = {
-    'pl-5': { measure: (m) => m.px['padding-left'] ?? NaN, px: 20 },
-  }
-
-  for (const r of REPLACED) {
-    test(`no arbitrary pixel sizes: ${r.was} becomes ${r.now}`, async ({ page }) => {
-      expect(read(r.file)).not.toContain(r.was)
-      expect(read(r.file)).toContain(r.now)
-      const m = await measured(page)
-      const want = EXPECT[r.now]
-      expect(want?.measure(m)).toBe(want?.px)
-      expect((want?.px ?? 1) % 4).toBe(0)
-      await (r.now === 'pl-5' ? viewportShot : shot)(page, `px-${r.now}`)
-    })
-  }
 
   // ─── AC4 ────────────────────────────────────────────────────────────────────────────────────
 
@@ -358,7 +313,7 @@ test.describe('tokens-only sweep (STU-691)', () => {
     test(`swatches and charts come from tokens: chart slices, ${theme}`, async ({ page }) => {
       await open(page, '/transactions', colouredHousehold)
       await setTheme(page, theme)
-      await page.getByRole('button', { name: 'Spending breakdown' }).click()
+      await page.getByRole('button', { name: 'Breakdown', exact: true }).click()
       const slices = page.locator('svg[aria-label="Spending by category"] circle')
       await expect(slices.first()).toBeVisible()
       const chart = await Promise.all([1, 2, 3, 4, 5].map(async (n) => rgbOf(await token(page, `chart-${n}`))))

@@ -232,7 +232,7 @@ export const DIALOGS: readonly DialogCase[] = [
     outside: true,
     ready: async (page) => {
       const api = await openPage(page, '/transactions', 'Activity')
-      await page.locator(`article[data-transaction-id="${RIDE_ID}"]`).first().click()
+      await page.locator(`[data-transaction-id="${RIDE_ID}"]`).first().click()
       return api
     },
     opener: (page) => page.locator('.modal-backdrop').getByRole('button', { name: 'Delete transaction' }),
@@ -325,8 +325,19 @@ export const DIALOGS: readonly DialogCase[] = [
     overlay: byId('spending-breakdown-dialog'),
     outside: true,
     ready: (page) => openPage(page, '/transactions', 'Activity'),
-    opener: (page) => page.getByRole('button', { name: 'Spending breakdown' }),
+    opener: (page) => page.getByRole('button', { name: 'Breakdown', exact: true }),
     starts: close,
+  },
+  {
+    name: 'activity filters',
+    source: 'transactions/ActivityFilters.tsx',
+    role: 'dialog',
+    label: 'Filters',
+    overlay: '.modal-backdrop:has([data-testid="transactions-filters"])',
+    outside: true,
+    ready: (page) => openPage(page, '/transactions', 'Activity'),
+    opener: (page) => page.getByTestId('transactions-filters-toggle'),
+    starts: (panel) => panel.locator('button:not([disabled])').first(),
   },
   {
     name: 'mark paid',
@@ -516,7 +527,7 @@ export const DIALOGS: readonly DialogCase[] = [
     overlay: titled('Transaction actions'),
     outside: true,
     ready: (page) => openPage(page, '/transactions', 'Activity'),
-    opener: (page) => page.locator(`article[data-transaction-id="${RIDE_ID}"]`).getByTestId('row-open').first(),
+    opener: (page) => page.locator(`[data-transaction-id="${RIDE_ID}"]`).getByTestId('row-open').first(),
     starts: close,
   },
   {

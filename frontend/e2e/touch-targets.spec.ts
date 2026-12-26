@@ -95,10 +95,10 @@ async function scrollThrough(page: Page): Promise<void> {
 /**
  * Every visible tap target on the page, in document order, including those below the first screen. A checkbox or
  * radio is measured by its label when the label holds it (the label is what a finger hits), and a row's title
- * (`.row-open`, STU-683), whose `::after` stretches its hit area over the row, by that area, the row it fills. An element hidden from
- * view (`display: none`, `visibility: hidden`, a screen-reader-only clip) is skipped. The identity is the element's
- * test id, or its role and accessible name, with a count for repeats. With `scope`, only the targets inside the
- * elements it selects are measured.
+ * (`.row-open`, STU-683), whose `::after` stretches its hit area over the row, by that area, the row it fills (in a table
+ * `offsetParent` is the cell, which isn't what it fills). An element hidden from view (`display: none`,
+ * `visibility: hidden`, a screen-reader-only clip) is skipped. The identity is the element's test id, or its role and
+ * accessible name, with a count for repeats. With `scope`, only the targets inside the elements it selects are measured.
  */
 const targetsOn = (page: Page, scope?: string): Promise<Target[]> =>
   page.evaluate(({ selector, scope }) => {
@@ -114,7 +114,7 @@ const targetsOn = (page: Page, scope?: string): Promise<Target[]> =>
     for (const e of roots.flatMap((root) => Array.from(root.querySelectorAll(selector)))) {
       const toggle = e instanceof HTMLInputElement && (e.type === 'checkbox' || e.type === 'radio')
       const label = toggle ? e.closest('label') : null
-      const stretched = e instanceof HTMLElement && e.matches('.row-open') ? e.offsetParent : null
+      const stretched = e instanceof HTMLElement && e.matches('.row-open') ? (e.closest('tr') ?? e.offsetParent) : null
       const area: Element = label ?? stretched ?? e
       if (!area.checkVisibility({ checkVisibilityCSS: true }) || area.getClientRects().length === 0) continue
       const box = area.getBoundingClientRect()
@@ -198,18 +198,18 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
   ],
   transactions: [
     ...DESKTOP_BAR,
-    ['button#view-to-date', 79, 44],
-    ['button#view-scheduled', 99, 44],
-    // STU-687 (AC4): search, the month picker and Filters share one toolbar row; the search fills what is left.
-    // STU-825: the Month | Year switch joins the row between the search and the month picker, so the search is 133px
-    // narrower (556 before): the two segments, the switch's 4px padding on each side and an 8px gap.
-    ['input[text]#transactions-search', 423, 40],
+    // STU-996: the view switch is a strip like Month | Year, Breakdown's name is shorter and leads its line, the line about
+    // bills has a button, and the search has what the shorter controls leave.
+    ['button#view-to-date', 79, 32],
+    ['button#view-scheduled', 99, 32],
+    ['button "Breakdown"', 133, 38],
+    ['a#due-in-plans-link', 108, 38],
+    ['input[text]#transactions-search', 756, 40],
     ['button#period-month', 64, 32],
     ['button#period-year', 53, 32],
     ['button "View previous month"', 38, 30],
     ['button "View next month"', 38, 30],
-    ['button "Spending breakdown"', 182, 38],
-    ['button#transactions-filters-toggle', 91, 38],
+    ['button#transactions-filters-toggle', 103, 38],
     ['button#row-open', 1230, 57],
     ['button#row-open (2)', 1230, 57],
     ['button#row-open (3)', 1230, 57],
