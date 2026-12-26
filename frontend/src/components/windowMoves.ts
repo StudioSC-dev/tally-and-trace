@@ -85,7 +85,7 @@ const fromEdge = (panel: HTMLElement): [number, number] => {
 }
 
 /** For when the reader leaves the page, by any way: what a form left there goes, and one that closes now leaves nothing. */
-export function leaveEntryForms(): void {
+export function leaveWindows(): void {
   onPage = {}
   dropPicture()
 }

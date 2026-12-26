@@ -8,7 +8,7 @@ import type { RouterHistory } from '@tanstack/react-router'
 import type { ConfirmRequest } from '@tally-trace/shared'
 import { useConfirm } from '../hooks/useConfirm'
 import type { AskConfirm } from '../hooks/useConfirm'
-import { leaveEntryForms } from './entryFormMoves'
+import { leaveWindows } from './windowMoves'
 import { guardWindows, topDialog } from './openDialogs'
 import { DOUBLE_PRESS_MS } from './secondPress'
 
@@ -138,7 +138,7 @@ async function leaveFor(then: () => void): Promise<boolean> {
   if (these.length > 0) {
     return askFor(these, () => {
       // They leave no picture on the page that comes.
-      leaveEntryForms()
+      leaveWindows()
       flushSync(() => these.forEach((one) => one.leave()))
       then()
     })

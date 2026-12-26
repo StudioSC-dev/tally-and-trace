@@ -31,7 +31,7 @@ type DialogProps = Named & Holds & {
   'aria-busy'?: 'true' | undefined
   /** A question: above the toasts too, which wait until it is answered. */
   question?: boolean
-  /** How it comes and goes, for one that moves (entryFormMoves.ts): called with what holds the panel as it opens, and what it returns as it closes. */
+  /** How it comes and goes, for one that moves (windowMoves.ts): called with what holds the panel as it opens, and what it returns as it closes. */
   moves?: (middle: HTMLElement) => () => void
   /** The entry form's (STU-996): at the right edge on desktop and at the bottom on a phone, as high as `.entry-overlay` says. */
   atEdge?: boolean

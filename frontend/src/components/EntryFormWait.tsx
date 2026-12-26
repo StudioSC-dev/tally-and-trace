@@ -5,7 +5,7 @@ import { Link } from '@tanstack/react-router'
 import { lastChoices } from '../store/places'
 import { Button, buttonClass } from './Button'
 import { EmptyState } from './EmptyState'
-import { leaveEntryForms } from './entryFormMoves'
+import { leaveWindows } from './windowMoves'
 import { EntryFooter, EntryPanel } from './EntryPanel'
 import { DATE_AND_TAGS, ENTRY_FIELDS, RECENT_PLACE } from './entryPlace'
 import { Skeleton } from './Loading'
@@ -65,7 +65,7 @@ interface EntryFormWaitProps {
 
 export function EntryFormWait({ step, onClose, onTryAgain, returnFocus }: EntryFormWaitProps) {
   const goElsewhere = () => {
-    leaveEntryForms()
+    leaveWindows()
     onClose()
   }
   // Try again goes as it is pressed: the focus stays in the dialog.

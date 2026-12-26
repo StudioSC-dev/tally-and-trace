@@ -7,7 +7,7 @@ import { Button } from './Button'
 import { Dialog } from './Dialog'
 import { DialogHead } from './DialogHead'
 import type { Holds } from './Dialog'
-import { showEntryForm } from './entryFormMoves'
+import { showEntryForm } from './windowMoves'
 import { ENTRY_FOOTER, measureFooter } from './entryPlace'
 import { Icon } from './Icon'
 
