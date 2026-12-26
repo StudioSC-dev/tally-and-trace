@@ -1857,6 +1857,8 @@ const TILE_CASES: { what: string; data: HouseholdData; shown: Shown[]; opens: nu
 for (const c of TILE_CASES)
   test(`quick balances: every line of ${c.what}`, async ({ page }) => {
     await openHome(page, c.data)
+    // The page of a loan asks for its schedule.
+    await addRoutes(page, [errorRoute('GET', `/accounts/${c.opens}/loan-schedule`, 404, 'No loan schedule')])
     expect(await shownTiles(page)).toEqual(c.shown)
     // Red says overdue, and nothing else does.
     const red = await page.evaluate(() => {
