@@ -6,6 +6,7 @@ import { resolveOnboardingTarget } from './resolveTarget'
 import { placeBubble, BUBBLE_VIEWPORT_MARGIN } from './placeBubble'
 import { Button } from '../Button'
 import { mayMove } from '../../utils/motion'
+import { useSaving } from '../../hooks/useSaving'
 
 interface OnboardingStep {
   id: number
@@ -135,6 +136,9 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
   const skipRef = useRef<() => void>(() => {})
   const navigate = useNavigate()
   const [completeOnboarding] = useCompleteOnboardingMutation()
+  const { saving, save } = useSaving()
+  const [leaving, setLeaving] = useState<'skip' | 'done'>('done')
+  const skipButton = useRef<HTMLButtonElement>(null)
 
   // Stop the user scrolling while the tour is active. overflow:hidden on the
   // root still allows programmatic scrolling, which the tour needs to bring
@@ -260,15 +264,15 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
     },
     {
       id: 6,
-      title: 'Budget envelope status',
+      title: 'Budgets',
       description: 'Monitor your spending against budget limits to stay on track with your financial goals.',
       targetSelector: '[data-onboarding="budget-envelopes"]',
       navigateTo: '/',
     },
     {
       id: 7,
-      title: 'Upcoming planned expenses',
-      description: 'See your scheduled payments and expenses to plan ahead and avoid surprises.',
+      title: 'Due next',
+      description: 'See the bills and income of the next 30 days, and mark them paid.',
       targetSelector: '[data-onboarding="upcoming-expenses"]',
       navigateTo: '/',
     },
@@ -336,7 +340,7 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
     if (currentStep < TOTAL_STEPS - 1) {
       setCurrentStep(currentStep + 1)
     } else {
-      handleComplete()
+      leave('done')
     }
   }
 
@@ -346,27 +350,22 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
     }
   }
 
-  const handleSkip = async () => {
-    try {
-      await completeOnboarding().unwrap()
-      onSkip?.()
-    } catch (error) {
-      console.error('Failed to skip onboarding:', error)
-      onSkip?.()
-    }
-  }
+  // Either ends the tour, once: a second press of one, a press of the other and Escape do nothing until the answer is there.
+  const leave = (by: 'skip' | 'done') =>
+    void save(async () => {
+      setLeaving(by)
+      // Escape skips too, from the button that is now off.
+      if (by === 'skip') skipButton.current?.focus({ preventScroll: true })
+      try {
+        await completeOnboarding().unwrap()
+      } catch (error) {
+        console.error(`Failed to ${by === 'skip' ? 'skip' : 'complete'} onboarding:`, error)
+      }
+      if (by === 'skip') onSkip?.()
+      else onComplete?.()
+    })
 
-  const handleComplete = async () => {
-    try {
-      await completeOnboarding().unwrap()
-      onComplete?.()
-    } catch (error) {
-      console.error('Failed to complete onboarding:', error)
-      onComplete?.()
-    }
-  }
-
-  skipRef.current = handleSkip
+  skipRef.current = () => leave('skip')
 
   // Move focus into the bubble on every step
   useEffect(() => {
@@ -487,12 +486,16 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
               <span className="text-xs font-medium text-body">
                 Step {currentStep + 1} of {TOTAL_STEPS}
               </span>
-              <button
-                onClick={handleSkip}
-                className="tap-target text-xs text-muted hover:text-body transition-colors"
+              <Button
+                ref={skipButton}
+                variant="quiet"
+                onClick={() => leave('skip')}
+                pending={saving && leaving === 'skip'}
+                disabled={saving && leaving !== 'skip'}
+                className="-my-2 -mr-3 min-h-8 px-3 py-1 text-xs"
               >
                 Skip
-              </button>
+              </Button>
             </div>
             <div className="w-full bg-sunken rounded-full h-1.5">
               <div
@@ -522,7 +525,7 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
             <Button
               variant="secondary"
               onClick={handlePrevious}
-              disabled={currentStep === 0}
+              disabled={currentStep === 0 || saving}
               className="min-h-8 px-3 py-1"
             >
               Previous
@@ -530,6 +533,8 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
             <Button
               variant="primary"
               onClick={handleNext}
+              pending={saving && leaving === 'done'}
+              disabled={saving && leaving !== 'done'}
               className="ml-auto min-h-8 py-1"
             >
               {currentStep === TOTAL_STEPS - 1 ? 'Get started' : 'Next'}
