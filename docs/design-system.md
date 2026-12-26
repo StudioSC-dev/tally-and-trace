@@ -816,13 +816,16 @@ account.
   own, and the bank's logo. **At the right** is every line `tileLines` has for it: the balance, for a card or a loan under
   "Owed" or "Paid ahead", then what is due, unbilled and available, and who shares the limit. An amount never wraps.
 - **"Edit"** opens a window, "Choose up to 6 accounts and put them in order." It is a file of its own, fetched when Edit is
-  pointed at, focused or pressed. Closing it drops the changes. A save the server refuses is said in the window.
+  pointed at, focused or pressed. Closing it drops the changes. A save the server refuses is said in the window. When the accounts
+  couldn't be read again, the last ones stay to choose from, under "Couldn't refresh. These are the last figures." with Try again.
 - **With no account at all** it says "Start with one account", with "Add an account". With accounts and none of them chosen
   it says "No accounts chosen".
 
 **Budgets** has up to five of the active budgets with a limit, those that are over first. The words, the amounts and the bar come
 from the same functions as on Plans (`utils/budgetFigures.ts`, `BudgetFacts.tsx`), so both say the same, also with
-something carried in or a missing rate. "5 budgets" counts all of them and opens Plans' Budgets tab.
+something carried in or a missing rate. "5 budgets" counts all of them and opens Plans' Budgets tab. With none it says "No
+budgets yet", with "Set a budget" unless the person has no account of their own, as on Plans (`canAllocate`). The button's
+room stays.
 
 **Month end** is what the rest of the month does to the cash there is now, in the currency the page reads in:
 "Bank and shared accounts now", "Expected income", "Net flow to month end" and, the largest, "Cash at month end". They are the
