@@ -184,7 +184,7 @@ const opener = (page: Page, description: string): Locator => list(page).getByRol
 const rowOf = (page: Page, description: string): Locator =>
   page.getByTestId('account-transaction').filter({ has: page.getByRole('button', { name: description, exact: true }) })
 const editForm = (page: Page): Locator =>
-  page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+  page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
 const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
 const balance = (page: Page): Locator => page.getByTestId('account-detail-balance')
 const heading = (page: Page): Locator => list(page).getByRole('heading', { level: 2, name: 'Activity' })
@@ -250,7 +250,7 @@ test('click enter and space open the form', async ({ page }) => {
     await expectOnAccount(page, PAYROLL)
   }
   const cancel = async (): Promise<void> => {
-    await editForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+    await editForm(page).getByRole('button', { name: 'Close', exact: true }).click()
     await expect(editForm(page)).toHaveCount(0)
     await expect(open).toBeFocused()
   }
@@ -338,7 +338,7 @@ test('edit amount updates row and balance', async ({ page }) => {
 
   await opener(page, 'Weekly groceries').click()
   await editForm(page).locator('#transaction-amount').fill('1000')
-  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(editForm(page)).toHaveCount(0)
 
   // One PUT to the row's update URL, carrying the new amount, as the Transactions page sends it.
@@ -360,7 +360,7 @@ test('pending save locks row and refusal returns to form', async ({ page }) => {
 
   await opener(page, 'Weekly groceries').click()
   await editForm(page).locator('#transaction-amount').fill('999')
-  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(editForm(page)).toHaveCount(0)
   await expect.poll(() => ledger.puts.length).toBe(1)
 
@@ -410,7 +410,7 @@ test('transfer edit shows on both accounts', async ({ page }) => {
   await expect(rowOf(page, 'Move to savings').getByTestId('account-transaction-counterpart')).toHaveText('From BPI Payroll')
   await opener(page, 'Move to savings').click()
   await editForm(page).locator('#transaction-amount').fill('6000')
-  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(editForm(page)).toHaveCount(0)
   await expect.poll(() => ledger.puts.map((p) => p.path)).toEqual([`/transactions/${transfer.id}`])
   expect(ledger.puts[0].body.amount).toBe(6000)
@@ -537,7 +537,7 @@ test('close returns focus and keeps page', async ({ page }) => {
   await opener(page, 'Old groceries').click()
   await expect(editForm(page)).toHaveCount(1)
   await expectFocusKept(page, editForm(page))
-  await editForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+  await editForm(page).getByRole('button', { name: 'Close', exact: true }).click()
   await expect(editForm(page)).toHaveCount(0)
   await expect(opener(page, 'Old groceries')).toBeFocused()
   expect(new URL(page.url()).searchParams.get('page')).toBe('2')
@@ -596,7 +596,7 @@ test('refused transfer edit reopens on the receiving account', async ({ page }) 
     ledger.replyNextPut({ status: 422, body: { detail: refusal } })
     await opener(page, 'Move to savings').click()
     await editForm(page).locator('#transaction-amount').fill(amount)
-    await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+    await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
     await expect(editForm(page)).toHaveCount(0)
     await expect(page.getByTestId('save-toast-edit')).toBeVisible()
   }
@@ -615,7 +615,7 @@ test('refused transfer edit reopens on the receiving account', async ({ page }) 
   await page.getByTestId('save-toast-edit').click()
   await expectReopened('6000')
   await shot(page, 'account-transfer-refused-from-sender')
-  await editForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+  await editForm(page).getByRole('button', { name: 'Close', exact: true }).click()
 
   // Refused again, Edit clicked on Transactions: back to the receiver too.
   await refuseFromSavings('7000')
@@ -635,13 +635,13 @@ test('retry never overwrites a newer edit from the other page', async ({ page })
     await page.getByRole('button', { name: 'Weekly groceries', exact: true }).first().click()
     await actionModal(page).getByRole('button', { name: 'Edit transaction' }).click()
     await editForm(page).locator('#transaction-amount').fill(amount)
-    await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+    await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
     await expect(editForm(page)).toHaveCount(0)
   }
   const editOnAccount = async (amount: string): Promise<void> => {
     await opener(page, 'Weekly groceries').click()
     await editForm(page).locator('#transaction-amount').fill(amount)
-    await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+    await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
     await expect(editForm(page)).toHaveCount(0)
   }
   const toast = toastWith(page, 'Weekly groceries')
@@ -679,8 +679,8 @@ test('pending account save locks the due row', async ({ page }) => {
   ledger.replyNextPut({ status: 200, body: { ...ride, amount: 190 } }, true)
 
   await opener(page, 'Angkas ride, pending').click()
-  await editForm(page).locator('#transaction-projected-amount').fill('190')
-  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await editForm(page).locator('#transaction-amount').fill('190')
+  await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(editForm(page)).toHaveCount(0)
   await expect.poll(() => ledger.puts.length).toBe(1)
   await expect(rowOf(page, 'Angkas ride, pending')).toHaveAttribute('data-pending', 'update')
@@ -705,7 +705,7 @@ test('refused save survives an account that fails to load', async ({ page }) => 
   ledger.replyNextPut({ status: 422, body: { detail: refusal } })
   await opener(page, 'Weekly groceries').click()
   await editForm(page).locator('#transaction-amount').fill('999')
-  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByTestId('save-toast-edit')).toBeVisible()
 
   // A fresh load elsewhere (the refused save is kept on the device), then the account can no longer be read: Edit goes
@@ -738,7 +738,7 @@ test('focus stays in the form after the account reloads', async ({ page }) => {
   ledger.replyNextPut({ status: 200, body: { ...row(98946, 'Weekly groceries', 900) } }, true)
   await opener(page, 'Weekly groceries').click()
   await editForm(page).locator('#transaction-amount').fill('900')
-  await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+  await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect(editForm(page)).toHaveCount(0)
   await expect.poll(() => ledger.puts.length).toBe(1)
   await opener(page, 'Electric bill').click()
@@ -759,7 +759,7 @@ test('focus stays in the form after the account reloads', async ({ page }) => {
   ledger.failAccount(PAYROLL, null)
   // The page behind the dialog is inert, so Try again is pressed after closing it, as a person would.
   await expect(editForm(page).locator('#transaction-amount')).toHaveValue('2310')
-  await editForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+  await editForm(page).getByRole('button', { name: 'Close', exact: true }).click()
   await expect(editForm(page)).toHaveCount(0)
   await notice.getByRole('button', { name: 'Try again' }).click()
   await expect(notice).toHaveCount(0)

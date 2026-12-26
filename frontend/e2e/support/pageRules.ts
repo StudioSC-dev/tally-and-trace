@@ -77,7 +77,7 @@ export async function recordMotion(page: Page): Promise<void> {
       button: '.button[data-saved]',
       check: '[data-saved-check]',
       toast: '[data-testid="save-toast"], [data-testid="toast"]',
-      form: '.modal-backdrop:has([aria-label="Close transaction modal"]), .modal-backdrop:has([aria-label="Close transaction modal"]) *, [data-form-picture], [data-form-picture] *',
+      form: '.entry-overlay, .entry-overlay *, [data-form-picture], [data-form-picture] *',
       icon: '[data-icon-swap] > *',
       chart: '[data-testid="forecast-chart-drawing"]',
       row: '[data-row-id]',

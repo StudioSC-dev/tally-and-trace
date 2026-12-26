@@ -555,7 +555,7 @@ test('a scrolled stack of toasts stays in its own area', async ({ page }) => {
     await rows(page).filter({ hasText: name }).first().click()
     await page.getByRole('button', { name: 'Edit transaction', exact: true }).click()
     await editor.locator('#transaction-amount').fill('1000')
-    await editor.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await editor.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(editor).toHaveCount(0)
   }
   refuse()

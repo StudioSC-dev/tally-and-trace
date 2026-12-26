@@ -37,6 +37,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { slowReplies } from './support/saves'
 import { editWish, wishRow } from './support/wishlist'
+import { descriptionBox, openMore } from './support/entryForm'
 
 /**
  * Every open dialog: the page modals (the shared `fixed inset-0 overflow-y-auto` overlay) and the component dialogs.
@@ -178,7 +179,7 @@ async function refusedSave(page: Page): Promise<void> {
   await openAdd(page)
   await mockApi(page, [errorRoute('POST', '/transactions/', 400, 'The amount is over the account limit.')])
   await slowReplies(page)
-  await top(page).getByPlaceholder('Add notes about this transaction').fill('Heading case check')
+  await descriptionBox(top(page)).fill('Heading case check')
   await pickAccount(page, 'BPI Payroll')
   await top(page).locator('input[type="number"][placeholder="0.00"]').first().fill('120')
   await top(page).locator('button[type="submit"][data-variant="primary"]').click()
@@ -375,6 +376,7 @@ const SURFACES: Surface[] = [
     open: async (p) => {
       await openAdd(p)
       await pickAccount(p, 'HSBC Red Mastercard')
+      await openMore(p)
       await p.getByTestId('installment-toggle').check()
     },
   },
@@ -553,6 +555,9 @@ const TOOLBAR = ['To date', 'Scheduled', 'Breakdown', 'See due list', 'Month', '
 const TOOLBAR_ON_A_PHONE = TOOLBAR.filter((name) => name !== 'Month' && name !== 'Year')
 /** STU-820: the Accounts field is the account filter; its closed trigger is its only button. */
 const FILTERS = ['All accounts', 'All types', 'Income', 'Expense', 'Transfer', 'All categories', 'No category', 'Dining out', 'Groceries', 'Health', 'Household help', 'Rent', 'All 11 categories', 'Everyone', 'Only mine', 'Show results']
+
+/** The person's last three expenses, one press each in a new entry (STU-996). */
+const RECENT = ['Puregold weekly groceries ₱3,184.50', 'Lunch, Kanto Freestyle ₱420.00', 'Grab to Makati ₱286.00']
 
 /**
  * What each surface shows, in document order, once each: its headings and card titles, its dialog titles and its
@@ -1215,76 +1220,81 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: ['Skip', 'Previous', 'Get started'],
   },
   'add transaction dialog': {
-    headings: ['Add transaction'],
-    titles: ['Add transaction'],
+    headings: ['Add entry'],
+    titles: ['Add entry'],
     buttons: [
-      'Close transaction modal',
+      'Close',
+      'Expense',
+      'Income',
+      'Transfer',
+      ...RECENT,
       'Choose an account',
       'Change',
-      'Income',
-      'Expense',
-      'Transfer',
       'Household',
       'Japan trip',
-      'Add transaction',
-      'Save and add another',
-      'Cancel',
+      'More options',
+      'Save',
+      'Save, add another',
     ],
   },
   'add transaction dialog, savings account': {
-    headings: ['Add transaction'],
-    titles: ['Add transaction'],
+    headings: ['Add entry'],
+    titles: ['Add entry'],
     buttons: [
-      'Close transaction modal',
-      'Metrobank Savings Savings PHP',
-      'Change',
-      'Income',
+      'Close',
       'Expense',
+      'Income',
       'Transfer',
       'Switch to transfer',
+      ...RECENT,
+      'Metrobank Savings Savings PHP',
+      'Change',
       'Household',
       'Japan trip',
-      'Add transaction',
-      'Save and add another',
-      'Cancel',
+      'More options',
+      'Save',
+      'Save, add another',
     ],
   },
   'add transaction dialog, transfer': {
-    headings: ['Add transaction'],
-    titles: ['Add transaction'],
+    headings: ['Add entry'],
+    titles: ['Add entry'],
     buttons: [
-      'Close transaction modal',
+      'Close',
+      'Expense',
+      'Income',
+      'Transfer',
       'Choose an account',
       'Change',
-      'Income',
-      'Expense',
-      'Transfer',
       'Household',
       'Japan trip',
-      'Add transaction',
-      'Save and add another',
-      'Cancel',
+      'More options',
+      'Save',
+      'Save, add another',
     ],
   },
   'add transaction dialog, installment': {
-    headings: ['Add transaction'],
-    titles: ['Add transaction'],
+    headings: ['Add entry'],
+    titles: ['Add entry'],
     buttons: [
-      'Close transaction modal',
+      'Close',
+      'Expense',
+      'Income',
+      'Transfer',
       'HSBC Red Mastercard Credit card PHP',
       'Change',
-      'Income',
-      'Expense',
-      'Transfer',
       'Household',
       'Japan trip',
+      'More options',
+      "Posted Turn off if it hasn't cleared yet",
+      'Pay in installments Enter the purchase total and the number of months; the monthly payments are worked out for you.',
       '3',
       '6',
       '12',
       '24',
-      'Add transaction',
-      'Save and add another',
-      'Cancel',
+      'Buy now, pay later The first charge lands on a later statement.',
+      'Save',
+      'Save, add another',
     ],
   },
   // The entry that isn't saved is a row, whose title opens it again.
@@ -1298,37 +1308,37 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     },
   },
   'add transaction dialog, reopened with the reason': {
-    headings: ['Add transaction'],
-    titles: ['Add transaction'],
+    headings: ['Add entry'],
+    titles: ['Add entry'],
     buttons: [
-      'Close transaction modal',
+      'Close',
+      'Expense',
+      'Income',
+      'Transfer',
       'BPI Payroll Checking PHP',
       'Change',
-      'Income',
-      'Expense',
-      'Transfer',
       'Household',
       'Japan trip',
-      'Add transaction',
-      'Save and add another',
-      'Cancel',
+      'More options',
+      'Save',
+      'Save, add another',
     ],
   },
   'add transaction dialog, empty state trigger': {
-    headings: ['Add transaction'],
-    titles: ['Add transaction'],
+    headings: ['Add entry'],
+    titles: ['Add entry'],
     buttons: [
-      'Close transaction modal',
+      'Close',
+      'Expense',
+      'Income',
+      'Transfer',
       'Choose an account',
       'Change',
-      'Income',
-      'Expense',
-      'Transfer',
       'Household',
       'Japan trip',
-      'Add transaction',
-      'Save and add another',
-      'Cancel',
+      'More options',
+      'Save',
+      'Save, add another',
     ],
   },
   'transaction actions dialog': {
@@ -1366,19 +1376,19 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: ['Close actions modal', 'Edit transaction'],
   },
   'edit transaction dialog': {
-    headings: ['Edit transaction'],
-    titles: ['Edit transaction'],
+    headings: ['Edit entry'],
+    titles: ['Edit entry'],
     buttons: [
-      'Close transaction modal',
+      'Close',
+      'Expense',
+      'Income',
+      'Transfer',
       'GCash E-wallet PHP',
       'Change',
-      'Income',
-      'Expense',
-      'Transfer',
       'Household',
       'Japan trip',
-      'Save changes',
-      'Cancel',
+      'More options',
+      'Save',
     ],
   },
   'delete transaction confirm': {
@@ -1697,34 +1707,34 @@ for (const s of SURFACES) {
 /** The transaction dialog's primary submit button. */
 const submitOf = (page: Page): Locator => top(page).locator('button[type="submit"][data-variant="primary"]')
 
-test("a dialog keeps its trigger's verb: Add in the bar opens Add transaction", async ({ page }, testInfo) => {
+test("a dialog keeps its trigger's verb: Add in the bar opens Add entry", async ({ page }, testInfo) => {
   await openPage(page, '/transactions')
   const trigger = addButton(page)
   await expect(trigger, 'the trigger is Add').toHaveAccessibleName(testInfo.project.name === 'phone' ? 'Add entry' : 'Add')
   await trigger.click()
-  await expect(top(page).getByRole('heading', { level: 2 }).first(), 'the dialog is titled Add transaction').toHaveText('Add transaction')
-  await expect(submitOf(page), 'the submit button reads Add transaction').toHaveText('Add transaction')
+  await expect(top(page).getByRole('heading', { level: 2 }).first(), 'the dialog is titled Add entry').toHaveText('Add entry')
+  await expect(submitOf(page), 'the submit button reads Save').toHaveText('Save')
   await expect(top(page).getByText(/create transaction/i), 'nothing in the dialog says Create').toHaveCount(0)
   await viewportShot(page, 'verb-add')
 })
 
-test("a dialog keeps its trigger's verb: the empty list's Add an entry opens Add transaction", async ({ page }) => {
+test("a dialog keeps its trigger's verb: the empty list's Add an entry opens Add entry", async ({ page }) => {
   await openPage(page, '/transactions', emptyHousehold)
   const trigger = page.locator('main').getByRole('button', { name: 'Add an entry', exact: true })
   await expect(trigger, 'only the empty list offers it').toHaveCount(1)
   await trigger.click()
-  await expect(top(page).getByRole('heading', { level: 2 }).first(), 'the dialog is titled Add transaction').toHaveText('Add transaction')
-  await expect(submitOf(page), 'the submit button reads Add transaction').toHaveText('Add transaction')
+  await expect(top(page).getByRole('heading', { level: 2 }).first(), 'the dialog is titled Add entry').toHaveText('Add entry')
+  await expect(submitOf(page), 'the submit button reads Save').toHaveText('Save')
   await viewportShot(page, 'verb-add-empty')
 })
 
-test("a dialog keeps its trigger's verb: Edit transaction opens Edit transaction with Save changes", async ({ page }) => {
+test("a dialog keeps its trigger's verb: Edit transaction opens Edit entry with Save", async ({ page }) => {
   await openActions(page, 'Grab to Makati')
   const trigger = top(page).getByRole('button', { name: 'Edit transaction', exact: true })
   await expect(trigger, 'the action reads Edit transaction').toHaveText('Edit transaction')
   await trigger.click()
-  await expect(top(page).getByRole('heading', { level: 2 }).first(), 'the dialog is titled Edit transaction').toHaveText('Edit transaction')
-  await expect(submitOf(page), 'the submit button reads Save changes').toHaveText('Save changes')
+  await expect(top(page).getByRole('heading', { level: 2 }).first(), 'the dialog is titled Edit entry').toHaveText('Edit entry')
+  await expect(submitOf(page), 'the submit button reads Save').toHaveText('Save')
   await expect(top(page).getByRole('button', { name: /add transaction|update transaction/i }), 'no Add or Update in the edit dialog').toHaveCount(0)
   await viewportShot(page, 'verb-edit')
 })
@@ -1732,7 +1742,7 @@ test("a dialog keeps its trigger's verb: Edit transaction opens Edit transaction
 // ─── AC4: case changes preserve actions ─────────────────────────────────────────────────────────────
 
 /**
- * The bodies Add transaction and Save changes send for the inputs below, as origin/main (bf2f991) sent them from
+ * The bodies Save sends in Add and in Edit for the inputs below, as origin/main (bf2f991) sent them from
  * Create Transaction and Update Transaction, recorded from a run of these two tests on main. STU-836: the create's
  * posting date defaults to its transaction day, sent as UTC midnight, not the frozen clock's moment.
  */
@@ -1777,7 +1787,7 @@ const MERALCO = household.entries.find((e) => e.view !== 'limited' && e.name ===
 const meralcoUpdate = (): ApiRoute[] => (MERALCO ? [apiRoute<BudgetEntry>('PUT', `/budget-entries/${MERALCO.id}`, MERALCO)] : [])
 
 async function fillTransaction(page: Page): Promise<void> {
-  await top(page).getByPlaceholder('Add notes about this transaction').fill('Heading case check')
+  await descriptionBox(top(page)).fill('Heading case check')
   await pickAccount(page, 'BPI Payroll')
   await top(page).locator('input[type="number"][placeholder="0.00"]').first().fill('120')
 }
@@ -1786,7 +1796,7 @@ test.describe(() => {
   // The transaction day is the browser's: in Manila, the frozen clock's day is the fixture's (STU-836).
   test.use({ timezoneId: 'Asia/Manila' })
 
-  test('case changes preserve actions: Add transaction sends the same create as on main', async ({ page }, testInfo) => {
+  test('case changes preserve actions: Save sends the same create as on main', async ({ page }, testInfo) => {
     const api = await (async () => {
       await openAdd(page)
       return mockApi(page, [])
@@ -1801,11 +1811,11 @@ test.describe(() => {
   })
 })
 
-test('case changes preserve actions: Save changes sends the same update as on main', async ({ page }, testInfo) => {
+test('case changes preserve actions: Save in Edit sends the same update as on main', async ({ page }, testInfo) => {
   await openActions(page, 'Grab to Makati')
   const api = await mockApi(page, [])
   await top(page).getByRole('button', { name: named('edit transaction') }).click()
-  await top(page).getByPlaceholder('Add notes about this transaction').fill('Grab to Makati and back')
+  await descriptionBox(top(page)).fill('Grab to Makati and back')
   await submitOf(page).click()
   await expect.poll(() => api.bodies('PUT', `/transactions/${RIDE_ID}`).length, { message: 'one update is sent' }).toBe(1)
   const body = api.bodies('PUT', `/transactions/${RIDE_ID}`)[0]
@@ -1839,10 +1849,10 @@ const ACTIONS: ActionCase[] = [
   {
     name: 'Add an entry',
     open: async (p) => (await openPage(p, '/transactions', emptyHousehold), p.locator('main').getByRole('button', { name: 'Add an entry', exact: true })),
-    effect: async (p) => expect(top(p).getByRole('heading', { name: 'Add transaction', exact: true }), 'the add dialog opens').toBeVisible(),
+    effect: async (p) => expect(top(p).getByRole('heading', { name: 'Add entry', exact: true }), 'the add dialog opens').toBeVisible(),
   },
   {
-    name: 'Add transaction (submit)',
+    name: 'Save (Add entry)',
     open: async (p) => (await openAdd(p), await fillTransaction(p), submitOf(p)),
     effect: async (p) => expect.poll(() => countOf(p, 'POST', '/transactions/'), { message: 'the transaction is created' }).toBe(1),
   },
@@ -1852,7 +1862,7 @@ const ACTIONS: ActionCase[] = [
     effect: async (p) => expect(top(p).getByTestId('transaction-date'), 'the edit form holds the row').toHaveValue('2026-03-11'),
   },
   {
-    name: 'Save changes',
+    name: 'Save (Edit entry)',
     open: async (p) => {
       await openActions(p, 'Grab to Makati')
       await top(p).getByRole('button', { name: 'Edit transaction', exact: true }).click()
@@ -2036,7 +2046,7 @@ for (const a of ACTIONS) {
   test(`case changes preserve actions: ${a.name}`, async ({ page }) => {
     requests.set(page, sent(page))
     const control = await a.open(page)
-    await expect(control, `${a.name} reads in sentence case`).toHaveText(a.name.replace(/ \(submit\)$/, ''))
+    await expect(control, `${a.name} reads in sentence case`).toHaveText(a.name.replace(/ \((submit|Add entry|Edit entry)\)$/, ''))
     await control.click()
     await a.effect(page)
     await viewportShot(page, `action-${a.name.replace(/[^a-z0-9]+/gi, '-')}`)

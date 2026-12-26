@@ -17,11 +17,10 @@ export interface EditAmountSource {
 
 // The projected amount an edit form starts with.
 //  1. A stored projected amount wins (0 stays 0).
-//  2. A loan payment falls back to its whole payment (principal + interest).
-//  3. A posted row has no projected amount to show: undefined.
-//  4. An unposted row falls back to its amount, the same face the backend reports,
-//     but only when the projected currency is absent or equals the row currency;
-//     a mismatched currency cannot be read from the amount, so undefined.
+//  2. A projected currency other than the row's cannot be read from the amount: undefined.
+//  3. A loan payment falls back to its whole payment (principal + interest).
+//  4. A posted row has no projected amount to show: undefined.
+//  5. An unposted row falls back to its amount, the same face the backend reports.
 export function editFormProjectedAmount(
   source: EditAmountSource,
   intoLoan: boolean,
@@ -29,15 +28,12 @@ export function editFormProjectedAmount(
   if (source.projected_amount !== null && source.projected_amount !== undefined) {
     return source.projected_amount
   }
+  const projectedCurrency = source.projected_currency
+  if (projectedCurrency !== null && projectedCurrency !== undefined && projectedCurrency !== source.currency) {
+    return undefined
+  }
   if (intoLoan) {
     return toTotal(source.amount, source.transfer_fee)
   }
-  if (source.is_posted) {
-    return undefined
-  }
-  const projectedCurrency = source.projected_currency
-  if (projectedCurrency === null || projectedCurrency === undefined || projectedCurrency === source.currency) {
-    return source.amount
-  }
-  return undefined
+  return source.is_posted ? undefined : source.amount
 }

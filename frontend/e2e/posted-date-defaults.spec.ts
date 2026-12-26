@@ -34,6 +34,7 @@ import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
 import { slowReplies } from './support/saves'
+import { descriptionBox, openMore } from './support/entryForm'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
 
@@ -264,8 +265,9 @@ const dialogNamed = (page: Page, heading: string): Locator =>
 
 async function openAdd(page: Page): Promise<Locator> {
   await addInBar(page).click()
-  const dialog = dialogNamed(page, 'Add transaction')
+  const dialog = dialogNamed(page, 'Add entry')
   await expect(dialog).toBeVisible()
+  await openMore(dialog)
   return dialog
 }
 
@@ -274,16 +276,17 @@ async function openEdit(page: Page, description: string): Promise<Locator> {
   const actions = dialogNamed(page, 'Transaction actions')
   await expect(actions).toBeVisible()
   await actions.getByRole('button', { name: 'Edit transaction', exact: true }).click()
-  const dialog = dialogNamed(page, 'Edit transaction')
+  const dialog = dialogNamed(page, 'Edit entry')
   await expect(dialog).toBeVisible()
+  await openMore(dialog)
   return dialog
 }
 
 const txDate = (dialog: Locator): Locator => dialog.getByTestId('transaction-date')
 const postingDate = (dialog: Locator): Locator => dialog.getByTestId('posting-date')
-const postedBox = (dialog: Locator): Locator => dialog.getByRole('checkbox', { name: 'Mark as posted' })
+const postedBox = (dialog: Locator): Locator => dialog.getByTestId('posted-switch')
 const amountOf = (dialog: Locator): Locator => dialog.locator('#transaction-amount')
-const descriptionOf = (dialog: Locator): Locator => dialog.getByPlaceholder('Add notes about this transaction')
+const descriptionOf = (dialog: Locator): Locator => descriptionBox(dialog)
 const confirmOf = (page: Page): Locator => page.getByTestId('confirm-dialog')
 const toasts = (page: Page): Locator => page.getByTestId('save-toast')
 /** The save outbox's unsettled entries, from its localStorage mirror (`outboxStorageKey`, STU-605): queued but unsent saves count. */
@@ -309,8 +312,8 @@ async function fillPosted(dialog: Locator, args: { description: string; account?
   await amountOf(dialog).fill(args.amount ?? '180')
 }
 
-const addButton = (dialog: Locator): Locator => dialog.getByRole('button', { name: 'Add transaction', exact: true })
-const saveChanges = (dialog: Locator): Locator => dialog.getByRole('button', { name: 'Save changes', exact: true })
+const addButton = (dialog: Locator): Locator => dialog.getByRole('button', { name: 'Save', exact: true })
+const saveChanges = (dialog: Locator): Locator => dialog.getByRole('button', { name: 'Save', exact: true })
 
 /** Clicks a save and expects the future-date confirmation, with nothing queued or sent. */
 async function expectConfirm(page: Page, api: ApiMock, submit: Locator): Promise<Locator> {
@@ -375,7 +378,7 @@ test('re-ticking posted resets the posting date', async ({ page }) => {
     await txDate(dialog).fill('2026-11-10')
     await postingDate(dialog).fill('2026-11-14')
     await retick(dialog, '2026-11-10', '2026-11-09')
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(dialog).toBeHidden()
   })
 
@@ -385,7 +388,7 @@ test('re-ticking posted resets the posting date', async ({ page }) => {
     await postedBox(dialog).check()
     await expect(postingDate(dialog)).toHaveValue('2026-11-09')
     await retick(dialog, '2026-11-09', '2026-11-07')
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(dialog).toBeHidden()
   })
 
@@ -471,7 +474,7 @@ test('a posted future date asks before saving', async ({ page }) => {
       'The posting date of "Same statement" is Nov 28th, 2026, after today. It goes on the statement closing Dec 5th, 2026.',
     )
     await confirm.getByTestId('confirm-dialog-cancel').click()
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(dialog).toBeHidden()
   })
 
@@ -485,7 +488,7 @@ test('a posted future date asks before saving', async ({ page }) => {
       'The posting date of "Across a close" is Dec 20th, 2026, after today. It goes on the statement closing Jan 7th, 2027.',
     )
     await confirm.getByTestId('confirm-dialog-cancel').click()
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(dialog).toBeHidden()
   })
 
@@ -494,6 +497,7 @@ test('a posted future date asks before saving', async ({ page }) => {
     const dialog = await openAdd(page)
     await descriptionOf(dialog).fill('Laptop')
     await pickAccount(dialog, 'Sample Visa')
+    await openMore(dialog)
     await dialog.getByTestId('installment-toggle').check()
     await dialog.getByRole('textbox', { name: 'Purchase total' }).fill('9000')
     await dialog.getByTestId('installment-months-3').click()
@@ -545,7 +549,7 @@ test('fix the date returns to the form', async ({ page }) => {
       await expect(accountTrigger(dialog, 'account_id').locator('[data-account-option-name]')).toHaveText('Everyday Checking')
       expect(writesSent(api), 'nothing saved').toBe(0)
       await expect(toasts(page)).toHaveCount(0)
-      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click()
       await expect(dialog).toBeHidden()
     })
   }
@@ -603,7 +607,7 @@ test('a future posting date asks too', async ({ page }) => {
     const confirm = await expectConfirm(page, api, addButton(dialog))
     await expect(confirm.getByTestId('confirm-dialog-message')).toHaveText('The posting date of "Posts later" is Nov 25th, 2026, after today.')
     await confirm.getByTestId('confirm-dialog-cancel').click()
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(dialog).toBeHidden()
   })
 
@@ -621,6 +625,7 @@ test('a future posting date asks too', async ({ page }) => {
     const before = writesSent(api)
     const dialog = await openAdd(page)
     await fillPosted(dialog, { description: 'Monthly thing', date: TODAY, posting: '2026-11-25' })
+    await openMore(dialog)
     await dialog.getByTestId('repeat-toggle').check()
     await expect.poll(() => queuedSaves(page), 'the earlier save has settled').toBe(0)
     const confirm = await expectConfirmAfter(page, api, addButton(dialog), before)
@@ -636,6 +641,7 @@ test('a future posting date asks too', async ({ page }) => {
     const before = writesSent(api)
     const dialog = await openEdit(page, 'Stored posting')
     await postingDate(dialog).fill('2026-11-25')
+    await openMore(dialog)
     await dialog.getByTestId('repeat-toggle').check()
     await expect.poll(() => queuedSaves(page), 'the earlier save has settled').toBe(0)
     const confirm = await expectConfirmAfter(page, api, saveChanges(dialog), before)
@@ -713,7 +719,7 @@ test('a late description autofill leaves the confirmed form alone', async ({ pag
     await expect(postedBox(dialog)).toBeChecked()
     await expect(amountOf(dialog)).toHaveValue('180')
     expect(writesSent(api)).toBe(0)
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(dialog).toBeHidden()
   })
 
@@ -840,7 +846,7 @@ test('a confirmed save failure preserves the draft', async ({ page }) => {
       const toast = page.locator('[data-testid="save-toast"]').filter({ hasText: c.description })
       await expect(toast).toHaveAttribute('data-state', 'failed')
       await toast.getByTestId('save-toast-edit').click()
-      const reopened = dialogNamed(page, 'Add transaction')
+      const reopened = dialogNamed(page, 'Add entry')
       await expect(reopened).toBeVisible()
       await expect(descriptionOf(reopened)).toHaveValue(c.description)
       await expect(txDate(reopened)).toHaveValue('2026-11-25')
@@ -850,7 +856,7 @@ test('a confirmed save failure preserves the draft', async ({ page }) => {
       await txDate(reopened).fill(c.after)
       await expect(postedBox(reopened)).toBeChecked()
       await expect(postingDate(reopened)).toHaveValue(c.want)
-      await reopened.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await reopened.getByRole('button', { name: 'Close', exact: true }).click()
       await expect(reopened).toBeHidden()
     })
   }

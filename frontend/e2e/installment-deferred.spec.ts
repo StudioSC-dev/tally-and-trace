@@ -39,6 +39,7 @@ import type { ApiMock, ApiRoute } from './support/mockApi'
 import { signedIn } from './support/signedIn'
 import { expandDue, filterDue, pressRowAction } from './support/transactions'
 import { slowReplies } from './support/saves'
+import { descriptionBox, openMore } from './support/entryForm'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
 
@@ -422,7 +423,8 @@ async function openAdd(page: Page): Promise<Locator> {
   if (!/\/(transactions|allocations\?.*)$/.test(page.url())) await page.goto('/transactions')
   await addButton(page).click()
   const dialog = dialogOf(page)
-  await expect(dialog.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Add entry' })).toBeVisible()
+  await openMore(dialog)
   return dialog
 }
 
@@ -434,8 +436,9 @@ async function pickAccount(dialog: Locator, name: string): Promise<void> {
 
 /** Fills a card purchase as an installment: description, card, Installment on, the total and a month pick. */
 async function fillInstallment(dialog: Locator, args: { description?: string; card?: string; total: string; months: number }): Promise<void> {
-  await dialog.getByPlaceholder('Add notes about this transaction').fill(args.description ?? 'Laptop')
+  await descriptionBox(dialog).fill(args.description ?? 'Laptop')
   await pickAccount(dialog, args.card ?? 'Sample Visa')
+  await openMore(dialog)
   await dialog.getByTestId('installment-toggle').check()
   await dialog.getByRole('textbox', { name: 'Purchase total' }).fill(args.total)
   if ([3, 6, 12, 24].includes(args.months)) {
@@ -458,7 +461,7 @@ async function setPurchaseDate(dialog: Locator, day: string): Promise<void> {
 }
 
 async function save(dialog: Locator): Promise<void> {
-  await dialog.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
 }
 
 const savedToast = (page: Page): Locator => page.locator('[data-testid="save-toast"][data-state="saved"]')
@@ -543,7 +546,7 @@ test('no_eligible_close_disables_toggle_and_shows_reason', async ({ page }) => {
   await expect(deferToggle(dialog)).toBeDisabled()
   await expect(deferToggle(dialog)).not.toBeChecked()
   await expect(dialog.getByTestId('installment-defer-reason')).toHaveText('No first-charge dates are available for this purchase.')
-  await expect(deferToggle(dialog)).toHaveAttribute('aria-describedby', 'installment-defer-help')
+  await expect(deferToggle(dialog).getByRole('switch')).toHaveAccessibleDescription('No first-charge dates are available for this purchase.')
   await expect(dialog.getByTestId('installment-first-charge')).toHaveCount(0)
   await expect(dialog.getByTestId('installment-preview-deferred')).toHaveCount(0)
 
@@ -562,7 +565,7 @@ test('foreign_currency_purchase_hides_toggle', async ({ page }) => {
   await expect(firstCharge(dialog, '2027-02-05')).toHaveAttribute('aria-pressed', 'true')
 
   // A pending purchase in the card's currency still offers it.
-  await dialog.getByText('Mark as posted', { exact: true }).click()
+  await dialog.getByTestId('posted-switch').click()
   await expect(deferToggle(dialog)).toBeVisible()
 
   // In another currency the toggle is hidden and the choice is cleared.
@@ -585,7 +588,7 @@ test('foreign_currency_purchase_hides_toggle', async ({ page }) => {
   // Back in the card's currency, the toggle returns off.
   const again = await openAdd(page)
   await fillInstallment(again, { total: '9000', months: 3 })
-  await again.getByText('Mark as posted', { exact: true }).click()
+  await again.getByTestId('posted-switch').click()
   await again.locator('label:text-is("Currency") + select').selectOption('USD')
   await expect(deferToggle(again)).toHaveCount(0)
   await again.locator('label:text-is("Currency") + select').selectOption('PHP')
@@ -628,12 +631,13 @@ test('toggle_off_saves_purchase_as_payment_one', async ({ page }) => {
 test('preview_and_save_use_selected_close_and_card_anchor', async ({ page }) => {
   const { api, plans } = await openApp(page)
   const dialog = await openAdd(page)
-  await dialog.getByPlaceholder('Add notes about this transaction').fill('Laptop')
+  await descriptionBox(dialog).fill('Laptop')
   await pickAccount(dialog, 'Sample Visa')
   // The allocation comes with a linked recurring entry (its category too); Installment then drops the link.
-  await dialog.locator('label:text-is("Recurring entry (optional)") ~ select').selectOption(String(LINKED_ENTRY_ID))
+  await dialog.locator('#transaction-budget-entry').selectOption(String(LINKED_ENTRY_ID))
   await expect(dialog.locator('[data-field="category_id"] [data-picker-value]')).toContainText('Gadgets')
   await dialog.getByTestId('tag-picker').getByRole('button', { name: 'Work', exact: true }).click()
+  await openMore(dialog)
   await dialog.getByTestId('installment-toggle').check()
   await dialog.getByRole('textbox', { name: 'Purchase total' }).fill('10000')
   await dialog.getByTestId('installment-months-3').click()
@@ -723,7 +727,7 @@ test('stale_close_error_refreshes_first_charge_choices', async ({ page }) => {
 
   // The draft is back as typed, with the refusal shown in the Installment section.
   const reopened = dialogOf(page)
-  await expect(reopened.getByPlaceholder('Add notes about this transaction')).toHaveValue('Laptop')
+  await expect(descriptionBox(reopened)).toHaveValue('Laptop')
   await expect(reopened.locator('[data-field="account_id"] [data-account-option-name]')).toContainText('Sample Visa')
   await expect(reopened.getByRole('textbox', { name: 'Purchase total' })).toHaveValue('10000')
   await expect(reopened.getByTestId('installment-summary-months')).toHaveText('3 months')
@@ -731,7 +735,7 @@ test('stale_close_error_refreshes_first_charge_choices', async ({ page }) => {
   await expect(deferToggle(reopened)).toBeChecked()
 
   // Until the fresh settings are applied, neither button nor Enter sends the old anchor again.
-  await expect(reopened.getByRole('button', { name: 'Add transaction', exact: true })).toBeDisabled()
+  await expect(reopened.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
   await expect(reopened.getByTestId('save-and-add-another')).toBeDisabled()
   await reopened.getByRole('textbox', { name: 'Purchase total' }).press('Enter')
   await page.waitForTimeout(300)
@@ -742,7 +746,7 @@ test('stale_close_error_refreshes_first_charge_choices', async ({ page }) => {
   // The card's close settings were fetched again (now the 24th): the choices are worked out anew, and Feb 5,
   // no longer a close, gives way to the earliest one.
   await expect.poll(() => api.count('GET', '/accounts/')).toBeGreaterThan(accountReads)
-  await expect(reopened.getByRole('button', { name: 'Add transaction', exact: true })).toBeEnabled()
+  await expect(reopened.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
   await expect.poll(() => choiceLabels(reopened)).toEqual(['Dec 24', 'Jan 24, 2027', 'Feb 24, 2027'])
   await expect(firstCharge(reopened, '2026-12-24')).toHaveAttribute('aria-pressed', 'true')
   await expect(reopened.getByTestId('installment-preview-first')).toContainText('on Dec 24th, 2026')
@@ -826,7 +830,7 @@ test('deferred_plan_disables_posting_date_and_skips_its_check', async ({ page })
   await fillInstallment(dialog, { total: '10000', months: 3 })
   // A future purchase marked as posted, with a posting date past the entry limit.
   await setPurchaseDate(dialog, '2026-11-25')
-  await dialog.getByText('Mark as posted', { exact: true }).click()
+  await dialog.getByTestId('posted-switch').click()
   await expect(dialog.getByTestId('future-posted-note')).toBeVisible()
   const posting = dialog.getByTestId('posting-date')
   await posting.fill('2099-01-01')

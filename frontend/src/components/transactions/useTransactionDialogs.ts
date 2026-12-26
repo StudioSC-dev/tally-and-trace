@@ -21,6 +21,7 @@ import { outcomeOf, useEntrySave } from './useEntrySave'
 import type { SaveButton } from './useEntrySave'
 import { heldReturn, onlyCloseLeft, readHeldPayment } from './heldPayment'
 import type { HeldReturn } from './heldPayment'
+import { amountField, amountsOnAccount, amountsOncePosted, plannedAbroad } from './entryAmount'
 import { useConfirm } from '../../hooks/useConfirm'
 import { useLatestRef } from '../../hooks/useRequestGeneration'
 import { useAuth } from '../../contexts/AuthContext'
@@ -29,11 +30,12 @@ import type { AppDispatch, RootState } from '../../store'
 import { newOutboxId, outboxActions } from '../../store/outbox'
 import { INSTALLMENT_PLAN_FORM, INSTALLMENT_PLAN_TAGS, isNewEntry, TRANSACTION_TAGS, transactionDelete } from '../../store/outboxForms'
 import type { HeldPaymentDraft } from '../../store/outboxForms'
-import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../../utils/currency'
+import { formatCurrency, CurrencyCode, CURRENCY_CONFIGS } from '../../utils/currency'
 import type { ScheduleFieldKey } from '../RecurringScheduleFields'
 import type { RepeatErrorKey } from './RepeatSection'
 import type { InstallmentDeferral, InstallmentPreview } from './InstallmentSection'
 import type { InstallmentField } from './installmentField'
+import type { RecentEntry, RecentUsable } from './recentEntries'
 import { useRecentPicks } from '../../hooks/useRecentPicks'
 import { tagIdsIfChanged, tagIdsOf } from '../../utils/tags'
 import { keepsRetainedActual } from '../../utils/retainedActual'
@@ -144,6 +146,9 @@ const focusField = (field: HTMLElement | null) => {
   target?.focus()
 }
 
+/** Whether a field is inside More options while that is closed (STU-996). */
+const outOfSight = (field: HTMLElement | null): boolean => field !== null && field.closest('[data-more-options][hidden]') !== null
+
 const REPEAT_CARD_TRANSFER = "A recurring transfer can't be paid into or funded from a credit card"
 // An API from before POST /transactions/repeating answers 405 during a deploy (its
 // /transactions/{id} routes take no POST), or a bare 404 "Not Found" with no such route. A
@@ -214,6 +219,11 @@ type TransactionDraft = {
    * kept by an earlier build has none and is treated as edited, so its posting date stays as restored.
    */
   postingDateTouched?: boolean
+  /**
+   * Whether the planned amount's currency was picked by hand (STU-996): until then a new entry's is the account's. A
+   * draft kept by an earlier build has none and is treated as picked, so its currency stays as restored.
+   */
+  currencyPicked?: boolean
   /** The account page the form was opened on (STU-894); absent for the Transactions page's. */
   openerAccountId?: number
 }
@@ -247,6 +257,9 @@ type DeferBasis = {
 const createInstallmentDraft = (): InstallmentDraft => ({ on: false, total: '', months: '', deferred: false, firstCharge: null, basis: null })
 /** Why Buy now, pay later is off and disabled: every close it could offer has passed or is out of range. */
 const NO_FIRST_CHARGE = 'No first-charge dates are available for this purchase.'
+/** Each section's own switch, which has the focus when the section says why a save was refused. */
+const INSTALLMENT_SWITCH = '[data-testid="installment-toggle"] input'
+const REPEAT_SWITCH = '[data-testid="repeat-toggle"] input'
 const INSTALLMENT_UNAVAILABLE = "Installments aren't available right now; the app may be updating. Try again in a moment."
 
 const emptyPostingForm = (currency: CurrencyCode): PostingFormState => ({
@@ -452,6 +465,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   // True once the user edits or clears the posting date (STU-836). Until then a posted entry's posting date follows
   // its transaction date. Ticking "Mark as posted" sets it to the transaction date and starts following again.
   const [postingDateTouched, setPostingDateTouched] = useState(false)
+  // True once the user picks the planned amount's currency. Until then a new entry's is its account's (STU-996).
+  const [currencyPicked, setCurrencyPicked] = useState(false)
   const [dateErrors, setDateErrors] = useState<{ transaction_date?: string | undefined; posting_date?: string | undefined }>({})
   const transactionDateInput = useRef<HTMLInputElement>(null)
   const postingDateInput = useRef<HTMLInputElement>(null)
@@ -483,6 +498,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const [installment, setInstallment] = useState<InstallmentDraft>(createInstallmentDraft)
   const [installmentErrors, setInstallmentErrors] = useState<Partial<Record<InstallmentField, string>>>({})
   const [installmentError, setInstallmentError] = useState<string | null>(null)
+  // An empty form that was asked for, not a refused entry opened again: recent entries are offered in it (STU-996).
+  const [openedNew, setOpenedNew] = useState(false)
   // True while the future-date confirmation (STU-836) is open: the form is frozen at what was submitted, so a late
   // description autofill is dropped instead of changing it behind the dialog, and nothing else submits.
   const confirmingDate = useRef(false)
@@ -517,7 +534,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const [notice, setNotice] = useState<{ id: string; name: string } | null>(null)
   const noticeOutcome = useSelector((state: RootState) => (notice === null ? 'gone' : outcomeOf(state, notice.id)))
   // `selector`: a refused save's field, focused once its form has reopened (the toast's Edit).
-  const [focusRequest, setFocusRequest] = useState<{ n: number; to: 'description' | 'submitter' | { selector: string } } | null>(null)
+  const [focusRequest, setFocusRequest] = useState<{ n: number; to: 'submitter' | { selector: string } | { field: HTMLElement } } | null>(null)
   const focusSeq = useRef(0)
   const focusHandled = useRef(0)
   // The submit button the current attempt was made with.
@@ -531,6 +548,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const deferRefresh = useRef(0)
   const deferRefreshSeq = useRef(0)
   const transactionForm = useRef<HTMLFormElement>(null)
+  // More options (STU-996). Closed, what it holds is only out of sight, so the browser still checks it.
+  const [moreOpen, setMoreOpen] = useState(false)
   // The controls the browser flagged in one submit attempt, in tree order.
   const invalidControls = useRef<Array<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>>([])
   const receiptFor = useRef<number | null>(null)
@@ -645,6 +664,15 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     [categories, categoryKindForType]
   )
 
+  // What a recent entry can be filled in with now (STU-996).
+  const recentUsable = useMemo<RecentUsable>(
+    () => ({
+      accounts: new Map(writableAccounts.map((account) => [account.id, account.currency])),
+      categories: new Set(categories.filter((category) => categoryKind(category) === 'expense').map((category) => category.id)),
+    }),
+    [writableAccounts, categories],
+  )
+
   const selectedFormAccount = useMemo(
     () => accounts.find((account) => account.id === formData.account_id),
     [accounts, formData.account_id]
@@ -694,7 +722,10 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   // foreign projected figure was typed, else the projected currency (as the save sends it).
   const repeatAccountCurrency = selectedFormAccount?.currency ?? fallbackCurrency
   const repeatFaceCurrency =
-    formData.is_posted && !((formData.projected_amount ?? 0) > 0)
+    formData.is_posted &&
+    (editingTransaction
+      ? !((formData.projected_amount ?? 0) > 0)
+      : plannedAbroad(formData.projected_amount, formData.projected_currency, repeatAccountCurrency) === undefined)
       ? repeatAccountCurrency
       : formData.projected_currency ?? repeatAccountCurrency
   const repeatSettlement = settlementControlState({
@@ -828,18 +859,17 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setInstallmentError(null)
     setInstallment((prev) => ({ ...prev, ...update }))
   }
-  // The Amount box holds the purchase total while Installment is on: an amount typed before
-  // becomes the total, and the total is kept as the amount when it is turned off (STU-656).
+  // The amount box, as typed. It holds the purchase total while Installment is on (STU-656), which is the same number
+  // as the amount it stands for, so whichever of the two shows next shows that number (STU-996).
+  const typeAmount = (typed: string) => {
+    const field = amountField(formData.is_posted)
+    if (installment.on) changeInstallment({ total: typed })
+    setFormData((prev) => ({ ...prev, [field]: toFigure(typed) }))
+    setFieldErrors((prev) => withoutError(prev, field))
+  }
+  const totalOf = (amount: number | undefined): string => (amount === undefined ? '' : String(amount))
   const toggleInstallment = (on: boolean) => {
-    const amountKey = formData.is_posted ? 'amount' : 'projected_amount'
-    if (on) {
-      const typed = formData[amountKey]
-      changeInstallment({ on, total: typed === undefined ? installment.total : String(typed) })
-    } else {
-      const total = Number(installment.total.trim().replace(/,/g, ''))
-      changeInstallment({ on })
-      setFormData((prev) => ({ ...prev, [amountKey]: installment.total.trim() !== '' && Number.isFinite(total) ? total : undefined }))
-    }
+    changeInstallment({ on, total: on ? totalOf(formData[amountField(formData.is_posted)]) : '' })
     if (on) {
       // One new entry at a time, and a transaction that starts its own entry links to no other.
       setRepeatOn(false)
@@ -852,7 +882,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setInstallmentError(null)
   }
   const toggleRepeat = (on: boolean) => {
-    if (on) changeInstallment({ on: false })
+    if (on) changeInstallment({ on: false, total: '' })
     setRepeatOn(on)
     setRepeatErrors({})
     setRepeatError(null)
@@ -924,6 +954,25 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         formData.transfer_to_account_id === editingTransaction.transfer_to_account_id &&
         isLoanPayment(editingTransaction)))
 
+  // Each of these says so when it is set and out of sight, and whatever sets one by itself opens More options.
+  const moreSet = [
+    !formData.is_posted,
+    formData.is_posted && !!formData.posting_date && formData.posting_date !== formData.transaction_date,
+    formData.transaction_type === 'transfer' && (formData.transfer_fee ?? 0) > 0,
+    repeatActive,
+    installmentActive,
+    formData.budget_entry_id !== undefined,
+  ].filter(Boolean).length
+  useLayoutEffect(() => {
+    if (transferIntoLoan) setMoreOpen(true)
+  }, [transferIntoLoan, formData.transfer_to_account_id])
+  // `opensSet`: the form has just opened with an entry or a draft in it.
+  const [opensSet, setOpensSet] = useState(false)
+  if (opensSet) {
+    setOpensSet(false)
+    if (moreSet > 0) setMoreOpen(true)
+  }
+
   // Account-type-aware nudge toward the correct dual-perspective framing.
   const contextHint = useMemo<{ text: string; suggestTransfer: boolean } | null>(() => {
     const type = formData.transaction_type
@@ -964,20 +1013,28 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     destinationFormAccount !== undefined &&
     selectedFormAccount.currency !== destinationFormAccount.currency
   const destinationCurrency = (destinationFormAccount?.currency as CurrencyCode | undefined) ?? formData.currency
-  const formCurrencySymbol = getCurrencySymbol(formData.currency)
-  const resolvedProjectedCurrency = formData.projected_currency ?? formData.currency
-  const projectedCurrencySymbol = getCurrencySymbol(resolvedProjectedCurrency)
+  const accountCurrencyOf = (form: TransactionFormState): CurrencyCode =>
+    (accounts.find((account) => account.id === form.account_id)?.currency as CurrencyCode | undefined) ?? (editingTransaction ? form.currency : fallbackCurrency)
+  const formCurrency = accountCurrencyOf(formData)
+  // What the number in the amount box is in.
+  const amountCurrency = formData.is_posted ? formCurrency : formData.projected_currency ?? formCurrency
+  // The form on another account: its currency is the one it records in, and the amounts follow by the rule (entryAmount.ts).
+  const onAccount = (prev: TransactionFormState, accountId: number): TransactionFormState => {
+    const next = { ...prev, account_id: accountId }
+    const to = accountId === 0 ? fallbackCurrency : accountCurrencyOf(next)
+    return { ...next, currency: to, ...amountsOnAccount(prev, { from: accountCurrencyOf(prev), to, follows: !editingTransaction && !currencyPicked }) }
+  }
+
+  const pickCurrency = (currency: CurrencyCode) => {
+    setCurrencyPicked(true)
+    setFormData((prev) => ({ ...prev, projected_currency: currency }))
+  }
 
   const handleAccountSelect = (value: number) => {
     const accountId = Number.isNaN(value) ? 0 : value
     setFieldErrors((prev) => withoutError(prev, 'account_id'))
-    const nextAccount = accounts.find((account) => account.id === accountId)
     setFormData((prev) => ({
-      ...prev,
-      account_id: accountId,
-      currency: nextAccount ? (nextAccount.currency as CurrencyCode) : fallbackCurrency,
-      projected_currency:
-        prev.projected_currency ?? (nextAccount ? (nextAccount.currency as CurrencyCode) : fallbackCurrency),
+      ...onAccount(prev, accountId),
       transfer_from_account_id:
         prev.transaction_type === 'transfer' ? accountId || prev.transfer_from_account_id : prev.transfer_from_account_id,
       transfer_to_account_id:
@@ -1015,12 +1072,10 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         // A suggestion's archived tag is skipped, as the picker does not offer it.
         tag: (id) => tagOptions.some((tag) => tag.id === id && tagOffered(tag, manilaToday())),
       }, typeFits)
-      if (next.account_id !== prev.account_id) {
-        // The account's currency is the form's recording currency, as a manual pick sets it.
-        const account = accounts.find((a) => a.id === next.account_id)
-        if (account) next.currency = account.currency as CurrencyCode
-      }
-      return next
+      // The account's currency is the form's recording currency, as a manual pick sets it.
+      if (next.account_id === prev.account_id) return next
+      const { currency, projected_currency, amount, projected_amount } = onAccount(prev, next.account_id)
+      return { ...next, currency, projected_currency, amount, projected_amount }
     })
     setFieldErrors((prev) => withoutErrors(prev, ['account_id', 'transfer_to_account_id']))
   }
@@ -1161,18 +1216,16 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     }
   }
 
-  // The "Mark as posted" box and a future Transaction Date share this: the amount fields
-  // swap with the posted state.
-  // Ticking it sets the posting date to the transaction date, which it then follows (STU-836).
+  // The Posted switch and a future date share this: the amount box is another field from then on, by the rule in
+  // entryAmount.ts. Turning it on sets the posting date to the transaction date, which it then follows (STU-836).
   const setPostedState = (checked: boolean) => {
     setFieldErrors((prev) => withoutErrors(prev, ['amount', 'projected_amount', 'received_amount']))
     if (checked) setPostingDateTouched(false)
-    setFormData((prev) => ({
-      ...prev,
-      is_posted: checked,
-      posting_date: checked ? prev.transaction_date : undefined,
-      amount: checked ? prev.amount ?? prev.projected_amount : prev.amount,
-    }))
+    const sameCurrency = (formData.projected_currency ?? formCurrency) === formCurrency
+    const amounts = amountsOncePosted(formData, checked, sameCurrency)
+    // As typed, unless the box has another number now.
+    if (installment.on && !sameCurrency) changeInstallment({ total: totalOf(amounts[amountField(checked)]) })
+    setFormData((prev) => ({ ...prev, ...amounts, posting_date: checked ? prev.transaction_date : undefined }))
   }
 
   const resetForm = () => {
@@ -1181,6 +1234,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setEditingTransaction(null)
     setPostedTouched(false)
     setPostingDateTouched(false)
+    setCurrencyPicked(false)
     setDateErrors({})
     setFieldErrors({})
     setFormError(null)
@@ -1193,26 +1247,33 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     deferRefresh.current = 0
     setDeferRefreshing(false)
     setFocusRequest(null)
+    setMoreOpen(false)
+    setOpenedNew(false)
   }
 
   // Each request is applied once; a submitter's focus is dropped if the user has put focus
   // somewhere meanwhile.
   useEffect(() => {
     if (!focusRequest || focusRequest.n === focusHandled.current) return
-    if (focusRequest.to === 'description') {
-      focusHandled.current = focusRequest.n
-      transactionForm.current?.querySelector<HTMLElement>('[data-field="description"]')?.focus()
-      return
-    }
     if (typeof focusRequest.to === 'object') {
+      const field = 'field' in focusRequest.to ? focusRequest.to.field : transactionForm.current?.querySelector<HTMLElement>(focusRequest.to.selector) ?? null
+      // One inside a closed More options opens it, and has the focus once it shows.
+      if (outOfSight(field)) return setMoreOpen(true)
       focusHandled.current = focusRequest.n
-      focusField(transactionForm.current?.querySelector<HTMLElement>(focusRequest.to.selector) ?? null)
+      focusField(field)
       return
     }
     focusHandled.current = focusRequest.n
     const active = document.activeElement
     if (active === null || active === document.body) submitterRef.current?.focus()
-  }, [focusRequest])
+  }, [focusRequest, moreOpen])
+
+  // Whatever refuses a save has the focus, so it is never out of sight.
+  const showField = (field: HTMLElement | null | undefined) => {
+    if (field && outOfSight(field)) setFocusRequest({ n: ++focusSeq.current, to: { field } })
+    else focusField(field ?? null)
+  }
+  const fieldAt = (selector: string) => transactionForm.current?.querySelector<HTMLElement>(selector)
 
   // One inline error per attempt, on the first invalid field, which takes focus. A chip
   // group focuses its selected chip, else its first (an open picker's toggle comes first
@@ -1222,7 +1283,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setRepeatErrors({})
     setInstallmentErrors({})
     setFieldErrors({ [key]: message })
-    focusField(transactionForm.current?.querySelector<HTMLElement>(`[data-field="${key}"]`) ?? null)
+    showField(fieldAt(`[data-field="${key}"]`))
   }
 
   // The Repeat control a field's error is shown on, while it is on screen.
@@ -1235,7 +1296,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setFieldErrors({})
     setInstallmentErrors({})
     setRepeatErrors({ [key]: message })
-    focusField(repeatControl(key))
+    showField(repeatControl(key))
   }
 
   // An Installment field's error, shown under it, with focus.
@@ -1246,11 +1307,19 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setInstallmentErrors({ [key]: message })
     // The total is the Amount box's.
     const selector = key === 'installment_total' ? '[data-installment-total]' : `[data-field="${key}"]`
-    focusField(transactionForm.current?.querySelector<HTMLElement>(selector) ?? null)
+    showField(fieldAt(selector))
   }
 
   // A refused save's field takes focus once its form has reopened.
   const focusAfterSave = (selector: string) => setFocusRequest({ n: ++focusSeq.current, to: { selector } })
+  const showInstallmentError = (message: string) => {
+    setInstallmentError(message)
+    focusAfterSave(INSTALLMENT_SWITCH)
+  }
+  const showRepeatUnavailable = () => {
+    setRepeatUnavailable(true)
+    focusAfterSave('[data-testid="repeat-retry"]')
+  }
 
   // The app's own words for an empty required field, where it has them.
   const valueMissingCopy = (key: string | undefined): string | undefined => {
@@ -1289,7 +1358,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       if (key === 'transaction_date' || key === 'posting_date') {
         setFieldErrors({})
         setDateErrors({ [key]: message })
-        first.focus()
+        showField(first)
       } else if (isTransactionField(key)) {
         fail(key, message)
       } else if (isRepeatField(key) && first.closest('[data-testid="repeat-fields"]')) {
@@ -1298,7 +1367,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         setFieldErrors({})
         setDateErrors({})
         setFormError(message)
-        first.focus()
+        showField(first)
       }
     }, 0)
   }
@@ -1312,8 +1381,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     const status = apiErrorStatus(error)
     const detail = (error as { data?: { detail?: unknown } } | undefined)?.data?.detail
     if (status === 405 || (status === 404 && detail === 'Not Found')) {
-      if (installment.on) setInstallmentError(INSTALLMENT_UNAVAILABLE)
-      else setRepeatUnavailable(true)
+      if (installment.on) showInstallmentError(INSTALLMENT_UNAVAILABLE)
+      else showRepeatUnavailable()
       return true
     }
     const refusal = repeatingRefusal(detail)
@@ -1321,7 +1390,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     // Installment from a total: the schedule and the split amounts are the section's, so a
     // refusal of them, or of the first payment's amount, is shown there.
     if (installment.on && (refusal.part === 'repeat' || refusal.field === 'amount' || refusal.field === 'projected_amount')) {
-      setInstallmentError(refusal.message)
+      showInstallmentError(refusal.message)
       return true
     }
     if (refusal.part === 'repeat') {
@@ -1331,6 +1400,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         focusAfterSave(`[data-testid="repeat-fields"] [data-field="${control}"]`)
       } else {
         setRepeatError(refusal.message)
+        focusAfterSave(REPEAT_SWITCH)
       }
       return true
     }
@@ -1386,7 +1456,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
           ...(transactionDateError ? { transaction_date: transactionDateError } : {}),
           ...(postingDateError ? { posting_date: postingDateError } : {}),
         })
-        ;(transactionDateError ? transactionDateInput : postingDateInput).current?.focus()
+        showField((transactionDateError ? transactionDateInput : postingDateInput).current)
         return
       }
       setDateErrors({})
@@ -1412,18 +1482,19 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       }
       const firstPayment = installmentSplit?.ok ? centavosToAmount(installmentSplit.split.first) : undefined
       const formAmount = firstPayment !== undefined && formData.is_posted ? firstPayment : formData.amount
-      const formProjected =
-        firstPayment === undefined ? formData.projected_amount : formData.is_posted ? undefined : firstPayment
-
       const selectedAccount = accounts.find((account) => account.id === formData.account_id)
       const accountCurrency = (selectedAccount?.currency as CurrencyCode) || fallbackCurrency
-      // A new posted row keeps a foreign currency only when a positive projected amount was
-      // typed for it; the hidden select's earlier value must not ride into a bare actual.
-      const enteredProjected = formProjected ?? 0
-      const projectedCurrency =
-        formData.is_posted && !editingTransaction && !(enteredProjected > 0)
-          ? accountCurrency
-          : (formData.projected_currency ?? accountCurrency)
+      // A new posted row says what it was planned at only when that was typed in another currency. Any other earlier
+      // number, and the hidden select's value, must not ride into a bare actual (STU-996).
+      const newPosted = formData.is_posted && !editingTransaction
+      const planned = newPosted
+        ? plannedAbroad(formData.projected_amount, formData.projected_currency, accountCurrency)
+        : formData.projected_amount
+      const formProjected = firstPayment === undefined ? planned : formData.is_posted ? undefined : firstPayment
+      // With no planned amount the posted number is sent for it too, so it is in the account's currency. The one an
+      // edited row was planned in would make 2,900 pesos read $2,900 (STU-996).
+      const noPlan = formData.is_posted && !((formProjected ?? 0) > 0)
+      const projectedCurrency = noPlan ? accountCurrency : (formData.projected_currency ?? accountCurrency)
       const destinationAccount = accounts.find((account) => account.id === formData.transfer_to_account_id)
       const crossing =
         formData.transaction_type === 'transfer' &&
@@ -1578,7 +1649,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
             deferred: liveChoices.length > 0,
             firstCharge: liveChoices[0] ?? null,
           }))
-          setInstallmentError(
+          showInstallmentError(
             liveChoices.length > 0
               ? `The first charge can no longer be on ${formatEntryDate(firstCharge)}: that statement has closed. ${formatEntryDate(liveChoices[0])} is selected now. Save again to use it.`
               : `The first charge can no longer be on ${formatEntryDate(firstCharge)}: that statement has closed. ${NO_FIRST_CHARGE}`,
@@ -1613,7 +1684,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
             setDateErrors({ transaction_date: schedule.message })
             transactionDateInput.current?.focus()
           } else {
-            setInstallmentError(schedule.message)
+            showInstallmentError(schedule.message)
           }
           return
         }
@@ -1710,6 +1781,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         editing: editingRow,
         postedTouched,
         postingDateTouched,
+        currencyPicked,
         ...(openerAccountId !== undefined ? { openerAccountId } : {}),
       }
       const queued: NewOutboxEntry = {
@@ -1792,9 +1864,10 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       if (!postingDateKept) next.posting_date = prev.is_posted ? prev.transaction_date : undefined
       // Its select is hidden once posted: a foreign currency must not ride along
       // unseen into the next posted entry. A pending run keeps its visible choice.
-      if (prev.is_posted) next.projected_currency = (accounts.find((a) => a.id === prev.account_id)?.currency as CurrencyCode) || fallbackCurrency
+      if (prev.is_posted) next.projected_currency = accountCurrencyOf(prev)
       return next
     })
+    if (formData.is_posted) setCurrencyPicked(false)
     if (!postingDateKept) setPostingDateTouched(false)
     // Repeat and its schedule reset with the form, unless they were changed since.
     if (!repeatOn || (before.repeatOn && same(repeatDraft, before.repeatDraft))) resetRepeat()
@@ -1807,7 +1880,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setDateErrors({})
     setFieldErrors({})
     setFormError(null)
-    setFocusRequest({ n: ++focusSeq.current, to: 'description' })
+    focusAfterSave('#transaction-amount')
   }
 
   useLayoutEffect(() => {
@@ -1856,11 +1929,18 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     markChanged(...AUTOFILL_FIELDS)
     setPostedTouched(draft.postedTouched)
     setPostingDateTouched(draft.postingDateTouched ?? true)
+    setCurrencyPicked(draft.currencyPicked ?? true)
     if (draft.repeatOn) {
       setRepeatOn(true)
       setRepeatDraft(draft.repeatDraft)
     }
-    if (draft.installment?.on) setInstallment(draft.installment)
+    if (draft.installment?.on) {
+      const { total } = draft.installment
+      setInstallment(draft.installment)
+      // A draft kept by an earlier build has the total apart from the amount.
+      setFormData((prev) => ({ ...prev, [amountField(prev.is_posted)]: toFigure(total) }))
+    }
+    setOpensSet(true)
     setIsCreateModalOpen(true)
     setPendingRefusal(refusalOf(editEntry))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request; the form setters are stable
@@ -1879,7 +1959,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       // A refused plan (such as a close day changed since the form opened) is the Installment
       // section's: its error shows there, and the card's close settings are fetched again, so the
       // First charge choices are worked out anew. Nothing is sent until Save.
-      setInstallmentError(apiErrorMessage(pendingRefusal.error) || 'Could not save the installment plan. Please try again.')
+      showInstallmentError(apiErrorMessage(pendingRefusal.error) || 'Could not save the installment plan. Please try again.')
       const refresh = ++deferRefreshSeq.current
       deferRefresh.current = refresh
       setDeferRefreshing(true)
@@ -1902,7 +1982,22 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   /** Opens an empty form for a new entry, dated the day it is opened on. */
   const openNew = () => {
     resetForm()
+    setOpenedNew(true)
     setIsCreateModalOpen(true)
+  }
+
+  /** Fills in an entry from one made before (STU-996). It counts as typed, so a suggestion doesn't change it later. */
+  const fillFromRecent = ({ description, amount, categoryId, accountId }: RecentEntry) => {
+    markChanged('transaction_type', 'account_id', 'category_id')
+    pendingSuggestion.current = null
+    setAutofillResetKey((n) => n + 1)
+    setCurrencyPicked(false)
+    resetInstallment()
+    setFieldErrors((prev) => withoutErrors(prev, ['description', 'amount', 'account_id']))
+    setFormData((prev) => {
+      const next = onAccount(prev, accountId)
+      return { ...next, description, amount, category_id: categoryId, projected_amount: undefined, projected_currency: next.currency }
+    })
   }
 
   /** Closes the form and drops what is typed in it. */
@@ -1920,6 +2015,10 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     setPostedTouched(false)
     // A posted row keeps its stored posting day, or none: a transaction date change never moves it (STU-836).
     setPostingDateTouched(transaction.is_posted)
+    setCurrencyPicked(true)
+    setMoreOpen(false)
+    setOpenedNew(false)
+    setOpensSet(true)
     setDateErrors({})
     setFieldErrors({})
     setFormError(null)
@@ -1937,7 +2036,9 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         category_id: isOwnerFull(transaction) ? transaction.category_id ?? undefined : undefined,
         allocation_id: isOwnerFull(transaction) ? transaction.allocation_id ?? undefined : undefined,
         budget_entry_id: isOwnerFull(transaction) ? transaction.budget_entry_id ?? undefined : undefined,
-      amount: total,
+        // With Posted off the box is the planned amount. The stored one isn't shown when it goes on: for an entry that
+        // was never posted it is the planned number itself, in the account's currency (STU-996).
+        amount: transaction.is_posted ? total : undefined,
         currency: (transaction.currency as CurrencyCode) || fallbackCurrency,
         projected_amount: editFormProjectedAmount(transaction, intoLoan),
         projected_currency:
@@ -2443,7 +2544,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
 
   const actionSchedule = actionMeta?.budgetEntry ?? null
 
-  const handleBudgetEntrySelect = useCallback((entry: FullBudgetEntry | undefined) => {
+  const handleBudgetEntrySelect = (entry: FullBudgetEntry | undefined) => {
     if (!entry) {
       setFormData((prev) => ({
         ...prev,
@@ -2454,18 +2555,9 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
 
     // A link to an existing entry and Repeat or Installment (a new entry) exclude each other.
     setRepeatOn(false)
-    setInstallment((prev) => ({ ...prev, on: false }))
+    setInstallment((prev) => ({ ...prev, on: false, total: '' }))
     setFormData((prev) => {
-      const nextAccountId = entry.account_id ?? prev.account_id
-      const nextAccount = nextAccountId ? accounts.find((acc) => acc.id === nextAccountId) : undefined
-      const nextCurrency = (entry.currency as CurrencyCode) || (nextAccount?.currency as CurrencyCode) || prev.currency
-      const updated: TransactionFormState = {
-        ...prev,
-        budget_entry_id: entry.id,
-        account_id: nextAccountId,
-        currency: nextCurrency,
-        projected_currency: prev.projected_currency ?? nextCurrency,
-      }
+      const updated: TransactionFormState = { ...onAccount(prev, entry.account_id ?? prev.account_id), budget_entry_id: entry.id }
 
       if (entry.category_id) {
         updated.category_id = entry.category_id
@@ -2477,17 +2569,14 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         updated.description = entry.description
       }
       // The next occurrence's own amount (the last of an installment bills its final_amount), from the API.
+      // It fills an empty box, and only one in its own currency: a number never changes its meaning (STU-996).
       const occurrenceAmount = entry.next_occurrence_amount ?? entry.amount
-      if (occurrenceAmount) {
-        if (prev.is_posted) {
-          updated.amount = prev.amount && prev.amount > 0 ? prev.amount : occurrenceAmount
-        } else {
-          updated.projected_amount = prev.projected_amount && prev.projected_amount > 0 ? prev.projected_amount : occurrenceAmount
-        }
-      }
+      const field = amountField(prev.is_posted)
+      const boxCurrency = prev.is_posted ? updated.currency : updated.projected_currency
+      if (occurrenceAmount && !((prev[field] ?? 0) > 0) && (entry.currency || boxCurrency) === boxCurrency) updated[field] = occurrenceAmount
       return updated
     })
-  }, [accounts])
+  }
 
   // `onClose`: once no dialog is open any more. Swapping the action modal for the form (Edit transaction) is not a close.
   const anyDialogOpen = isCreateModalOpen || isActionModalOpen
@@ -2568,6 +2657,12 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     submitterRef,
     deferRefreshing,
     transactionForm,
+    moreOpen,
+    setMoreOpen,
+    moreSet,
+    openedNew,
+    recentUsable,
+    fillFromRecent: unlessLocked(fillFromRecent),
     postingFormState,
     setPostingFormState,
     formData,
@@ -2615,8 +2710,10 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     contextHint,
     crossCurrencyTransfer,
     destinationCurrency,
-    formCurrencySymbol,
-    projectedCurrencySymbol,
+    formCurrency,
+    amountCurrency,
+    typeAmount: unlessLocked(typeAmount),
+    pickCurrency: unlessLocked(pickCurrency),
     handleAccountSelect: unlessLocked(handleAccountSelect),
     applyAutofill,
     handleTypeChange: unlessLocked(handleTypeChange),

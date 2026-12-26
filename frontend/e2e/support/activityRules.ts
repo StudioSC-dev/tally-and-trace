@@ -1,10 +1,13 @@
 // STU-996: Activity, for the test every page takes: its three states, and its dialogs, menus and actions, listed by
 // name for the five rules. It has no leading figure. Every figure is made up.
 import type { Page } from '@playwright/test'
+import type { Transaction } from '@tally-trace/shared'
+import { addButton, endMoves } from './add'
 import { avatarButton } from './avatarMenu'
 import { bill, FACTS, openActivity, rowById, withBills, withRows } from './activity'
+import { entryForm, entryPanel, openEdit, openMore, saveButton } from './entryForm'
 import { emptyHousehold, household, mockHousehold } from './fixtures/household'
-import { addRoutes, errorRoute } from './mockApi'
+import { addRoutes, apiRoute, errorRoute } from './mockApi'
 import type { ActionRule, RuleCase } from './pageRules'
 import type { PageCase, PageState } from './pageStates'
 import { closeTransactionFilters, openTransactionFilters } from './transactions'
@@ -46,6 +49,18 @@ const act = (name: string, path: RegExp, find: ActionRule['open'], more: Partial
 const ANY = /\/api\/v1\//
 const LIST = /\/transactions\/$/
 
+const FORM = {
+  panel: entryPanel,
+  close: (page: Page) => entryPanel(page).getByRole('button', { name: 'Close', exact: true }).click(),
+  form: { last: (page: Page) => entryForm(page).locator('#transaction-budget-entry'), main: (page: Page) => saveButton(entryForm(page)) },
+}
+
+async function openChange(page: Page): Promise<void> {
+  const { row } = FACTS[0]
+  await addRoutes(page, [apiRoute<Transaction>('GET', `/transactions/${row.id}`, row)])
+  await openMore(await openEdit(page, row.id))
+}
+
 export const ACTIVITY_RULES: readonly RuleCase[] = [
   {
     name: 'activity',
@@ -53,6 +68,9 @@ export const ACTIVITY_RULES: readonly RuleCase[] = [
     dialogs: [
       { name: 'Filters', open, show: openTransactionFilters, panel: (page) => page.getByTestId('transactions-filters'), close: closeTransactionFilters, form: { last: (page) => page.getByTestId('tag-filter'), main: (page) => page.getByTestId('show-results') } },
       { name: 'Breakdown', open, show: (page) => page.getByRole('button', { name: 'Breakdown', exact: true }).click(), panel: (page) => page.getByRole('dialog', { name: 'Spending breakdown' }), close: (page) => page.keyboard.press('Escape') },
+      // The form with everything in it, for a new entry and for a change.
+      { name: 'add an entry, More options open', open, show: async (page) => { await addButton(page).click(); await openMore(entryForm(page)); await endMoves(page) }, ...FORM },
+      { name: 'change an entry', open, show: openChange, ...FORM },
     ],
     menus: [{ name: 'User menu', button: avatarButton }],
     actions: [

@@ -5,6 +5,7 @@ import { installmentErrorId, installmentErrorProps } from './installmentField'
 import type { InstallmentField } from './installmentField'
 import { Segment } from '../SegmentedControl'
 import { Button } from '../Button'
+import { OptionSwitch } from './OptionSwitch'
 
 /** An Installment field's error, shown under its field (the total's is shown on the Amount box). */
 export function InstallmentFieldError({ field, message }: { field: InstallmentField; message: string | undefined }) {
@@ -64,7 +65,7 @@ interface InstallmentSectionProps {
 }
 
 /**
- * Add Transaction's Installment option for an expense on a credit card (STU-631): the
+ * The Installment option of a new entry for an expense on a credit card (STU-631): the
  * number of months (the purchase total is the form's Amount box, STU-656), split into the first payment (this transaction)
  * and a card installment for the rest, whose last payment absorbs any rounding difference
  * (STU-658). On a card with a statement cycle, Buy now, pay later (STU-805) moves the first
@@ -116,20 +117,13 @@ export function InstallmentSection({
 
   return (
     <div className="space-y-3" data-testid="installment-section">
-      <label className="inline-flex min-h-11 items-center gap-2 text-sm text-body cursor-pointer">
-        <input
-          type="checkbox"
-          className="h-5 w-5 border-line text-ink"
-          checked={active}
-          onChange={(e) => onToggle(e.target.checked)}
-          aria-describedby="installment-help"
-          data-testid="installment-toggle"
-        />
-        <span>Installment</span>
-      </label>
-      <p id="installment-help" className="-mt-2 text-xs text-muted">
-        Enter the purchase total and the number of months; the monthly payments are worked out for you.
-      </p>
+      <OptionSwitch
+        title="Pay in installments"
+        help="Enter the purchase total and the number of months; the monthly payments are worked out for you."
+        on={active}
+        onToggle={onToggle}
+        data-testid="installment-toggle"
+      />
       {active && (
         <fieldset
           className="min-w-0 space-y-4 border-l-2 border-line pl-3"
@@ -137,7 +131,7 @@ export function InstallmentSection({
           ref={fieldsetRef}
           onPointerDownCapture={onPress}
         >
-          <legend className="sr-only">Installment</legend>
+          <legend className="sr-only">Installments</legend>
           {collapsed ? (
             <div className="flex flex-wrap items-center justify-between gap-2" data-testid="installment-summary">
               <p className="text-sm text-body">
@@ -201,27 +195,15 @@ export function InstallmentSection({
           )}
           {deferral && (
             <div className="space-y-3" data-testid="installment-defer">
-              <label
-                className={`inline-flex min-h-11 items-center gap-2 text-sm ${deferral.disabledReason ? 'cursor-not-allowed text-muted' : 'cursor-pointer text-body'}`}
-              >
-                <input
-                  type="checkbox"
-                  className="h-5 w-5 border-line text-ink"
-                  checked={deferral.on}
-                  disabled={deferral.disabledReason !== null}
-                  onChange={(e) => deferral.onToggle(e.target.checked)}
-                  aria-describedby="installment-defer-help"
-                  data-testid="installment-defer-toggle"
-                />
-                <span>Buy now, pay later</span>
-              </label>
-              <p
-                id="installment-defer-help"
-                className="-mt-2 text-xs text-muted"
-                data-testid={deferral.disabledReason ? 'installment-defer-reason' : 'installment-defer-help'}
-              >
-                {deferral.disabledReason ?? 'The first charge lands on a later statement.'}
-              </p>
+              <OptionSwitch
+                title="Buy now, pay later"
+                help={deferral.disabledReason ?? 'The first charge lands on a later statement.'}
+                helpTestId={deferral.disabledReason ? 'installment-defer-reason' : 'installment-defer-help'}
+                on={deferral.on}
+                disabled={deferral.disabledReason !== null}
+                onToggle={deferral.onToggle}
+                data-testid="installment-defer-toggle"
+              />
               {deferral.on && (
                 <div>
                   <p className="label" id="installment-first-charge-label">First charge</p>

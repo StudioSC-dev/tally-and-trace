@@ -3,8 +3,8 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 
-/** The Add or Edit transaction form, whoever opened it. */
-export const entryForm = (page: Page): Locator => page.locator('.modal-backdrop').filter({ has: page.getByRole('button', { name: 'Close transaction modal' }) })
+/** The Add or Edit form, whoever opened it. */
+export const entryForm = (page: Page): Locator => page.locator('.entry-overlay')
 export const saveToast = (page: Page): Locator => page.getByTestId('save-toast')
 
 /** Stops the page's clock, which `page.clock.runFor` then moves. The page goes on by itself but for its timers. */
@@ -120,7 +120,7 @@ export async function recordWords(page: Page): Promise<void> {
       if (words !== before && (who === 'toast' || before !== undefined)) said.push(`${who}: ${words}`)
     }
     new MutationObserver(() => {
-      for (const button of document.querySelectorAll<HTMLElement>('.modal-backdrop form > :last-child > button')) if (button.textContent !== 'Cancel') note(button.dataset.testid === 'save-and-add-another' ? 'another' : 'save', button)
+      for (const button of document.querySelectorAll<HTMLElement>('.entry-overlay [data-entry-buttons] button')) note(button.dataset.testid === 'save-and-add-another' ? 'another' : 'save', button)
       for (const toast of document.querySelectorAll<HTMLElement>('[data-testid="save-toast-state"]')) note('toast', toast)
     }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true })
   })

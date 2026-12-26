@@ -15,6 +15,7 @@ import { signedIn } from './signedIn'
 import { expandDue, openDetails } from './transactions'
 import { openWish, purchase, wishRows } from './wishlist'
 import { temporaryTag } from './tagsFake'
+import { descriptionBox, openMore, postedSwitch } from './entryForm'
 
 export interface Target {
   name: string
@@ -107,7 +108,7 @@ export const TARGETS: readonly Target[] = [
   },
   closeCross('share account', 'Close share dialog'),
   closeCross('wishlist item form', 'Close wishlist modal'),
-  closeCross('transaction form', 'Close transaction modal'),
+  closeCross('transaction form', 'Close'),
   {
     // The outline that holds the form's place, its file never answered.
     name: 'close: transaction form on its way',
@@ -116,13 +117,17 @@ export const TARGETS: readonly Target[] = [
       await openPage(page, '/', 'Home')
       await addButton(page).click()
       await page.getByTestId('entry-form-outline').waitFor()
-      return named(page, 'Close transaction modal')
+      return named(page, 'Close')
     },
   },
   {
     // A checkbox is its label, which is what is tapped.
     name: 'mark as posted: transaction form',
-    reach: async (page) => (await popUp(page, 'transaction form')).locator('label', { hasText: 'Mark as posted' }),
+    reach: async (page) => {
+      const panel = await popUp(page, 'transaction form')
+      await openMore(panel)
+      return postedSwitch(panel)
+    },
   },
   closeCross('transaction actions', 'Close actions modal'),
   closeCross('recurring entry form', 'Close allocation modal'),
@@ -134,9 +139,9 @@ export const TARGETS: readonly Target[] = [
     reach: async (page) => {
       const panel = await popUp(page, 'transaction form')
       await panel.getByPlaceholder('0.00').first().fill('120')
-      await panel.getByPlaceholder('Add notes about this transaction').fill('Snacks')
+      await descriptionBox(panel).fill('Snacks')
       await chooseAccount(panel, 'account_id', 'BPI Payroll')
-      await named(panel, 'Add transaction').click()
+      await named(panel, 'Save').click()
       return page.getByTestId('save-toast-dismiss')
     },
   },

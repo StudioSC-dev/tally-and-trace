@@ -8,6 +8,7 @@ import { addButton } from './support/add'
 import { household, householdCreateRoutes, mockHousehold } from './support/fixtures/household'
 import { mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
+import { descriptionBox, setPosted } from './support/entryForm'
 
 const READY_MS = 15_000
 
@@ -18,8 +19,8 @@ async function openForm(page: Page): Promise<{ api: ApiMock; form: Locator }> {
   await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
   await addButton(page).click()
-  await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
-  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
+  await expect(page.getByRole('heading', { name: 'Add entry' })).toBeVisible()
+  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save', exact: true }) })
   return { api, form }
 }
 
@@ -29,15 +30,15 @@ test('the foreign Currency select offers TWD and a charge saved in it carries TW
   if (!peso) throw new Error('the household has no peso checking account')
   await chooseAccount(form, 'account_id', peso.name)
 
-  await form.getByLabel('Mark as posted').uncheck()
+  await setPosted(form, false)
   const currency = form.locator('label', { hasText: /^Currency$/ }).locator('xpath=following-sibling::select[1]')
   await expect(currency.locator('option[value="TWD"]')).toHaveCount(1)
   await currency.selectOption('TWD')
   await expect(currency).toHaveValue('TWD')
 
-  await form.getByPlaceholder('Add notes about this transaction').fill('Taipei night market')
+  await descriptionBox(form).fill('Taipei night market')
   await form.locator('input[type="number"][placeholder="0.00"]').first().fill('1000')
-  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await form.getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(() => api.bodies('POST', '/transactions/').length).toBe(1)
   const sent = api.bodies('POST', '/transactions/')[0] as TransactionInput
   expect(sent.projected_currency).toBe('TWD')

@@ -36,6 +36,7 @@ import { shot } from './support/shot'
 import { expectFullPageCall, expectViewportShot, spyScreenshots } from './support/shotCheck'
 import type { ScreenshotCall } from './support/shotCheck'
 import { signedIn } from './support/signedIn'
+import { descriptionBox, openMore } from './support/entryForm'
 
 const user: User = {
   id: 1,
@@ -197,9 +198,10 @@ const transaction: DialogCase = {
   name: 'transaction',
   route: '/transactions',
   trigger: (p) => addButton(p),
+  // Its Close is read with the actions.
   controls: [
-    'Close transaction modal',
-    'Add notes about this transaction',
+    'More options',
+    'Lunch, groceries, fare',
     // The account dropdown's trigger (STU-818), shown with no account chosen yet.
     'Choose an account',
     'Change',
@@ -210,10 +212,10 @@ const transaction: DialogCase = {
   ],
   minFields: 12,
   fill: async (overlay) => {
-    await overlay.locator('input[placeholder="Add notes about this transaction"]').fill('Tab bar probe')
+    await overlay.locator('#transaction-description').fill('Tab bar probe')
     await chooseAccount(overlay, 'account_id', 'DT Checking')
     await overlay.locator('input[type="number"][placeholder="0.00"]').first().fill('120')
-    return overlay.getByRole('button', { name: /^Add transaction$/ })
+    return overlay.getByRole('button', { name: /^Save$/ })
   },
   request: { method: 'POST', path: '/transactions/' },
 }
@@ -389,6 +391,7 @@ test.describe('dialogs and the phone tab bar', () => {
     const api = await start(page)
     const overlay = await openDialog(page, transaction)
 
+    await openMore(overlay)
     const probe = await overlay.evaluate(probeOverlay)
     expect.soft(probe.fieldCount, 'fields found').toBeGreaterThanOrEqual(transaction.minFields)
     expect.soft(probe.actionCount, 'action buttons found').toBeGreaterThanOrEqual(3)
@@ -461,7 +464,7 @@ test.describe('dialogs and the phone tab bar', () => {
     const overlay = await openDialog(page, transaction)
     await expect(page.locator('nav.fixed.bottom-0')).toBeHidden()
 
-    const buttons = overlay.locator('button[type="submit"], button:text-matches("^(Cancel|Close)$", "i")')
+    const buttons = overlay.locator('button[type="submit"], button[aria-label="Close"]')
     const count = await buttons.count()
     expect(count).toBeGreaterThanOrEqual(3)
     expect(page.viewportSize()).toEqual({ width: 1440, height: 900 })
@@ -500,6 +503,7 @@ test.describe('dialogs and the phone tab bar', () => {
 // at 2ade730c, before any had moved: `DIALOG_RECORD=1`, one worker, with this file and its support files copied there.
 // STU-1003 re-recorded the phone entries whose controls it makes 44px on a touch screen; no recorded request changed.
 // STU-990 did so for the transaction form on a phone, whose Mark as posted is 44px tall too.
+// STU-996 did so for the whole of that form, which has a new order in a panel at the edge. It sends what it sent.
 // The due list's details and a wishlist item's view were recorded as STU-993 made them, and so was an allocation's,
 // which is only a savings goal's now. STU-992 added its window.
 const MOVED = fileURLToPath(new URL('./dialog-moved.baseline.json', import.meta.url))
@@ -532,10 +536,10 @@ const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
     await panel.getByTestId('share-submit').dispatchEvent('click')
   },
   'transaction form': async (panel) => {
-    await panel.getByPlaceholder('Add notes about this transaction').fill('Pet food')
+    await descriptionBox(panel).fill('Pet food')
     await chooseAccount(panel, 'account_id', 'BPI Payroll')
     await panel.getByPlaceholder('0.00').first().fill('120')
-    await panel.getByRole('button', { name: 'Add transaction', exact: true }).click()
+    await panel.getByRole('button', { name: 'Save', exact: true }).click()
   },
   'recurring entry form': async (panel) => {
     await panel.locator('input[type="text"]').first().fill('Water delivery')

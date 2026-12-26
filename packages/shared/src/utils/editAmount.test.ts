@@ -33,6 +33,11 @@ describe('editFormProjectedAmount', () => {
   it('uses the whole payment for an unposted loan payment', () => {
     expect(editFormProjectedAmount({ ...base, amount: 100, transfer_fee: 10 }, true)).toBe(110)
   })
+  it('returns undefined for a loan payment in a different projected currency, posted or not', () => {
+    for (const is_posted of [true, false]) {
+      expect(editFormProjectedAmount({ ...base, is_posted, amount: 100, transfer_fee: 10, projected_currency: 'USD' }, true)).toBeUndefined()
+    }
+  })
   it('keeps an explicit projected amount on a loan payment', () => {
     expect(editFormProjectedAmount({ ...base, amount: 100, transfer_fee: 10, projected_amount: 95 }, true)).toBe(95)
   })

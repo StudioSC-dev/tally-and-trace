@@ -244,7 +244,8 @@ chips, panels, sheets, notes, menus, popups, dialogs and tooltips.
 - **A sheet's first and last row** follow its corners. A box nested in a border may take the
   border's width off the radius (11px inside a 1px border).
 - **Exceptions:** the bank and cash tiles keep their own 4px (`--tile-radius`), and the card
-  logos their own shapes. The phone's account picker rounds its top corners only.
+  logos their own shapes. The phone's account picker and entry form round their top corners only, and the entry form at
+  the edge of a wide window has square ones.
 
 ## Elevation
 
@@ -343,9 +344,10 @@ approved motion: anything not on it is instant.
   fixed bars. Pressed again midway, it goes on from what is on screen. A dialog or a menu ends it at once. It runs from a
   row, back to it by "← Accounts" or Back, and with Forward. A link from anywhere else, a load, a row that is no longer
   there and a page whose code has not arrived show the page at once.
-- **The entry form** is open, focused and takes typing and presses from the press on, while its panel rises.
+- **The entry form** is open, focused and takes typing and presses from the press on, while its panel comes in: from
+  the right on desktop, and from below on a phone.
   It moves once: the form takes the place of its loading outline, or of a message, without a move of its own. On
-  closing it is gone at once, with the focus back and the page free, and a still picture of it sinks and fades. The
+  closing it is gone at once, with the focus back and the page free, and a still picture of it goes the way it came. The
   picture takes no press and nothing but the eye finds it. A form the page loads with is just there, and leaving by a
   link, Back or sign-out shows no picture. Every other dialog appears and goes at once.
 - **A budget's card** opens where it stands: its name, amount and bar go to their new places, a text by its size and
@@ -494,7 +496,7 @@ list, `NAV_TABS`, and only one shows at a time.
   - **No answer within 400ms** (offline, a dropped line, a server error): the form stays, says so and takes no changes,
     because the entry may have been saved. Save sends the same request with the same key, so it can't be made twice.
     Closing hands it to a toast, "Not confirmed".
-  - The form takes one press and no changes while it saves. "Save and add another" stays open instead: it clears what was
+  - The form takes one press and no changes while it saves. "Save, add another" stays open instead: it clears what was
     sent, keeps what was typed since, and says "Saved" on its own button for 1.6 seconds.
   - **Refused after something was changed for the next entry:** the form keeps the next entry and says nothing of the
     last one, which goes to a toast, "Not saved", with Edit and Discard. While a next entry is in the form, Edit in a
@@ -912,6 +914,39 @@ March 2026" with "Add an entry" when nothing was chosen.
 
 **Once the reader has scrolled, no reply moves the page.** What stands above the list has its final height from the start, and
 the list never gets shorter than what is on screen (`useHeldPlace`) until the reader asks for another one.
+
+## The entry form
+
+One form for a new entry and for a change, "Add entry" and "Edit entry", with the same order (`TransactionFormModal`):
+
+1. Expense, Income, Transfer
+2. Amount, at 72px with 32px digits and its currency's sign. Its keyboard ring is around the sign too, inside the box. A transfer between currencies has "Amount received" under it.
+3. Recent: up to three of the person's last expenses, in a new one only
+4. What was it?
+5. Paid with, Into, or From and To, with "Recording in PHP (₱)"
+6. Category
+7. Date and tags, side by side on desktop
+8. More options
+
+A new entry starts with the focus on Amount.
+
+**One box, two amounts** (`entryAmount.ts`). While Posted is on it is the actual amount, in the account's currency. While it is
+off it is the planned one, in the currency chosen under More options. When Posted changes and both have the same currency,
+the number stays. When they differ, the box shows the number the other one had, or nothing. What it doesn't show is never sent
+in its place.
+
+**More options** holds Posted, the posting date, the currency of a planned amount, a transfer's fee or interest, Repeat, Pay in
+installments and the recurring entry. Closed, it counts what is set: "More options, 2 set". It opens by itself when the form opens
+with something set, when a date to come turns Posted off, for a transfer into a loan, and for an error on anything in it, which then
+has the focus. It never closes by itself, and closing it changes nothing.
+
+**Recent** fills in the description, amount, category and account, over what was typed, and saves nothing. Its place is held while the
+first reply is on its way, and a form keeps the three it opened with, so no field moves under a finger (`recentEntries.ts`).
+
+**Where it opens** (`EntryPanel`). From 768px, a panel at the right edge, 480px wide and as high as the window. On a phone, at the
+bottom, at most 92% as high. The title, the buttons and any reason they were refused stay in view, and only the fields between them
+scroll. The panel fits what is seen of the window, so a phone's keyboard never covers Save, and the focused field is scrolled into view.
+The loading outline has the same panel, title and buttons. Toasts stand to the left of it on desktop, and above its buttons on a phone.
 
 ## The due list
 

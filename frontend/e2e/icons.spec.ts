@@ -9,6 +9,7 @@
 // when that list became rows in groups, under the net worth panel.
 // STU-993 recorded Plans' Recurring and Wishlist tabs again, with the two dialogs opened from them: one list, and an item's own view. Then
 // Budgets and Savings, whose cards and numbered rows took the place of the old ones.
+// STU-996 recorded the entry form again, for its new order and words.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,6 +46,7 @@ import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
 import { openWish, wishRows } from './support/wishlist'
 import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton, openAvatarMenu } from './support/avatarMenu'
+import { descriptionBox } from './support/entryForm'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -251,7 +253,7 @@ const SURFACES: Surface[] = [
     key: 'transaction create picker',
     page: false,
     open: async (p) => {
-      await openDialog(p, '/transactions', 'Activity', (q) => addButton(q), 'Add transaction')
+      await openDialog(p, '/transactions', 'Activity', (q) => addButton(q), 'Add entry')
       await expect(dialogOf(p).getByTestId('tag-picker').getByRole('button', { name: 'Japan trip' }), 'the tags are read').toBeVisible()
       await pickAccount(p, SAVINGS_ACCOUNT)
       // Open the picked field again: its list marks the current value (STU-818: the account dropdown).
@@ -265,12 +267,12 @@ const SURFACES: Surface[] = [
     key: 'saved toast',
     page: false,
     open: async (p) => {
-      await openDialog(p, '/transactions', 'Activity', (q) => addButton(q), 'Add transaction')
-      await dialogOf(p).getByPlaceholder('Add notes about this transaction').fill('Icon check')
+      await openDialog(p, '/transactions', 'Activity', (q) => addButton(q), 'Add entry')
+      await descriptionBox(dialogOf(p)).fill('Icon check')
       await pickAccount(p, household.accounts[0].name)
       await dialogOf(p).locator('input[type="number"][placeholder="0.00"]').first().fill('120')
       await addRoutes(p, householdRoutes(SAVED))
-      await dialogOf(p).getByRole('button', { name: 'Add transaction', exact: true }).click()
+      await dialogOf(p).getByRole('button', { name: 'Save', exact: true }).click()
       await expect(p.getByTestId('save-toast-dismiss')).toBeVisible()
       // The list is read again with the new row, which has no id until then.
       await expect(transactionRow(p, 'Icon check')).toHaveAttribute('data-transaction-id', /\d/)
@@ -781,7 +783,7 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
 
   test('icon replacement preserves existing behaviour: pickers select and expand', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
-    await openDialog(page, '/transactions', 'Activity', (q) => addButton(q), 'Add transaction')
+    await openDialog(page, '/transactions', 'Activity', (q) => addButton(q), 'Add entry')
     // STU-818: the transaction form's account field is the account dropdown.
     await pickAccount(page, SAVINGS_ACCOUNT)
     const list = await openAccountList(dialogOf(page), 'account_id')
@@ -792,7 +794,7 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
     await expect(list.locator('[role="option"][aria-selected="false"] svg[data-icon="check"]')).toHaveCount(0)
     await viewportShot(page, 'picker-selected')
     await page.keyboard.press('Escape')
-    await dialogOf(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+    await dialogOf(page).getByRole('button', { name: 'Close', exact: true }).click()
 
     await page.getByRole('button', { name: 'Filters', exact: true }).click()
     const toggle = page.locator('[data-picker-toggle]').first()

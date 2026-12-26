@@ -36,6 +36,7 @@ import {
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { trackOf } from './support/switch'
+import { descriptionBox, openMore } from './support/entryForm'
 
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
 
@@ -160,7 +161,7 @@ const dialogOf = (page: Page): Locator => page.locator('.fixed.inset-0.overflow-
 async function openTransactionDialog(page: Page, data: HouseholdData = household): Promise<ApiMock> {
   const api = await openPage(page, '/transactions', 'Activity', data, householdCreateRoutes(data))
   await addButton(page).click()
-  await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Add entry' })).toBeVisible()
   return api
 }
 
@@ -253,12 +254,12 @@ async function expectAccountSeeded(page: Page): Promise<void> {
   await expect(dialogOf(page).getByPlaceholder('Add a description for this account')).toHaveValue(newAccountInput.description)
 }
 
-/** Fills the rest of Add transaction and saves it. */
+/** Fills the rest of Add entry and saves it. */
 async function saveTransaction(page: Page, api: ApiMock): Promise<TransactionInput> {
-  await dialogOf(page).getByPlaceholder('Add notes about this transaction').fill('Selection check')
+  await descriptionBox(dialogOf(page)).fill('Selection check')
   await pickAccount(page, 'BPI Payroll')
   await dialogOf(page).locator('input[type="number"][placeholder="0.00"]').first().fill('120')
-  await dialogOf(page).getByRole('button', { name: 'Add transaction', exact: true }).click()
+  await dialogOf(page).getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(() => api.bodies('POST', '/transactions/').length).toBe(1)
   return api.bodies('POST', '/transactions/')[0] as TransactionInput
 }
@@ -375,7 +376,7 @@ const INVENTORY: Group[] = [
   {
     key: 'transactions-types',
     route: '/transactions',
-    what: 'Filters: Transaction types, All types / Income / Expense / Transfer (Segment toggles)',
+    what: 'Filters: Transaction types, All types / Expense / Income / Transfer (Segment toggles)',
     kind: 'pressed',
     open: (page) => openFilters(page),
     group: (page) => page.getByRole('group', { name: 'Transaction types' }),
@@ -497,36 +498,37 @@ const INVENTORY: Group[] = [
   duePager('installments', 'Installments', '4–4 of 4', 'Sofa, 12 months'),
   {
     key: 'transaction-dialog-type',
-    route: '/transactions (Add transaction)',
-    what: 'Add transaction: Transaction type, Income / Expense / Transfer (SegmentedControl)',
+    route: '/transactions (Add entry)',
+    what: 'Add entry: Transaction type, Expense / Income / Transfer (SegmentedControl)',
     kind: 'pressed',
     dialog: true,
     open: openTransactionDialog,
     group: (page) => dialogOf(page).getByRole('group', { name: 'Transaction type' }),
     selected: 'Expense',
     other: 'Transfer',
-    effect: 'Transfer adds the Destination account field',
+    effect: 'Transfer adds the To field',
     before: async (page) => {
       await expect(dialogOf(page).locator('#transaction-destination-label')).toHaveCount(0)
     },
     after: async (page) => {
-      await expect(dialogOf(page).locator('#transaction-destination-label')).toHaveText('Destination account')
+      await expect(dialogOf(page).locator('#transaction-destination-label')).toHaveText('To')
     },
   },
   {
     key: 'transaction-dialog-account',
-    route: '/transactions (Add transaction)',
-    what: 'Add transaction: Account rows (AccountSelect options, selectionClass)',
+    route: '/transactions (Add entry)',
+    what: 'Add entry: Account rows (AccountSelect options, selectionClass)',
     kind: 'option',
     dialog: true,
     open: async (page) => {
       const api = await openTransactionDialog(page)
+      await openMore(page)
       await pickAccount(page, 'BPI Payroll')
       await openAccountList(dialogOf(page), 'account_id')
       return api
     },
-    group: (page) => accountListOf(page, 'Account'),
-    items: (page) => accountOptionsOf(page, 'Account'),
+    group: (page) => accountListOf(page, 'Paid with'),
+    items: (page) => accountOptionsOf(page, 'Paid with'),
     selected: /^BPI Payroll,/,
     other: /^HSBC Red Mastercard,/,
     reopen: async (page) => {
@@ -542,20 +544,21 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'transaction-dialog-account-recent',
-    route: '/transactions (Add transaction, more than eight accounts)',
-    what: 'Add transaction: Account rows with the Recent group listed (AccountSelect options, selectionClass)',
+    route: '/transactions (Add entry, more than eight accounts)',
+    what: 'Add entry: Account rows with the Recent group listed (AccountSelect options, selectionClass)',
     kind: 'option',
     dialog: true,
     open: async (page) => {
       const api = await openTransactionDialog(page, longHousehold)
+      await openMore(page)
       await pickAccount(page, 'BPI Payroll')
       const list = await openAccountList(dialogOf(page), 'account_id')
       await expect(list.locator('[data-account-group="recent"] [data-account-id="11"]')).toHaveCount(1)
       return api
     },
-    group: (page) => accountListOf(page, 'Account'),
+    group: (page) => accountListOf(page, 'Paid with'),
     // Every option, the Recent group's included.
-    items: (page) => accountListOf(page, 'Account').getByRole('option'),
+    items: (page) => accountListOf(page, 'Paid with').getByRole('option'),
     selected: /^BPI Payroll, [^,]+, PHP$/,
     other: /^HSBC Red Mastercard, [^,]+, PHP$/,
     reopen: async (page) => {
@@ -571,8 +574,8 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'transaction-dialog-destination',
-    route: '/transactions (Add transaction, Transfer)',
-    what: 'Add transaction: Destination account rows (AccountSelect options, selectionClass)',
+    route: '/transactions (Add entry, Transfer)',
+    what: 'Add entry: To account rows (AccountSelect options, selectionClass)',
     kind: 'option',
     dialog: true,
     open: async (page) => {
@@ -583,8 +586,8 @@ const INVENTORY: Group[] = [
       await openAccountList(dialogOf(page), 'transfer_to_account_id')
       return api
     },
-    group: (page) => accountListOf(page, 'Destination account'),
-    items: (page) => accountOptionsOf(page, 'Destination account'),
+    group: (page) => accountListOf(page, 'To'),
+    items: (page) => accountOptionsOf(page, 'To'),
     selected: /^Metrobank Savings,/,
     other: /^GCash,/,
     reopen: async (page) => {
@@ -593,17 +596,17 @@ const INVENTORY: Group[] = [
     effect: 'GCash becomes the destination: the field reads GCash; the source, BPI Payroll, is never offered',
     before: async (page) => {
       await expect(accountShownOf(page, 'transfer_to_account_id')).toHaveText('Metrobank Savings')
-      await expect(accountListOf(page, 'Destination account').locator('[data-account-id="11"]')).toHaveCount(0)
+      await expect(accountListOf(page, 'To').locator('[data-account-id="11"]')).toHaveCount(0)
     },
     after: async (page) => {
       await expect(accountShownOf(page, 'transfer_to_account_id')).toHaveText('GCash')
-      await expect(accountListOf(page, 'Destination account').locator('[data-account-id="11"]')).toHaveCount(0)
+      await expect(accountListOf(page, 'To').locator('[data-account-id="11"]')).toHaveCount(0)
     },
   },
   {
     key: 'transaction-dialog-category',
-    route: '/transactions (Add transaction)',
-    what: 'Add transaction: Category rows, Uncategorized / each category (CategoryPicker compact rows, Segment)',
+    route: '/transactions (Add entry)',
+    what: 'Add entry: Category rows, Uncategorized / each category (CategoryPicker compact rows, Segment)',
     kind: 'pressed',
     dialog: true,
     open: async (page) => {
@@ -632,13 +635,14 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'transaction-dialog-installment-months',
-    route: '/transactions (Add transaction)',
-    what: 'Add transaction: Installment months (Segment)',
+    route: '/transactions (Add entry)',
+    what: 'Add entry: Installment months (Segment)',
     kind: 'pressed',
     dialog: true,
     open: async (page) => {
       const api = await openTransactionDialog(page)
       await pickAccount(page, 'HSBC Red Mastercard')
+      await openMore(page)
       await page.getByTestId('installment-toggle').check()
       await page.getByTestId('installment-months-6').click()
       await page.getByTestId('installment-change').click()
@@ -660,12 +664,13 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'transaction-dialog-repeat-ends',
-    route: '/transactions (Add transaction, Repeat)',
-    what: 'Add transaction: Repeat, Ends, Keep running / On date / After runs (RecurringScheduleFields, SegmentedControl)',
+    route: '/transactions (Add entry, Repeat)',
+    what: 'Add entry: Repeat, Ends, Keep running / On date / After runs (RecurringScheduleFields, SegmentedControl)',
     kind: 'pressed',
     dialog: true,
     open: async (page) => {
       const api = await openTransactionDialog(page)
+      await openMore(page)
       await page.getByTestId('repeat-toggle').check()
       await expect(page.getByTestId('repeat-fields')).toBeVisible()
       return api
@@ -683,8 +688,8 @@ const INVENTORY: Group[] = [
   },
   {
     key: 'transaction-dialog-tags',
-    route: '/transactions (Add transaction)',
-    what: 'Add transaction: Tags (TagPicker, Segment toggles, multi-select)',
+    route: '/transactions (Add entry)',
+    what: 'Add entry: Tags (TagPicker, Segment toggles, multi-select)',
     kind: 'pressed',
     multi: 'toggle',
     dialog: true,
@@ -1112,7 +1117,7 @@ const INVENTORY: Group[] = [
 /** The groups that sit in a sunken strip. Every other group's choices stand on their own. */
 const STRIPS = [
   'due-tabs', 'dashboard-period', 'dashboard-currency', 'breakdown-currency', 'recurring-entry-type',
-  'forecast-scope', 'forecast-days', 'forecast-currency', 'household-tabs', 'transactions-list-view',
+  'forecast-scope', 'forecast-days', 'forecast-currency', 'household-tabs', 'transactions-list-view', 'transaction-dialog-type',
 ]
 /** The sliding fill of a strip's chosen segment. */
 const pillOf = (el: Locator): Locator => el.getByTestId('selection-pill')
@@ -1491,7 +1496,7 @@ test.describe('Selection is not an action (STU-679)', () => {
     { theme: 'dark', primary: DARK_PRIMARY, ink: DARK_INK },
   ] as const
   for (const { theme, primary, ink } of themes) {
-    test(`selected never looks like the primary: transactions To date vs the form's Add transaction (${theme})`, async ({ page }) => {
+    test(`selected never looks like the primary: transactions To date vs the form's Save (${theme})`, async ({ page }) => {
       await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
       await openPage(page, '/transactions', 'Activity')
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
@@ -1502,7 +1507,7 @@ test.describe('Selection is not an action (STU-679)', () => {
       const toDateBg = await toDate.evaluate((e) => getComputedStyle(e).backgroundColor)
       // The page has no primary of its own: the form for a new entry has it.
       await addButton(page).click()
-      const add = dialogOf(page).getByRole('button', { name: 'Add transaction', exact: true })
+      const add = dialogOf(page).getByRole('button', { name: 'Save', exact: true })
       await expect(add).toHaveCSS('background-color', primary)
       expect(toDateBg, 'To date is not the primary fill').not.toBe(await add.evaluate((e) => getComputedStyle(e).backgroundColor))
       expect(toDateBg).not.toBe(primary)

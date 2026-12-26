@@ -807,7 +807,7 @@ test('phone frame', async ({ page }, testInfo) => {
     await page.getByRole('button', { name: 'Edit transaction', exact: true }).click()
     const amount = page.locator('#transaction-amount')
     await amount.fill('1000')
-    const save = page.getByRole('button', { name: 'Save changes', exact: true })
+    const save = page.getByRole('button', { name: 'Save', exact: true })
     await save.scrollIntoViewIfNeeded()
     expect(
       await save.evaluate((e) => {
