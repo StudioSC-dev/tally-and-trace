@@ -309,8 +309,7 @@ What may move, and why, follows `docs/interaction-principles.md`. This section i
 approved motion: anything not on it is instant.
 
 - **The times.** The owner approved these on a page of live examples. They are in one file, `MOTION` in
-  `frontend/src/utils/motion.ts`, and no other file states one of its own. A page that is the first to need a move
-  marked "Later" builds it with the time from there.
+  `frontend/src/utils/motion.ts`, and no other file states one of its own.
 
   | Move | Time | Easing | Where |
   |---|---|---|---|
@@ -321,10 +320,10 @@ approved motion: anything not on it is instant.
   | The pulse of a save that worked: the button grows to 1.05, a toast's check to 1.3, and back | 480ms | standard | The entry form's Save, the main button of a due row, and a toast that says "Saved" |
   | A toast arriving: 12px up and a fade | 320ms | standard | Every toast, once |
   | A card opening or closing in place | 480ms | standard | A budget's card, and the rest of Home's due rows |
-  | A pull past the end springing back, 44px at most | 640ms | spring | A goal that is let go, from wherever it is |
+  | A pull past the end springing back, 44px at most | 640ms | spring | A goal that is let go, from wherever it is, and a sheet that is let go before it closes |
   | The other rows moving aside while one is dragged | 360ms | standard | The goals in their order, and one moved by its buttons |
-  | A sheet opening | 480ms | standard | Later |
-  | A sheet closing | 400ms | standard | Later |
+  | A sheet opening | 480ms | standard | On a phone, every window but a question and the entry form, up from below the screen with its dim |
+  | A sheet closing | 400ms | standard | The same ones, down out of the screen with their dim, and the entry form when it is dragged closed |
   | Content wiped in | 400ms | standard | Forecast's chart, once for each visit, and Home's other due rows as they open |
   | An account's row turning into its page, and back | 520ms | standard | From a row on Accounts, and back to it |
 
@@ -349,7 +348,16 @@ approved motion: anything not on it is instant.
   It moves once: the form takes the place of its loading outline, or of a message, without a move of its own. On
   closing it is gone at once, with the focus back and the page free, and a still picture of it goes the way it came. The
   picture takes no press and nothing but the eye finds it. A form the page loads with is just there, and leaving by a
-  link, Back or sign-out shows no picture. Every other dialog appears and goes at once.
+  link, Back or sign-out shows no picture.
+- **A sheet** comes and goes in the entry form's way: open, focused and usable from the press on, and on closing gone at once, with a
+  still picture of it going down. One that is opened meanwhile starts from where the picture is. A window that takes another's
+  place in the same moment is just there, and the dim doesn't change. One over another comes up alone, with a dim of its own. One the page
+  loads with, or that a change of page closes, doesn't move (`windowMoves.ts`). From 768px every window but the entry form appears and
+  goes at once, and so does a question at any width.
+- **Dragging a sheet** (`sheetPull.ts`, `utils/sheetDrag.ts`). It follows the finger down, one to one, and its dim lightens by the same
+  share. Let go more than 130px down, or more than 24px down and faster than 0.6px a millisecond, it closes from where it is. Otherwise
+  it springs back. Past its top it gives way less and less, to 44px at most, and so it does both ways while it can't be closed.
+  With animations off it follows down only, and is closed or back at once.
 - **A budget's card** opens where it stands: its name, amount and bar go to their new places, a text by its size and
   never its scale, and the rest of the page moves with it. Pressed again midway, it goes back from what is on screen.
   The button says whether it is open from the press on.
@@ -495,6 +503,20 @@ list, `NAV_TABS`, and only one shows at a time.
     again. It doesn't ask after a save, when the app closes the window itself, or when the session ends: a window that
     closes once it is saved takes its question with it.
   - Whether an outside press closes it is set for each pop-up.
+  - **On a phone, below 768px, every window but a question is a sheet:** at the bottom, as wide as the screen, as high as its content
+    and at most 92% as high as what is seen. A question stays in the middle. Crossing 768px changes the place at once, and nothing else.
+  - **The head** (`DialogHead`) is one for all: the handle, on a phone only, then the title and the button to close. On a phone it
+    never scrolls away, and every window has its Close there. The handle is for a finger: a screen reader and the keyboard don't find it.
+  - **It is dragged closed by its head,** and by nothing else in it, so scrolling, a list, a chart or a slider never closes it. That is
+    the same as its Close: it asks if something would be lost, and does nothing while the window is `busy`. Only the first finger
+    counts, and a drag that is cut short closes nothing. A mouse or a pen does the same in a narrow window.
+  - **A sheet fits what is seen** of the window, so a phone's keyboard covers neither its head nor the field in use. The toasts that
+    came since it opened have room at its end, that of the folded stack, until it closes (`sheetPlace.ts`).
+  - **The page can't be scrolled or pulled from a sheet,** nor reloaded by a pull: what scrolls in it keeps that to itself.
+  - **While something in a sheet is pressed it keeps its place** (`heldPress.ts`), and the second press of a double one never lands on a
+    sheet that has just opened (`doublePress.ts`).
+  - What a sheet needs once it is there is in a file of its own (`sheet.ts`), which comes after the page. Until then a sheet is closed by
+    its buttons.
   - The page behind cannot be reached or scrolled, and keeps its place. Leaving the page closes the pop-up.
   - Layers: dialogs above the bar, toasts above dialogs, a question above both. A toast stays readable and
     pressable over a dialog, and dismissing it gives the focus back to the dialog.
@@ -1025,7 +1047,8 @@ is known of the entry as pairs, then the receipt. The buttons are under all that
   transaction, in red. With none of them it says "You can view this transaction but not change it."
 - **Only what is between the title and the buttons scrolls,** and what a late reply brings is last there, so it moves nothing. A reason that
   something was refused, and "Load the latest", stand with the buttons. Where the title and the buttons leave less than 200px between them,
-  as on a phone on its side or over its keyboard, all of the window scrolls, the buttons too (`windowParts.ts`). Which of the two it is never
+  as on a phone on its side or over its keyboard, all of the window scrolls, the buttons too (`windowParts.ts`). On a phone the title and
+  Close stay even then, as on every sheet. Which of the two it is never
   changes while something is pressed, and the line being read stays where it is as the window grows.
 - **While something in it is pressed the window keeps its place** (`heldPress.ts`). It is centred over the toasts, so it would move when one
   comes or goes, and a button that moves under a finger loses the press.

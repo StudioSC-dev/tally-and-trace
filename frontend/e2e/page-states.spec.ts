@@ -8,6 +8,7 @@ import type { Locator, Page } from '@playwright/test'
 import { HOUSEHOLD_NOW, household, mockHousehold, noAccountsHousehold, withDollars } from './support/fixtures/household'
 import { avatarButton } from './support/avatarMenu'
 import { MOTION } from '../src/utils/motion'
+import { FAR, FAST, LEAST } from '../src/utils/sheetDrag'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import { problemsOf, STATES } from './support/pageStates'
 import type { PageCase, PageState } from './support/pageStates'
@@ -456,6 +457,8 @@ test('the documents hold the rules', () => {
   const dialogs = design.split('- **Shared dialog (`Dialog`):**')[1].split('- **Adding an entry**')[0].replace(/\s+/g, ' ')
   for (const words of ['**`values` is what it holds that can be lost**', '`null` for a window that holds nothing', '"Close without saving?", "What you changed here isn\'t saved.", with "Keep editing", which has the focus, and "Discard changes"', 'and `onClose` is for the app alone and never asks', 'counts from the start']) expect(dialogs).toContain(words)
   expect(row(7)).toContain('A window that is closed asks only when something changed in it would be lost')
+  // And the sheets.
+  for (const words of ['On a phone, below 768px, every window but a question is a sheet:', 'never scrolls away, and every window has its Close there', 'It is dragged closed by its head,', 'does nothing while the window is `busy`', 'covers neither its head nor the field in use']) expect(dialogs).toContain(words)
   // The table of times says what the code has.
   const times = design.split('\n## Motion\n')[1].split('\n## ')[0]
   const easing = { standard: MOTION.fill.easing, spring: MOTION.pull.easing, 'in and out': MOTION.form.easing }
@@ -482,6 +485,8 @@ test('the documents hold the rules', () => {
   expect(times).toContain(`the button grows to ${MOTION.pulse.to}, a toast's check to ${MOTION.pulse.check}`)
   expect(times).toContain(`A toast arriving: ${MOTION.toast.rise}px up`)
   expect(times).toContain('It never answers a press, a failure or a delete')
+  expect(times.replace(/\s+/g, ' ')).toContain(`more than ${FAR}px down, or more than ${LEAST}px down and faster than ${FAST}px a millisecond, it closes`)
+  expect(times).not.toContain('| Later |')
   const percent = (part: number): string => `${part * 100}%`
   const { opening, closing } = MOTION.account
   for (const words of [`fades in from ${percent(opening.rest)} of the time`, `in one step at ${percent(opening.colour)}.`, `gone by ${percent(closing.rest)}`, `the colour changes at ${percent(closing.colour)}`]) expect(times.replace(/\s+/g, ' ')).toContain(words)
@@ -499,7 +504,6 @@ test('the documents hold the rules', () => {
   expect(row(8)).toContain("An entry on an account's page is too.")
   expect(row(8)).toContain('the second press of a double one never posts an entry or takes it back')
   expect(row(9)).toContain("An entry's details have at most three actions")
-  expect(row(4)).toContain('No sheet can be dragged yet, the entry form on a phone included')
   expect(row(7)).toContain('Its recent entries come in without moving a field')
   expect(row(8)).toContain("The entry form's Save is always in view")
   expect(row(9)).toContain('keeps the rest under More options, which says how many are set')
@@ -517,7 +521,10 @@ test('the documents hold the rules', () => {
   expect(row(2)).toContain("A budget's card opens in place")
   expect(row(2).split('|').at(-2)).not.toContain('udget')
   expect(row(4)).toContain(`to ${MOTION.pull.most} px at most, and springs back`)
-  expect(row(4).split('|').at(-2)).toBe(' No sheet can be dragged yet, the entry form on a phone included. It comes with its own step (STU-998) ')
+  // The windows of a phone (STU-998).
+  expect(row(4)).toContain('So does a window on a phone that is pulled past its top')
+  expect(row(6)).toContain('On a phone a window is a sheet, and its dim comes and goes with it')
+  for (const rule of [4, 6]) expect(row(rule).split('|').at(-2), `rule ${rule}`).toBe(' Nothing ')
   expect(row(8)).toContain("A savings goal's handle and its two buttons are 44 px")
   expect(row(9)).toContain("a goal's Up and Down")
   const moves = times.split('\n')
