@@ -136,7 +136,7 @@ for (const { when, day, view } of [
       await expect(held).toHaveCount(1)
       asked.length = 0
       await press.click()
-      const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+      const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
       await expect(form.locator('input[value="Car Insurance"]'), way).toHaveCount(1, { timeout: 15_000 })
       expect(asked[0], way).toBe(`/transactions?edit=${txn.id}${view}`)
     }
