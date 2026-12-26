@@ -12,7 +12,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { BudgetEntry, PaginatedResponse } from '@tally-trace/shared'
 import { shot } from './support/shot'
-import { expandDue, filterDue, entryRows } from './support/transactions'
+import { detailsWindow, expandDue, filterDue, entryRows } from './support/transactions'
 import { switchTheme } from './support/avatarMenu'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -324,13 +324,16 @@ test.describe('amount classes', () => {
     const transactionDialogs = [
       'src/components/transactions/useTransactionDialogs.ts',
       'src/components/transactions/TransactionActionsModal.tsx',
+      'src/components/transactions/EntryPairs.tsx',
       'src/components/transactions/TransactionFormModal.tsx',
       'src/components/transactions/transactionMeta.ts',
     ]
+    // An account's rows take their amount from a module of its own too (STU-996), read with them.
+    const accountRows = ['src/components/AccountTransactionList.tsx', 'src/components/transactions/accountAmount.ts']
     const helperSource = (site: string): string =>
-      readFrontend(site === 'src/pages/Transactions.tsx' ? 'src/components/transactions/transactionMeta.ts' : site)
+      readFrontend(site === 'src/pages/Transactions.tsx' ? 'src/components/transactions/transactionMeta.ts' : site === accountRows[0] ? accountRows[1] : site)
     const colourSource = (site: string): string =>
-      site === 'src/pages/Transactions.tsx' ? [site, ...transactionDialogs].map(readFrontend).join('\n') : readFrontend(site)
+      (site === 'src/pages/Transactions.tsx' ? [site, ...transactionDialogs] : site === accountRows[0] ? accountRows : [site]).map(readFrontend).join('\n')
     const transactions = colourSource('src/pages/Transactions.tsx')
     expect(/amountClass\s*=[^;]{0,400}text-danger/.test(transactions), 'transactions.tsx has no amountClass choosing text-danger').toBe(false)
     // Every call site in the ticket's Scope renders through the shared helper, and none picks text-ok or text-danger for an amount itself.
@@ -368,8 +371,8 @@ test.describe('amount classes', () => {
     expect(count(readFrontend('src/components/plans/BudgetCard.tsx'), /className=\{amountClass\('out'\)\} data-testid="card-period-spent"/g), 'the budget card Spent amount is amount-out').toBe(1)
     expectCalls('src/components/plans/recurringItem.ts', /formatAmount\(/g, 3, 'both recurring entry amounts, and a next one that differs, are formatted with formatAmount(')
     expectCalls('src/pages/Transactions.tsx', /const amountClassName = amountClass\(amountKind\)/g, 1, 'the row class comes from amountClass(amountKind)')
-    expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /\$\{actionMeta\?\.amountClass \?\? ''\} font-medium/g), 'the action modal Amount row uses the row class').toBe(1)
-    expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /text-right \$\{amountClass\('out'\)\}`\}>\{actionTransferMeta\.transferFeeLabel/g), 'the transfer fee is amount-out').toBe(1)
+    expect(count(readFrontend('src/components/transactions/TransactionActionsModal.tsx'), /className=\{actionMeta\.amountClass\}/g), 'the amount in the details uses the row class').toBe(1)
+    expect(count(readFrontend('src/components/transactions/EntryPairs.tsx'), /\$\{amountClass\('out'\)\}`\}>\{transfer\.transferFeeLabel/g), 'the transfer fee is amount-out').toBe(1)
     // A row of the Accounts list writes its balance from balanceWords(, and only an account below zero is red (STU-995).
     const row = readFrontend('src/components/account/AccountRow.tsx')
     expect(count(row, /balanceWords\(account\)/g), 'the row balance takes its words from balanceWords(').toBe(1)
@@ -435,9 +438,9 @@ test.describe('amount classes', () => {
     test(`amount colour is a class, not a selector shim: transaction modal ${kind}`, async ({ page }) => {
       const list = await openTransactions(page)
       await list.locator('[data-transaction-id]').filter({ hasText: description }).click()
-      const amount = page.locator('.modal-backdrop').getByText('Amount', { exact: true }).locator('xpath=following-sibling::dd')
+      const amount = detailsWindow(page).getByTestId('details-amount').locator('[data-fit="amount"]')
       await expect(amount).toBeVisible()
-      expect(await semanticOf(amount), `the modal Amount row for an ${kind}`).toEqual([cls])
+      expect(await semanticOf(amount), `the amount in the details of an ${kind}`).toEqual([cls])
       await viewportShot(page, `classes-transaction-modal-${kind}`)
     })
   }
@@ -445,7 +448,7 @@ test.describe('amount classes', () => {
   test('amount colour is a class, not a selector shim: transfer fee', async ({ page }) => {
     const list = await openTransactions(page)
     await list.locator('[data-transaction-id]').filter({ hasText: 'Move to emergency fund' }).click()
-    const fee = page.locator('.modal-backdrop').getByText('Transfer Fee').locator('xpath=following-sibling::dd')
+    const fee = detailsWindow(page).getByText('Transfer fee', { exact: true }).locator('xpath=following-sibling::dd/span')
     await expect(fee).toBeVisible()
     expect(await semanticOf(fee), 'the transfer fee amount').toEqual(['amount-out'])
     await viewportShot(page, 'classes-transfer-fee')
