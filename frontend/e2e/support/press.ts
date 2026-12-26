@@ -8,3 +8,9 @@ export async function pressAt(page: Page, way: 'mouse' | 'finger', { x, y }: { x
   await screen.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
   await screen.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
+
+/**
+ * Ends the time in which the next press counts as the second of a double one: after a form opened, a person's own press on
+ * it comes later than a test's. A press of a key ends it, and Shift alone does nothing else.
+ */
+export const endDoublePress = (page: Page): Promise<void> => page.keyboard.press('Shift')

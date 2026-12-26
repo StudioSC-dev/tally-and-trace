@@ -32,6 +32,7 @@ import { LONG_LIVED_TAG_FIELDS } from './support/fixtures/household'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { endDoublePress } from './support/press'
 import { shot } from './support/shot'
 import { expectFullPageCall, expectViewportShot, spyScreenshots } from './support/shotCheck'
 import type { ScreenshotCall } from './support/shotCheck'
@@ -527,7 +528,10 @@ const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
     await panel.getByTestId('card-pay-amount').fill('750')
     await panel.getByTestId('card-pay-submit').click()
   },
-  'mark paid': (panel) => panel.locator('[data-testid="mark-paid-submit"]').click(),
+  'mark paid': async (panel) => {
+    await endDoublePress(panel.page())
+    await panel.locator('[data-testid="mark-paid-submit"]').click()
+  },
   'change date': async (panel) => {
     await panel.getByTestId('force-date-input').fill('2026-03-18')
     await panel.getByTestId('force-date-save').click()

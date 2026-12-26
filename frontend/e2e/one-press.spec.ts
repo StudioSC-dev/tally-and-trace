@@ -10,7 +10,7 @@ import { acct } from './support/fixtures/household'
 import { homeServer } from './support/homeDue'
 import { TODAY, entryOf, heldOf, payServer } from './support/payments'
 import type { Books, Entry, PayServer } from './support/payments'
-import { pressAt } from './support/press'
+import { endDoublePress, pressAt } from './support/press'
 import { recordWords, saveToast, stopClock, words } from './support/saves'
 import type { Try } from './support/saves'
 import { DUE_URL, chooseFromRow, editEntry, entryRow, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './support/transactions'
@@ -26,6 +26,11 @@ const form = (page: Page): Locator => page.getByTestId('mark-paid-dialog')
 const amount = (page: Page): Locator => page.getByTestId('mark-paid-amount')
 const amountLabel = (page: Page): Locator => form(page).locator('label', { hasText: 'Amount' })
 const submit = (page: Page): Locator => page.getByTestId('mark-paid-submit')
+/** Presses it as a person does, who takes longer to than a double press. */
+const pressSubmit = async (page: Page): Promise<void> => {
+  await endDoublePress(page)
+  await submit(page).click()
+}
 const postAll = (page: Page): Locator => page.getByTestId('mark-paid-post-all')
 const VARIES = "Bills vary: enter this month's amount."
 const KEEPS = "Leave blank to keep the pending transaction's amount"
@@ -180,7 +185,7 @@ test('a varying bill asks for the amount', async ({ page }) => {
         await expect(form(page).getByText(VARIES, { exact: true })).toBeVisible()
         await expect(postAll(page)).toHaveCount(0)
         await amount(page).fill('1720.5')
-        await submit(page).click()
+        await pressSubmit(page)
         await expect(form(page)).toHaveCount(0)
         expect(bodies(server)).toEqual([{ ...dated, amount: 1720.5 }])
       })
@@ -199,7 +204,7 @@ test('a varying bill asks for the amount', async ({ page }) => {
   await test.step('the last payment has its own amount', async () => {
     const server = await only({ entries: [{ entry: bankBill({ end_mode: 'after_occurrences', max_occurrences: 1, final_amount: 1433.21 }), days: [{ day: POWER.day }], last: 1433.21, capped: true }] })
     await expect(amount(page)).toHaveValue('1433.21')
-    await submit(page).click()
+    await pressSubmit(page)
     await expect(form(page)).toHaveCount(0)
     expect(bodies(server)).toEqual([{ ...dated, confirmed_amount: 1433.21, amount: 1433.21 }])
   })
@@ -217,7 +222,7 @@ test('a varying bill asks for the amount', async ({ page }) => {
       await expect(amount(page)).toHaveValue('')
       await expect(form(page).getByText(KEEPS, { exact: true })).toBeVisible()
       if (typed !== null) await amount(page).fill(String(typed))
-      await submit(page).click()
+      await pressSubmit(page)
       await expect(form(page)).toHaveCount(0)
       expect(bodies(server)).toHaveLength(1)
       expect(bodies(server)[0].amount).toBe(typed ?? undefined)
@@ -229,11 +234,11 @@ test('a varying bill asks for the amount', async ({ page }) => {
     const server = await only(heldOn(bankBill(), { account_id: DOLLARS.id, amount: 24, currency: 'USD' }))
     await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
     await expect(amount(page)).toHaveValue('')
-    await submit(page).click()
+    await pressSubmit(page)
     await expect(error).toHaveText('Enter the amount charged in USD')
     expect(server.tries).toHaveLength(0)
     await amount(page).fill('26')
-    await submit(page).click()
+    await pressSubmit(page)
     await expect(form(page)).toHaveCount(0)
     expect(bodies(server)[0]).toMatchObject({ amount: 26, confirmed_amount: POWER.amount })
   })
@@ -242,7 +247,7 @@ test('a varying bill asks for the amount', async ({ page }) => {
     const server = await only(heldOn(bankBill({ currency: 'USD', amount: 25 }), { account_id: DOLLARS.id, amount: 24, currency: 'USD' }))
     await expect(amountLabel(page)).toHaveText('Amount (USD)')
     await expect(form(page).getByText(KEEPS, { exact: true })).toBeVisible()
-    await submit(page).click()
+    await pressSubmit(page)
     await expect(form(page)).toHaveCount(0)
     expect(bodies(server)[0]).not.toHaveProperty('amount')
     expect(server.recorded).toEqual([{ what: 'Power', amount: 24 }])
@@ -252,7 +257,7 @@ test('a varying bill asks for the amount', async ({ page }) => {
     const server = await only({ accounts: [DOLLARS], entries: [{ entry: bankBill({ currency: 'USD', amount: 25 }), days: TWO_DAYS }] })
     await expect(amountLabel(page)).toHaveText('Amount charged (PHP)')
     await expect(amount(page)).toHaveValue('')
-    await submit(page).click()
+    await pressSubmit(page)
     await expect(error).toHaveText('Enter the amount charged in PHP')
     await amount(page).fill('1460')
     // Dollars pay it as it is, and what was typed in pesos goes.
@@ -262,7 +267,7 @@ test('a varying bill asks for the amount', async ({ page }) => {
     await chooseAccount(form(page), 'mark-paid-pay-from', 'BPI Payroll')
     await expect(amount(page)).toHaveValue('')
     await amount(page).fill('1455')
-    await submit(page).click()
+    await pressSubmit(page)
     await expect(form(page)).toHaveCount(0)
     expect(bodies(server)).toEqual([{ ...dated, confirmed_amount: 25, amount: 1455 }])
   })
@@ -331,7 +336,7 @@ for (const place of DUE_PLACES)
     const asked = await open(page, place, waterBooks())
     await chooseFromRow(waterRow(page, place), 'Change amount or account')
     await expect(amount(page)).toHaveValue('1000')
-    await submit(page).click()
+    await pressSubmit(page)
     await expect(form(page)).toHaveCount(0)
     await expect.poll(() => bodies(asked)).toEqual([PAID])
 
@@ -639,7 +644,7 @@ for (const place of DUE_PLACES)
       expect(server.recorded).toEqual([])
       await saves(page, 'edit')
       await expect(page.getByTestId('owed-now-item')).toHaveText(['Mar 12₱1,100.00'])
-      await submit(page).click()
+      await pressSubmit(page)
       await expect(toastState(page)).toHaveText('Saved')
       expect(server.recorded).toEqual([{ what: WATER.name, amount: 1100 }])
     })
@@ -708,8 +713,8 @@ for (const place of DUE_PLACES)
       await page.clock.resume()
     })
 
-    for (const way of ['mouse', 'finger'] as const)
-      await test.step(`twice by ${way}, and the form comes under it`, async () => {
+    for (const [way, ends] of [['mouse', false], ['finger', false], ['mouse', true], ['finger', true]] as const)
+      await test.step(`twice by ${way}, and the form comes under it${ends ? ', at its two ends' : ''}`, async () => {
         const server = await open(page, place, waterBooks(water({ billing_kind: 'bill' })))
         const at = await centreOf((await openDetails(waterRow(page, place))).getByTestId('due-details-due-mark-paid'))
         await stopClock(page)
@@ -718,11 +723,19 @@ for (const place of DUE_PLACES)
         await expect.poll(() => page.clock.runFor(16).then(() => submit(page).isEnabled())).toBe(true)
         await endMoves(page)
         // Its button, wherever the screen's size puts it, stands where the press was.
-        await submit(page).evaluate((el, { x, y }) => {
-          const { left, top, width, height } = el.getBoundingClientRect()
-          el.style.translate = `${x - left - width / 2}px ${y - top - height / 2}px`
-        }, at)
-        await pressAt(page, way, at)
+        const width = await submit(page).evaluate(
+          (el, { x, y, ends }) => {
+            const { left, top, width, height } = el.getBoundingClientRect()
+            el.style.translate = `${x - left - (ends ? 4 : width / 2)}px ${y - top - height / 2}px`
+            return width
+          },
+          { ...at, ends },
+        )
+        const second = ends ? { x: at.x + width - 8, y: at.y } : at
+        const isOn = await submit(page).evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), second)
+        expect(isOn, 'the second press is on it').toBe(true)
+        if (ends) expect(second.x - at.x).toBeGreaterThan(48)
+        await pressAt(page, way, second)
         await page.clock.runFor(DOUBLE_MS)
         await expect(submit(page)).toBeEnabled()
         expect(server.tries).toHaveLength(0)
@@ -732,6 +745,26 @@ for (const place of DUE_PLACES)
         await expect(form(page)).toHaveCount(0)
         await expect(toastState(page)).toHaveText('Saved')
         expect(server.tries).toHaveLength(1)
+        expect(server.recorded).toHaveLength(1)
+      })
+
+    for (const [then, where] of [['a screen reader', 'on it'], ['a key', 'beside it']] as const)
+      await test.step(`twice, the second ${where}, and at once by ${then}, which counts`, async () => {
+        const server = await open(page, place, waterBooks(water({ billing_kind: 'bill' })))
+        const at = await centreOf((await openDetails(waterRow(page, place))).getByTestId('due-details-due-mark-paid'))
+        await stopClock(page)
+        await pressAt(page, 'mouse', at)
+        await expect.poll(() => page.clock.runFor(16).then(() => submit(page).isEnabled())).toBe(true)
+        await endMoves(page)
+        await pressAt(page, 'mouse', await centreOf(where === 'on it' ? submit(page) : form(page).getByRole('heading').first()))
+        await page.clock.runFor(16)
+        await expect(submit(page)).toBeEnabled()
+        expect(server.tries).toHaveLength(0)
+        // A screen reader presses without a pointer or a key.
+        if (then === 'a key') await submit(page).press('Enter')
+        else await submit(page).evaluate((el) => (el as HTMLElement).click())
+        await page.clock.resume()
+        await expect(toastState(page)).toHaveText('Saved')
         expect(server.recorded).toHaveLength(1)
       })
 
@@ -1066,6 +1099,7 @@ test('the other payment buttons ask and send what they did', async ({ page }) =>
   const asks = async (server: PayServer, row: Locator, button: Locator): Promise<Record<string, unknown>> => {
     await opensAtOnce(() => main(row).click())
     expect(server.tries).toHaveLength(0)
+    await endDoublePress(page)
     await button.click()
     await expect(form(page)).toHaveCount(0)
     await expect.poll(() => server.tries.length).toBe(1)
@@ -1101,7 +1135,7 @@ test('the other payment buttons ask and send what they did', async ({ page }) =>
     await opensAtOnce(() => pay(page, 'All recurring entries', WATER.name))
     await expect(amount(page)).toHaveValue('1000')
     expect(one.tries).toHaveLength(0)
-    await submit(page).click()
+    await pressSubmit(page)
     await expect(form(page)).toHaveCount(0)
     expect(bodies(one)).toEqual([PAID])
     await expect(saveToast(page)).toHaveCount(0)

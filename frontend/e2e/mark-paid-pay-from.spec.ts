@@ -36,6 +36,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { endDoublePress } from './support/press'
 import { expandDue, filterDue, gotoDue, pressRowAction, entryRow, openDetails } from './support/transactions'
 import { discard } from './support/unsaved'
 
@@ -662,6 +663,7 @@ async function refuseAndEdit(page: Page, dialog: Locator, reason: string): Promi
   const toast = page.getByTestId('save-toast').filter({ hasText: DUE_BILL.name }).filter({ hasText: reason })
   await expect(toast).toBeVisible()
   await toast.getByTestId('save-toast-edit').click()
+  await endDoublePress(page)
   const reopened = dialogOf(page)
   await expect(reopened.getByTestId('mark-paid-date')).toBeVisible()
   return reopened

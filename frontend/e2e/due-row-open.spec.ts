@@ -21,6 +21,7 @@ import {
 import type { DuePartName, HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
+import { endDoublePress } from './support/press'
 import { shot } from './support/shot'
 import { actionInside, detailsWindow, expandDue, filterDue, gotoDue, onPhone } from './support/transactions'
 
@@ -831,6 +832,7 @@ test('Due rows without a usable target have no opener: a missed entry with a que
   const row = rowNamed(page, 'due', 'HMO dependent add-on')
   await expect(opener(row)).toHaveCount(1)
   await row.getByTestId('due-mark-paid').click()
+  await endDoublePress(page)
   await expect(recordDialog(page).getByTestId('mark-paid-occurrence')).toHaveValue('2026-02-20')
   await recordDialog(page).getByTestId('mark-paid-submit').click()
   await save.reached
@@ -847,6 +849,7 @@ test('Due rows without a usable target have no opener: a recurring entry with a 
   const row = rowNamed(page, 'due', 'Emergency fund top-up')
   await expect(opener(row)).toHaveCount(1)
   await row.getByTestId('due-mark-paid').click()
+  await endDoublePress(page)
   await expect(recordDialog(page).getByTestId('mark-paid-occurrence')).toHaveValue('2026-03-08')
   await recordDialog(page).getByTestId('mark-paid-submit').click()
   await save.reached

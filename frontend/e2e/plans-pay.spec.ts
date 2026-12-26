@@ -14,6 +14,7 @@ import type { ApiMock } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { DUE_CHANGED, entryOf, heldInto, heldOf, payServer, TODAY } from './support/payments'
 import type { Debt, PayServer } from './support/payments'
+import { endDoublePress } from './support/press'
 import { recordWords, REFUSED, saveToast, stopClock, words } from './support/saves'
 import type { Try } from './support/saves'
 import { actionInside, chooseFromRow, detailsWindow, DUE_URL, dueCount, entryRow, expandDue, filterDue, onPhone, openDetails, pressAtOnce, pressRowAction } from './support/transactions'
@@ -141,7 +142,10 @@ async function openPostingInDialog(page: Page, name: string, tab: DueTabName = '
 }
 const failed = (page: Page): Locator => saveToast(page).filter({ hasText: 'Not saved' })
 /** Presses Edit in the failed payment's message. */
-const editFailed = (page: Page): Promise<void> => failed(page).getByTestId('save-toast-edit').click()
+const editFailed = async (page: Page): Promise<void> => {
+  await failed(page).getByTestId('save-toast-edit').click()
+  await endDoublePress(page)
+}
 
 /** Every try's body, and that its key is there and new. */
 const bodies = (server: PayServer): Record<string, unknown>[] => server.tries.map((t: Try) => t.body as Record<string, unknown>)
@@ -198,6 +202,7 @@ const openEntry = async (page: Page, name: string, button = 'entry-mark-paid-but
 const openScheduled = async (page: Page, name: string, button = 'Mark paid'): Promise<void> => {
   await page.goto('/transactions?view=scheduled')
   await page.getByTestId('due-row').filter({ hasText: name }).getByRole('button', { name: button, exact: true }).click()
+  await endDoublePress(page)
   await expect(page.getByTestId('mark-paid-date')).toBeVisible()
 }
 const later = (e: ReturnType<typeof entryOf>, day = '2026-03-20') => ({ entry: { ...e, next_occurrence: `${day}T00:00:00` }, days: [{ day }] })
@@ -1069,6 +1074,7 @@ async function reopenTwoAhead(page: Page): Promise<PayServer> {
   const server = await payServer(page, TWO_AHEAD())
   await openDue(page, 'upcoming')
   await dueRow(page, 'upcoming', 'Gym').getByTestId('upcoming-mark-paid').first().click()
+  await endDoublePress(page)
   await page.getByTestId('mark-paid-date').fill('2026-03-09')
   await submit(page).click()
   await editFailed(page)
@@ -2354,6 +2360,7 @@ for (const c of WHILE_OPEN)
     expect(await dueIn(page), 'what it says stays to be read').toBe(c.due)
     if (c.choices['Mark paid'] ?? false) {
       await page.getByTestId('due-details').getByRole('button', { name: 'Change amount or account', exact: true }).click()
+      await endDoublePress(page)
       const day = c.row === 'Water' ? '2026-02-20' : BILL.day
       await submit(page).click()
       await expect.poll(() => bodies(server)).toMatchObject([{ occurrence_date: wire(day), confirmed_due_date: day }])
