@@ -10,7 +10,7 @@ import { chooseAccount, openAccountList } from './support/accountSelect'
 import { addButton, endMoves } from './support/add'
 import { openAvatarMenu } from './support/avatarMenu'
 import { dialogRoutes, openPage } from './support/dialogs'
-import { amountBox, currencySelect, openEdit, setPosted } from './support/entryForm'
+import { amountBox, currencySelect, descriptionBox, entryForm, entryPanel, moreOptions, openEdit, openMore, postedSwitch, saveButton, setPosted } from './support/entryForm'
 import { expandDue } from './support/transactions'
 import { loadEnvelopes, mockEnvelopes, showsEnvelopes } from './support/envelopes'
 import { changeEveryPage, EVERY_PAGE, mockEveryPage } from './support/everyPage'
@@ -29,9 +29,7 @@ const RECORD = process.env.ADD_ENTRY_RECORD === '1'
 
 // ─── The form ───────────────────────────────────────────────────────────────────────────────────
 
-const DESCRIPTION = 'Add notes about this transaction'
-const formOf = (page: Page): Locator => page.locator('.modal-backdrop form').filter({ has: page.getByPlaceholder(DESCRIPTION) })
-const saveButton = (form: Locator): Locator => form.getByRole('button', { name: 'Add transaction', exact: true })
+const formOf = entryForm
 
 async function openForm(page: Page): Promise<Locator> {
   await addButton(page).click()
@@ -54,7 +52,7 @@ interface Kind {
   typed: (form: Locator) => Promise<void>
 }
 
-const describe = (form: Locator, text: string): Promise<void> => form.getByPlaceholder(DESCRIPTION).fill(text)
+const describe = (form: Locator, text: string): Promise<void> => descriptionBox(form).fill(text)
 const amounts = (form: Locator): Locator => form.locator('input[type="number"][placeholder="0.00"]')
 const total = (form: Locator): Locator => form.getByRole('textbox', { name: 'Purchase total' })
 const account = (form: Locator, field = 'account_id'): Locator => form.locator(`[data-field="${field}"]`)
@@ -70,7 +68,7 @@ const KINDS: readonly Kind[] = [
       await amounts(form).first().fill('420.5')
     },
     typed: async (form) => {
-      await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue('Lunch with Lia')
+      await expect(descriptionBox(form)).toHaveValue('Lunch with Lia')
       await expect(account(form)).toContainText('GCash')
       await expect(form.locator('[data-field="category_id"]')).toContainText('Dining out')
       await expect(form.locator('#transaction-amount')).toHaveValue('420.5')
@@ -88,7 +86,7 @@ const KINDS: readonly Kind[] = [
     },
     typed: async (form) => {
       await expect(form.getByRole('button', { name: 'Income', exact: true })).toHaveAttribute('aria-pressed', 'true')
-      await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue('Sold the old desk')
+      await expect(descriptionBox(form)).toHaveValue('Sold the old desk')
       await expect(form.getByTestId('transaction-date')).toHaveValue('2026-03-10')
       await expect(form.locator('#transaction-amount')).toHaveValue('1500')
     },
@@ -102,11 +100,12 @@ const KINDS: readonly Kind[] = [
       await chooseAccount(form, 'account_id', 'BPI Payroll')
       // Kept for the next one, and picking it again would clear it.
       if (!(await account(form, 'transfer_to_account_id').innerText()).includes('GCash')) await chooseAccount(form, 'transfer_to_account_id', 'GCash')
+      await openMore(form)
       await form.locator('[data-field="transfer_fee"]').fill('15')
       await form.locator('#transaction-amount').fill('2000')
     },
     typed: async (form) => {
-      await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue('Top up')
+      await expect(descriptionBox(form)).toHaveValue('Top up')
       await expect(account(form)).toContainText('BPI Payroll')
       await expect(account(form, 'transfer_to_account_id')).toContainText('GCash')
       await expect(form.locator('[data-field="transfer_fee"]')).toHaveValue('15')
@@ -120,10 +119,11 @@ const KINDS: readonly Kind[] = [
       await describe(form, 'Gym membership')
       await chooseAccount(form, 'account_id', 'BPI Payroll')
       await amounts(form).first().fill('1800')
+      await openMore(form)
       await form.getByTestId('repeat-toggle').check()
     },
     typed: async (form) => {
-      await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue('Gym membership')
+      await expect(descriptionBox(form)).toHaveValue('Gym membership')
       await expect(form.locator('#transaction-amount')).toHaveValue('1800')
       await expect(form.getByTestId('repeat-toggle')).toBeChecked()
     },
@@ -134,12 +134,13 @@ const KINDS: readonly Kind[] = [
     fill: async (form) => {
       await describe(form, 'Washing machine')
       await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+      await openMore(form)
       await form.getByTestId('installment-toggle').check()
       await total(form).fill('10000')
       await form.getByTestId('installment-months-6').click()
     },
     typed: async (form) => {
-      await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue('Washing machine')
+      await expect(descriptionBox(form)).toHaveValue('Washing machine')
       await expect(total(form)).toHaveValue('10000')
       await expect(form.getByTestId('installment-summary-months')).toHaveText('6 months')
     },
@@ -150,13 +151,14 @@ const KINDS: readonly Kind[] = [
     fill: async (form) => {
       await describe(form, 'Air conditioner')
       await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+      await openMore(form)
       await form.getByTestId('installment-toggle').check()
       await total(form).fill('10000')
       await form.getByTestId('installment-months-3').click()
       await form.getByTestId('installment-defer-toggle').check()
     },
     typed: async (form) => {
-      await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue('Air conditioner')
+      await expect(descriptionBox(form)).toHaveValue('Air conditioner')
       await expect(total(form)).toHaveValue('10000')
       await expect(form.getByTestId('installment-summary-months')).toHaveText('3 months')
       await expect(form.getByTestId('installment-defer-toggle')).toBeChecked()
@@ -201,7 +203,7 @@ async function refuse(page: Page, path: string): Promise<void> {
   )
 }
 
-/** One kind of entry at aacefca3: what "Save and add another" then Save sent, and what a refused save stored. */
+/** One kind of entry at aacefca3: what "Save, add another" then Save sent, and what a refused save stored. */
 interface Recorded {
   first: Omit<Sent, 'key'>
   second: Omit<Sent, 'key'>
@@ -226,7 +228,7 @@ for (const kind of KINDS) {
     await kind.fill(form)
     await form.getByTestId('save-and-add-another').click()
     await expect.poll(() => sent.length).toBe(1)
-    await expect(form.getByPlaceholder(DESCRIPTION), 'the form is cleared for the next one').toHaveValue('')
+    await expect(descriptionBox(form), 'the form is cleared for the next one').toHaveValue('')
     await kind.fill(form)
     await saveButton(form).click()
     await expect(form).toHaveCount(0)
@@ -257,7 +259,7 @@ for (const kind of KINDS) {
 const DOLLARS = acct({ id: 31, name: 'Dollar savings', account_type: 'savings', balance: 1250, currency: 'USD' })
 /** A row the reader may change in full, on GCash. */
 const ownRow = (id: number, description: string, extra: Partial<FullTransaction>): FullTransaction => ({
-  ...(household.transactions.find((t) => t.description === 'Grab to Makati') as FullTransaction),
+  ...(household.transactions.find((t) => t.view === 'full' && t.description === 'Grab to Makati') as FullTransaction),
   id,
   description,
   permissions: { can_post: true, can_edit: true, can_delete: true, can_revert: false, can_tag: true },
@@ -352,6 +354,7 @@ const ONE_SAVES: readonly OneSave[] = [
       await describe(form, 'Buy dollars')
       await chooseAccount(form, 'account_id', 'BPI Payroll')
       await chooseAccount(form, 'transfer_to_account_id', 'Dollar savings')
+      await openMore(form)
       await form.locator('[data-field="transfer_fee"]').fill('25')
       await amountBox(form).fill('5800')
       await form.locator('#transfer-received').fill('100')
@@ -385,6 +388,7 @@ const ONE_SAVES: readonly OneSave[] = [
       await describe(form, 'Loan for March')
       await chooseAccount(form, 'account_id', 'BPI Payroll')
       await chooseAccount(form, 'transfer_to_account_id', 'Pag-IBIG housing loan')
+      await openMore(form)
       await form.locator('[data-field="transfer_fee"]').fill('6390')
       await amountBox(form).fill('9850')
     },
@@ -397,6 +401,7 @@ const ONE_SAVES: readonly OneSave[] = [
       await setPosted(form, false)
       await currencySelect(form).selectOption('USD')
       await amountBox(form).fill('5.99')
+      await openMore(form)
       await form.getByTestId('repeat-toggle').check()
     },
   },
@@ -407,6 +412,7 @@ const ONE_SAVES: readonly OneSave[] = [
       await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
       await setPosted(form, false)
       await currencySelect(form).selectOption('USD')
+      await openMore(form)
       await form.getByTestId('installment-toggle').check()
       await total(form).fill('600')
       await form.getByTestId('installment-months-3').click()
@@ -522,9 +528,9 @@ const failedToast = (page: Page): Locator => page.locator('[data-testid="save-to
 const editToast = (page: Page): Locator => failedToast(page).getByTestId('save-toast-edit')
 const navTab = (page: Page, name: string): Locator =>
   page.locator('nav').getByRole('link', { name, exact: true }).filter({ visible: true }).first()
-const closeForm = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close transaction modal' }).click()
-/** The Add or Edit transaction form, whoever opened it. */
-const anyForm = (page: Page): Locator => page.locator('.modal-backdrop').filter({ has: page.getByRole('button', { name: 'Close transaction modal' }) })
+const closeForm = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close', exact: true }).click()
+/** The Add or Edit form, whoever opened it, or its outline. */
+const anyForm = (page: Page): Locator => page.locator('.entry-overlay')
 /** What Add shows until its form is there. */
 const outline = (page: Page): Locator => anyForm(page).getByTestId('entry-form-outline')
 const focusIsIn = (page: Page): Promise<boolean> => anyForm(page).evaluate((el) => el.contains(document.activeElement))
@@ -572,7 +578,7 @@ for (const kind of KINDS) {
     const reopened = async (address: string) => {
       await editToast(page).click()
       await expect(anyForm(page)).toHaveCount(1)
-      await expect(page.getByRole('heading', { level: 2, name: 'Add transaction' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2, name: 'Add entry' })).toBeVisible()
       await kind.typed(formOf(page))
       await expect(formOf(page).getByText(REFUSAL), 'the reason is in the form').toBeVisible()
       expect(addressOf(page), 'the page stays').toBe(address)
@@ -645,19 +651,19 @@ test.describe('one form answers Edit', () => {
     await addRoutes(page, [...accountDetailRoutes(household, row.account_id), apiRoute<FullTransaction>('GET', `/transactions/${row.id}`, row)])
     await storeDraft(page, baseline['an expense'].stored)
   }
-  const editForm = (page: Page): Locator => anyForm(page).filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+  const editForm = (page: Page): Locator => anyForm(page).filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
   /** Opens the row's form from Activity's list. */
   async function openChange(page: Page): Promise<Locator> {
     await page.locator(`[data-transaction-id="${row.id}"]`).first().click()
     await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit transaction' }).click()
     await expect(editForm(page)).toHaveCount(1)
-    return editForm(page).getByPlaceholder(DESCRIPTION)
+    return descriptionBox(editForm(page))
   }
   test('in place of what is being typed', async ({ page }) => {
     await withDraft(page)
     await page.goto('/transactions')
     const form = await openForm(page)
-    await form.getByPlaceholder(DESCRIPTION).fill('Something else')
+    await descriptionBox(form).fill('Something else')
     await editToast(page).click()
     await expect(anyForm(page)).toHaveCount(1)
     await KINDS[0].typed(formOf(page))
@@ -667,10 +673,10 @@ test.describe('one form answers Edit', () => {
     await withDraft(page)
     // Closing what this link opens goes back to Home. Being replaced does not.
     await page.goto(`/transactions?edit=${row.id}&from=dashboard`)
-    await expect(page.getByRole('heading', { level: 2, name: 'Edit transaction' })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('heading', { level: 2, name: 'Edit entry' })).toBeVisible({ timeout: 15_000 })
     await editToast(page).click()
     await expect(anyForm(page)).toHaveCount(1)
-    await expect(page.getByRole('heading', { level: 2, name: 'Add transaction' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'Add entry' })).toBeVisible()
     await KINDS[0].typed(formOf(page))
     await page.waitForLoadState('networkidle')
     expect(new URL(page.url()).pathname).toBe('/transactions')
@@ -688,9 +694,9 @@ test.describe('one form answers Edit', () => {
     )
     await slowReplies(page)
     await page.goto(`/transactions?edit=${row.id}`)
-    const edited = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
+    const edited = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
     await edited.locator('#transaction-amount').fill('77', { timeout: 15_000 })
-    await edited.getByRole('button', { name: 'Save changes', exact: true }).click()
+    await edited.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(edited).toHaveCount(0)
     await expect(failedToast(page)).toHaveCount(2)
     await navTab(page, 'Home').click()
@@ -790,7 +796,7 @@ test.describe('one form answers Edit', () => {
     await slowReplies(page)
     await page.goto(`/transactions?edit=${row.id}`)
     await editForm(page).locator('#transaction-amount').fill('77', { timeout: 15_000 })
-    await editForm(page).getByRole('button', { name: 'Save changes', exact: true }).click()
+    await editForm(page).getByRole('button', { name: 'Save', exact: true }).click()
     await expect(failedToast(page)).toHaveCount(2)
     const release = await hold(page, /\/api\/v1\/categories\//)
     await page.goto('/transactions')
@@ -831,7 +837,7 @@ test.describe('one form answers Edit', () => {
       await release()
       await expect(anyForm(page)).toHaveCount(1)
       if (last === 'Add') {
-        await expect(page.getByRole('heading', { level: 2, name: 'Add transaction' })).toBeVisible()
+        await expect(page.getByRole('heading', { level: 2, name: 'Add entry' })).toBeVisible()
         await closeForm(page)
         await expect(anyForm(page)).toHaveCount(0)
         await change.click()
@@ -925,7 +931,7 @@ test.describe('a linked row leaves the entry form alone', () => {
   for (const [when, status] of [['arrives', 200], ['is gone', 404]] as const) {
     test(`when it ${when}`, async ({ page }) => {
       const answer = await openLink(page, status)
-      const typed = (await openForm(page)).getByPlaceholder(DESCRIPTION)
+      const typed = descriptionBox(await openForm(page))
       await typed.fill('Typed meanwhile')
       await answer()
       await expect(page.locator('.modal-backdrop')).toHaveCount(1)
@@ -952,14 +958,14 @@ test.describe('a linked row leaves the entry form alone', () => {
     release()
     await expect(formOf(page)).toHaveCount(1)
     await expect(page.locator('.modal-backdrop')).toHaveCount(1)
-    await expect(page.getByRole('heading', { level: 2, name: 'Add transaction' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'Add entry' })).toBeVisible()
   })
 })
 
 test('signing out closes the form and drops what was typed', async ({ page }) => {
   await mockEveryPage(page)
   await page.goto('/transactions')
-  await (await openForm(page)).getByPlaceholder(DESCRIPTION).fill('Half typed')
+  await descriptionBox(await openForm(page)).fill('Half typed')
   // Signed out in another tab: this one hears of it.
   await page.evaluate(() => {
     localStorage.clear()
@@ -998,7 +1004,7 @@ const untilOutline = (page: Page): Promise<number> =>
 /** The dialog and its title, so that nothing seems to move when the form takes the outline's place. */
 const titlePlace = async (page: Page) => {
   await endMoves(page)
-  const box = await anyForm(page).getByRole('heading', { level: 2, name: 'Add transaction' }).boundingBox()
+  const box = await anyForm(page).getByRole('heading', { level: 2, name: 'Add entry' }).boundingBox()
   if (!box) throw new Error('the dialog has no title')
   return box
 }
@@ -1013,11 +1019,11 @@ for (const [what, address] of NEEDS) {
     const took = untilOutline(page)
     await addButton(page).click()
     expect(await took).toBeLessThan(400)
-    const dialog = page.getByRole('dialog', { name: 'Add transaction' })
+    const dialog = page.getByRole('dialog', { name: 'Add entry' })
     await expect(dialog).toHaveCount(1)
     await expect(dialog).toHaveAttribute('aria-busy', 'true')
     await expect(dialog.getByRole('status')).toHaveText('Loading')
-    await expect(dialog.getByRole('button', { name: 'Close transaction modal' })).toBeFocused()
+    await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeFocused()
     await expect(formOf(page)).toHaveCount(0)
     const place = await titlePlace(page)
     await release()
@@ -1102,10 +1108,10 @@ test('closing while it loads: pressed twice, one dialog closes', async ({ page }
   await addButton(page).evaluate((button: HTMLElement) => button.click())
   await release()
   await expect(formOf(page)).toHaveCount(1)
-  await formOf(page).getByPlaceholder(DESCRIPTION).fill('Typed once')
+  await descriptionBox(formOf(page)).fill('Typed once')
   await addButton(page).evaluate((button: HTMLElement) => button.click())
   await expect(page.locator('.modal-backdrop')).toHaveCount(1)
-  await expect(formOf(page).getByPlaceholder(DESCRIPTION), 'a press behind it does not clear it').toHaveValue('Typed once')
+  await expect(descriptionBox(formOf(page)), 'a press behind it does not clear it').toHaveValue('Typed once')
   await closeForm(page)
   await expect(page.locator('.modal-backdrop')).toHaveCount(0)
 })
@@ -1115,7 +1121,7 @@ test('offers a way on when loading fails: its file', async ({ page }) => {
   await page.route(FORM_FILE, (route) => route.abort())
   await page.goto('/transactions')
   await addButton(page).click({ timeout: 15_000 })
-  const dialog = page.getByRole('dialog', { name: 'Add transaction' })
+  const dialog = page.getByRole('dialog', { name: 'Add entry' })
   await expect(dialog.getByRole('alert')).toContainText('The form could not be loaded. Check your connection, then reload.')
   await expect(outline(page)).toHaveCount(0)
   await expect(formOf(page)).toHaveCount(0)
@@ -1141,7 +1147,7 @@ for (const [what, path] of [
     )
     await page.goto('/transactions')
     await addButton(page).click({ timeout: 15_000 })
-    const dialog = page.getByRole('dialog', { name: 'Add transaction' })
+    const dialog = page.getByRole('dialog', { name: 'Add entry' })
     const failed = dialog.getByRole('alert').filter({ hasText: 'Your accounts and categories could not be loaded. Check your connection, then try again.' })
     await expect(failed).toBeVisible()
     await expect(formOf(page)).toHaveCount(0)
@@ -1193,7 +1199,7 @@ for (const [who, data] of [
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Forecast', { timeout: 15_000 })
     await page.waitForLoadState('networkidle')
     expect(seen.reads, 'no page asks because of Add').toEqual([])
-    const dialog = page.getByRole('dialog', { name: 'Add transaction' })
+    const dialog = page.getByRole('dialog', { name: 'Add entry' })
     // Each press looks again. Closing by Escape gives the focus back.
     for (const press of [1, 2]) {
       await addButton(page).click()
@@ -1219,7 +1225,7 @@ for (const [who, data] of [
     await page.goto('/transactions')
     await expect(page.locator('#main-content').getByText(/^No entries in /)).toBeVisible({ timeout: 15_000 })
     await page.waitForLoadState('networkidle')
-    await expect(page.locator('#main-content').getByRole('button', { name: 'Add transaction' })).toHaveCount(0)
+    await expect(page.locator('#main-content').getByRole('button', { name: /^Add/ })).toHaveCount(0)
   })
 }
 
@@ -1267,7 +1273,6 @@ for (const { name, url } of EVERY_PAGE) {
     const now = async () => ({ address: addressOf(page), scrolled: await scrolled(page), back: await page.evaluate(() => window.history.length) })
     for (const [how, close] of [
       ['Close', closeForm],
-      ['Cancel', (p: Page) => formOf(p).getByRole('button', { name: 'Cancel', exact: true }).click()],
       ['Escape', (p: Page) => p.keyboard.press('Escape')],
     ] as const) {
       for (const by of ['press', 'keyboard'] as const) {
@@ -1370,7 +1375,7 @@ test('leaving closes the form: a save already sent goes on', async ({ page }) =>
   await addButton(page).click()
   await KINDS[0].fill(formOf(page))
   await formOf(page).getByTestId('save-and-add-another').click()
-  await expect(formOf(page).getByPlaceholder(DESCRIPTION), 'it stays open, cleared').toHaveValue('')
+  await expect(descriptionBox(formOf(page)), 'it stays open, cleared').toHaveValue('')
   await page.goBack()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home')
   await pageIsFree(page)
@@ -1589,9 +1594,10 @@ async function lateReads(page: Page, url: string) {
     const send = window.fetch
     window.fetch = async (input, init) => {
       if (!(input instanceof Request) || input.method !== 'GET') return send(input, init)
-      const path = new URL(input.url).pathname.replace('/api/v1', '')
-      // The form's own, while a description is typed.
-      if (path.endsWith('/description-suggestions')) return send(input, init)
+      const { pathname, searchParams } = new URL(input.url)
+      const path = pathname.replace('/api/v1', '')
+      // The form's own: its recent entries, and while a description is typed.
+      if (path.endsWith('/description-suggestions') || (searchParams.get('entered_by') === 'me' && searchParams.get('limit') === '20')) return send(input, init)
       late.asked.push(path)
       late.out += 1
       try {
@@ -1815,7 +1821,7 @@ test.describe('saves once', () => {
       'Enter with a click',
       async (page: Page, save: Locator) => {
         // Without bringing the field into view, so that Save stays under the pointer.
-        await formOf(page).getByPlaceholder(DESCRIPTION).evaluate((field: HTMLElement) => field.focus({ preventScroll: true }))
+        await descriptionBox(formOf(page)).evaluate((field: HTMLElement) => field.focus({ preventScroll: true }))
         const box = await save.boundingBox()
         if (!box) throw new Error('Save is on screen')
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
@@ -1835,7 +1841,7 @@ test.describe('saves once', () => {
     })
   }
 
-  for (const [first, second] of [['Add transaction', 'Save and add another'], ['Save and add another', 'Add transaction']] as const) {
+  for (const [first, second] of [['Save', 'Save, add another'], ['Save, add another', 'Save']] as const) {
     test(`one press on each save button, ${first} first`, async ({ page }) => {
       const server = await openForSaves(page)
       await KINDS[0].fill(await openForm(page))
@@ -1860,7 +1866,7 @@ test.describe('saves once', () => {
     await ready(page)
     const reply = server.hold()
     const pressAll = async (): Promise<void> => {
-      await anyForm(page).getByPlaceholder(DESCRIPTION).press('Enter')
+      await descriptionBox(anyForm(page)).press('Enter')
       // It says it is unavailable, which a reader can press all the same.
       await mainButton(page).dblclick({ force: true })
       await anotherButton(page).click({ force: true })
@@ -2096,7 +2102,7 @@ test('slow save, counted from the answer when a date in the future is asked abou
   const form = await openForm(page)
   await KINDS[0].fill(form)
   await form.getByTestId('transaction-date').fill('2026-03-20')
-  await form.getByRole('checkbox', { name: 'Mark as posted' }).check()
+  await setPosted(form, true)
   await ready(page)
   const reply = server.hold()
   await mainButton(page).click()
@@ -2121,7 +2127,7 @@ test('failed save', async ({ page }) => {
   const reply = server.hold()
   await mainButton(page).click()
   await reply()
-  await says(page, ['save: Saving…', 'reply', 'save: Add transaction'])
+  await says(page, ['save: Saving…', 'reply', 'save: Save'])
   await kind.typed(formOf(page))
   await expect(anyForm(page).getByTestId('repeat-error-cadence')).toHaveText('Made-up refusal of the cadence')
   await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-describedby') ?? ''), 'the focus is on that field').toContain('repeat-cadence-error')
@@ -2156,7 +2162,7 @@ test('failed save', async ({ page }) => {
 /** Opens the form on a row, and changes its amount unless it is only opened. */
 async function openChanged(page: Page, change = true): Promise<void> {
   await page.goto(`/transactions?edit=${changed.id}`)
-  await expect(anyForm(page).getByPlaceholder(DESCRIPTION)).toHaveValue(CHANGED_NAME, { timeout: 15_000 })
+  await expect(descriptionBox(anyForm(page))).toHaveValue(CHANGED_NAME, { timeout: 15_000 })
   if (change) await anyForm(page).locator('#transaction-amount').fill('77')
 }
 
@@ -2171,13 +2177,13 @@ for (const [what, first] of [['offline', 'offline'], ['a dropped line', 'dropped
       await ready(page)
       server.reply = first
       const reply = server.hold()
-      const description = anyForm(page).getByPlaceholder(DESCRIPTION)
+      const description = descriptionBox(anyForm(page))
       const amount = anyForm(page).locator('#transaction-amount')
       const was = [await description.inputValue(), await amount.inputValue()]
       await description.focus()
       await page.keyboard.press('Enter')
       await reply()
-      const own = entry === 'an edit' ? 'Save changes' : 'Add transaction'
+      const own = 'Save'
       await says(page, ['save: Saving…', 'reply', `save: ${own}`])
       await expect(formError(page)).toHaveText(NO_ANSWER)
       await expect(description, 'the focus stays').toBeFocused()
@@ -2240,7 +2246,7 @@ test('no answer: a refusal of the next try gives the form back', async ({ page }
   await expect(formError(page)).toHaveText(REFUSED)
   await expect(saveToast(page)).toHaveCount(0)
   expect(await stored(page)).toBe(0)
-  await formOf(page).getByPlaceholder(DESCRIPTION).fill('Dinner with Lia')
+  await descriptionBox(formOf(page)).fill('Dinner with Lia')
   server.reply = 'saved'
   await mainButton(page).click()
   await expect(mainButton(page)).toHaveText(/Saved$/)
@@ -2267,40 +2273,33 @@ test('no answer: closed after 400 ms, the toast offers to try again', async ({ p
 
 // ─── Closing while it saves ─────────────────────────────────────────────────────────────────────
 
-const CLOSINGS = [
-  ['Close', closeForm],
-  ['Cancel', (page: Page) => anyForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()],
-] as const
-
-for (const [how, close] of CLOSINGS) {
-  test(`closing while it saves: ${how}`, async ({ page }) => {
-    const server = await openForSaves(page)
-    await KINDS[0].fill(await openForm(page))
-    await ready(page)
-    const reply = server.hold()
-    await mainButton(page).click()
-    await says(page, ['save: Saving…'])
-    await close(page)
-    await expect(anyForm(page), 'at once').toHaveCount(0)
-    await expect(addButton(page)).toBeFocused()
-    await says(page, ['toast: Saving…'])
-    await reply()
-    await says(page, ['reply', 'toast: Saved'])
-    expect(await answered(page)).toEqual(['toast 320ms', 'check 480ms'])
-    // The same once it says "Saved", when the pulse has been seen already.
-    await openForm(page)
-    await KINDS[0].fill(formOf(page))
-    await ready(page)
-    await mainButton(page).click()
-    await says(page, ['save: Saving…', 'save: Saved'])
-    await close(page)
-    await expect(anyForm(page), 'during the pulse').toHaveCount(0)
-    await expect(toastState(page).last()).toHaveText('Saved')
-    expect(await answered(page)).toEqual(['button 480ms', 'toast 320ms'])
-    await page.clock.runFor(1_000)
-    expect(server.made).toHaveLength(2)
-  })
-}
+test('closing while it saves: Close', async ({ page }) => {
+  const server = await openForSaves(page)
+  await KINDS[0].fill(await openForm(page))
+  await ready(page)
+  const reply = server.hold()
+  await mainButton(page).click()
+  await says(page, ['save: Saving…'])
+  await closeForm(page)
+  await expect(anyForm(page), 'at once').toHaveCount(0)
+  await expect(addButton(page)).toBeFocused()
+  await says(page, ['toast: Saving…'])
+  await reply()
+  await says(page, ['reply', 'toast: Saved'])
+  expect(await answered(page)).toEqual(['toast 320ms', 'check 480ms'])
+  // The same once it says "Saved", when the pulse has been seen already.
+  await openForm(page)
+  await KINDS[0].fill(formOf(page))
+  await ready(page)
+  await mainButton(page).click()
+  await says(page, ['save: Saving…', 'save: Saved'])
+  await closeForm(page)
+  await expect(anyForm(page), 'during the pulse').toHaveCount(0)
+  await expect(toastState(page).last()).toHaveText('Saved')
+  expect(await answered(page)).toEqual(['button 480ms', 'toast 320ms'])
+  await page.clock.runFor(1_000)
+  expect(server.made).toHaveLength(2)
+})
 
 test('closing while it saves: Escape', async ({ page }) => {
   // As ever, it closes only a form in which nothing was changed. The others close by themselves, and nothing is lost.
@@ -2426,7 +2425,7 @@ for (const at of ['with the form open', 'once the form has closed'] as const) {
 // ─── Save and add another ───────────────────────────────────────────────────────────────────────
 
 const typedIn = (page: Page): Promise<string[]> =>
-  Promise.all([formOf(page).getByPlaceholder(DESCRIPTION).inputValue(), formOf(page).locator('#transaction-amount').inputValue()])
+  Promise.all([descriptionBox(formOf(page)).inputValue(), formOf(page).locator('#transaction-amount').inputValue()])
 
 test('save and add another: quick, and the next one during the pulse', async ({ page }) => {
   const server = await openForSaves(page)
@@ -2437,16 +2436,16 @@ test('save and add another: quick, and the next one during the pulse', async ({ 
   await says(page, ['another: Saving…'])
   expect(await typedIn(page), 'nothing is cleared before the reply').toEqual(['Lunch with Lia', '420.5'])
   // Typed for the next one while the first is on its way.
-  await formOf(page).getByPlaceholder(DESCRIPTION).fill('Coffee')
+  await descriptionBox(formOf(page)).fill('Coffee')
   await reply()
   await says(page, ['reply', 'another: Saved', 'toast: Saved'])
   await expect(toastMessage(page)).toHaveText('Lunch with Lia · ₱420.50')
   expect(await offers(page)).toEqual(['View', 'Undo'])
   expect((await answered(page)).sort(), 'one pulse, on the button').toEqual(['button 480ms', 'toast 320ms'])
-  await expect(formOf(page).getByPlaceholder(DESCRIPTION), 'what was changed since stays').toHaveValue('Coffee')
+  await expect(descriptionBox(formOf(page)), 'what was changed since stays').toHaveValue('Coffee')
   await expect(formOf(page).locator('#transaction-amount')).toHaveValue('')
   await expect(account(formOf(page)), 'as today').toContainText('GCash')
-  await expect(formOf(page).getByPlaceholder(DESCRIPTION)).toBeFocused()
+  await expect(amountBox(formOf(page))).toBeFocused()
   await expect(formOf(page).getByTestId('transaction-saved-notice')).toHaveText('Saved "Lunch with Lia ₱420.50"')
   await formOf(page).locator('#transaction-amount').fill('90')
   await anotherButton(page).click()
@@ -2458,7 +2457,7 @@ test('save and add another: quick, and the next one during the pulse', async ({ 
   await page.clock.runFor(1_599)
   expect(await words(page)).toEqual([])
   await page.clock.runFor(1)
-  await says(page, ['another: Save and add another'])
+  await says(page, ['another: Save, add another'])
   await expect(anyForm(page), 'it stays open').toHaveCount(1)
 })
 
@@ -2474,12 +2473,12 @@ test('save and add another: slow, and then refused', async ({ page }) => {
   expect(await typedIn(page)).toEqual(['Lunch with Lia', '95'])
   await expect(saveToast(page)).toHaveCount(0)
   await page.clock.runFor(1)
-  await says(page, ['another: Saving…', 'another: Save and add another', 'toast: Saving…'])
+  await says(page, ['another: Saving…', 'another: Save, add another', 'toast: Saving…'])
   expect(await typedIn(page), 'cleared, but for what was changed since').toEqual(['', '95'])
-  await expect(formOf(page).getByPlaceholder(DESCRIPTION)).toBeFocused()
+  await expect(amountBox(formOf(page))).toBeFocused()
   await expect(formOf(page).getByTestId('transaction-saved-notice')).toHaveText('Saving "Lunch with Lia ₱420.50"…')
   // The next goes behind it, with a key of its own.
-  await formOf(page).getByPlaceholder(DESCRIPTION).fill('Coffee')
+  await descriptionBox(formOf(page)).fill('Coffee')
   await mainButton(page).click()
   await reply()
   await expect(toastState(page).first()).toHaveText('Not saved')
@@ -2501,11 +2500,11 @@ test('save and add another: a slow one gets no answer', async ({ page }) => {
   const reply = server.hold()
   await anotherButton(page).click()
   await page.clock.runFor(400)
-  await expect(formOf(page).getByPlaceholder(DESCRIPTION)).toHaveValue('')
-  await formOf(page).getByPlaceholder(DESCRIPTION).fill('Coffee')
+  await expect(descriptionBox(formOf(page))).toHaveValue('')
+  await descriptionBox(formOf(page)).fill('Coffee')
   await reply()
   await expect(toastState(page)).toHaveText('Not confirmed')
-  await expect(formOf(page).getByPlaceholder(DESCRIPTION), 'the next one is left alone').toHaveValue('Coffee')
+  await expect(descriptionBox(formOf(page)), 'the next one is left alone').toHaveValue('Coffee')
   await expect(formError(page)).toHaveCount(0)
   server.reply = 'saved'
   await saveToast(page).getByTestId('save-toast-retry').click()
@@ -2526,12 +2525,12 @@ test('save and add another: a quick failure clears nothing', async ({ page }) =>
   server.reply = 'dropped'
   await anotherButton(page).click()
   await expect(formError(page)).toHaveText(NO_ANSWER)
-  await formOf(page).getByPlaceholder(DESCRIPTION).focus()
+  await descriptionBox(formOf(page)).focus()
   await page.keyboard.type('x')
   await KINDS[0].typed(formOf(page))
   server.reply = 'saved'
   await anotherButton(page).click()
-  await expect(formOf(page).getByPlaceholder(DESCRIPTION)).toHaveValue('')
+  await expect(descriptionBox(formOf(page))).toHaveValue('')
   await expect(toastState(page)).toHaveText('Saved')
   expect(server.tries[2]).toEqual(server.tries[1])
   expect(server.tries[1].key).not.toBe(server.tries[0].key)
@@ -2547,8 +2546,8 @@ async function bothKept(page: Page, next: (form: Locator) => Promise<void>): Pro
   await next(formOf(page))
   await expect(formError(page), 'the form says nothing of the first').toHaveCount(0)
   await expect(formOf(page).getByTestId('transaction-saved-notice')).toHaveText('')
-  await expect(mainButton(page)).toHaveText('Add transaction')
-  await expect(anotherButton(page)).toHaveText('Save and add another')
+  await expect(mainButton(page)).toHaveText('Save')
+  await expect(anotherButton(page)).toHaveText('Save, add another')
   // Edit takes nothing's place: it says what to do first.
   await editToast(page).click()
   await expect(saveToast(page).getByTestId('save-toast-note')).toHaveText('Save or close the entry in the form first, then press Edit.')
@@ -2591,7 +2590,7 @@ const NEXT: readonly { name: string; first: Kind; change: (form: Locator) => Pro
       await form.locator('#transaction-amount').fill('95')
     },
     holds: async (form) => {
-      await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue('Coffee')
+      await expect(descriptionBox(form)).toHaveValue('Coffee')
       await expect(form.locator('#transaction-amount')).toHaveValue('95')
       await expect(account(form)).toContainText('GCash')
     },
@@ -2615,7 +2614,7 @@ const NEXT: readonly { name: string; first: Kind; change: (form: Locator) => Pro
       await form.locator('#transaction-amount').fill('95')
     },
     holds: async (form) => {
-      await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue('Washing machine')
+      await expect(descriptionBox(form)).toHaveValue('Washing machine')
       await expect(form.getByTestId('installment-toggle')).not.toBeChecked()
       await expect(form.locator('#transaction-amount')).toHaveValue('95')
     },
@@ -2666,14 +2665,14 @@ test('save and add another: Edit waits for a next entry, and not for an empty fo
   const reply = server.hold()
   await anotherButton(page).click()
   await page.clock.runFor(400)
-  await expect(formOf(page).getByPlaceholder(DESCRIPTION)).toHaveValue('')
+  await expect(descriptionBox(formOf(page))).toHaveValue('')
   await reply()
   await expect(toastState(page)).toHaveText('Not saved')
-  await formOf(page).getByPlaceholder(DESCRIPTION).fill('Coffee')
+  await descriptionBox(formOf(page)).fill('Coffee')
   await editToast(page).click()
   await expect(saveToast(page).getByTestId('save-toast-note')).toBeVisible()
-  await expect(formOf(page).getByPlaceholder(DESCRIPTION)).toHaveValue('Coffee')
-  await formOf(page).getByPlaceholder(DESCRIPTION).fill('')
+  await expect(descriptionBox(formOf(page))).toHaveValue('Coffee')
+  await descriptionBox(formOf(page)).fill('')
   await expect(saveToast(page).getByTestId('save-toast-note')).toHaveCount(0)
   await editToast(page).click()
   await KINDS[0].typed(formOf(page))
@@ -2687,7 +2686,7 @@ const EDIT: Kind = {
   url: `/transactions/${changed.id}`,
   fill: async (form) => form.locator('#transaction-amount').fill('77'),
   typed: async (form) => {
-    await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue(CHANGED_NAME)
+    await expect(descriptionBox(form)).toHaveValue(CHANGED_NAME)
     await expect(form.locator('#transaction-amount')).toHaveValue('77')
   },
 }
@@ -2785,7 +2784,7 @@ for (const at of ['with the form open', 'once the form has closed'] as const) {
 // ─── Several saves, and the other dialogs ───────────────────────────────────────────────────────
 
 /**
- * Makes these entries with "Save and add another", each reply held, and closes the form. What it returns lets the replies
+ * Makes these entries with "Save, add another", each reply held, and closes the form. What it returns lets the replies
  * go. The first one's goes after `answerAfter` of them.
  */
 async function saveSeveral(page: Page, server: SaveServer, names: string[], answerAfter?: number): Promise<(() => Promise<void>)[]> {
@@ -2794,12 +2793,12 @@ async function saveSeveral(page: Page, server: SaveServer, names: string[], answ
   await ready(page)
   const replies: (() => Promise<void>)[] = []
   for (const name of names) {
-    await form.getByPlaceholder(DESCRIPTION).fill(name)
+    await descriptionBox(form).fill(name)
     await form.locator('#transaction-amount').fill('10')
     replies.push(server.hold())
     await anotherButton(page).click()
     await page.clock.runFor(400)
-    await expect(form.getByPlaceholder(DESCRIPTION)).toHaveValue('')
+    await expect(descriptionBox(form)).toHaveValue('')
     if (replies.length === 1) await expect.poll(() => server.tries.length).toBe(1)
     if (replies.length === answerAfter) {
       await replies[0]()
@@ -2922,5 +2921,975 @@ for (const [what, open, submit, first, last] of [
     await expect(toastState(page)).toHaveText(last)
     // STU-993: a payment from the due list pulses on its row's button, and not again on the toast.
     expect(await answered(page), 'a delete does not pulse').toEqual(what === 'Delete' ? ['toast 320ms'] : ['toast 320ms', due ? 'button 480ms' : 'check 480ms'])
+  })
+}
+
+// ─── The form as drawn (STU-996) ────────────────────────────────────────────────────────────────
+
+/** Whether this is the project with the phone's screen. */
+const onPhone = (page: Page): boolean => page.viewportSize()!.width < 768
+/** The page the form is over, with loans, an account in dollars and rows of every kind. */
+async function openOverActivity(page: Page, data = ABROAD): Promise<void> {
+  await openPage(page, '/transactions', 'Activity', data)
+}
+async function openRow(page: Page, row: FullTransaction): Promise<Locator> {
+  await addRoutes(page, [apiRoute<FullTransaction>('GET', `/transactions/${row.id}`, row), apiRoute<FullTransaction>('PUT', `/transactions/${row.id}`, row)])
+  return openEdit(page, row.id)
+}
+const typeButton = (form: Locator, name: 'Expense' | 'Income' | 'Transfer'): Locator => form.getByRole('button', { name, exact: true })
+const sign = (form: Locator): Locator => form.getByTestId('amount-sign')
+const closeOptions = async (form: Locator): Promise<void> => {
+  if ((await moreOptions(form).getAttribute('aria-expanded')) === 'true') await moreOptions(form).click()
+  await expect(moreOptions(form)).toHaveAttribute('aria-expanded', 'false')
+}
+
+interface Part {
+  name: string
+  box: Rect
+}
+interface Rect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+/** What the form shows, from the top: each part by its label or its words. */
+const partsOf = (form: Locator): Promise<Part[]> =>
+  form.evaluate((root) =>
+    [...root.querySelectorAll('[aria-label="Transaction type"], .label, [data-testid="recent-entries"], [data-testid="more-options"], [data-entry-buttons] button')]
+      .filter((part) => (part as HTMLElement).checkVisibility())
+      .map((part) => {
+        const { left, top, width, height } = part.getBoundingClientRect()
+        return { name: part.getAttribute('aria-label') ?? (part as HTMLElement).innerText.trim(), box: { left, top, width, height } }
+      }),
+  )
+const boxOf = (part: Locator): Promise<Rect> =>
+  part.evaluate((el) => {
+    const { left, top, width, height } = el.getBoundingClientRect()
+    return { left, top, width, height }
+  })
+/** The part of the form that scrolls. */
+const fieldsOf = (form: Locator): Locator => form.locator('[data-entry-fields]')
+/** Whether all of it shows between the title and the buttons. */
+const inFields = (part: Locator): Promise<boolean> =>
+  part.evaluate((el) => {
+    const [box, seen] = [el.getBoundingClientRect(), el.closest('[data-entry-fields]')!.getBoundingClientRect()]
+    return box.top >= seen.top && box.bottom <= seen.bottom
+  })
+
+const SHARED = household.transactions.find((t) => t.view === 'shared_full')
+if (!SHARED) throw new Error('no shared row in the household fixture')
+
+test('approved form', async ({ page }) => {
+  const isPhone = onPhone(page)
+  await openOverActivity(page)
+  const END = ['Date', 'Tags (optional)', 'More options']
+  const NEW = ['Save', 'Save, add another']
+  const inOrder = async (form: Locator, names: string[], why: string): Promise<void> => {
+    await expect.poll(async () => (await partsOf(form)).map((part) => part.name), why).toEqual(names)
+    const parts = await partsOf(form)
+    const at = (name: string): Rect => parts.find((part) => part.name === name)!.box
+    // On desktop the date and the tags share a line.
+    for (const [i, { name, box }] of parts.entries()) {
+      if (i === 0 || name.startsWith('Save') || (name === 'Tags (optional)' && !isPhone)) continue
+      expect(box.top, `${why}: ${name} is under ${parts[i - 1].name}`).toBeGreaterThan(parts[i - 1].box.top)
+    }
+    if (names.includes('Tags (optional)')) {
+      if (isPhone) expect(at('Tags (optional)').left).toBe(at('Date').left)
+      else expect(at('Tags (optional)').top).toBe(at('Date').top)
+    }
+  }
+
+  const form = await openForm(page)
+  await expect(entryPanel(page).getByRole('heading', { level: 2 })).toHaveText('Add entry')
+  await expect(amountBox(form), 'it starts on the amount').toBeFocused()
+  await expect(entryPanel(page).getByRole('button', { name: 'Cancel' })).toHaveCount(0)
+  await inOrder(form, ['Transaction type', 'Amount', 'Recent', 'What was it?', 'Paid with', 'Category', ...END, ...NEW], 'a new expense')
+  const types = form.getByRole('group', { name: 'Transaction type' })
+  expect(await types.getByRole('button').allInnerTexts()).toEqual(['Expense', 'Income', 'Transfer'])
+  const inner = await fieldsOf(form).evaluate((el) => el.clientWidth - 40)
+  expect((await boxOf(types)).width, 'as wide as the form').toBeCloseTo(inner, 1)
+  await expect(sign(form)).toHaveText('₱')
+  /** How high the box is, and how large its digits. */
+  const largeAsDrawn = (box: Locator) =>
+    expect.poll(() => box.evaluate((el) => [el.parentElement!.getBoundingClientRect().height, getComputedStyle(el).fontSize])).toEqual([72, '32px'])
+  await largeAsDrawn(amountBox(form))
+
+  await typeButton(form, 'Income').click()
+  await inOrder(form, ['Transaction type', 'Amount', 'What was it?', 'Into', 'Category', ...END, ...NEW], 'a new income')
+  await typeButton(form, 'Transfer').click()
+  await inOrder(form, ['Transaction type', 'Amount', 'What was it?', 'From', 'To', 'Contribution category', ...END, ...NEW], 'a new transfer')
+  await chooseAccount(form, 'account_id', 'BPI Payroll')
+  await expect(form.getByText('Recording in PHP (₱)')).toBeVisible()
+  await chooseAccount(form, 'transfer_to_account_id', 'Dollar savings')
+  const abroad = ['Transaction type', 'Amount sent (PHP)', 'Amount received (USD)', 'What was it?', 'From', 'To', 'Contribution category', ...END]
+  await inOrder(form, [...abroad, ...NEW], 'a new transfer between currencies')
+  await fieldsOf(form).evaluate((el) => (el.scrollTop = 0))
+  expect(await inFields(form.locator('#transfer-received')), 'in view, not under More options').toBe(true)
+
+  // The hint, with its way to a transfer, is under the types.
+  await typeButton(form, 'Expense').click()
+  await chooseAccount(form, 'account_id', 'Metrobank Savings')
+  const way = form.getByRole('button', { name: 'Switch to transfer' })
+  const [hint, amount, strip] = [await boxOf(way), await boxOf(amountBox(form)), await boxOf(types)]
+  expect(hint.top).toBeGreaterThan(strip.top + strip.height)
+  expect(hint.top + hint.height).toBeLessThan(amount.top)
+  await way.click()
+  await expect(typeButton(form, 'Transfer')).toHaveAttribute('aria-pressed', 'true')
+
+  // With installments the box is the purchase total.
+  await typeButton(form, 'Expense').click()
+  await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+  await openMore(form)
+  await form.getByTestId('installment-toggle').check()
+  await expect(total(form)).toHaveAttribute('id', 'transaction-amount')
+  await largeAsDrawn(total(form))
+  await closeForm(page)
+
+  // A change has the same order. The focus is where it was before: on the first thing in the panel.
+  for (const [row, names, why] of [
+    [ROWS.posted, ['Transaction type', 'Amount', 'What was it?', 'Paid with', 'Category', ...END, 'Save'], 'a posted expense'],
+    [ROWS.moved, [...abroad, 'Save'], 'a transfer between currencies'],
+  ] as const) {
+    const change = await openRow(page, row)
+    await expect(entryPanel(page).getByRole('heading', { level: 2 })).toHaveText('Edit entry')
+    await expect(entryPanel(page).getByRole('button', { name: 'Close', exact: true })).toBeFocused()
+    await closeOptions(change)
+    await inOrder(change, [...names], why)
+    await expect(change.getByTestId('save-and-add-another')).toHaveCount(0)
+  }
+
+  // One that someone else entered: its category is theirs.
+  await addRoutes(page, [apiRoute<Transaction>('GET', `/transactions/${SHARED.id}`, SHARED)])
+  const theirs = await openEdit(page, SHARED.id)
+  await closeOptions(theirs)
+  await expect(theirs.getByTestId('shared-category')).toBeVisible()
+  await expect(theirs.locator('[data-field="category_id"]')).toHaveCount(0)
+  const seen = (await partsOf(theirs)).map((part) => part.name)
+  expect(seen.slice(0, 5)).toEqual(['Transaction type', 'Amount', 'What was it?', 'Paid with', 'Category'])
+  expect(seen.slice(-2)).toEqual(['More options', 'Save'])
+})
+
+test('more options: what is in it, and how many are set', async ({ page }) => {
+  await openOverActivity(page)
+  const form = await openForm(page)
+  const more = moreOptions(form)
+  const inside = form.locator('[data-more-options]')
+  const caret = more.locator('svg')
+  /** Each row there is, by its name. */
+  const rows = async (): Promise<string[]> => (await inside.locator('.label:visible, [data-testid$="-toggle"]:visible [class*="font-medium"], [data-testid="posted-switch"] [class*="font-medium"]').allInnerTexts()).map((text) => text.trim())
+
+  await expect(more).toHaveText('More options')
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  await expect(inside).toBeHidden()
+  const shut = await caret.getAttribute('data-icon')
+  await more.click()
+  await expect(inside).toBeVisible()
+  expect(await caret.getAttribute('data-icon'), 'the caret turns at once').not.toBe(shut)
+  await expect(inside.getByText("Turn off if it hasn't cleared yet")).toBeVisible()
+  expect(await rows()).toEqual(['Posted', 'Posting date', 'Repeat', 'Recurring entry'])
+  await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+  expect(await rows()).toEqual(['Posted', 'Posting date', 'Repeat', 'Pay in installments', 'Recurring entry'])
+  await setPosted(form, false)
+  expect(await rows(), 'a planned one has its currency').toEqual(['Posted', 'Posting date', 'Currency', 'Repeat', 'Pay in installments', 'Recurring entry'])
+  await expect(form.getByTestId('posting-date')).toBeDisabled()
+  await setPosted(form, true)
+  await typeButton(form, 'Income').click()
+  expect(await rows()).toEqual(['Posted', 'Posting date', 'Repeat', 'Recurring entry'])
+  await typeButton(form, 'Transfer').click()
+  expect((await rows()).slice(0, 4)).toEqual(['Posted', 'Posting date', 'Transfer fee', 'Repeat'])
+
+  // Each thing set is one more.
+  await typeButton(form, 'Expense').click()
+  const says = async (set: number): Promise<void> => {
+    await closeOptions(form)
+    await expect(more).toHaveText(set === 0 ? 'More options' : `More options, ${set} set`)
+    await openMore(form)
+    await expect(more, 'open, it says no more than its name').toHaveText('More options')
+  }
+  await says(0)
+  await form.getByTestId('posting-date').fill('2026-03-11')
+  await says(1)
+  await form.getByTestId('repeat-toggle').check()
+  await says(2)
+  await setPosted(form, false)
+  await says(2)
+  await setPosted(form, true)
+  await says(1)
+  await form.getByTestId('repeat-toggle').uncheck()
+  await says(0)
+  await form.getByTestId('installment-toggle').check()
+  await says(1)
+  await form.getByTestId('installment-toggle').uncheck()
+  await form.locator('#transaction-budget-entry').selectOption({ index: 1 })
+  await says(1)
+  await form.locator('#transaction-budget-entry').selectOption('')
+  await typeButton(form, 'Transfer').click()
+  await form.locator('#transfer-fee').fill('0')
+  await says(0)
+  await form.locator('#transfer-fee').fill('15')
+  await says(1)
+  // A day that is the date's own isn't set apart, and none is not one.
+  await form.getByTestId('posting-date').fill('')
+  await says(1)
+})
+
+test('more options: what opens it', async ({ page }) => {
+  await openOverActivity(page)
+  const opened = (form: Locator, why: string): Promise<void> => expect(moreOptions(form), why).toHaveAttribute('aria-expanded', 'true')
+  const form = await openForm(page)
+  // A date to come turns Posted off, in sight, and says so under the date.
+  await form.getByTestId('transaction-date').fill('2026-04-20')
+  await opened(form, 'a date to come')
+  await expect(postedSwitch(form)).not.toBeChecked()
+  await closeOptions(form)
+  await form.getByTestId('transaction-date').fill('2026-04-21')
+  await expect(moreOptions(form), 'it was off already').toHaveAttribute('aria-expanded', 'false')
+  await setPosted(form, true)
+  await closeOptions(form)
+  await form.getByTestId('transaction-date').fill('2026-03-11')
+  await expect(moreOptions(form), 'nothing closes it or opens it for a day gone by').toHaveAttribute('aria-expanded', 'false')
+
+  // A transfer into a loan has its interest.
+  await typeButton(form, 'Transfer').click()
+  await chooseAccount(form, 'account_id', 'BPI Payroll')
+  await expect(moreOptions(form)).toHaveAttribute('aria-expanded', 'false')
+  await chooseAccount(form, 'transfer_to_account_id', 'Pag-IBIG housing loan')
+  await opened(form, 'a payment into a loan')
+  await expect(form.locator('label[for="transfer-fee"]')).toHaveText('Interest')
+  await closeForm(page)
+
+  // A form that opens with something set, and one with nothing.
+  await opened(await openRow(page, ROWS.planned), 'a planned entry')
+  const plain = await openRow(page, ownRow(7010, 'Rice', { amount: 60, transaction_date: '2026-03-10T00:00:00Z', posting_date: '2026-03-10T00:00:00Z', budget_entry_id: undefined }))
+  await expect(moreOptions(plain), 'nothing is set in it').toHaveAttribute('aria-expanded', 'false')
+})
+
+test('more options: a refused entry opens with what was set', async ({ page }) => {
+  await mockEveryPage(page)
+  await storeDraft(page, baseline['a repeating entry'].stored)
+  await page.goto('/transactions')
+  await editToast(page).click({ timeout: 15_000 })
+  await expect(moreOptions(formOf(page))).toHaveAttribute('aria-expanded', 'true')
+  await expect(formOf(page).getByTestId('repeat-toggle')).toBeChecked()
+  await expect(formOf(page).getByTestId('recent-entries'), 'it is not a new one').toHaveCount(0)
+})
+
+test('more options: an error inside opens it and has the focus', async ({ page }) => {
+  await openOverActivity(page)
+  const sent = watchWrites(page)
+  const form = await openForm(page)
+  await KINDS[0].fill(form)
+  /** Sets it wrong, closes More options and saves. */
+  const refusedAt = async (field: Locator, set: () => Promise<void>, why: string): Promise<void> => {
+    await openMore(form)
+    await set()
+    await closeOptions(form)
+    await saveButton(form).click()
+    await expect(moreOptions(form), why).toHaveAttribute('aria-expanded', 'true')
+    await expect(field, why).toBeFocused()
+    await expect.poll(() => inFields(field), `${why}: in view`).toBe(true)
+    expect(sent, why).toEqual([])
+  }
+  const posting = form.getByTestId('posting-date')
+  await refusedAt(posting, () => posting.fill('1899-03-01'), 'a posting date too far back')
+  await posting.fill('2026-03-12')
+  await form.getByTestId('repeat-toggle').check()
+  const runs = form.getByTestId('repeat-fields').locator('input[type="number"]')
+  await form.getByTestId('repeat-fields').getByRole('button', { name: 'After runs' }).click()
+  await refusedAt(runs, () => runs.fill(''), 'a repeat with no number of runs')
+  await form.getByTestId('repeat-toggle').uncheck()
+
+  await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+  await openMore(form)
+  await form.getByTestId('installment-toggle').check()
+  const months = form.locator('#installment-months')
+  await refusedAt(months, () => months.fill(''), 'installments with no months')
+  await form.getByTestId('installment-toggle').uncheck()
+
+  await typeButton(form, 'Transfer').click()
+  await chooseAccount(form, 'account_id', 'BPI Payroll')
+  await chooseAccount(form, 'transfer_to_account_id', 'GCash')
+  const fee = form.locator('#transfer-fee')
+  await refusedAt(fee, () => fee.fill('-5'), 'a fee below zero')
+})
+
+for (const { what, kind, reply, focus, reason } of [
+  { what: 'repeat the server does not have', kind: KINDS[3], reply: { status: 405, json: { detail: 'Method Not Allowed' } }, focus: '[data-testid="repeat-retry"]', reason: /Repeat isn't available right now/ },
+  { what: 'a repeat the server refuses', kind: KINDS[3], reply: { status: 422, json: { detail: [{ loc: ['body', 'repeat', 'something_new'], msg: REFUSAL, type: 'value_error' }] } }, focus: '[data-testid="repeat-toggle"] input', reason: new RegExp(REFUSAL) },
+  { what: 'installments the server does not have', kind: KINDS[4], reply: { status: 405, json: { detail: 'Method Not Allowed' } }, focus: '[data-testid="installment-toggle"] input', reason: /Installments aren't available right now/ },
+  { what: 'an installment plan the server refuses', kind: KINDS[4], reply: { status: 422, json: { detail: [{ loc: ['body', 'repeat', 'end_occurrences'], msg: REFUSAL, type: 'value_error' }] } }, focus: '[data-testid="installment-toggle"] input', reason: new RegExp(REFUSAL) },
+] as const) {
+  test(`more options: ${what} opens it, with the reason`, async ({ page }) => {
+    await openOverActivity(page)
+    await page.route(
+      (url) => url.pathname === '/api/v1/transactions/repeating',
+      (route) => (route.request().method() === 'POST' ? route.fulfill(reply) : route.fallback()),
+    )
+    const form = await openForm(page)
+    await kind.fill(form)
+    await closeOptions(form)
+    await saveButton(form).click()
+    await expect(moreOptions(form)).toHaveAttribute('aria-expanded', 'true')
+    await expect(form.locator('[data-more-options]').getByText(reason).first()).toBeVisible()
+    await expect(form.locator(focus)).toBeFocused()
+    await kind.typed(form)
+  })
+}
+
+test('more options: closing it keeps what was set, which is sent', async ({ page }) => {
+  await openOverActivity(page)
+  const sent = watchWrites(page)
+  const form = await openForm(page)
+  await KINDS[2].fill(form)
+  await form.getByTestId('posting-date').fill('2026-03-11')
+  await closeOptions(form)
+  await expect(moreOptions(form)).toHaveText('More options, 2 set')
+  await saveButton(form).click()
+  await expect(form).toHaveCount(0)
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0].body).toMatchObject({ transfer_fee: 15, posting_date: '2026-03-11T00:00:00.000Z', amount: 2000 })
+})
+
+// ─── One box for two amounts ────────────────────────────────────────────────────────────────────
+
+/** What the box shows, its sign, and which of the two amounts it is. */
+const boxSays = async (form: Locator, value: string, currency: '₱' | '$' | '¥', posted: boolean, why: string): Promise<void> => {
+  await expect(amountBox(form), why).toHaveValue(value)
+  await expect(sign(form), why).toHaveText(currency)
+  await expect(amountBox(form), why).toHaveAttribute('data-field', posted ? 'amount' : 'projected_amount')
+}
+/** Saves the form and returns the amounts that were sent. */
+async function amountsSent(page: Page, form: Locator, sent: Sent[]): Promise<Record<string, unknown>> {
+  sent.length = 0
+  await saveButton(form).click()
+  await expect(form).toHaveCount(0)
+  await expect.poll(() => sent.length).toBe(1)
+  const { is_posted, amount, currency, projected_amount, projected_currency } = sent[0].body as Record<string, unknown>
+  await page.waitForLoadState('networkidle')
+  return { is_posted, amount, currency, projected_amount, projected_currency }
+}
+
+test('amount when posted changes: a new entry in one currency', async ({ page }) => {
+  await openOverActivity(page)
+  const sent = watchWrites(page)
+  for (const [account, symbol, currency] of [['GCash', '₱', 'PHP'], ['Dollar savings', '$', 'USD']] as const) {
+    let form = await openForm(page)
+    await describe(form, 'Lunch with Lia')
+    await chooseAccount(form, 'account_id', account)
+    await amountBox(form).fill('500')
+    await boxSays(form, '500', symbol, true, `${account}, posted`)
+    await setPosted(form, false)
+    await boxSays(form, '500', symbol, false, `${account}, turned off`)
+    await expect(currencySelect(form)).toHaveValue(currency)
+    await amountBox(form).fill('450')
+    await setPosted(form, true)
+    await boxSays(form, '450', symbol, true, `${account}, turned on again`)
+    expect(await amountsSent(page, form, sent)).toEqual({ is_posted: true, amount: 450, currency, projected_amount: 450, projected_currency: currency })
+
+    // A number typed earlier in the same currency is not what it was planned at.
+    form = await openForm(page)
+    await describe(form, 'Lunch with Lia')
+    await chooseAccount(form, 'account_id', account)
+    await setPosted(form, false)
+    await amountBox(form).fill('300')
+    await setPosted(form, true)
+    await amountBox(form).fill('320')
+    expect(await amountsSent(page, form, sent)).toEqual({ is_posted: true, amount: 320, currency, projected_amount: 320, projected_currency: currency })
+
+    // Turned off by a date to come.
+    form = await openForm(page)
+    await describe(form, 'Lunch with Lia')
+    await chooseAccount(form, 'account_id', account)
+    await amountBox(form).fill('500')
+    await form.getByTestId('transaction-date').fill('2026-04-20')
+    await boxSays(form, '500', symbol, false, `${account}, a date to come`)
+    await form.getByTestId('transaction-date').fill('2026-03-11')
+    await expect(postedSwitch(form), 'moving it back turns nothing on').not.toBeChecked()
+    expect(await amountsSent(page, form, sent)).toMatchObject({ is_posted: false, currency, projected_amount: 500, projected_currency: currency })
+  }
+})
+
+test('amount when posted changes: a new entry in two currencies', async ({ page }) => {
+  await openOverActivity(page)
+  const sent = watchWrites(page)
+  let form = await openForm(page)
+  await describe(form, 'Museum tickets')
+  await chooseAccount(form, 'account_id', 'GCash')
+  // Planned in dollars first: turned on, there is no number in pesos to show.
+  await setPosted(form, false)
+  await currencySelect(form).selectOption('USD')
+  await amountBox(form).fill('25')
+  await boxSays(form, '25', '$', false, 'planned in dollars')
+  await setPosted(form, true)
+  await boxSays(form, '', '₱', true, 'never typed in pesos')
+  await amountBox(form).fill('1460')
+  await setPosted(form, false)
+  await boxSays(form, '25', '$', false, 'its own number is back')
+  await setPosted(form, true)
+  await boxSays(form, '1460', '₱', true, 'and the other one')
+  expect(await amountsSent(page, form, sent)).toEqual({ is_posted: true, amount: 1460, currency: 'PHP', projected_amount: 25, projected_currency: 'USD' })
+
+  // From an account in dollars, planned in pesos.
+  form = await openForm(page)
+  await describe(form, 'Hosting')
+  await chooseAccount(form, 'account_id', 'Dollar savings')
+  await amountBox(form).fill('12')
+  await setPosted(form, false)
+  await boxSays(form, '12', '$', false, 'the same currency')
+  await currencySelect(form).selectOption('PHP')
+  await boxSays(form, '12', '₱', false, 'picking a currency keeps the number, and the sign says it')
+  await amountBox(form).fill('700')
+  await setPosted(form, true)
+  await boxSays(form, '12', '$', true, 'what it had in dollars')
+  await setPosted(form, false)
+  await boxSays(form, '700', '₱', false, 'what it had in pesos')
+  expect(await amountsSent(page, form, sent)).toMatchObject({ is_posted: false, currency: 'USD', projected_amount: 700, projected_currency: 'PHP' })
+})
+
+test('amount when posted changes: the currency follows the account until one is picked', async ({ page }) => {
+  await openOverActivity(page)
+  const sent = watchWrites(page)
+  const form = await openForm(page)
+  await describe(form, 'Hosting')
+  await setPosted(form, false)
+  await chooseAccount(form, 'account_id', 'GCash')
+  await amountBox(form).fill('12')
+  await boxSays(form, '12', '₱', false, 'pesos')
+  await chooseAccount(form, 'account_id', 'Dollar savings')
+  await expect(currencySelect(form)).toHaveValue('USD')
+  await boxSays(form, '12', '$', false, 'the account is in dollars')
+  await setPosted(form, true)
+  await boxSays(form, '12', '$', true, 'one currency')
+  await setPosted(form, false)
+  await currencySelect(form).selectOption('JPY')
+  await chooseAccount(form, 'account_id', 'GCash')
+  await expect(currencySelect(form), 'picked by hand').toHaveValue('JPY')
+  await boxSays(form, '12', '¥', false, 'and the sign with it')
+  expect(await amountsSent(page, form, sent)).toMatchObject({ is_posted: false, currency: 'PHP', projected_amount: 12, projected_currency: 'JPY' })
+})
+
+test('amount when posted changes: the total of a purchase in installments', async ({ page }) => {
+  await openOverActivity(page)
+  const form = await openForm(page)
+  await describe(form, 'Washing machine')
+  await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+  await openMore(form)
+  await amountBox(form).fill('9000')
+  await form.getByTestId('installment-toggle').check()
+  await expect(total(form), 'what was typed is the total').toHaveValue('9000')
+  await total(form).fill('10000')
+  await setPosted(form, false)
+  await boxSays(form, '10000', '₱', false, 'one currency')
+  await setPosted(form, true)
+  await boxSays(form, '10000', '₱', true, 'and back')
+  await setPosted(form, false)
+  await currencySelect(form).selectOption('USD')
+  await total(form).fill('600')
+  await setPosted(form, true)
+  await boxSays(form, '10000', '₱', true, 'the total it had in pesos')
+  await setPosted(form, false)
+  await boxSays(form, '600', '$', false, 'and in dollars')
+  await form.getByTestId('installment-toggle').uncheck()
+  await boxSays(form, '600', '$', false, 'without installments the number stays')
+})
+
+test('amount when posted changes: a change of a posted entry', async ({ page }) => {
+  await openOverActivity(page)
+  const sent = watchWrites(page)
+  let form = await openRow(page, ROWS.posted)
+  await boxSays(form, '180', '₱', true, 'as posted')
+  await setPosted(form, false)
+  await boxSays(form, '180', '₱', false, 'one currency: it stays, and the plan of 150 goes')
+  expect(await amountsSent(page, form, sent)).toMatchObject({ is_posted: false, projected_amount: 180, projected_currency: 'PHP' })
+
+  form = await openRow(page, ROWS.posted)
+  await form.getByTestId('transaction-date').fill('2026-04-20')
+  await boxSays(form, '180', '₱', false, 'by a date to come')
+
+  form = await openRow(page, ROWS.postedAbroad)
+  await boxSays(form, '2900', '₱', true, 'as posted')
+  await setPosted(form, false)
+  await boxSays(form, '50', '$', false, 'what it was planned at')
+  await amountBox(form).fill('55')
+  await setPosted(form, true)
+  await boxSays(form, '2900', '₱', true, 'and back')
+  await setPosted(form, false)
+  expect(await amountsSent(page, form, sent)).toMatchObject({ is_posted: false, projected_amount: 55, projected_currency: 'USD' })
+
+  form = await openRow(page, ROWS.dollars)
+  await setPosted(form, false)
+  await boxSays(form, '12', '$', false, 'on an account in dollars')
+  expect(await amountsSent(page, form, sent)).toMatchObject({ is_posted: false, currency: 'USD', projected_amount: 12, projected_currency: 'USD' })
+})
+
+test('amount when posted changes: a change of an entry that is not posted', async ({ page }) => {
+  await openOverActivity(page)
+  const sent = watchWrites(page)
+  const RETURNED = ownRow(7011, 'Paint', { amount: 640, projected_amount: 600, projected_currency: 'PHP', is_posted: false })
+  const RETURNED_ABROAD = ownRow(7012, 'Lens', { amount: 5900, projected_amount: 100, projected_currency: 'USD', is_posted: false })
+  for (const [row, planned, why] of [[ROWS.planned, 900, 'never posted'], [RETURNED, 600, 'posted once']] as const) {
+    const form = await openRow(page, row)
+    await boxSays(form, `${planned}`, '₱', false, why)
+    await setPosted(form, true)
+    await boxSays(form, `${planned}`, '₱', true, `${why}: it stays`)
+    await amountBox(form).fill('610')
+    expect(await amountsSent(page, form, sent), why).toMatchObject({ is_posted: true, amount: 610, currency: 'PHP' })
+  }
+  for (const [row, planned, why] of [[ROWS.plannedAbroad, 30, 'never posted'], [RETURNED_ABROAD, 100, 'posted once']] as const) {
+    const form = await openRow(page, row)
+    await boxSays(form, `${planned}`, '$', false, why)
+    await setPosted(form, true)
+    await boxSays(form, '', '₱', true, `${why}: no number until one is typed`)
+    await closeOptions(form)
+    sent.length = 0
+    await saveButton(form).click()
+    await expect(amountBox(form)).toBeFocused()
+    expect(sent, 'nothing the box does not show is sent').toEqual([])
+    await amountBox(form).fill('1700')
+    expect(await amountsSent(page, form, sent), why).toEqual({ is_posted: true, amount: 1700, currency: 'PHP', projected_amount: planned, projected_currency: 'USD' })
+  }
+})
+
+// ─── Recent entries ─────────────────────────────────────────────────────────────────────────────
+
+const LAST = (household.transactions.find((t) => t.view === 'full' && t.description === 'Grab to Makati') ?? savedRow) as FullTransaction
+const recentRow = (id: number, description: string, extra: Partial<FullTransaction> = {}): FullTransaction => ({ ...LAST, id, description, account_id: 13, amount: 100 + id, category_id: 22, currency: 'PHP', is_posted: true, budget_entry_id: undefined, ...extra })
+const LIMITED: Transaction = {
+  view: 'limited',
+  id: 70,
+  permissions: LAST.permissions,
+  created_by: 'Mara S.',
+  date: '2026-03-11T00:00:00+08:00',
+  display_description: 'Seen in part',
+  amount: 300,
+  transfer_fee: null,
+  currency: 'PHP',
+  transaction_type: 'debit',
+  is_posted: true,
+  category_name: null,
+  account: null,
+  counterpart: null,
+  tags: [],
+}
+/** Each kind that is left out stands before one that would come after it. */
+const MIXED: readonly Transaction[] = [
+  recentRow(1, ''),
+  recentRow(2, 'Free sample', { amount: 0 }),
+  recentRow(3, 'Lunch', { amount: 250, category_id: 22 }),
+  recentRow(4, 'Netflix', { budget_entry_id: 5 }),
+  recentRow(5, 'From an account that is gone', { account_id: 999 }),
+  recentRow(6, '  LUNCH '),
+  LIMITED,
+  recentRow(7, 'Grab', { amount: 180, category_id: 9999, account_id: 11 }),
+  recentRow(8, 'Hosting', { amount: 12.5, currency: 'USD', account_id: DOLLARS.id }),
+  recentRow(9, 'One too many'),
+]
+
+const isRecent = (url: URL): boolean => url.pathname === '/api/v1/transactions/' && url.searchParams.get('entered_by') === 'me' && url.searchParams.get('limit') === '20'
+interface RecentServer {
+  rows: readonly Transaction[]
+  fails: boolean
+  /** How often it was asked, and with what. */
+  asked: string[]
+  hold: () => () => Promise<void>
+}
+/** Answers what the form asks for its recent entries. */
+async function recentServer(page: Page, rows: readonly Transaction[]): Promise<RecentServer> {
+  let gate: Promise<void> | null = null
+  const server: RecentServer = {
+    rows,
+    fails: false,
+    asked: [],
+    hold: () => {
+      let open: () => void = () => undefined
+      const own = new Promise<void>((resolve) => (open = resolve))
+      gate = own
+      return async () => {
+        gate = null
+        const answer = page.waitForResponse((response) => isRecent(new URL(response.url())))
+        open()
+        await (await answer).finished()
+      }
+    },
+  }
+  await page.route(
+    (url) => isRecent(url),
+    async (route) => {
+      server.asked.push(new URL(route.request().url()).search)
+      const { rows: items, fails } = server
+      if (gate) await gate
+      if (fails) return route.fulfill({ status: 500, json: { detail: 'Made-up failure' } }).catch(() => undefined)
+      return route.fulfill({ json: { items, total: items.length, limit: 20, offset: 0 } }).catch(() => undefined)
+    },
+  )
+  return server
+}
+const recentButtons = (page: Page): Locator => formOf(page).getByTestId('recent-entry')
+const recentNames = (page: Page): Promise<string[]> => recentButtons(page).allInnerTexts().then((all) => all.map((text) => text.replace(/\s+/g, ' ')))
+
+test('recent entries', async ({ page }) => {
+  await openOverActivity(page)
+  const server = await recentServer(page, MIXED)
+  const sent = watchWrites(page)
+  const form = await openForm(page)
+  await expect.poll(() => recentNames(page)).toEqual(['Lunch ₱250.00', 'Grab ₱180.00', 'Hosting $12.50'])
+  expect([...new URLSearchParams(server.asked[0])].sort(), 'what it asks for').toEqual([['entered_by', 'me'], ['is_posted', 'true'], ['limit', '20'], ['transaction_types', 'debit']])
+
+  // Over what was typed, a plan in another currency too. The date and the tags stay.
+  await describe(form, 'Something else')
+  await chooseAccount(form, 'account_id', 'BPI Payroll')
+  await chooseCategory(form, 'Dining out')
+  await form.getByTestId('transaction-date').fill('2026-03-10')
+  await form.getByRole('button', { name: 'Household', exact: true }).click()
+  await setPosted(form, false)
+  await currencySelect(form).selectOption('USD')
+  await amountBox(form).fill('7')
+  await expect(recentButtons(page), 'not while Posted is off').toHaveCount(0)
+  await setPosted(form, true)
+  await amountBox(form).fill('999')
+  await recentButtons(page).first().click()
+  const filled = async (description: string, value: string, name: string, category: string): Promise<void> => {
+    await expect(descriptionBox(form)).toHaveValue(description)
+    await expect(amountBox(form)).toHaveValue(value)
+    await expect(account(form)).toContainText(name)
+    await expect(form.locator('[data-field="category_id"] [data-picker-value]')).toHaveText(category)
+    await expect(form.getByTestId('transaction-date')).toHaveValue('2026-03-10')
+    await expect(form.getByRole('button', { name: 'Household', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  }
+  await filled('Lunch', '250', 'GCash', 'Groceries')
+  await recentButtons(page).nth(2).click()
+  await filled('Hosting', '12.5', 'Dollar savings', 'Groceries')
+  await expect(sign(form)).toHaveText('$')
+  // Its category can't be chosen now.
+  await recentButtons(page).nth(1).click()
+  await filled('Grab', '180', 'BPI Payroll', 'Uncategorized')
+  await page.waitForLoadState('networkidle')
+  expect(sent, 'a press saves nothing').toEqual([])
+  expect(await amountsSent(page, form, sent), 'the earlier plan is dropped').toEqual({ is_posted: true, amount: 180, currency: 'PHP', projected_amount: 180, projected_currency: 'PHP' })
+
+  // Where there are none.
+  await openForm(page)
+  await expect(recentButtons(page)).toHaveCount(3)
+  const none = (why: string): Promise<void> => expect(form.getByTestId('recent-entries'), why).toHaveCount(0)
+  await typeButton(form, 'Income').click()
+  await none('income')
+  await typeButton(form, 'Transfer').click()
+  await none('a transfer')
+  await typeButton(form, 'Expense').click()
+  await expect(recentButtons(page)).toHaveCount(3)
+  await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+  await openMore(form)
+  await form.getByTestId('installment-toggle').check()
+  await none('installments')
+  await closeForm(page)
+  const asked = server.asked.length
+  await openRow(page, ROWS.posted)
+  await page.waitForLoadState('networkidle')
+  await none('a change')
+  expect(server.asked.length, 'and it asks for none').toBe(asked)
+})
+
+test('recent entries: none in a refused entry opened again', async ({ page }) => {
+  await mockEveryPage(page)
+  const server = await recentServer(page, MIXED)
+  await storeDraft(page, baseline['an expense'].stored)
+  await page.goto('/transactions')
+  await editToast(page).click({ timeout: 15_000 })
+  await KINDS[0].typed(formOf(page))
+  await page.waitForLoadState('networkidle')
+  await expect(formOf(page).getByTestId('recent-entries')).toHaveCount(0)
+  expect(server.asked).toEqual([])
+})
+
+/** Where every field and button of the form is. */
+const places = (page: Page): Promise<string[]> =>
+  formOf(page).evaluate((root) =>
+    [...root.querySelectorAll('.label, input, select, [data-account-select-trigger], [data-testid="recent-entries"], [data-testid="more-options"], [data-entry-buttons] button')]
+      .filter((el) => (el as HTMLElement).checkVisibility())
+      .map((el) => {
+        const { left, top, width, height } = el.getBoundingClientRect()
+        return `${el.id || el.getAttribute('data-testid') || el.textContent}: ${[left, top, width, height].join(' ')}`
+      }),
+  )
+
+for (const [answer, names] of [['rows', 3], ['no rows', 0], ['a failure', 0]] as const) {
+  test(`recent entries keep their place: ${answer}`, async ({ page }) => {
+    await openOverActivity(page)
+    const server = await recentServer(page, answer === 'rows' ? MIXED : [])
+    server.fails = answer === 'a failure'
+    const reply = server.hold()
+    const form = await openForm(page)
+    await expect(form.getByText('Loading tags')).toHaveCount(0)
+    await endMoves(page)
+    await expect(form.getByTestId('recent-entries')).toHaveCount(1)
+    await expect(recentButtons(page)).toHaveCount(0)
+    const before = await places(page)
+    await reply()
+    await expect(form.getByTestId('recent-entries'), 'the answer is in').not.toHaveAttribute('aria-busy', 'true')
+    await expect(recentButtons(page)).toHaveCount(names)
+    expect(await places(page), 'nothing moved').toEqual(before)
+    expect(server.asked).toHaveLength(1)
+  })
+}
+
+test('recent entries keep their place: the next forms', async ({ page }) => {
+  await openOverActivity(page)
+  const server = await recentServer(page, MIXED)
+  await openForm(page)
+  await expect(recentButtons(page)).toHaveCount(3)
+  const first = await recentNames(page)
+  await closeForm(page)
+
+  // The second has the last answer's at once, and keeps them when a newer one comes.
+  server.rows = [recentRow(21, 'Coffee'), recentRow(22, 'Bread')]
+  let reply = server.hold()
+  await openForm(page)
+  expect(await recentNames(page), 'with its own answer still out').toEqual(first)
+  await reply()
+  await page.waitForLoadState('networkidle')
+  expect(await recentNames(page), 'nothing changes under a finger').toEqual(first)
+  await closeForm(page)
+
+  // The third has the newer ones. The answer it gets has none, so a fourth has no row, and doesn't get one.
+  server.rows = []
+  reply = server.hold()
+  await openForm(page)
+  expect(await recentNames(page)).toEqual(['Coffee ₱121.00', 'Bread ₱122.00'])
+  await reply()
+  await closeForm(page)
+  server.rows = MIXED
+  reply = server.hold()
+  await openForm(page)
+  await expect(formOf(page).getByTestId('recent-entries')).toHaveCount(0)
+  await reply()
+  await page.waitForLoadState('networkidle')
+  await expect(formOf(page).getByTestId('recent-entries')).toHaveCount(0)
+  await closeForm(page)
+  expect(server.asked, 'one request for each opening').toHaveLength(4)
+
+  // An account that takes no entries any more is left out of a kept answer too.
+  await openForm(page)
+  expect(await recentNames(page)).toEqual(first)
+  await closeForm(page)
+  const items = ABROAD.accounts.filter((a) => a.id !== 11)
+  await addRoutes(page, [
+    apiRoute('GET', '/accounts/', { items, total: items.length, limit: 100, offset: 0 }),
+    // A payment posted as Plans opens has the accounts read again.
+    apiRoute('GET', '/dashboard/due', {
+      ...ABROAD.due,
+      installment_auto_post: [{ entry_id: 5, name: 'Phone', account_name: 'HSBC Red Mastercard', due_count: 1, postable_count: 1, due_today_count: 1, oldest: household.today, state: 'reviewed', block_reason: null, can_post: true, can_review: false }],
+    }),
+    apiRoute('POST', '/budget-entries/post-due-installments', { trigger: 'page_open', throttled: false, posted: 1, skipped: {}, entries: [] }),
+  ])
+  const posted = page.waitForResponse((response) => response.url().endsWith('/post-due-installments'))
+  await page.getByRole('link', { name: 'Plans', exact: true }).filter({ visible: true }).first().click()
+  await posted
+  await page.waitForLoadState('networkidle')
+  reply = server.hold()
+  await openForm(page)
+  expect(await recentNames(page), 'BPI Payroll is gone, and the next one is in').toEqual(['Lunch ₱250.00', 'Hosting $12.50', 'One too many ₱109.00'])
+  await reply()
+})
+
+// ─── Save within reach ──────────────────────────────────────────────────────────────────────────
+
+const buttonsOf = (page: Page): Locator => anyForm(page).locator('[data-entry-buttons] button')
+/** Both buttons are whole, on the screen and uncovered. */
+async function withinReach(page: Page, why: string, seen?: Rect): Promise<void> {
+  const bad = await buttonsOf(page).evaluateAll((all, view) => {
+    const within = view ?? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
+    return all.flatMap((button) => {
+      const box = button.getBoundingClientRect()
+      const whole = box.left >= within.left && box.top >= within.top && box.right <= within.left + within.width && box.bottom <= within.top + within.height
+      const hit = [[box.left + 14, box.top + 4], [box.right - 14, box.bottom - 4], [box.left + box.width / 2, box.top + box.height / 2]].every(([x, y]) => button.contains(document.elementFromPoint(x, y)))
+      return whole && hit && box.height >= 44 ? [] : [`${button.textContent}: ${JSON.stringify(box)}, ${hit ? 'uncovered' : 'covered'}`]
+    })
+  }, seen)
+  expect(bad, why).toEqual([])
+}
+const scrollFields = (page: Page, part: number): Promise<void> =>
+  anyForm(page).locator('[data-entry-fields]').evaluate((el, at) => {
+    el.scrollTop = (el.scrollHeight - el.clientHeight) * at
+  }, part)
+const panelBox = (page: Page): Promise<Rect> => boxOf(entryPanel(page))
+
+test('save within reach', async ({ page }) => {
+  const isPhone = onPhone(page)
+  await page.setViewportSize(isPhone ? { width: 360, height: 640 } : { width: 1440, height: 700 })
+  const server = await openForSaves(page)
+  const file = await hold(page, FORM_FILE)
+  await addButton(page).click()
+  await expect(outline(page)).toHaveCount(1)
+  await endMoves(page)
+  await expect(entryPanel(page).getByRole('heading', { level: 2 })).toHaveText('Add entry')
+  await expect(buttonsOf(page)).toHaveText(['Save', 'Save, add another'])
+  for (const at of [0, 0.5, 1]) {
+    await scrollFields(page, at)
+    await withinReach(page, `the outline, at ${at}`)
+  }
+  await scrollFields(page, 0)
+  const [panel, buttons] = [await panelBox(page), await buttonsOf(page).evaluateAll((all) => all.map((b) => JSON.stringify(b.getBoundingClientRect())))]
+  if (isPhone) expect(panel.height).toBeLessThanOrEqual(0.92 * 640 + 0.5)
+  else expect(panel).toEqual({ left: 960, top: 0, width: 480, height: 700 })
+  await file()
+  await expect(formOf(page)).toHaveCount(1)
+  await endMoves(page)
+  expect(await panelBox(page), 'the form takes the place of the outline').toEqual(panel)
+  expect(await buttonsOf(page).evaluateAll((all) => all.map((b) => JSON.stringify(b.getBoundingClientRect())))).toEqual(buttons)
+
+  const everywhere = async (why: string): Promise<void> => {
+    for (const at of [0, 0.5, 1]) {
+      await scrollFields(page, at)
+      await withinReach(page, `${why}, at ${at}`)
+      await expect(entryPanel(page).getByRole('heading', { level: 2 })).toBeInViewport({ ratio: 1 })
+    }
+  }
+  await everywhere('a new expense')
+  await openMore(formOf(page))
+  await everywhere('More options open')
+  expect(await panelBox(page), 'nothing grows').toEqual(panel)
+  await formOf(page).getByTestId('repeat-toggle').check()
+  await everywhere('and a repeat')
+  await formOf(page).getByTestId('repeat-toggle').uncheck()
+
+  // Refused with no field to blame: the reason is by the buttons, wherever the fields are.
+  await KINDS[0].fill(formOf(page))
+  server.reply = 'refused'
+  await saveButton(formOf(page)).click()
+  await expect(formError(page)).toHaveText(REFUSED)
+  await scrollFields(page, 0)
+  await expect(formError(page)).toBeInViewport({ ratio: 1 })
+  await everywhere('refused')
+  server.reply = 'lost'
+  await mainButton(page).click()
+  await expect(formError(page)).toContainText("Couldn't confirm")
+  await scrollFields(page, 0)
+  await expect(formError(page)).toBeInViewport({ ratio: 1 })
+  await everywhere('no answer')
+})
+
+/** Puts a made-up `visualViewport` in, before the page loads, or none. `showing` then says what is seen of the window. */
+async function standInView(page: Page, view: { height: number; offsetTop: number } | null): Promise<(next: { height: number; offsetTop: number }) => Promise<void>> {
+  await page.addInitScript((first) => {
+    const made = first && Object.assign(new EventTarget(), { ...first, width: window.innerWidth, offsetLeft: 0, pageLeft: 0, pageTop: first.offsetTop, scale: 1 })
+    Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => made ?? undefined })
+  }, view)
+  return (next) =>
+    page.evaluate((to) => {
+      const seen = window.visualViewport as unknown as EventTarget & { height: number; offsetTop: number }
+      const [resized, moved] = [seen.height !== to.height, seen.offsetTop !== to.offsetTop]
+      Object.assign(seen, to)
+      if (resized) seen.dispatchEvent(new Event('resize'))
+      if (moved) seen.dispatchEvent(new Event('scroll'))
+    }, next)
+}
+
+test('save above the keyboard', async ({ page }) => {
+  const { width, height } = page.viewportSize()!
+  const showing = await standInView(page, { height, offsetTop: 0 })
+  await openOverActivity(page)
+  const form = await openForm(page)
+  await expect(form.getByText('Loading tags')).toHaveCount(0)
+  await openMore(form)
+  await endMoves(page)
+  for (const [seen, why] of [
+    [{ height: 360, offsetTop: 0 }, 'the keyboard is up'],
+    [{ height: 360, offsetTop: 80 }, 'and the page was pushed up for it'],
+  ] as const) {
+    for (const [name, field] of [['the amount', amountBox(form)], ['the description', descriptionBox(form)], ['the posting date', form.getByTestId('posting-date')], ['the date', form.getByTestId('transaction-date')]] as const) {
+      // Reached by a script, as a tap would, with the whole window seen, and then the keyboard comes.
+      await showing({ height, offsetTop: 0 })
+      await field.focus()
+      await showing(seen)
+      const view = { left: 0, top: seen.offsetTop, width, height: seen.height }
+      const inView = async (part: Locator): Promise<boolean> => {
+        const box = await boxOf(part)
+        return box.top >= view.top && box.top + box.height <= view.top + view.height
+      }
+      await withinReach(page, `${why}, on ${name}`, view)
+      expect(await inView(entryPanel(page).getByRole('heading', { level: 2 })), `${why}, on ${name}: the title`).toBe(true)
+      await expect(field).toBeFocused()
+      expect(await inView(field), `${why}: ${name}`).toBe(true)
+      expect(await inFields(field), `${why}: ${name}, between the title and the buttons`).toBe(true)
+    }
+    // One further down gets the focus while the keyboard is up.
+    await amountBox(form).focus()
+    await form.locator('#transaction-budget-entry').focus()
+    expect(await inFields(form.locator('#transaction-budget-entry')), why).toBe(true)
+  }
+  await showing({ height, offsetTop: 0 })
+  await withinReach(page, 'the keyboard is gone')
+  expect((await panelBox(page)).top + (await panelBox(page)).height, 'down to the bottom again').toBe(height)
+})
+
+test('save above the keyboard: a browser that says nothing of it', async ({ page }) => {
+  await standInView(page, null)
+  await openOverActivity(page)
+  expect(await page.evaluate(() => window.visualViewport ?? null)).toBeNull()
+  await openForm(page)
+  await endMoves(page)
+  await withinReach(page, 'the window')
+  const { height } = page.viewportSize()!
+  const panel = await panelBox(page)
+  expect(panel.top).toBeGreaterThanOrEqual(0)
+  expect(panel.top + panel.height).toBe(height)
+})
+
+// ─── The toasts beside the form ─────────────────────────────────────────────────────────────────
+
+for (const width of [360, 768, 1440]) {
+  test(`toasts leave the buttons free: ${width}`, async ({ page }) => {
+    test.skip(onPhone(page) !== width < 768, 'each width on its own kind of screen')
+    await page.setViewportSize({ width, height: 800 })
+    const server = await openForSaves(page)
+    // One that is refused after its form closed, then one still on its way, with the form open for the next.
+    await KINDS[0].fill(await openForm(page))
+    await ready(page)
+    server.reply = 'refused'
+    let reply = server.hold()
+    await mainButton(page).click()
+    await page.clock.runFor(400)
+    await expect(anyForm(page)).toHaveCount(0)
+    await reply()
+    await expect(toastState(page)).toHaveText('Not saved')
+    server.reply = 'saved'
+    await KINDS[1].fill(await openForm(page))
+    await ready(page)
+    reply = server.hold()
+    await anotherButton(page).click()
+    await page.clock.runFor(400)
+    await expect.poll(async () => (await toastState(page).allInnerTexts()).sort()).toEqual(['Not saved', 'Saving…'])
+    await endMoves(page)
+    await withinReach(page, 'with both toasts up')
+    const { toasts, buttons, screen } = await page.evaluate(() => {
+      const rect = (el: Element): number[] => {
+        const { left, top, right, bottom } = el.getBoundingClientRect()
+        return [left, top, right, bottom]
+      }
+      return {
+        toasts: [...document.querySelectorAll('[data-testid="save-toast"]')].map(rect),
+        buttons: [...document.querySelectorAll('.entry-overlay [data-entry-buttons] button')].map(rect),
+        screen: [window.innerWidth, window.innerHeight],
+      }
+    })
+    expect(toasts).toHaveLength(2)
+    for (const [left, top, right, bottom] of toasts) {
+      expect(left).toBeGreaterThanOrEqual(0)
+      expect(top).toBeGreaterThanOrEqual(0)
+      expect(right).toBeLessThanOrEqual(screen[0])
+      expect(bottom).toBeLessThanOrEqual(screen[1])
+      for (const b of buttons) expect(left < b[2] && right > b[0] && top < b[3] && bottom > b[1], 'a toast over a button').toBe(false)
+    }
+    // Both can be pressed, and so can what a toast offers.
+    await anotherButton(page).click({ trial: true })
+    await mainButton(page).click({ trial: true })
+    await editToast(page).click({ trial: true })
+    // The last field too: it can be scrolled out from under them.
+    await fieldsOf(anyForm(page)).evaluate((el) => (el.scrollTop = el.scrollHeight))
+    const last = await boxOf(moreOptions(anyForm(page)))
+    for (const [left, top, right, bottom] of toasts) expect(left < last.left + last.width && right > last.left && top < last.top + last.height && bottom > last.top, 'a toast over the last field').toBe(false)
+    await reply()
+    await expect.poll(async () => (await toastState(page).allInnerTexts()).sort()).toEqual(['Not saved', 'Saved'])
   })
 }
