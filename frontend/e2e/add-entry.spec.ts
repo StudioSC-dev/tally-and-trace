@@ -3986,11 +3986,12 @@ async function pressOn(page: Page, way: 'mouse' | 'finger', button: Locator): Pr
 /** Holds Save down while `meanwhile` happens. It is where it was, and lets go of one save. */
 async function heldPress(page: Page, server: SaveServer, way: 'mouse' | 'finger', meanwhile: () => Promise<void>): Promise<void> {
   const place = await boxOf(mainButton(page))
+  const before = server.tries.length
   const letGo = await pressOn(page, way, mainButton(page))
   await meanwhile()
   const now = await boxOf(mainButton(page))
   expect(Math.max(Math.abs(now.left - place.left), Math.abs(now.top - place.top)), 'Save stays under the press').toBeLessThan(1)
-  const before = server.tries.length
+  expect(server.tries, 'nothing is sent on the way down').toHaveLength(before)
   await letGo()
   await expect.poll(() => server.tries.length, 'the press counts').toBe(before + 1)
   await closesByItself(page)
