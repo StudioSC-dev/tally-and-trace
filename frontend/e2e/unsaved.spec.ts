@@ -21,7 +21,7 @@ import { SAVE_ACTIONS } from './support/saveActions'
 import { entryOf, heldInto, payServer } from './support/payments'
 import type { PayServer } from './support/payments'
 import { pressCategory, saveButton as saveUsual, usualServer, usualWindow } from './support/usualWindow'
-import { detailsWindow, DUE_URL, expandDue, filterDue, pressRowAction } from './support/transactions'
+import { detailsWindow, DUE_URL, editEntry, expandDue, filterDue, pressRowAction } from './support/transactions'
 import { ASKS, asked, discard, keepEditing, question, recordQuestions, watchWrites } from './support/unsaved'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
@@ -604,6 +604,16 @@ async function neverAsks(page: Page, d: DialogCase, touch: (panel: Locator) => P
 for (const d of WINDOWS.filter((one) => one.change))
   test(`not a change: ${d.name} opened and closed`, ({ page }) => neverAsks(page, d, () => Promise.resolve()))
 
+/** The same amount, with its cents or without: 1500.00 and 1500. */
+async function writtenAnotherWay(field: Locator): Promise<void> {
+  await expect(field).toHaveValue(/\d/)
+  const written = await field.inputValue()
+  const other = written === String(Number(written)) ? Number(written).toFixed(2) : String(Number(written))
+  expect(other).not.toBe(written)
+  await field.fill(other)
+  await expect(field).toHaveValue(other)
+}
+
 const UNDONE: readonly [window: string, what: string, touch: (panel: Locator) => Promise<void>][] = [
   ['transaction form', 'a list opened and left', async (panel) => {
     await openAccountList(panel, 'account_id')
@@ -638,6 +648,11 @@ const UNDONE: readonly [window: string, what: string, touch: (panel: Locator) =>
     await panel.getByTestId('share-email').fill('lia@example.com')
     await panel.getByTestId('share-email').fill('')
   }],
+  ['card payment', 'the amount written another way', (panel) => writtenAnotherWay(panel.getByTestId('card-pay-amount'))],
+  ['transaction actions, posting', 'the amount written another way', async (panel) => {
+    await panel.getByRole('button', { name: 'Mark as posted' }).click()
+    await writtenAnotherWay(amountIn(panel))
+  }],
   ['transaction actions, posting', 'the small form opened', (panel) => panel.getByRole('button', { name: 'Mark as posted' }).click()],
   ['transaction actions, posting', 'the small form changed and left by its own Cancel', async (panel) => {
     await panel.getByRole('button', { name: 'Mark as posted' }).click()
@@ -648,6 +663,32 @@ const UNDONE: readonly [window: string, what: string, touch: (panel: Locator) =>
 ]
 for (const [name, what, touch] of UNDONE)
   test(`not a change: ${name}, ${what}`, ({ page }) => neverAsks(page, WINDOWS.find((d) => d.name === name)!, touch))
+
+test('not a change: mark paid, the amount written another way', async ({ page }) => {
+  const questions = await recordQuestions(page)
+  await payServer(page, { held: [], debts: [], entries: [{ entry: entryOf(BILL.name, BILL.amount, BILL.day, { kind: 'bill' }), days: [{ day: BILL.day }, { day: '2026-04-10' }] }] })
+  await page.goto(DUE_URL)
+  await expandDue(page)
+  await filterDue(page, 'due')
+  await pressRowAction(page.getByTestId('due-panel-due').getByTestId('due-row').filter({ hasText: BILL.name }), 'due-posted')
+  await writtenAnotherWay(page.getByTestId('mark-paid-amount'))
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('mark-paid-dialog')).toHaveCount(0)
+  expect(await questions.titles()).toEqual([])
+})
+
+test('not a change: recurring entry form, the last payment written another way', async ({ page }) => {
+  const questions = await recordQuestions(page)
+  const entries = household.entries.map((e) => (e.view === 'full' && e.name === 'Maynilad water' ? { ...e, end_mode: 'after_occurrences' as const, max_occurrences: 12, final_amount: 700 } : e))
+  await openPage(page, '/allocations', 'Plans', { ...household, entries })
+  await editEntry(page, 'Maynilad water')
+  const panel = page.getByRole('dialog').last()
+  const last = panel.locator('[data-field="final_amount"]')
+  await writtenAnotherWay(last)
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  expect(await questions.titles()).toEqual([])
+})
 
 for (const { name, tick, path, report, days } of [
   // Its dates are changed first, since nothing is confirmed before that, and changed back after.

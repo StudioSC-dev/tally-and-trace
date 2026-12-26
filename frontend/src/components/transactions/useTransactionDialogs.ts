@@ -22,7 +22,7 @@ import type { SaveButton } from './useEntrySave'
 import { heldReturn, onlyCloseLeft, readHeldPayment } from './heldPayment'
 import type { HeldReturn } from './heldPayment'
 import { amountField, amountsOnAccount, amountsOncePosted, plannedAbroad } from './entryAmount'
-import { anyOrder, useUnsaved } from '../unsaved'
+import { anyOrder, asFigure, useUnsaved } from '../unsaved'
 import { useConfirm } from '../../hooks/useConfirm'
 import { useLatestRef } from '../../hooks/useRequestGeneration'
 import { useAuth } from '../../contexts/AuthContext'
@@ -597,7 +597,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const heldDetails = useUnsaved({
     get values() {
       const { visible, opened, amount, received, postedOn } = postingFormState
-      const posting = visible && !same({ amount, received, postedOn }, opened) ? { amount, received, postedOn } : null
+      const figures = (one: PostingFigures) => ({ ...one, amount: asFigure(one.amount), received: asFigure(one.received) })
+      const posting = visible && !same(figures({ amount, received, postedOn }), figures(opened)) ? { amount, received, postedOn } : null
       const unsent = receiptFile === receiptSent.current ? null : receiptFile
       return { posting, receipt: unsent && [unsent.name, unsent.size] }
     },

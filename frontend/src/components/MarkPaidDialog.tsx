@@ -78,7 +78,7 @@ import { LoadFailed } from './Kept'
 import { OwedAmountPick, OwedNow } from './OwedNow'
 import { AccountSelect } from './AccountSelect'
 import { buildMarkPaidDraft } from './markPaidDraft'
-import { useUnsaved } from './unsaved'
+import { asFigure, useUnsaved } from './unsaved'
 
 type EditableEntry = FullBudgetEntry | SharedFullBudgetEntry
 
@@ -393,7 +393,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   const defaultDay = selected && today ? defaultMarkPaidDay({ kind, occurrenceDate: selected.occurrence_date, effectiveDate: selected.effective_date, today }) : ''
   const day = dayInput ?? defaultDay
   holds.current = {
-    values: [askWhich ? null : selected?.occurrence_date, day, showsAmount ? amountShown : null, needsReceived ? received : null, pick, makeEntryAccount, pickedOwed],
+    values: [askWhich ? null : selected?.occurrence_date, day, showsAmount ? asFigure(amountShown) : null, needsReceived ? received : null, pick, makeEntryAccount, pickedOwed],
     safe: busy || alreadyPaid,
   }
   // A card installment is dated on its occurrence; another day may land it on another statement.

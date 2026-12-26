@@ -33,7 +33,7 @@ import { Button } from './Button'
 import { Dialog } from './Dialog'
 import { LoadFailed } from './Kept'
 import { OwedNow } from './OwedNow'
-import { useUnsaved } from './unsaved'
+import { asFigure, useUnsaved } from './unsaved'
 
 /** The credit check looks 30 days ahead, today included: a later payment isn't counted. */
 const CREDIT_WINDOW_DAYS = 31
@@ -161,7 +161,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
   const beyondWindow = planned && paymentDate >= addDays(today, CREDIT_WINDOW_DAYS)
 
   const held = useUnsaved({
-    values: [amountShown, payerId, crossCurrency ? sentInput : null, paymentDate],
+    values: [asFigure(amountShown), payerId, crossCurrency ? sentInput : null, paymentDate],
     onClose,
     safe: submitting,
     refused: restore !== undefined,

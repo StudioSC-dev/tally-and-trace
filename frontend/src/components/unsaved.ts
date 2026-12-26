@@ -36,6 +36,9 @@ interface Options {
   refused?: boolean
 }
 
+/** An amount as the number that would be sent, so that writing it another way is no change. Empty or not a number, it stays as typed. */
+export const asFigure = (typed: string): string | number => (typed.trim() === '' || Number.isNaN(Number(typed)) ? typed : Number(typed))
+
 /** Ids whose order means nothing, so that taking one out and choosing it again is no change. */
 export const anyOrder = (ids: readonly number[] = []): number[] => [...ids].sort((a, b) => a - b)
 
