@@ -10,7 +10,7 @@ import { useConfirm } from '../hooks/useConfirm'
 import type { AskConfirm } from '../hooks/useConfirm'
 import { leaveEntryForms } from './entryFormMoves'
 import { guardWindows, topDialog } from './openDialogs'
-import { DOUBLE_PRESS_MS } from './secondPress'
+import { DOUBLE_PRESS_MS } from './doublePress'
 
 const QUESTION: ConfirmRequest = {
   title: 'Close without saving?',
