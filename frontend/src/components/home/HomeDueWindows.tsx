@@ -7,14 +7,18 @@ import { useToast } from '../../hooks/useToast'
 import { useArchiveBudgetEntryMutation, useSetInstallmentAutoPostMutation, useUnarchiveBudgetEntryMutation } from '../../store/api'
 import { apiErrorMessage } from '../../utils/apiError'
 import { DUE_CHOICES } from '../due/dueItemParts'
+import type { DueAction, DueItem } from '../due/dueItem'
 import { useDueActions } from '../due/useDueActions'
 import type { DueEntryActions, DueHost } from '../due/useDueActions'
 import { EntryEditForm } from '../EntryEditForm'
 import { withDetails } from './homeDueDetails'
 import type { HomeDueItem } from './homeDueItem'
 
-/** What was pressed on a row. */
-export type DueAsk = 'main' | 'amount' | 'date' | 'details'
+/** What was pressed on a row, with the payment or the date that it was pressed for. */
+export type DueAsk =
+  | { what: 'main' | 'amount'; action: DueAction }
+  | { what: 'date'; changeDate: DueItem['changeDate'] }
+  | { what: 'details' }
 
 interface Props extends Pick<DueHost, 'waits' | 'stateOf'> {
   snapshot: DashboardSnapshot | undefined
@@ -22,8 +26,8 @@ interface Props extends Pick<DueHost, 'waits' | 'stateOf'> {
   today: string
   /** The list as it is now. */
   listed: readonly HomeDueItem[]
-  /** The press to answer now. */
-  asked: { item: HomeDueItem; what: DueAsk } | null
+  /** The press to answer now, which its row still offers. */
+  asked: { item: HomeDueItem; ask: DueAsk } | null
   onAnswered: () => void
 }
 
@@ -89,11 +93,12 @@ export function HomeDueWindows({ snapshot, today, waits, stateOf, listed, asked,
   useLayoutEffect(() => {
     if (asked === null) return
     onAnswered()
-    const { what } = asked
+    const { ask } = asked
     const item = withDetails(asked.item, today)
-    if (what === 'main') return actions.run(item, item.actions[0])
-    if (what === 'details') return actions.openerOf(item)?.()
-    actions.moreOf(item).find(({ testId }) => testId === DUE_CHOICES[what].testId)?.run()
+    if (ask.what === 'details') return actions.openerOf(item)?.()
+    if (ask.what === 'main') return actions.run(item, ask.action)
+    const { testId } = DUE_CHOICES[ask.what]
+    actions.moreOf(item).find((choice) => choice.testId === testId)?.run()
   })
 
   return (

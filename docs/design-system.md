@@ -771,7 +771,8 @@ from either page. `frontend/src/components/home/DueNext.tsx` builds them from th
 - **With no rows** it says which: "No bills yet" with "Add a bill", "Nothing due with this tag in the next 30 days.",
   "Only subscriptions are due", or "Nothing left to pay".
 - **A payment autopay couldn't post** has its line above the rows until it posts, with a link to it in Activity.
-- **The forms and details** are a file of their own, fetched when a row is pointed at, focused or pressed.
+- **The forms and details** are a file of their own, fetched when a row is pointed at, focused or pressed. A press that
+  waits for them, or for the list, opens only what the row still offers by then, and never something else in its place.
 
 ## Accounts
 
