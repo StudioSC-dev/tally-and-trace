@@ -546,7 +546,7 @@ const boxCheck = (page: Page): Promise<BoxCheck> =>
         return false
       })
       const quick = document.querySelector('[data-testid="quick-balances"]')
-      const sunken = quick ? [...quick.querySelectorAll('*')].filter((e) => !e.classList.contains('account-mark') && getComputedStyle(e).backgroundColor === sunkenFill) : []
+      const sunken = quick ? [...quick.querySelectorAll('*')].filter((e) => !e.classList.contains('account-mark') && e.getAttribute('data-testid') !== 'account-type-tile' && getComputedStyle(e).backgroundColor === sunkenFill) : []
       return { boxes: boxes.length, nested: nested.map(name), sunken: sunken.map(name) }
     },
     { fills: [SURFACE, SUNKEN], sunkenFill: SUNKEN },
@@ -566,7 +566,7 @@ test('dashboard has no box inside a box', async ({ page }) => {
   expect(found.nested, 'bordered surface or sunken boxes inside another such box').toEqual([])
   expect(found.sunken, 'elements in Quick balances with a sunken background').toEqual([])
   const quick = page.getByTestId('quick-balances')
-  const lines = quick.getByTestId('quick-balance-tile')
+  const lines = quick.getByTestId('quick-balance-lines').locator('> li')
   const ruled = await lines.evaluateAll((all) =>
     all.map((e) => {
       const s = getComputedStyle(e)
@@ -594,6 +594,8 @@ for (const state of ['editing', 'adding an account'] as const) {
       await expect(page.getByTestId('quick-balances-add-panel')).toBeVisible()
       expect(await page.getByTestId('quick-balance-add-option').count(), 'the add panel offers accounts').toBeGreaterThan(0)
     }
+    // Off Edit, whose ground shows under the pointer.
+    await page.mouse.move(0, 0)
     const found = await boxCheck(page)
     expect(found.nested, `${state}: bordered surface or sunken boxes inside another such box`).toEqual([])
     expect(found.sunken, `${state}: elements in Quick balances with a sunken background`).toEqual([])

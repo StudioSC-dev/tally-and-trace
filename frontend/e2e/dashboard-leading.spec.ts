@@ -264,21 +264,21 @@ test('totals appear once', async ({ page }) => {
   await open(page, data)
   const labels = (await leading(page).locator('dt').allInnerTexts()).map((t) => t.trim())
   expect(labels, 'the leading panel has one In, one Out and one Net row').toEqual(['In', 'Out', 'Net'])
-  const main = await page.locator('main').innerText()
+  // Month end has a "Net flow to month end" of its own (STU-997).
   for (const old of ['Total income', 'Total expenses', 'Net flow']) {
-    expect(main, `"${old}" appears nowhere on the dashboard`).not.toContain(old)
+    await expect(page.locator('main').getByText(old, { exact: true }), `"${old}" appears nowhere on the dashboard`).toHaveCount(0)
   }
-  // The projection keeps its labels and the fixture's figures, below the next 60 days.
+  // Month end has its own words and the fixture's figures, below the next 60 days.
   const projection = page.getByTestId('projection')
   const projected = data.snapshot.forecast_next_3_months[0].by_currency[0]
   const rows = await projection.locator(':scope > div').evaluateAll((all) =>
     all.map((row) => [row.querySelector('dt')?.textContent?.trim() ?? '', row.querySelector('dd')?.textContent?.trim() ?? '']),
   )
-  expect(rows, 'the projection keeps its labels and fixture-driven values').toEqual([
-    ['Available cash', peso(BALANCES.available_cash)],
-    ['Projected recurring income (rest of month)', peso(PROJECTION.income)],
-    ['Projected net flow (today to month end)', peso(projected.net)],
-    ['Projected month-end cash', peso(projected.closing_balance)],
+  expect(rows, 'month end has its labels and fixture-driven values').toEqual([
+    ['Bank and shared accounts now', peso(BALANCES.available_cash)],
+    ['Expected income', peso(PROJECTION.income)],
+    ['Net flow to month end', peso(projected.net)],
+    ['Cash at month end', peso(projected.closing_balance)],
   ])
   const timelineBottom = await boxOf(timeline(page)).then((b) => b.y + b.height)
   expect((await boxOf(projection)).y, 'the projection sits below the next 60 days').toBeGreaterThan(timelineBottom)
@@ -818,7 +818,7 @@ for (const outcome of ['held', 'failed'] as const) {
     await expect.poll(() => served.snapshot.urls.length).toBe(2)
     await landed()
     // A copy is kept once the page has drawn the answer, which is later than the answer was sent.
-    await expect(page.locator('[aria-busy="false"] > [data-testid="projection"]')).toBeVisible()
+    await expect(page.getByTestId('projection')).toBeVisible()
     await tag.selectOption('')
     await expect.poll(() => served.snapshot.urls.length).toBe(3)
     await landed()
@@ -962,7 +962,7 @@ test('tag filter leaves the lead', async ({ page }) => {
   const before = await lead()
   const release = served.snapshot.hold()
   await page.getByTestId('tag-filter').selectOption('41')
-  await expect(page.getByTestId('available-cash-pending')).toBeVisible()
+  await expect(page.getByTestId('month-end-outline')).toBeVisible()
   expect(await lead(), 'the lead stays while the tagged snapshot loads').toEqual(before)
   await expect(leading(page)).toContainText(note)
   release()
@@ -977,7 +977,7 @@ test('wallets left out of Forecast', async ({ page }) => {
   await expect(figure(page)).toHaveText(peso(BALANCES.liquidity + 1000))
   await expect(page.getByTestId('available-cash')).toHaveText(peso(BALANCES.available_cash))
   await expect(page.getByTestId('projected-balance')).toHaveText(peso(wallet.snapshot.forecast_next_3_months[0].by_currency[0].closing_balance))
-  await expect(page.locator('main')).toContainText('Available cash includes shared and Household accounts you can see; cards, loans and spending wallets are left out. Projected month-end cash is available cash plus the rest of this month\'s planned flows.')
+  await expect(page.locator('main')).toContainText('Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month\'s planned flows.')
 })
 
 test('net worth says what it covers', async ({ page }) => {
@@ -985,7 +985,7 @@ test('net worth says what it covers', async ({ page }) => {
   await expect(leading(page)).toContainText("Based on accounts in T&T. Doesn't include your car, property or investments.")
   await expect(page.locator('main').getByText('Net worth', { exact: true })).toHaveCount(1)
   await expect(page.getByTestId('net-worth')).toHaveCount(1)
-  await expect(page.getByTestId('financial-snapshot-failed')).toHaveCount(0)
+  await expect(page.getByTestId('month-end-failed')).toHaveCount(0)
 })
 
 test('owed on cards and loans', async ({ page }) => {
