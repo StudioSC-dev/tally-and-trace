@@ -239,6 +239,8 @@ for (const way of ['mouse', 'finger'] as const) {
     const letGo = await pressOn(page, way, button)
     answer()
     await expect(named(page, 'Load the latest')).toHaveCount(1)
+    // All that it draws of the refusal is drawn while the press is held.
+    await page.clock.runFor(1000)
     expect(await placeOf(button), 'it stays under the press').toEqual(before)
     expect(await scrolls(page), 'nothing changes in the middle of it').toBe('the part between')
     const [left, top] = await placeOf(detailsWindow(page).getByRole('heading', { level: 2 }))
