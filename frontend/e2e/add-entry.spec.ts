@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
-import type { FullTransaction, Transaction } from '@tally-trace/shared'
+import type { DescriptionSuggestion, FullTransaction, Transaction } from '@tally-trace/shared'
 import { chooseAccount, openAccountList } from './support/accountSelect'
 import { addButton, endMoves } from './support/add'
 import { openAvatarMenu } from './support/avatarMenu'
@@ -3881,6 +3881,193 @@ test('save within reach', async ({ page }) => {
   await expect(formError(page)).toBeInViewport({ ratio: 1 })
   await everywhere('no answer')
 })
+
+/** How long a toast that says Saved stays (Toast.tsx). */
+const SAVED_TOAST_MS = 6000
+/** The form closes after a save, with a clock that only the test moves. */
+const closesByItself = (page: Page): Promise<void> =>
+  expect
+    .poll(async () => {
+      await page.clock.runFor(500)
+      return anyForm(page).count()
+    })
+    .toBe(0)
+/** What can happen by itself while Save is held down. Each gives what to do then, once the form is filled in. */
+const HELD: readonly { what: string; open: (page: Page, server: SaveServer) => Promise<() => Promise<void>> }[] = [
+  {
+    what: 'the toast of the save before goes',
+    open: async (page, server) => {
+      await KINDS[0].fill(await openForm(page))
+      await saveButton(formOf(page)).click()
+      await closesByItself(page)
+      await expect(toastState(page)).toHaveText('Saved')
+      await KINDS[0].fill(await openForm(page))
+      return async () => {
+        await expect(saveToast(page), 'still there').toHaveCount(1)
+        await page.clock.runFor(SAVED_TOAST_MS)
+        await expect(saveToast(page)).toHaveCount(0)
+        expect(server.made).toHaveLength(1)
+      }
+    },
+  },
+  {
+    what: 'the save before is refused',
+    open: async (page, server) => {
+      const reply = server.hold()
+      server.reply = 'refused'
+      await KINDS[0].fill(await openForm(page))
+      await saveButton(formOf(page)).click()
+      await expect.poll(() => server.tries.length).toBe(1)
+      await closesByItself(page)
+      await KINDS[0].fill(await openForm(page))
+      return async () => {
+        await reply()
+        await expect(toastState(page)).toHaveText('Not saved')
+        server.reply = 'saved'
+      }
+    },
+  },
+  {
+    what: 'the entry before is refused, over the buttons',
+    open: async (page, server) => {
+      const reply = server.hold()
+      server.reply = 'refused'
+      await KINDS[0].fill(await openForm(page))
+      await anotherButton(page).click()
+      await expect.poll(() => server.tries.length).toBe(1)
+      await page.clock.runFor(1000)
+      await expect(descriptionBox(formOf(page))).toHaveValue('')
+      await KINDS[0].fill(formOf(page))
+      return async () => {
+        await reply()
+        await expect(formOf(page).getByTestId('transaction-saved-notice')).toContainText('Not saved')
+        server.reply = 'saved'
+      }
+    },
+  },
+  {
+    what: 'a suggestion fills the account',
+    open: async (page) => {
+      const suggested = { description: 'Withdrawal', transaction_type: 'debit', account_id: 12, category_id: null, tag_ids: [], transfer_from_account_id: null, transfer_to_account_id: null } satisfies DescriptionSuggestion
+      await addRoutes(page, [apiRoute('GET', '/transactions/description-suggestions', { items: [suggested] })])
+      const suggestions = await hold(page, /description-suggestions/)
+      const form = await openForm(page)
+      await describe(form, 'Withdrawal')
+      // Leaving the description asks for what it was used for before.
+      await amounts(form).first().fill('420.5')
+      return async () => {
+        const height = (): Promise<number> => form.locator('fieldset').first().evaluate((el) => el.getBoundingClientRect().height)
+        const before = await height()
+        await suggestions()
+        await expect(account(form)).toContainText('Metrobank Savings')
+        expect(await height(), 'a hint comes in over the amount').toBeGreaterThan(before)
+      }
+    },
+  },
+]
+
+/** A press on `button`, near the corner of what is seen of it, by mouse or finger. */
+async function pressOn(page: Page, way: 'mouse' | 'finger', button: Locator): Promise<() => Promise<void>> {
+  const box = await boxOf(button)
+  const at = { x: box.left + box.width - 14, y: Math.min(box.top + box.height, page.viewportSize()!.height) - 6 }
+  if (way === 'mouse') {
+    await page.mouse.move(at.x, at.y)
+    await page.mouse.down()
+    return () => page.mouse.up()
+  }
+  const screen = await page.context().newCDPSession(page)
+  await screen.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+  return async () => {
+    await screen.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+}
+
+/** Holds Save down while `meanwhile` happens. It is where it was, and lets go of one save. */
+async function heldPress(page: Page, server: SaveServer, way: 'mouse' | 'finger', meanwhile: () => Promise<void>): Promise<void> {
+  const place = await boxOf(mainButton(page))
+  const letGo = await pressOn(page, way, mainButton(page))
+  await meanwhile()
+  const now = await boxOf(mainButton(page))
+  expect(Math.max(Math.abs(now.left - place.left), Math.abs(now.top - place.top)), 'Save stays under the press').toBeLessThan(1)
+  const before = server.tries.length
+  await letGo()
+  await expect.poll(() => server.tries.length, 'the press counts').toBe(before + 1)
+  await closesByItself(page)
+  await expect(toastState(page).last()).toHaveText('Saved')
+  await page.clock.runFor(1000)
+  expect(server.tries, 'and only once').toHaveLength(before + 1)
+}
+
+for (const way of ['mouse', 'finger'] as const) {
+  for (const { what, open } of HELD) {
+    for (const more of ['closed', 'open and scrolled to the end'] as const) {
+      test(`a press held on Save by ${way}: ${what}, More options ${more}`, async ({ page }) => {
+        const server = await openForSaves(page)
+        // The form's code is here before the clock stops.
+        await openForm(page)
+        await closeForm(page)
+        await stopClock(page)
+        const meanwhile = await open(page, server)
+        if (more !== 'closed') {
+          await openMore(formOf(page))
+          await scrollFields(page, 1)
+        }
+        await endMoves(page)
+        await heldPress(page, server, way, meanwhile)
+      })
+    }
+  }
+
+  // The form's moves take 400 ms: how far the one before had gone as this one opens.
+  for (const [what, gone] of [['the form comes in', 400], ['the form comes in over the one that goes', 200]] as const) {
+    test(`a press held on Save by ${way}: ${what}`, async ({ page }) => {
+      // They take minutes here, so that they are under way at the press however fast the machine is.
+      await page.addInitScript(() => {
+        const animate = Element.prototype.animate
+        Element.prototype.animate = function (...args) {
+          const made = animate.apply(this, args)
+          if (this.closest('.entry-overlay, [data-form-picture]')) made.playbackRate = 0.001
+          return made
+        }
+      })
+      const server = await openForSaves(page)
+      server.reply = 'refused'
+      const reply = server.hold()
+      await KINDS[0].fill(await openForm(page))
+      await saveButton(formOf(page)).click()
+      await expect(anyForm(page)).toHaveCount(0)
+      await reply()
+      await expect(editToast(page)).toBeVisible()
+      await stopClock(page)
+      server.reply = 'saved'
+      await page.evaluate((ms) => {
+        for (const move of document.getAnimations()) if (Number(move.effect?.getTiming().duration) <= 400 && move.playbackRate < 1) move.currentTime = ms
+      }, gone)
+      await expect(page.locator('[data-form-picture]')).toHaveCount(gone === 400 ? 0 : 1)
+      await editToast(page).click()
+      await expect(saveButton(formOf(page))).toBeEnabled()
+      const away = (): Promise<number> =>
+        entryPanel(page).evaluate((el) => {
+          const panel = el.closest('.min-h-full')?.firstElementChild ?? el
+          return Math.round(Math.max(...getComputedStyle(panel).translate.split(' ').map((part) => Math.abs(parseFloat(part) || 0))))
+        })
+      expect(await away(), 'it is on its way').toBeGreaterThan(10)
+      const moving = (): Promise<string[]> =>
+        page.locator('.entry-overlay').evaluate((el) => [...new Set(el.getAnimations({ subtree: true }).filter((move) => move.playbackRate < 1).map((move) => move.playState))])
+      // It waits for a press on anything in it, and goes on after.
+      const letGo = await pressOn(page, way, entryPanel(page).getByRole('heading', { level: 2 }))
+      await expect.poll(moving).toEqual(['paused'])
+      await letGo()
+      await expect.poll(moving).toEqual(['running'])
+      // The time passes: whatever still moves is at its end.
+      await heldPress(page, server, way, () =>
+        page.evaluate(() => {
+          for (const move of document.getAnimations()) if (move.playState === 'running' && move.effect?.getComputedTiming().endTime !== Infinity) move.finish()
+        }),
+      )
+    })
+  }
+}
 
 /** Puts a made-up `visualViewport` in, before the page loads, or none. `showing` then says what is seen of the window. */
 async function standInView(page: Page, view: { height: number; offsetTop: number } | null): Promise<(next: { height: number; offsetTop: number }) => Promise<void>> {

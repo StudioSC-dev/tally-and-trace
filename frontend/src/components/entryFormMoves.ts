@@ -1,5 +1,5 @@
 // How the entry form comes and goes (STU-1004). The dialog itself is there and gone at once: only what is drawn moves,
-// so nothing here holds up a press, the typing or the focus.
+// so nothing here holds up a press, the typing or the focus. A press holds up the move.
 import { MOTION, hasPressed, mayMove, move } from '../utils/motion'
 
 /** What moves: the panel comes from its edge, what holds it fades, and the overlay behind is the dim. */
@@ -127,7 +127,25 @@ export function showEntryForm(middle: HTMLElement): () => void {
   middle.addEventListener('click', settle, true)
   middle.addEventListener('keydown', settle, true)
 
+  // It waits while something in it is pressed. A button that moved on under the pointer would miss the release, and with
+  // it the click.
+  let held: Moves = []
+  const letGo = () => {
+    for (const { animation } of held) if (animation.playState === 'paused') animation.play()
+    held = []
+  }
+  const hold = () => {
+    for (const each of moves) {
+      if (each.animation.playState !== 'running') continue
+      each.animation.pause()
+      held.push(each)
+      for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, letGo, { capture: true, once: true })
+    }
+  }
+  middle.addEventListener('pointerdown', hold, true)
+
   return () => {
+    letGo()
     const running = moves.filter(({ animation }) => animation.playState !== 'finished')
     passedOn = running
     const left = mayMove() ? takePicture(parts) : null
