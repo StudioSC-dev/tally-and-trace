@@ -1,4 +1,4 @@
-// The Add transaction form as the app's frame shows it (STU-990). Loaded by components/EntryForm.tsx, and by nothing else.
+// The form for a new entry as the app's frame shows it (STU-990). Loaded by components/EntryForm.tsx, and by nothing else.
 import { useLayoutEffect } from 'react'
 import { useManilaDay } from '../../hooks/useManilaDay'
 import { useOnLeave } from '../../hooks/useOnLeave'
@@ -7,6 +7,7 @@ import { useLatestRef } from '../../hooks/useRequestGeneration'
 import { useToday } from '../../hooks/useToday'
 import { focusOpenDialog } from '../openDialogs'
 import { TransactionFormModal } from './TransactionFormModal'
+import { useRecentEntries } from './useRecentEntries'
 import { useTransactionDialogs } from './useTransactionDialogs'
 import type { TransactionDialogsOptions } from './useTransactionDialogs'
 
@@ -58,11 +59,13 @@ export function NewEntryForm({ opensNew, ready, onOpened, returnFocus }: NewEntr
 
   // Before the screen is drawn again, so nothing shows between this and the dialog that held its place.
   const { openNew } = dialogs
+  const { shown: recent, open: openRecent } = useRecentEntries(dialogs.recentUsable)
   useLayoutEffect(() => {
     if (!opensNew) return
+    openRecent()
     openNew()
     onOpened()
-  }, [opensNew, openNew, onOpened])
+  }, [opensNew, openRecent, openNew, onOpened])
 
-  return <TransactionFormModal dialogs={dialogs} returnFocus={returnFocus} />
+  return <TransactionFormModal dialogs={dialogs} recent={recent} returnFocus={returnFocus} />
 }

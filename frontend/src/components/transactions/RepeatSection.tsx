@@ -3,6 +3,7 @@ import type { FieldErrors, ScheduleDraft, ScheduleState, SchedulePreview } from 
 import { RecurringScheduleFields } from '../RecurringScheduleFields'
 import type { ScheduleControlKey, ScheduleControlProps, ScheduleFieldKey } from '../RecurringScheduleFields'
 import { Button } from '../Button'
+import { OptionSwitch } from './OptionSwitch'
 
 // A Repeat control that shows a field's error under it.
 export type RepeatErrorKey = ScheduleFieldKey | ScheduleControlKey
@@ -32,7 +33,7 @@ interface RepeatSectionProps {
   onRetry: () => void
 }
 
-/** The Repeat toggle of Add Transaction and, when on, its schedule fields. */
+/** The entry form's Repeat switch and, when on, its schedule fields. */
 export function RepeatSection({
   label, help, unavailableCopy, active, blocked, onToggle, schedule, state, preview, settlementControl,
   onChange, errors, error, unavailable, retryDisabled, onRetry,
@@ -46,21 +47,7 @@ export function RepeatSection({
 
   return (
     <div className="space-y-3" data-testid="repeat-section">
-      <label className="inline-flex min-h-11 items-center gap-2 text-sm text-body cursor-pointer">
-        <input
-          type="checkbox"
-          className="h-5 w-5 border-line text-ink"
-          checked={active}
-          disabled={blocked}
-          onChange={(e) => onToggle(e.target.checked)}
-          aria-describedby="repeat-help"
-          data-testid="repeat-toggle"
-        />
-        <span>{label}</span>
-      </label>
-      <p id="repeat-help" className="-mt-2 text-xs text-muted" data-testid="repeat-help">
-        {help}
-      </p>
+      <OptionSwitch title={label} help={help} helpTestId="repeat-help" on={active} disabled={blocked} onToggle={onToggle} data-testid="repeat-toggle" />
       {active && (
         <fieldset className="min-w-0 space-y-5 border-l-2 border-line pl-3" data-testid="repeat-fields">
           <legend className="sr-only">Repeat schedule</legend>
