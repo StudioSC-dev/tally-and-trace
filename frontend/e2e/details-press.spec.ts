@@ -351,3 +351,75 @@ for (const { name, patch, what } of AT_ONCE) {
       await expect.poll(() => sent.length).toBe(1)
     })
 }
+
+// "Load the latest" goes once it is done, and the button that acts at once comes, changes or moves.
+const STALE = { status: 409, json: { detail: { code: 'stale_copy', message: 'This transaction changed since you opened it; reload it and try again' } } }
+const LATEST: readonly { what: string; to: string; first: Partial<FullTransaction>; latest: Partial<FullTransaction> }[] = [
+  { what: 'posted, and not any more', to: POST, first: { permissions: only('can_revert') }, latest: { is_posted: false, permissions: only('can_post') } },
+  { what: 'posted, and still so', to: REVERT, first: { permissions: ALL }, latest: { permissions: ALL } },
+]
+for (const { what, to, first, latest } of LATEST)
+  for (const way of ['mouse', 'finger'] as const)
+    test(`a double press on Load the latest by ${way}: ${what}`, async ({ page }) => {
+      const row = expense(9871, '2026-03-12', 'Printer ink', { ...first, updated_at: '2026-03-12T01:00:00' })
+      const now = expense(9871, '2026-03-12', 'Changed elsewhere', { ...latest, updated_at: '2026-03-12T02:00:00' })
+      await page.clock.install({ time: HOUSEHOLD_NOW })
+      await mockEntries(page, [row])
+      let stale = true
+      const sent: string[] = []
+      await page.route('**/api/v1/transactions/9871*', async (route) => {
+        const method = route.request().method()
+        if (method === 'GET') return route.fulfill({ json: now })
+        sent.push(method)
+        return route.fulfill(stale ? STALE : { json: { ...now, is_posted: !now.is_posted } })
+      })
+      await openActivity(page)
+      await page.waitForLoadState('networkidle')
+      await openRow(page, row.id)
+      await stopClock(page)
+      await named(page, REVERT).click()
+      const load = named(page, 'Load the latest')
+      await expect(load).toHaveCount(1)
+      expect(sent).toEqual(['PUT'])
+      stale = false
+      // Whatever was drawn of the refusal is long over.
+      await page.clock.runFor(DOUBLE_MS * 4)
+      await endMoves(page)
+      const middleOf = async (button: Locator): Promise<{ x: number; y: number }> => {
+        const [left, top, width, height] = await placeOf(button)
+        return { x: left + width / 2, y: top + height / 2 }
+      }
+      await pressAt(page, way, await middleOf(load))
+      await expect(detailsWindow(page).getByRole('heading', { name: 'Changed elsewhere', exact: true })).toHaveCount(1)
+      await expect(load).toHaveCount(0)
+      await endMoves(page)
+      const at = await middleOf(named(page, to))
+      await pressAt(page, way, at)
+      await page.clock.runFor(DOUBLE_MS - 1)
+      await pressAt(page, way, at)
+      await expect(named(page, to)).not.toBeFocused()
+      expect(sent, 'nothing more is sent').toEqual(['PUT'])
+      await page.clock.runFor(1)
+      await pressAt(page, way, at)
+      await expect.poll(() => sent, 'one after that counts').toEqual(['PUT', 'PUT'])
+    })
+
+// Once it is taken back the other button stands in its place.
+for (const way of ['mouse', 'finger'] as const)
+  test(`a double press on Mark as not posted by ${way} is not a press on Mark as posted`, async ({ page }) => {
+    const { at, sent } = await rowUnder(page, REVERT, { permissions: only('can_revert', 'can_post') })
+    await pressAt(page, way, at)
+    await expect(detailsWindow(page)).toHaveCount(1)
+    await endMoves(page)
+    await page.clock.runFor(DOUBLE_MS)
+    await pressAt(page, way, at)
+    await expect(named(page, POST)).toHaveCount(1)
+    expect(await nameAt(page, at), 'the button is where the other was').toBe(POST)
+    await pressAt(page, way, at)
+    await page.clock.runFor(DOUBLE_MS - 1)
+    await pressAt(page, way, at)
+    expect(sent).toHaveLength(1)
+    await page.clock.runFor(1)
+    await pressAt(page, way, at)
+    await expect.poll(() => sent.length, 'one after that counts').toBe(2)
+  })

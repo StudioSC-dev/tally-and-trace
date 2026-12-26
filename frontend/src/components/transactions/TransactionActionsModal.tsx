@@ -62,7 +62,9 @@ function DetailsFooter({ transaction, dialogs }: { transaction: Transaction; dia
     openEditFromModal,
   } = dialogs
   // What is sent at once, over what may have been the row that opened the window. Who may edit is asked for the amount first.
-  const { around, onPressStart, isSecond } = useSecondPress()
+  // "Load the latest" goes when it is done, which moves the buttons, and may bring another of the two.
+  const atOnce = transaction.is_posted ? can_revert && 'revert' : can_post && 'post'
+  const { around, onPressStart, isSecond } = useSecondPress(`${atOnce} ${actionOutdated}`)
   return (
     <div className="shrink-0 space-y-3 border-t border-line px-5 py-4 sm:px-6" data-testid="details-footer" {...around}>
       <DestinationNote status={actionLoanStatus} />
