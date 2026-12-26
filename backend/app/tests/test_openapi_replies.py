@@ -13,6 +13,8 @@ the replies were described, on the same world. ``REPLIES_UPDATE=1`` rewrites the
 import difflib
 import json
 import os
+import subprocess
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -487,6 +489,66 @@ def test_due_payment_outcomes_are_described():
         assert set(headers) == {"X-Occurrence-Outcome", "X-Occurrence-Recorded",
                                 "X-Occurrences-Skipped-Count", "X-Occurrences-Skipped"}
     assert "already_posted" in paid["200"]["description"]
+
+
+# The description of the same server without one route, printed as the last line.
+_WITHOUT_UNDO = """
+import json
+from fastapi import APIRouter
+add = APIRouter.post
+APIRouter.post = lambda self, path, **options: (
+    (lambda handler: handler) if path.endswith("/materialize/undo") else add(self, path, **options))
+from app.main import app
+print()
+print(json.dumps(app.openapi()))
+"""
+
+
+def test_materialize_undo_is_described():
+    """Undo of a Mark paid (STU-1020), and that it changed no other route's description."""
+    spec = _openapi()
+    path = f"{V1}/budget-entries/{{entry_id}}/materialize/undo"
+    assert set(spec["paths"][path]) == {"post"}
+    operation, schemas = spec["paths"][path]["post"], spec["components"]["schemas"]
+
+    def shape(content):
+        name = content["application/json"]["schema"]["$ref"].rsplit("/", 1)[1]
+        return name, schemas[name]
+
+    assert operation["requestBody"]["required"] is True
+    _, sent = shape(operation["requestBody"]["content"])
+    assert sent["required"] == list(sent["properties"]) == ["payment_key"]
+    key = sent["properties"]["payment_key"]
+    assert (key["type"], key["format"]) == ("string", "uuid")
+
+    replies = operation["responses"]
+    assert set(replies) == {"200", "401", "404", "409", "422"}
+    _, undone = shape(replies["200"]["content"])
+    assert undone["required"] == list(undone["properties"]) == ["entry_id", "transaction_id"]
+    assert [p["type"] for p in undone["properties"].values()] == ["integer", "integer"]
+    assert {code: shape(replies[code]["content"])[0] for code in ("401", "404", "409", "422")} == {
+        "401": "Refusal", "404": "Refusal", "409": "Refusal", "422": "InvalidRequest"}
+    assert "There is nothing to undo" in replies["404"]["description"]
+    for reply in replies.values():
+        assert reply["description"]
+        assert _loose_parts(spec, reply["content"]["application/json"]["schema"], "", set()) == []
+
+    # No null form in what is sent or answered, and its own key is any other route's.
+    assert "null" not in json.dumps([sent, undone, schemas["Refusal"], schemas["InvalidRequest"]])
+    materialize = spec["paths"][path.removesuffix("/undo")]["post"]
+    assert operation["parameters"] == materialize["parameters"]
+    assert [(p["in"], p["name"]) for p in operation["parameters"]] == [
+        ("path", "entry_id"), ("header", "Idempotency-Key")]
+
+    run = subprocess.run([sys.executable, "-c", _WITHOUT_UNDO], cwd=Path(__file__).parents[2],
+                         capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stderr[-2000:]
+    without = json.loads(run.stdout.splitlines()[-1])
+    served = json.loads(json.dumps(spec))
+    assert served["paths"].pop(path) and path not in without["paths"]
+    for name in ("MaterializeUndo", "MaterializeUndone"):
+        assert served["components"]["schemas"].pop(name)
+    assert served == without
 
 
 def test_to_pay_count_is_a_required_integer():

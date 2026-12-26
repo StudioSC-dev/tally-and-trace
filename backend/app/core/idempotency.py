@@ -86,6 +86,7 @@ OUTBOX_ENDPOINTS: tuple[tuple[str, str], ...] = (
     ("POST", "/budget-entries/"),
     ("POST", "/budget-entries/{entry_id}/materialize"),
     ("POST", "/budget-entries/{entry_id}/materialize-due"),
+    ("POST", "/budget-entries/{entry_id}/materialize/undo"),  # STU-1020
 )
 # The edits and deletes that take a key (STU-965): a repeat gets a ``ChangeOutcome``.
 KEYED_CHANGES: tuple[tuple[str, str], ...] = (
