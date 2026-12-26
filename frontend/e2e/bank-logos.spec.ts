@@ -410,7 +410,7 @@ async function openTransactions(page: Page, world: World): Promise<Api> {
   const api = await fake(page, world)
   await page.goto('/transactions')
   await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
-  await expect(page.locator('article[data-transaction-id]').first()).toBeVisible()
+  await expect(page.locator('[data-transaction-id]').first()).toBeVisible()
   await page.waitForLoadState('networkidle')
   return api
 }
@@ -440,7 +440,7 @@ const cardOf = (scope: Page | Locator, name: string): Locator =>
 const actionsModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
 const tileOfId = (page: Page, id: number): Locator => page.locator(`[data-testid="quick-balance-tile"][data-account-id="${id}"]`)
 const statementRow = (page: Page, id: number): Locator => page.getByTestId('due-panel-due').locator(`[data-testid="due-row"][data-source="statement:${id}"]`)
-const rowOf = (page: Page, id: number): Locator => page.locator(`article[data-transaction-id="${id}"]`)
+const rowOf = (page: Page, id: number): Locator => page.locator(`[data-transaction-id="${id}"]`)
 
 /** Pages the Due tab (three rows a page) to card `id`'s statement row and returns it. */
 async function showStatement(page: Page, id: number): Promise<Locator> {
@@ -593,7 +593,7 @@ const visibleBoxes = (scope: Locator, { text = false }: { text?: boolean } = {})
   scope.evaluateAll(
     (all, text) =>
       all.map((node) => {
-      const row = node.closest('article')
+      const row = node.closest('article, [data-testid="row"]')
       const range = document.createRange()
       range.selectNodeContents(node)
       const box = text ? range.getBoundingClientRect() : node.getBoundingClientRect()
@@ -894,7 +894,7 @@ test.describe('Out-of-scope surfaces stay free of bank logos and cash icons', ()
     await form.locator('input[type="number"][placeholder="0.00"]').first().fill('777')
     await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
     await expect(form).toBeHidden()
-    const pending = page.locator('article[data-state]').filter({ hasText: 'Refused card purchase' })
+    const pending = page.locator('[data-testid="row"][data-state]').filter({ hasText: 'Refused card purchase' })
     await expect(pending).toHaveAttribute('data-state', 'failed')
     await expect(pending).toContainText(hsbcCard.name)
     await expect(pending.locator(BANK_OR_CASH), 'no mark on an unsaved row').toHaveCount(0)
@@ -1711,36 +1711,38 @@ test.describe('A lookup waiting on an earlier one follows the newest tiles in th
 // ─── AC7 ────────────────────────────────────────────────────────────────────────────────────────
 
 test.describe('Bank logo layout, guards and axe', () => {
-  /** A usual posted row, and a pending row at the widest amount the API keeps (`Numeric(15, 2)`: 13 digits before the point). */
-  const AMOUNTS: { key: string; amount: number; posted: boolean; status: string; text: string }[] = [
-    { key: 'usual amount', amount: 1500, posted: true, status: 'Posted', text: '₱1,500.00' },
-    { key: 'widest amount, pending', amount: 9_999_999_999_999.99, posted: false, status: 'Pending', text: '₱9,999,999,999,999.99' },
+  /** A usual posted row, which says nothing about its state, and a pending row at the widest amount the API keeps (`Numeric(15, 2)`: 13 digits before the point). */
+  // On a phone the amount is beside the accounts and is never cut, so the widest one may leave their names no room.
+  const AMOUNTS: { key: string; amount: number; posted: boolean; status: 'Pending' | null; text: string; nameShows: number }[] = [
+    { key: 'usual amount', amount: 1500, posted: true, status: null, text: '₱1,500.00', nameShows: 12 },
+    { key: 'widest amount, pending', amount: 9_999_999_999_999.99, posted: false, status: 'Pending', text: '₱9,999,999,999,999.99', nameShows: 0 },
   ]
 
-  /** On a phone the accounts take the row's full width under the date, which stays in view; on a desktop they share its line. */
+  /** What the row says of its state: nothing when it is posted. */
+  async function expectState(row: Locator, status: 'Pending' | null): Promise<void> {
+    if (status === null) await expect(row.getByTestId('transaction-status')).toHaveCount(0)
+    else await expect(row.getByTestId('transaction-status')).toHaveText(status)
+  }
+
+  /** On a phone the accounts are on the line under the name, beside the amount. In the table they have a column of their own, on the date's line. */
   async function expectAccountsLine(page: Page, row: Locator, label: string): Promise<void> {
-    const lines = async () => {
-      const accounts = row.locator('[data-row-accounts]')
-      const date = accounts.locator('xpath=../preceding-sibling::*[1]')
-      await expect(date, 'the date shows').toBeVisible()
-      await expect(date).toHaveText(/^[A-Z][a-z]{2} \d{1,2}(st|nd|rd|th), \d{4}$/)
-      const [d, a] = await Promise.all([date.boundingBox(), accounts.boundingBox()])
-      if (!d || !a) throw new Error('the date or the accounts are not laid out')
-      return { d, a, date }
+    const boxOf = async (part: Locator, what: string) => {
+      const box = await part.boundingBox()
+      if (!box) throw new Error(`${what} is not laid out`)
+      return box
     }
-    const phone = await lines()
-    // The date's rendered text, not its box: all of it shows.
-    const [dateText] = await visibleBoxes(phone.date, { text: true })
-    expect(dateText.full, 'the date has rendered text').toBeGreaterThan(40)
-    expect(dateText.visible, `the date's text shows in full (${dateText.visible} of ${dateText.full}px)`).toBeGreaterThanOrEqual(dateText.full - 0.5)
-    expect(phone.a.y, 'the accounts line sits below the date line').toBeGreaterThanOrEqual(phone.d.y + phone.d.height - 0.5)
-    const amount = await row.getByTestId('row-amount').boundingBox()
-    if (!amount) throw new Error('the amount is not laid out')
-    expect(phone.a.y, 'the accounts line sits below the amount').toBeGreaterThanOrEqual(amount.y + amount.height - 0.5)
+    const accounts = row.locator('[data-row-accounts]')
+    const [title, a, amount] = [await boxOf(row.getByTestId('row-open'), 'the name'), await boxOf(accounts, 'the accounts'), await boxOf(row.getByTestId('row-amount'), 'the amount')]
+    expect(a.y, 'the accounts line sits below the name').toBeGreaterThanOrEqual(title.y + title.height - 0.5)
+    expect(a.x + a.width, 'the accounts end before the amount').toBeLessThanOrEqual(amount.x + 0.5)
     await shot(page, label)
     await page.setViewportSize({ width: 1440, height: 900 })
-    const desktop = await lines()
-    expect(desktop.a.y < desktop.d.y + desktop.d.height && desktop.d.y < desktop.a.y + desktop.a.height, 'on a desktop the accounts share the date\'s line').toBe(true)
+    const date = row.locator('[data-col="date"]')
+    await expect(date).toHaveText(/^[A-Z][a-z]{2} \d{1,2}$/)
+    const [d, b, after] = [await boxOf(date, 'the date'), await boxOf(accounts, 'the accounts'), await boxOf(row.locator('[data-col="category"]'), 'the category')]
+    expect(d.y < b.y + b.height && b.y < d.y + d.height, "in the table the accounts share the date's line").toBe(true)
+    expect(b.x, 'they start after the date').toBeGreaterThanOrEqual(d.x + d.width)
+    expect(b.x + b.width, 'and end before the category').toBeLessThanOrEqual(after.x + 0.5)
   }
 
   for (const a of AMOUNTS) {
@@ -1752,7 +1754,7 @@ test.describe('Bank logo layout, guards and axe', () => {
       await openTransactions(page, { accounts: [...base, longFrom, longTo], transactions: [longTransfer] })
       const row = rowOf(page, longTransfer.id)
       await expect(row.getByTestId('row-amount')).toHaveText(a.text)
-      await expect(row.getByTestId('transaction-status')).toHaveText(a.status)
+      await expectState(row, a.status)
       expect(await markKinds(row)).toEqual(['bpi', 'security_bank'])
       await row.scrollIntoViewIfNeeded()
       const tiles = await visibleBoxes(row.locator('[data-account-mark="bank"]'))
@@ -1764,7 +1766,7 @@ test.describe('Bank logo layout, guards and axe', () => {
       })
       names.forEach((name, i) => {
         expect(name.cut, `${name.text} is truncated on its own`).toBe(true)
-        expect(name.visible, `${name.text} shows at least 12px (${name.visible}px)`).toBeGreaterThanOrEqual(12)
+        expect(name.visible, `${name.text} shows at least ${a.nameShows}px (${name.visible}px)`).toBeGreaterThanOrEqual(a.nameShows)
         expect(name.left, `${name.text} follows its logo`).toBeGreaterThanOrEqual(tiles[i].right - 0.5)
       })
       expect(names[0].right, 'the source name ends before the destination logo: no overlap').toBeLessThanOrEqual(tiles[1].left + 0.5)
@@ -1785,7 +1787,7 @@ test.describe('Bank logo layout, guards and axe', () => {
         await openTransactions(page, { accounts: [...base, c.account], transactions: [entry] })
         const row = rowOf(page, entry.id)
         await expect(row.getByTestId('row-amount')).toHaveText(a.text)
-        await expect(row.getByTestId('transaction-status')).toHaveText(a.status)
+        await expectState(row, a.status)
         expect(await markKinds(row)).toEqual([c.mark])
         await row.scrollIntoViewIfNeeded()
         const [mark] = await visibleBoxes(row.locator('[data-account-mark]'))
@@ -1793,7 +1795,7 @@ test.describe('Bank logo layout, guards and axe', () => {
         expect(name.text).toBe(c.account.name)
         expect(mark.visible, `the mark shows in full (${mark.visible} of ${mark.full}px)`).toBeGreaterThanOrEqual(mark.full - 0.5)
         expect(mark.visibleHeight, 'the mark shows its full height').toBeGreaterThanOrEqual(mark.fullHeight - 0.5)
-        expect(name.visible, `the name shows at least 12px (${name.visible}px)`).toBeGreaterThanOrEqual(12)
+        expect(name.visible, `the name shows at least ${a.nameShows}px (${name.visible}px)`).toBeGreaterThanOrEqual(a.nameShows)
         expect(name.left, 'the name follows its mark').toBeGreaterThanOrEqual(mark.right - 0.5)
         expect(await accountLine(row), 'the name shows beside its mark').toMatch(new RegExp(`^\\[${c.mark}\\]${escape(c.account.name)}`))
         await expectAccountsLine(page, row, `long-single-${c.mark}-390-${a.key.replace(/ /g, '-')}`)

@@ -68,7 +68,7 @@ const text = async (locator) => ((await locator.textContent({ timeout: 3000 }).c
 
 const toasts = (page) => page.locator(tid('save-toast'))
 const toastFor = (page, description) => toasts(page).filter({ hasText: description })
-const rowFor = (page, description) => page.locator('article[data-transaction-id]').filter({ hasText: description })
+const rowFor = (page, description) => page.locator('[data-transaction-id]').filter({ hasText: description })
 const pendingRowFor = (page, description) => page.locator('[data-row-kind="pending-row"]').filter({ hasText: description })
 const formOf = (page) => page.locator('form').filter({ has: page.getByRole('button', { name: /^(Add transaction|Save changes)$/ }) })
 
@@ -452,7 +452,7 @@ async function scenarioH(browser) {
     await form.locator('input[placeholder="Add notes about this transaction"]').fill('BG H Edited')
     await form.getByRole('button', { name: 'Save changes', exact: true }).click()
     await held.waitHits(1)
-    const pendingRow = page.locator('article[data-transaction-id][data-pending="update"]')
+    const pendingRow = page.locator('[data-transaction-id][data-pending="update"]')
     await h.check('h.row-marked', 'B', async () => { await pendingRow.waitFor({ timeout: 3000 }); return (await text(pendingRow.locator(tid('row-saving')))) === 'Saving…' || 'no Saving… badge' })
     await shot(page, 'h-row-saving')
     await h.check('h.row-read-only', 'B', async () => {
@@ -461,7 +461,7 @@ async function scenarioH(browser) {
     })
     held.release({ disarm: true })
     await h.check('h.edit-saved', 'B', async () => (await waitToast(page, 'BG H Edited', 'saved')) || 'no Saved toast')
-    await h.check('h.row-free', 'B', async () => { await page.locator('article[data-transaction-id]:not([data-pending])').filter({ hasText: 'BG H Edited' }).waitFor({ timeout: 10000 }); return true })
+    await h.check('h.row-free', 'B', async () => { await page.locator('[data-transaction-id]:not([data-pending])').filter({ hasText: 'BG H Edited' }).waitFor({ timeout: 10000 }); return true })
 
     await createUI(page, { accountName: checking.name, amount: 12, description: 'BG H Undo me' })
     await h.check('h.created', 'B', async () => (await waitToast(page, 'BG H Undo me', 'saved')) || 'no Saved toast')
@@ -497,7 +497,7 @@ async function scenarioI(browser) {
     await page.getByRole('button', { name: /^Delete/ }).first().click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction', exact: true }).click()
     await held.waitHits(1)
-    const dimmed = page.locator('article[data-transaction-id][data-pending="delete"]')
+    const dimmed = page.locator('[data-transaction-id][data-pending="delete"]')
     await h.check('i.row-dimmed', 'B', async () => {
       await dimmed.waitFor({ timeout: 3000 })
       const cls = (await dimmed.getAttribute('class')) || ''

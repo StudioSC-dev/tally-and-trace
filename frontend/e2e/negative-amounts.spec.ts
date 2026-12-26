@@ -86,7 +86,7 @@ const SURFACES: readonly {
 }[] = [
   { name: 'dashboard', url: '/', ready: (page) => page.getByTestId('period-net-flow') },
   { name: 'dashboard in dollars', url: '/', ready: (page) => page.getByTestId('period-net-flow'), dollars: true },
-  { name: 'transactions', url: '/transactions', ready: (page) => page.locator('article[data-transaction-id]').first() },
+  { name: 'transactions', url: '/transactions', ready: (page) => page.locator('[data-transaction-id]').first() },
   { name: 'allocations recurring', url: '/allocations', ready: (page) => entryRows(page).first() },
   { name: 'allocations budgets', url: '/allocations?tab=budgets', ready: (page) => page.locator('main').getByText('Transport', { exact: true }).first() },
   { name: 'accounts', url: '/accounts', ready: (page) => page.locator('main').getByText('HSBC Red Mastercard').first() },
@@ -163,7 +163,7 @@ const ZERO_ROW_SURFACES: readonly { name: string; open: (page: Page, data: House
       await mockHousehold(page, data)
       await page.goto('/transactions')
     },
-    amount: (page, description) => page.locator('article[data-transaction-id]').filter({ hasText: description }).locator('p.text-lg.font-bold'),
+    amount: (page, description) => page.locator('[data-transaction-id]').filter({ hasText: description }).getByTestId('row-amount'),
   },
   {
     name: 'account page',

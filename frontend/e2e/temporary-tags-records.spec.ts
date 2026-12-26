@@ -14,7 +14,7 @@ import { fakeTags, temporaryTag } from './support/tagsFake'
 import type { TagsFake } from './support/tagsFake'
 import { avatarButton } from './support/avatarMenu'
 import { slowReplies } from './support/saves'
-import { editEntry, entryRow, onPhone, openDetails } from './support/transactions'
+import { closeTransactionFilters, editEntry, entryRow, onPhone, openDetails, openTransactionFilters } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -154,12 +154,19 @@ const goSettings = async (page: Page): Promise<void> => {
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({ timeout: READY_MS })
 }
 const txRow = (page: Page, description: string): Locator =>
-  page.locator('article[data-transaction-id]').filter({ has: page.getByText(description, { exact: true }) })
+  page.locator('[data-transaction-id]').filter({ has: page.getByText(description, { exact: true }) })
 const picker = (scope: Locator | Page): Locator => scope.getByTestId('tag-picker')
 const option = (scope: Locator | Page, name: string, archived = false): Locator =>
   picker(scope).getByRole('button', { name: archived ? `${name} archived` : name, exact: true })
 const filter = (page: Page): Locator => page.getByTestId('tag-filter')
-const filterOptions = (page: Page): Promise<{ active: string[]; archived: string[] }> =>
+/** What the tag filter offers, read in the Filters window, which is closed again. */
+const filterOptions = async (page: Page): Promise<{ active: string[]; archived: string[] }> => {
+  await openTransactionFilters(page)
+  const offered = await offeredTags(page)
+  await closeTransactionFilters(page)
+  return offered
+}
+const offeredTags = (page: Page): Promise<{ active: string[]; archived: string[] }> =>
   filter(page).evaluate((el) => {
     const select = el as HTMLSelectElement
     const names = (nodes: Iterable<Element>): string[] => [...nodes].map((o) => (o.textContent ?? '').trim())
@@ -179,10 +186,7 @@ const closeForm = (form: Locator): Promise<void> => form.getByRole('button', { n
 /** Transactions with its rows listed and its Filters panel open, so the tag filter is mounted and subscribed. */
 const transactionsReady = async (page: Page): Promise<void> => {
   await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
-  await expect(page.locator('article[data-transaction-id]').first()).toBeVisible()
-  const toggle = page.getByRole('button', { name: 'Filters', exact: true })
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
-  await expect(filter(page)).toBeVisible()
+  await expect(page.locator('[data-transaction-id]').first()).toBeVisible()
 }
 const archiveHere = (world: World, tag: Tag): void => world.fake.set(tag.id, { archive_state: 'archived' })
 const chipOf = (scope: Locator | Page, name: string): Locator => scope.getByTestId('tag-chip').filter({ hasText: name })
@@ -246,6 +250,9 @@ test.describe('Archived tags on records', () => {
     await closeForm(form)
     await expect(chipOf(txRow(page, 'Taiwan lunch'), 'Taiwan Trip')).not.toHaveAttribute('data-archived', 'true')
 
+    // The Filters window stays open over the change of day, since the page reads tags for it.
+    await openTransactionFilters(page)
+    await page.waitForLoadState('networkidle')
     const url = page.url()
     const readsBefore = reads(world)
     // The refresh must come from the day change: the request wait is set before the clock moves.
@@ -257,7 +264,8 @@ test.describe('Archived tags on records', () => {
     await expect.poll(() => reads(world) - readsBefore, 'one tags read after the day changed, none before').toBe(1)
     expect(page.url(), 'nothing navigated').toBe(url)
 
-    await expect.poll(async () => (await filterOptions(page)).archived, 'the filter offers the tag under Archived').toEqual(['Taiwan Trip'])
+    await expect.poll(async () => (await offeredTags(page)).archived, 'the filter offers the tag under Archived').toEqual(['Taiwan Trip'])
+    await closeTransactionFilters(page)
     await expect(txRow(page, 'Taiwan lunch').getByRole('group', { name: 'Taiwan Trip (archived)' }), 'the linked transaction shows an archived chip').toBeVisible()
     await goSettings(page)
     await page.getByTestId('tags-archived-toggle').click()
@@ -341,11 +349,12 @@ test.describe('Archived tags on records', () => {
     const options = await filterOptions(page)
     expect(options.active, 'active options come first').toEqual(['All tags', 'Household', 'Japan trip', 'Cebu weekend', 'Old trip'])
     expect(options.archived).toEqual(['Taiwan Trip'])
+    await openTransactionFilters(page)
     const order = await filter(page).evaluate((el) => [...el.children].map((c) => c.tagName))
     expect(order[order.length - 1], 'the Archived group comes last').toBe('OPTGROUP')
     await filter(page).selectOption({ label: 'Taiwan Trip' })
     await expect(txRow(page, 'Taiwan lunch')).toBeVisible()
-    await expect(page.locator('article[data-transaction-id]')).toHaveCount(1)
+    await expect(page.locator('[data-transaction-id]')).toHaveCount(1)
     await expect(txRow(page, 'Cebu coffee')).toHaveCount(0)
     expect(world.transactionReads.some((q) => q.includes(`tag=${TAIWAN.id}`)), 'the list was asked for the archived tag').toBe(true)
   })

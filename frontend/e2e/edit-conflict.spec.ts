@@ -283,10 +283,10 @@ async function startServer(page: Page, rows: Transaction[], due: Transaction[] =
 
 async function openTransactions(page: Page): Promise<void> {
   await page.goto('/transactions')
-  await expect(page.locator(`article[data-transaction-id="${ID}"]`)).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator(`[data-transaction-id="${ID}"]`)).toBeVisible({ timeout: 15_000 })
 }
 
-const listRow = (page: Page): Locator => page.locator(`article[data-transaction-id="${ID}"]`)
+const listRow = (page: Page): Locator => page.locator(`[data-transaction-id="${ID}"]`)
 const editForm = (page: Page): Locator =>
   page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit transaction' }) })
 const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
@@ -441,7 +441,7 @@ test('a due post and a limited delete send the version they opened', async ({ pa
   expect(server.sent[0].key).not.toBeNull()
 
   await openTransactions(page)
-  await page.locator(`article[data-transaction-id="${limited.id}"]`).getByRole('button', { name: 'Shared taxi', exact: true }).click()
+  await page.locator(`[data-transaction-id="${limited.id}"]`).getByRole('button', { name: 'Shared taxi', exact: true }).click()
   await actionModal(page).getByRole('button', { name: 'Delete transaction' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction' }).click()
   await expect.poll(() => server.sent.length).toBe(2)
@@ -1262,7 +1262,7 @@ test('a late revert reply leaves another dialog alone', async ({ page }) => {
   await revert(page)
   await expect.poll(() => server.writes()).toBe(1)
   await closeActions(page)
-  await page.locator(`article[data-transaction-id="${other.id}"]`).getByRole('button', { name: 'Electric bill', exact: true }).click()
+  await page.locator(`[data-transaction-id="${other.id}"]`).getByRole('button', { name: 'Electric bill', exact: true }).click()
   await actionModal(page).getByRole('button', { name: 'Mark as posted' }).click()
   await postedAmount(page).fill('2400')
   const replied = page.waitForResponse((r) => r.request().method() === 'PUT')
