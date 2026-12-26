@@ -1270,6 +1270,8 @@ for (const { what, data, estimate, tag, counts, rough } of FORECASTS) {
     await answerWith(page, data, estimate)
     const query = tag === undefined ? '' : `?tag=${tag}`
     await openNext(page, `/${query}`)
+    // Three, whatever they are.
+    await expect(next(page).getByTestId('chart-amount')).toHaveCount(3)
     const home = await saidIn(next(page))
     await page.goto(`/forecast${query}`)
     await drawn(page)
@@ -1465,7 +1467,7 @@ test('small chart', async ({ page }) => {
   const stops = await next(page).evaluate((section) => [...section.querySelectorAll<HTMLElement | SVGElement>('*')].filter((el) => el.tabIndex >= 0).map((el) => el.textContent?.trim()))
   expect(stops).toEqual(['Forecast', 'See details'])
   // It is there at once: nothing of this panel is wiped or faded in.
-  expect((await moved(page)).filter(({ piece }) => piece === 'chart')).toEqual([])
+  expect((await moved(page)).filter(({ what, piece }) => what === 'move' || piece === 'chart')).toEqual([])
 
   await expect(page.getByTestId('next-days-funding')).toHaveText("2 funding shortfalls: a bill can't be covered from its funding account. See details")
   for (const link of ['Forecast', 'See details']) {
@@ -1511,8 +1513,12 @@ test('small chart: under or beside its figures', async ({ page }) => {
 test('small chart: the main account has its logo and its name', async ({ page }) => {
   const data = withMainAccount(DATA)
   await answerWith(page, { ...data, accounts: data.accounts.map((a) => (a.id === 11 ? { ...a, bank: 'bpi' as const } : a)) }, FINE)
+  const accounts = await holdRead(page, '/accounts/')
   await openNext(page)
   const line = page.getByTestId('next-days-account')
+  // The name waits for its logo, which would push it along.
+  await expect(line).toHaveText('')
+  await accounts.release()
   await expect(line).toHaveText('BPI Payroll')
   await expect(line.locator('img[data-bank="bpi"]')).toBeVisible()
   await expect(next(page).getByTestId('forecast-sentence-account')).toHaveText('This is BPI Payroll alone, before overflow.')
