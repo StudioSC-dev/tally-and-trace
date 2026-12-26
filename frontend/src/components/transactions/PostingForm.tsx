@@ -7,7 +7,7 @@ import type { TransactionDialogs } from './useTransactionDialogs'
 export function PostingForm({ dialogs }: { dialogs: TransactionDialogs }) {
   const { postingFormState, setPostingFormState, postingFormHint, actionLocked, handleSavePostingForm, handleCancelPostingForm } = dialogs
   return (
-    <div className="rounded border border-ink p-4 space-y-3">
+    <div className="space-y-3 rounded border border-line p-4">
       <p className="text-sm font-medium text-ink">
         {postingFormState.projectedAmount
           ? `Projected amount: ${formatCurrency(
@@ -16,7 +16,7 @@ export function PostingForm({ dialogs }: { dialogs: TransactionDialogs }) {
             )}`
           : 'No projected amount recorded.'}
       </p>
-      <p className="text-xs text-ink">
+      <p className="text-sm text-muted">
         {postingFormState.needsConversion
           ? `Enter the amount actually posted in ${postingFormState.accountCurrency}. The projection only estimates it.`
           : postingFormState.statusOnly

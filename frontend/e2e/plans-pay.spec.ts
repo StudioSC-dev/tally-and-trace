@@ -16,7 +16,7 @@ import { DUE_CHANGED, entryOf, heldInto, heldOf, payServer, TODAY } from './supp
 import type { Debt, PayServer } from './support/payments'
 import { recordWords, REFUSED, saveToast, stopClock, words } from './support/saves'
 import type { Try } from './support/saves'
-import { actionInside, dueCount, DUE_URL, expandDue, filterDue, onPhone, openDetails, pressRowAction, entryRow } from './support/transactions'
+import { actionInside, detailsWindow, DUE_URL, dueCount, entryRow, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -116,7 +116,7 @@ async function openPay(page: Page): Promise<void> {
   await dueRow(page, 'due', CARD_NAME).getByTestId('due-pay').click()
   await expect(page.getByTestId('card-pay-amount')).toBeVisible()
 }
-const actions = (page: Page): Locator => page.getByRole('dialog').filter({ hasText: 'Transaction actions' })
+const actions = (page: Page): Locator => detailsWindow(page)
 const postingAmount = (page: Page): Locator => actions(page).getByRole('spinbutton').first()
 const postingDate = (page: Page): Locator => page.getByTestId('posting-form-date')
 const savePosted = (page: Page): Promise<void> => actions(page).getByRole('button', { name: 'Save posted amount' }).click()

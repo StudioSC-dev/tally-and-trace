@@ -7,6 +7,7 @@ import type { Account, FullTransaction, PaginatedResponse, RepeatingCreated, Tra
 import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { openMore } from './support/entryForm'
+import { detailsWindow } from './support/transactions'
 
 const ID = 98973
 const NAME = 'Card purchase'
@@ -50,7 +51,7 @@ test('make-repeat: lowered amount', async ({ page }) => {
 
   await page.goto('/transactions')
   await page.locator(`[data-transaction-id="${ID}"]`).getByRole('button', { name: NAME, exact: true }).click()
-  await page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' }).getByRole('button', { name: 'Edit transaction' }).click()
+  await detailsWindow(page).getByRole('button', { name: 'Edit transaction' }).click()
   const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
   await form.locator('#transaction-amount').fill('2519.70')
   await openMore(form)

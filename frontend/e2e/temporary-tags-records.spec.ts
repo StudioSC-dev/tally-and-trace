@@ -14,7 +14,7 @@ import { fakeTags, temporaryTag } from './support/tagsFake'
 import type { TagsFake } from './support/tagsFake'
 import { avatarButton } from './support/avatarMenu'
 import { slowReplies } from './support/saves'
-import { closeTransactionFilters, editEntry, entryRow, onPhone, openDetails, openTransactionFilters } from './support/transactions'
+import { closeTransactionFilters, detailsWindow, editEntry, entryRow, onPhone, openDetails, openTransactionFilters } from './support/transactions'
 import { descriptionBox } from './support/entryForm'
 
 test.use({ locale: 'en-US' })
@@ -371,7 +371,7 @@ test.describe('Archived tags on records', () => {
 
     // Transaction: the linked archived tag starts selected and marked, can be removed and picked again.
     await txRow(page, 'Taiwan lunch').click()
-    await page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' }).getByRole('button', { name: 'Edit transaction' }).click()
+    await detailsWindow(page).getByRole('button', { name: 'Edit transaction' }).click()
     const editForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save', exact: true }) })
     await expect(editForm).toBeVisible()
     await expect(option(editForm, 'Taiwan Trip', true)).toHaveAttribute('aria-pressed', 'true')
@@ -387,7 +387,7 @@ test.describe('Archived tags on records', () => {
     expect(world.writes[0]).toMatchObject({ method: 'PUT', path: `/transactions/${taiwanLunch.id}`, body: { tag_ids: [] } })
     await expect(txRow(page, 'Taiwan lunch').getByTestId('tag-chip')).toHaveCount(0)
     await txRow(page, 'Taiwan lunch').click()
-    await page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' }).getByRole('button', { name: 'Edit transaction' }).click()
+    await detailsWindow(page).getByRole('button', { name: 'Edit transaction' }).click()
     await expect(editForm).toBeVisible()
     await expect(option(editForm, 'Taiwan Trip', true), 'absent after its removal was saved').toHaveCount(0)
     await expect(option(editForm, 'Taiwan Trip'), 'and not offered as active either').toHaveCount(0)

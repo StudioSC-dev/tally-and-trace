@@ -22,6 +22,8 @@ const NO_ROWS = {
     sourceLabel: '',
     destinationLabel: '',
     transferFeeLabel: null,
+    categoryName: null,
+    projectedLabel: null,
     budgetEntry: undefined,
   }),
   onChanged: () => undefined,

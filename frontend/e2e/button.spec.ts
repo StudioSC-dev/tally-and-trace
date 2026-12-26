@@ -557,14 +557,14 @@ const DIALOGS: Surface[] = [
   {
     key: 'transaction-actions',
     dialog: true,
-    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), 'Transaction actions'),
+    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), ROW_TRANSACTION),
     migrated: ['Upload receipt', 'Mark as not posted', 'Edit transaction', 'Delete transaction'],
   },
   {
     key: 'transaction-delete-confirm',
     dialog: true,
     open: async (p) => {
-      const api = await openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), 'Transaction actions')
+      const api = await openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), ROW_TRANSACTION)
       await dialogOf(p).getByRole('button', { name: 'Delete transaction' }).click()
       await expect(p.getByRole('alertdialog')).toBeVisible()
       await settle(p)

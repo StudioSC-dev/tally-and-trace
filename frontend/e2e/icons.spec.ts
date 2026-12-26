@@ -9,7 +9,7 @@
 // when that list became rows in groups, under the net worth panel.
 // STU-993 recorded Plans' Recurring and Wishlist tabs again, with the two dialogs opened from them: one list, and an item's own view. Then
 // Budgets and Savings, whose cards and numbered rows took the place of the old ones.
-// STU-996 recorded the entry form again, for its new order and words.
+// STU-996 recorded the entry form again, for its new order and words, and the details of an entry, which are named after it.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -246,7 +246,7 @@ const SURFACES: Surface[] = [
   {
     key: 'transaction actions',
     page: false,
-    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), 'Transaction actions'),
+    open: (p) => openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), ROW_TRANSACTION),
     target: (p) => dialogOf(p).locator('svg'),
   },
   {
@@ -832,7 +832,7 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
     await expect(page.getByRole('heading', { name: 'Create account' })).toHaveCount(0)
     await transactionRowActions(page)
     await page.getByRole('button', { name: 'Close actions modal' }).click()
-    await expect(page.getByRole('heading', { name: 'Transaction actions' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: ROW_TRANSACTION })).toHaveCount(0)
     await viewportShot(page, 'dialogs-closed')
     expect(await page.locator(DIALOG).count(), 'no dialog left open').toBe(0)
   })
@@ -897,5 +897,5 @@ async function transactionRowActions(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: 15_000 })
   await settle(page)
   await transactionRow(page, ROW_TRANSACTION).click()
-  await expect(dialogOf(page).getByRole('heading', { name: 'Transaction actions' })).toBeVisible()
+  await expect(dialogOf(page).getByRole('heading', { name: ROW_TRANSACTION })).toBeVisible()
 }

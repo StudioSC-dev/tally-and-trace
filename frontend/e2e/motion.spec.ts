@@ -878,7 +878,7 @@ test('never blocks', async ({ page }) => {
     [left, left + width, top, top + height],
   )
   await page.mouse.click(pressed.x, pressed.y)
-  await expect(page.getByRole('dialog', { name: 'Transaction actions' })).toBeVisible()
+  await expect(page.getByTestId('transaction-details')).toBeVisible()
   await expect(picture(page), 'the picture is still there').toHaveCount(1)
   await letGo(page)
   await expect(picture(page)).toHaveCount(0)

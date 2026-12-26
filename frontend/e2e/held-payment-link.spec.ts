@@ -10,6 +10,7 @@ import { HOUSEHOLD_TODAY, household, housingLoan, loanScheduleRoute, mockHouseho
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { detailsWindow } from './support/transactions'
 
 const PAYROLL_ID = 11
 const EDITABLE: RecordPermissions = { can_edit: true, can_delete: true, can_post: true, can_revert: false, can_tag: true }
@@ -82,7 +83,7 @@ async function expectNotice(notice: Locator, day: string): Promise<Locator> {
   return notice.getByRole('link', { name: 'Open Car Insurance' })
 }
 
-const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+const actionModal = (page: Page): Locator => detailsWindow(page)
 
 test('a future planned payment the caller can edit: the link keeps the Scheduled view and opens the edit form', async ({ page }) => {
   const txn = planned(98801, '2026-03-20', EDITABLE)

@@ -487,8 +487,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
     // The row action still opens the action dialog and then the edit form for the same transaction.
     await page.getByText('Grab to Makati').click()
-    await expect.soft(overlay(page).getByText('Transaction actions'), 'a row opens its action dialog').toBeVisible()
-    await expect.soft(overlay(page).getByText('Grab to Makati'), 'the dialog is for that row').toBeVisible()
+    await expect.soft(overlay(page).getByRole('heading', { name: 'Grab to Makati' }), 'a row opens its details').toBeVisible()
     await overlay(page).getByRole('button', { name: 'Edit transaction' }).click()
     await expect.soft(overlay(page).getByRole('heading', { name: 'Edit entry' }), 'Edit opens the edit form').toBeVisible()
     await expect.soft(overlay(page).getByTestId('transaction-date'), 'the form holds that row date').toHaveValue('2026-03-11')

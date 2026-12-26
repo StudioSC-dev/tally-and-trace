@@ -504,6 +504,7 @@ test.describe('dialogs and the phone tab bar', () => {
 // STU-1003 re-recorded the phone entries whose controls it makes 44px on a touch screen; no recorded request changed.
 // STU-990 did so for the transaction form on a phone, whose Mark as posted is 44px tall too.
 // STU-996 did so for the whole of that form, which has a new order in a panel at the edge. It sends what it sent.
+// And for "transaction actions", the details of an entry, whose buttons have a fixed place under its pairs.
 // The due list's details and a wishlist item's view were recorded as STU-993 made them, and so was an allocation's,
 // which is only a savings goal's now. STU-992 added its window.
 const MOVED = fileURLToPath(new URL('./dialog-moved.baseline.json', import.meta.url))

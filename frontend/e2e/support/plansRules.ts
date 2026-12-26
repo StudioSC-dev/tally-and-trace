@@ -99,7 +99,7 @@ const RECURRING: RuleCase = {
         await filterDue(page, 'not-posted')
       },
       show: (page) => rowOf(page, HELD).locator('button[data-row-title]').click(),
-      panel: (page) => page.getByRole('dialog', { name: 'Transaction actions' }),
+      panel: (page) => page.getByTestId('transaction-details'),
       close: (page) => page.keyboard.press('Escape'),
     },
   ],

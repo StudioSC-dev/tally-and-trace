@@ -22,7 +22,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
-import { dueCount, expandDue, filterDue, gotoDue, onPhone } from './support/transactions'
+import { detailsWindow, dueCount, expandDue, filterDue, gotoDue, onPhone } from './support/transactions'
 
 type Tab = 'due' | 'not-posted' | 'upcoming' | 'subscriptions' | 'installments'
 
@@ -148,7 +148,7 @@ test('Posting an Upcoming transaction removes its row and decrements the badge w
   page.on('framenavigated', (f) => navigations.push(f.url()))
 
   await rowNamed(page, 'upcoming', UNPOSTED_NAME).getByTestId('due-name').click()
-  const modal = page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+  const modal = detailsWindow(page)
   await expect(modal).toHaveCount(1)
   await modal.getByRole('button', { name: 'Mark as posted' }).click()
   await modal.getByRole('button', { name: 'Save posted amount' }).click()
@@ -168,7 +168,7 @@ test('Failed posting preserves the Upcoming row and badge', async ({ page }) => 
   await counts(page, 'upcoming', '2')
 
   await rowNamed(page, 'upcoming', UNPOSTED_NAME).getByTestId('due-name').click()
-  const modal = page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+  const modal = detailsWindow(page)
   await modal.getByRole('button', { name: 'Mark as posted' }).click()
   await modal.getByRole('button', { name: 'Save posted amount' }).click()
 

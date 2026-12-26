@@ -31,7 +31,7 @@ import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { slowReplies } from './support/saves'
 import { shot } from './support/shot'
-import { expandDue, expectDueLogo, filterDue, gotoDue, openDetails } from './support/transactions'
+import { detailsWindow, expandDue, expectDueLogo, filterDue, gotoDue, openDetails } from './support/transactions'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -353,7 +353,7 @@ async function openDue(page: Page, world: World): Promise<Api> {
 /** The account card (standalone or a group member) whose name is `name`. */
 const cardOf = (scope: Page | Locator, name: string): Locator =>
   scope.locator(`[data-testid="account-card"]:has([data-testid="account-name"]:text-is("${name}"))`)
-const actionsModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+const actionsModal = (page: Page): Locator => detailsWindow(page)
 const tileOfId = (page: Page, id: number): Locator => page.locator(`[data-testid="quick-balance-tile"][data-account-id="${id}"]`)
 const statementRow = (page: Page, id: number): Locator => page.getByTestId('due-panel-due').locator(`[data-testid="due-row"][data-source="statement:${id}"]`)
 

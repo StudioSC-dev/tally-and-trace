@@ -1,6 +1,6 @@
 // STU-894: on the account page (`/accounts/<id>`) each transaction row is a button that opens, over the page, what the
 // Transactions page's `?edit=<id>` link opens: the edit form, prefilled, for a row the caller may edit, else the
-// Transaction actions modal with the same gating. Saves go through the save outbox; the list and the header balance
+// entry's details with the same gating. Saves go through the save outbox; the list and the header balance
 // follow once it drains, with no reload, and a refused save's Edit reopens the form on the same account page. The API is
 // faked in the browser with the shared household fixture plus a small ledger that applies each PUT and DELETE to its
 // rows and to the account balances; there is no backend.
@@ -10,7 +10,7 @@ import type { Account, FullTransaction, LimitedTransaction, PaginatedResponse, R
 import { HOUSEHOLD_TODAY, accountSharesRoute, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { expandDue, filterDue } from './support/transactions'
+import { detailsWindow, expandDue, filterDue } from './support/transactions'
 import { slowReplies } from './support/saves'
 
 const PAYROLL = 11
@@ -185,7 +185,7 @@ const rowOf = (page: Page, description: string): Locator =>
   page.getByTestId('account-transaction').filter({ has: page.getByRole('button', { name: description, exact: true }) })
 const editForm = (page: Page): Locator =>
   page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
-const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+const actionModal = (page: Page): Locator => detailsWindow(page)
 const balance = (page: Page): Locator => page.getByTestId('account-detail-balance')
 const heading = (page: Page): Locator => list(page).getByRole('heading', { level: 2, name: 'Activity' })
 

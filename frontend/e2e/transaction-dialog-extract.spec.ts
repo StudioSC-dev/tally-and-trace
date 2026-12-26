@@ -8,6 +8,7 @@ import type { FullTransaction, RecordPermissions } from '@tally-trace/shared'
 import { HOUSEHOLD_TODAY, household, mockHousehold } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { detailsWindow } from './support/transactions'
 
 const PAYROLL_ID = 11
 const EDITABLE: RecordPermissions = { can_edit: true, can_delete: true, can_post: true, can_revert: false, can_tag: true }
@@ -36,7 +37,7 @@ const expense = (id: number, description: string, permissions: RecordPermissions
 
 const editForm = (page: Page): Locator =>
   page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
-const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+const actionModal = (page: Page): Locator => detailsWindow(page)
 
 async function expectDashboard(page: Page): Promise<void> {
   await expect.poll(() => new URL(page.url()).pathname, { timeout: 15_000 }).toBe('/')

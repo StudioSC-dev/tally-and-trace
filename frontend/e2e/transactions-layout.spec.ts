@@ -6,16 +6,17 @@
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
-import type { PayableOrEvent, ScheduledList, Transaction, TransactionSummary, UpcomingOccurrence } from '@tally-trace/shared'
+import type { FullTransaction, PayableOrEvent, RecordPermissions, ScheduledList, Transaction, TransactionSummary, UpcomingOccurrence } from '@tally-trace/shared'
 import { chooseAccount, clearAccounts } from './support/accountSelect'
 import { bill, DOLLARS, expense, FACTS, holdReads, limited, LIMITED_FACTS, linesOf, listRows, LONG_NAME, move, openActivity, rowById, withBills, withDollarAccount, withRows } from './support/activity'
 import { addButton, endMoves } from './support/add'
 import { colouredTexts, contrast, fadedOver } from './support/contrast'
+import { DETAILS, detailsCase, mockEntries, only, openDetails, READ_ONLY, readDetails } from './support/entryDetails'
 import { emptyHousehold, household, HOUSEHOLD_NOW, mockHousehold, viewerEmptyHousehold, withNothingDue, withOnlyInstallments, withOnlyUpcoming } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { filterDue, gotoDue, onPhone } from './support/transactions'
+import { detailsWindow, filterDue, gotoDue, onPhone } from './support/transactions'
 
 /** The first list row's highest allowed top, per project (AC1; 882 and 614 before this change). */
 const FOLD: Record<string, number> = { phone: 460, desktop: 420 }
@@ -1189,4 +1190,162 @@ test('activity states: a failed read, without rows and with them', async ({ page
   await expect(alert).toBeVisible()
   await expect(listRows(page)).toHaveCount(MARCH_IDS.length)
   expect((await boxOf(alert)).y).toBeLessThan((await boxOf(listRows(page).first())).y)
+})
+
+// ─── Details ────────────────────────────────────────────────────────────────────────────────────
+
+for (const one of DETAILS)
+  test(`details of an entry: ${one.kind}`, async ({ page }) => {
+    await mockEntries(page, DETAILS.map((each) => each.row))
+    const panel = await openDetails(page, one)
+    const { title, amount, pairs, buttons, receipt } = one
+    expect(await readDetails(panel)).toEqual({ title, amount, pairs, buttons, receipt, readOnly: buttons.length === 0 ? READ_ONLY : null })
+    // Its name in full, its amount in the largest size and on one line.
+    await expect(panel.getByRole('dialog', { name: title, exact: true })).toHaveCount(1)
+    const said = await panel.locator('[data-fit="amount"]').evaluate((el) => ({ size: getComputedStyle(el).fontSize, lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)), cut: el.scrollWidth > el.clientWidth }))
+    expect(said).toEqual({ size: '30px', lines: 1, cut: false })
+    // Edit is the main button, and Delete is red.
+    const looks = await panel.getByTestId('details-footer').getByRole('button').evaluateAll((all) => all.map((button) => [(button as HTMLElement).innerText.trim(), button.getAttribute('data-variant')]))
+    expect(looks).toEqual(buttons.map((name) => [name, name === 'Edit transaction' ? 'primary' : name === 'Delete transaction' ? 'danger' : 'secondary']))
+    await shot(page, `details-${one.row.id}`)
+  })
+
+const EACH: readonly { may: (keyof RecordPermissions)[]; posted: boolean; buttons: string[]; receipt: boolean }[] = [
+  { may: ['can_edit'], posted: true, buttons: ['Edit transaction'], receipt: true },
+  { may: ['can_delete'], posted: true, buttons: ['Delete transaction'], receipt: false },
+  { may: ['can_revert'], posted: true, buttons: ['Mark as not posted'], receipt: false },
+  { may: ['can_post'], posted: false, buttons: ['Mark as posted'], receipt: false },
+  // Posting is for an entry that isn't posted, and taking it back for one that is.
+  { may: ['can_post'], posted: true, buttons: [], receipt: false },
+  { may: ['can_revert'], posted: false, buttons: [], receipt: false },
+  { may: ['can_tag'], posted: true, buttons: [], receipt: false },
+  { may: [], posted: false, buttons: [], receipt: false },
+]
+test('details of an entry: each permission gives its own button', async ({ page }) => {
+  const rows = EACH.map(({ may, posted }, i) => expense(9831 + i, '2026-03-12', `Entry ${i}`, { is_posted: posted, permissions: only(...may) }))
+  await mockEntries(page, rows)
+  for (const [i, { may, buttons, receipt }] of EACH.entries()) {
+    const read = await readDetails(await openDetails(page, { row: rows[i], title: `Entry ${i}` }))
+    expect.soft([read.buttons, read.receipt !== null], `${may.join()} ${i}`).toEqual([buttons, receipt])
+    // With none of the four there is nothing to press, and it says so.
+    expect.soft(read.readOnly, `${may.join()} ${i}`).toBe(may.some((one) => one !== 'can_tag') ? null : READ_ONLY)
+  }
+})
+
+test('details of an entry: a very large amount is smaller, on one line', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const row = expense(9841, '2026-03-12', 'House', { amount: 12345678901.23 })
+  await mockEntries(page, [row])
+  const panel = await openDetails(page, { row, title: 'House' })
+  const amount = panel.locator('[data-fit="amount"]')
+  await expect(amount).toHaveText('₱12,345,678,901.23')
+  const said = await amount.evaluate((el) => ({ size: parseFloat(getComputedStyle(el).fontSize), lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)), cut: el.scrollWidth > el.clientWidth }))
+  expect(said.size).toBeLessThan(30)
+  expect(said).toMatchObject({ lines: 1, cut: false })
+})
+
+/** A name of any length leaves room for the rest, and can be read to its end. */
+test('details of an entry: a name of many lines scrolls in its own place', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const row = expense(9842, '2026-03-12', `${LONG_NAME} `.repeat(12).trim())
+  await mockEntries(page, [row])
+  const panel = await openDetails(page, { row, title: LONG_NAME })
+  await expect(panel.locator('[data-fit="amount"]')).toBeInViewport({ ratio: 1 })
+  await expect(panel.getByRole('button', { name: 'Close actions modal' })).toBeInViewport({ ratio: 1 })
+  const title = panel.getByRole('heading', { level: 2 })
+  expect(await title.evaluate((el) => ((el.scrollTop = el.scrollHeight), el.scrollTop))).toBeGreaterThan(0)
+})
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+test('receipt upload as before: added, seen, replaced and downloaded', async ({ page }) => {
+  let row = expense(9851, '2026-03-12', 'Printer ink', { permissions: only('can_edit') })
+  let stored = { contentType: 'image/png', body: PNG }
+  await mockEntries(page, [row])
+  const asked: string[] = []
+  await page.route(/\/api\/v1\/transactions\/9851(\/.*)?$/, async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname.replace('/api/v1', '')
+    const body = request.postDataBuffer()?.toString('latin1') ?? ''
+    const file = body.match(/name="([^"]*)"; filename="([^"]*)"\r\nContent-Type: ([^\r]*)/)
+    asked.push([request.method(), path, ...(file ? file.slice(1) : []), request.headers().authorization ? 'signed in' : ''].filter(Boolean).join(' '))
+    if (path.endsWith('/upload-receipt')) {
+      row = { ...row, receipt_url: '/api/v1/transactions/9851/receipt' } as FullTransaction
+      return route.fulfill({ json: { message: 'Receipt uploaded successfully', file_url: '/api/v1/transactions/9851/receipt' } })
+    }
+    return path.endsWith('/receipt') ? route.fulfill(stored) : route.fulfill({ json: row })
+  })
+  const panel = await openDetails(page, { row, title: 'Printer ink' })
+  const upload = panel.getByTestId('upload-receipt')
+  const send = async (name: string, mimeType: string): Promise<void> => {
+    await expect(upload).toBeDisabled()
+    await panel.getByTestId('receipt-file').setInputFiles({ name, mimeType, buffer: PNG })
+    await upload.click()
+    await expect(panel.getByTestId('receipt-upload-done')).toHaveText('Receipt uploaded.')
+  }
+  await expect(panel.getByText('Add a receipt')).toBeVisible()
+  await expect(panel.getByTestId('view-receipt')).toHaveCount(0)
+  await send('slip.png', 'image/png')
+  await expect(panel.getByText('Replace receipt')).toBeVisible()
+  await expect.poll(() => asked).toEqual(['POST /transactions/9851/upload-receipt file slip.png image/png signed in', 'GET /transactions/9851 signed in'])
+
+  asked.length = 0
+  await panel.getByTestId('view-receipt').click()
+  await expect(panel.getByRole('img', { name: 'Receipt' })).toBeVisible()
+  expect(asked).toEqual(['GET /transactions/9851/receipt signed in'])
+
+  asked.length = 0
+  stored = { contentType: 'application/pdf', body: Buffer.from('%PDF-1.4') }
+  await send('invoice.pdf', 'application/pdf')
+  await expect(panel.getByTestId('receipt-preview'), 'the old one is gone').toHaveCount(0)
+  await panel.getByTestId('view-receipt').click()
+  const [file] = await Promise.all([page.waitForEvent('download'), panel.getByRole('link', { name: 'Download receipt' }).click()])
+  expect(file.suggestedFilename()).toBe('receipt-9851.pdf')
+  expect(asked).toEqual(['POST /transactions/9851/upload-receipt file invoice.pdf application/pdf signed in', 'GET /transactions/9851 signed in', 'GET /transactions/9851/receipt signed in'])
+
+  // The entry form has none of it.
+  await panel.getByRole('button', { name: 'Edit transaction' }).click()
+  const form = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Edit entry' }) })
+  await expect(form).toBeVisible()
+  await expect(form.locator('input[type="file"]')).toHaveCount(0)
+  await expect(form.getByText(/receipt/i)).toHaveCount(0)
+})
+
+test('receipt upload as before: links kept from elsewhere open there, and other addresses are not links', async ({ page }) => {
+  const [kept, other] = [
+    expense(9852, '2026-03-12', 'Desk', { permissions: only('can_edit'), receipt_url: 'https://files.example.com/desk.pdf', invoice_url: 'http://files.example.com/desk-invoice.pdf' }),
+    expense(9853, '2026-03-12', 'Chair', { permissions: only('can_edit'), receipt_url: 'javascript:alert(1)', invoice_url: 'chair.pdf' }),
+  ]
+  await mockEntries(page, [kept, other])
+  const linksIn = (panel: Locator): Promise<(string | null)[][]> => panel.getByRole('link').evaluateAll((all) => all.map((link) => [(link as HTMLElement).innerText, link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]))
+  const panel = await openDetails(page, { row: kept, title: 'Desk' })
+  expect(await linksIn(panel)).toEqual([
+    ['Open receipt link', 'https://files.example.com/desk.pdf', '_blank', 'noopener noreferrer'],
+    ['Open invoice link', 'http://files.example.com/desk-invoice.pdf', '_blank', 'noopener noreferrer'],
+  ])
+  await expect(panel.getByTestId('view-receipt')).toHaveCount(0)
+  expect(await linksIn(await openDetails(page, { row: other, title: 'Chair' }))).toEqual([])
+})
+
+test('receipt upload as before: refused, and a picture that comes late, move nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const { row, title } = detailsCase(9601)
+  await mockEntries(page, [row])
+  await page.route('**/transactions/9601/upload-receipt', (route) => route.fulfill({ status: 413, json: { detail: 'The file is too large. Choose one under 5 MB.' } }))
+  await page.route('**/transactions/9601/receipt', (route) => route.fulfill({ contentType: 'image/png', body: PNG }))
+  const { replies } = await holdReads(page, (asked) => asked.endsWith('/9601/receipt'))
+  const panel = await openDetails(page, { row, title })
+  await panel.getByTestId('receipt-file').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: PNG })
+  await panel.getByTestId('view-receipt').scrollIntoViewIfNeeded()
+  const places = (): Promise<number[][]> =>
+    panel.locator('button, input, label, [data-fact]').evaluateAll((all) => all.map((one) => { const box = one.getBoundingClientRect(); return [box.x, box.y, box.width, box.height] }))
+  const before = await places()
+  await panel.getByTestId('upload-receipt').click()
+  await expect(panel.getByRole('alert')).toHaveText('The file is too large. Choose one under 5 MB.')
+  expect(await places()).toEqual(before)
+  await panel.getByTestId('view-receipt').click()
+  await expect.poll(() => replies.length).toBe(1)
+  await replies[0].let()
+  await expect(panel.getByRole('img', { name: 'Receipt' })).toBeVisible()
+  expect(await places()).toEqual(before)
+  await expect(detailsWindow(page)).toHaveCount(1)
 })

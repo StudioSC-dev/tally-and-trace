@@ -17,7 +17,7 @@ import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { slowReplies } from './support/saves'
 import { shot } from './support/shot'
-import { actionInside, entryRow, entryRows, onPhone, openDetails } from './support/transactions'
+import { actionInside, detailsWindow, entryRow, entryRows, onPhone, openDetails } from './support/transactions'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -610,7 +610,7 @@ async function findRecurring(page: Page, name: string): Promise<Locator> {
   await page.getByLabel('Search recurring entries').fill(name)
   return entryRow(page, name)
 }
-const actionModal = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
+const actionModal = (page: Page): Locator => detailsWindow(page)
 const recurringForm = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Update recurring entry' }) })
 
 type Gesture = 'click' | 'Enter' | 'Space'
@@ -641,7 +641,7 @@ for (const gesture of ['click', 'Enter'] as const) {
     await trigger(page, gesture === 'click' ? row : row.getByRole('button', { name: TX, exact: true }), gesture, 'row')
     const modal = actionModal(page)
     await expect(modal).toBeVisible()
-    expect(await modal.locator('h2 + p').textContent(), 'the details dialog names the row it opened from').toBe(TX)
+    await expect(modal.getByRole('heading', { name: TX, exact: true }), 'the details name the row they opened from').toBeVisible()
     await viewportShot(page, `open-transaction-${gesture.toLowerCase()}`)
   })
 }

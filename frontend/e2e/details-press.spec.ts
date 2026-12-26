@@ -1,0 +1,171 @@
+// STU-996: a button of an entry's details stays under a held press, whatever goes on around the window: it is centred
+// over the toasts and grows with what it says, so it has another place when either changes. By mouse and by finger, with
+// a clock that only the test moves. The API is faked in the browser; there is no backend.
+import { expect, test } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { expense, holdReads, openActivity, rowById } from './support/activity'
+import { endMoves } from './support/add'
+import { mockEntries, only } from './support/entryDetails'
+import { HOUSEHOLD_NOW } from './support/fixtures/household'
+import { stopClock } from './support/saves'
+import { detailsWindow } from './support/transactions'
+
+const ALL = only('can_edit', 'can_delete', 'can_post', 'can_revert')
+const [OLD, SHORT, LONG] = [
+  expense(9861, '2026-03-12', 'Old one', { permissions: ALL }),
+  expense(9862, '2026-03-12', 'Printer ink', { permissions: ALL }),
+  expense(9863, '2026-03-12', 'Printer', { permissions: ALL, receipt_url: '/api/v1/transactions/9863/receipt' }),
+]
+/** How long a toast that says it is done stays, and how long a finger's click may take (Toast.tsx, heldPress.ts). */
+const [TOAST_MS, CLICK_MS] = [6000, 500]
+const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="500"/>'
+
+const toast = (page: Page): Locator => page.getByTestId('save-toast')
+const named = (page: Page, name: string): Locator => detailsWindow(page).getByRole('button', { name, exact: true })
+const placeOf = (el: Locator): Promise<number[]> => el.evaluate((one) => { const box = one.getBoundingClientRect(); return [box.left, box.top, box.width, box.height] })
+
+/** Deletes the old entry, whose toast is what comes and goes. Gives what lets the server answer. */
+async function deleteOld(page: Page, answer: 'done' | 'refused'): Promise<() => void> {
+  let reply: () => void = () => undefined
+  const held = new Promise<void>((go) => (reply = go))
+  await page.route('**/api/v1/transactions/9861*', async (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback()
+    await held
+    return answer === 'done' ? route.fulfill({ json: { message: 'Transaction deleted successfully' } }) : route.fulfill({ status: 400, json: { detail: 'This entry is reconciled.' } })
+  })
+  await rowById(page, OLD.id).getByTestId('row-open').click()
+  await named(page, 'Delete transaction').click()
+  const asked = page.waitForRequest((request) => request.method() === 'DELETE')
+  await page.getByTestId('confirm-dialog').getByRole('button', { name: 'Delete transaction' }).click()
+  await asked
+  await expect(detailsWindow(page)).toHaveCount(0)
+  return reply
+}
+async function openRow(page: Page, id: number): Promise<void> {
+  await rowById(page, id).getByTestId('row-open').click()
+  await expect(detailsWindow(page)).toHaveCount(1)
+}
+
+/** What can happen by itself while a button is held down. Each opens the details, and gives what happens then. */
+const HELD: readonly { what: string; open: (page: Page) => Promise<() => Promise<void>> }[] = [
+  {
+    what: 'the toast of a save goes',
+    open: async (page) => {
+      const reply = await deleteOld(page, 'done')
+      reply()
+      await expect(toast(page)).toHaveCount(1)
+      await expect(toast(page).getByTestId('save-toast-state')).toHaveText('Deleted')
+      await openRow(page, SHORT.id)
+      return async () => {
+        await expect(toast(page), 'still there').toHaveCount(1)
+        await page.clock.runFor(TOAST_MS)
+        await expect(toast(page)).toHaveCount(0)
+      }
+    },
+  },
+  {
+    what: 'a save is refused',
+    open: async (page) => {
+      const reply = await deleteOld(page, 'refused')
+      await openRow(page, SHORT.id)
+      return async () => {
+        reply()
+        await expect(toast(page).getByRole('button', { name: 'Discard' })).toHaveCount(1)
+      }
+    },
+  },
+  {
+    what: "the receipt's picture comes",
+    open: async (page) => {
+      await page.route('**/api/v1/transactions/9863/receipt', (route) => route.fulfill({ contentType: 'image/svg+xml', body: PICTURE }))
+      const { replies } = await holdReads(page, (path) => path.endsWith('/receipt'))
+      await openRow(page, LONG.id)
+      await named(page, 'View receipt').click()
+      await expect.poll(() => replies.length).toBe(1)
+      return async () => {
+        await replies[0].let()
+        await expect.poll(() => detailsWindow(page).getByTestId('receipt-preview').evaluate((img) => img.getBoundingClientRect().height)).toBeGreaterThan(100)
+      }
+    },
+  },
+]
+/** What each button does once let go of. */
+const DOES: Readonly<Record<string, (page: Page) => Locator>> = {
+  'Edit transaction': (page) => page.getByRole('heading', { name: 'Edit entry' }),
+  'Delete transaction': (page) => page.getByTestId('confirm-dialog'),
+  'Close actions modal': (page) => page.locator('body:not(:has([data-testid="transaction-details"]))'),
+}
+
+/** A press on `button`, near its corner, by mouse or finger. */
+async function pressOn(page: Page, way: 'mouse' | 'finger', button: Locator): Promise<(at?: { x: number; y: number }) => Promise<void>> {
+  const [left, top, width, height] = await placeOf(button)
+  const at = { x: left + width - 4, y: top + height - 4 }
+  if (way === 'mouse') {
+    await page.mouse.move(at.x, at.y)
+    await page.mouse.down()
+    return async (away) => {
+      if (away) await page.mouse.move(away.x, away.y)
+      await page.mouse.up()
+    }
+  }
+  const screen = await page.context().newCDPSession(page)
+  await screen.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+  return async (away) => {
+    if (away) await screen.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [away] })
+    await screen.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+}
+
+async function openPage(page: Page): Promise<void> {
+  await page.clock.install({ time: HOUSEHOLD_NOW })
+  await mockEntries(page, [OLD, SHORT, LONG])
+  await openActivity(page)
+  await page.waitForLoadState('networkidle')
+  // The entry form's code is here before the clock stops.
+  await openRow(page, SHORT.id)
+  await named(page, 'Edit transaction').click()
+  await expect(DOES['Edit transaction'](page)).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(DOES['Edit transaction'](page)).toHaveCount(0)
+  await stopClock(page)
+}
+
+for (const way of ['mouse', 'finger'] as const) {
+  for (const { what, open } of HELD)
+    for (const name of Object.keys(DOES))
+      test(`a press held on the details by ${way}: ${what}, on ${name}`, async ({ page }) => {
+        await openPage(page)
+        const meanwhile = await open(page)
+        await endMoves(page)
+        const button = named(page, name)
+        const before = await placeOf(button)
+        const letGo = await pressOn(page, way, button)
+        await meanwhile()
+        expect(await placeOf(button), 'it stays under the press').toEqual(before)
+        await expect(DOES[name](page), 'nothing is done on the way down').toHaveCount(0)
+        await letGo()
+        await expect(DOES[name](page), 'the press counts').toHaveCount(1)
+      })
+
+  test(`a press held on the details by ${way}: let go of over the name, the window takes its new place`, async ({ page }) => {
+    await openPage(page)
+    const meanwhile = await HELD[0].open(page)
+    await endMoves(page)
+    const button = named(page, 'Edit transaction')
+    const before = await placeOf(button)
+    const letGo = await pressOn(page, way, button)
+    await meanwhile()
+    const [left, top] = await placeOf(detailsWindow(page).getByRole('heading', { level: 2 }))
+    await letGo({ x: left + 8, y: top + 8 })
+    await page.clock.runFor(CLICK_MS)
+    await expect(detailsWindow(page)).toHaveCount(1)
+    await expect(DOES['Edit transaction'](page)).toHaveCount(0)
+    expect(await placeOf(button), 'there is more room without the toast').not.toEqual(before)
+    // The place it has when it is opened anew.
+    const after = await placeOf(button)
+    await named(page, 'Close actions modal').click()
+    await openRow(page, SHORT.id)
+    await endMoves(page)
+    expect(await placeOf(button)).toEqual(after)
+  })
+}
