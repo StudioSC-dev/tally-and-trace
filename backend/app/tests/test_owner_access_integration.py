@@ -249,6 +249,8 @@ def _id_routes(w):
         ("post", f"/budget-entries/{w['entry']}/cascade-undo",
          {"json": {"undo_token": "e30." + "0" * 64}}),
         ("post", f"/budget-entries/{w['entry']}/materialize-due", {}),
+        ("post", f"/budget-entries/{w['entry']}/materialize/undo", {"json": {
+            "payment_key": "00000000-0000-4000-8000-000000000000"}}),
         ("get", f"/budget-entries/{w['entry']}/auto-post-review", {}),
         ("post", f"/budget-entries/{w['entry']}/auto-post-review",
          {"json": {"entry_version": None, "review_token": "0" * 64, "links": []}}),

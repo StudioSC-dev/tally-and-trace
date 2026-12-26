@@ -66,6 +66,8 @@ from app.schemas.budget_entry import (
     EntryOccurrences,
     InstallmentPlans,
     MaterializeDueResult,
+    MaterializeUndo,
+    MaterializeUndone,
     PostDueInstallmentsRequest,
     PostDueInstallmentsResult,
     ReviewInstallmentsRequest,
@@ -76,13 +78,16 @@ from app.schemas.budget_entry import (
     final_amount_allowed,
     zero_remaining_allowed,
 )
-from app.schemas.due_payment import OCCURRENCE_HEADERS, payment_responses
+from app.schemas.due_payment import (
+    OCCURRENCE_HEADERS, InvalidRequest, Refusal, payment_responses,
+)
 from app.schemas.transaction import TransactionOut
 from app.services import archive as archive_svc
 from app.services import due_confirmation
 from app.services import loans as loan_svc
 from app.services import missed as missed_svc
 from app.services import payment_dates
+from app.services import payment_undo
 from app.services import posting
 from app.services.forecast import (
     _clamp_day, _linked_rows, _naive, capped_distinct_days, iter_occurrences, next_occurrence_amount,
@@ -1104,14 +1109,14 @@ GONE_MESSAGE = "Transaction no longer exists; resend with a new key"
 SKIPPED_HEADER_LIMIT = 60  # the most skipped dates ``X-Occurrences-Skipped`` lists
 
 
-def _lock_entry_to_post(db: Session, current_user: User, entry_id: int) -> BudgetEntry:
-    """The entry, locked in the ledger's order and checked for posting.
+def _lock_entry_to_change(db: Session, current_user: User, entry_id: int) -> BudgetEntry:
+    """The entry, locked in the ledger's order and checked for the write rule.
 
     The owner's budget lock, then the entry (``FOR NO KEY UPDATE``), before
     anything is checked (``app.core.locking``): two payments of one entry then
     queue here and the second sees the first's advance; a payment queued behind
     a delete of the entry finds it gone. The caller needs the write rule on the
-    entry (404 otherwise), and the entry needs an account to post to.
+    entry (404 otherwise).
 
     The session is expired after the owner lock (nothing is pending: every
     caller calls this first), so the entry, its accounts and their shares are
@@ -1126,6 +1131,12 @@ def _lock_entry_to_post(db: Session, current_user: User, entry_id: int) -> Budge
         raise HTTPException(status_code=404, detail="Budget entry not found")
     if not RecordAccess(db, current_user).permissions(entry)["can_edit"]:
         raise HTTPException(status_code=404, detail="Budget entry not found")
+    return entry
+
+
+def _lock_entry_to_post(db: Session, current_user: User, entry_id: int) -> BudgetEntry:
+    """``_lock_entry_to_change``, for an entry that also needs an account to post to."""
+    entry = _lock_entry_to_change(db, current_user, entry_id)
     if not entry.account_id:
         raise HTTPException(status_code=400, detail=NO_ACCOUNT_MESSAGE)
     return entry
@@ -1737,17 +1748,88 @@ def materialize_budget_entry(
                  posting.paid_elsewhere(db, entry, current_user, [occurrence.date()]))
     if None in elsewhere.values():
         raise due_confirmation.already_paid(db, current_user, entry, occurrence.date())
+    # Kept with the key for Undo (services/payment_undo.py): a posted payment of an expense.
+    undoable = (isinstance(idem, Idempotency) and idem.active and payload.is_posted
+                and posting.paid_from_any_account(entry))
+    previous = payment_undo.before(entry) if undoable else None
     recorded = posting.record_occurrence(db, entry, current_user, payload, occurrence, elsewhere)
     # The transaction, its balance and budget effects, its tags and the schedule's
     # advance commit together: a failure anywhere leaves none of them.
     db.flush()
     db.refresh(recorded.transaction)
     body = serialize_transaction(db, current_user, recorded.transaction)
+    created = recorded.outcome == posting.Outcome.CREATED
+    meta = _recorded_meta(entry_accounts, entry, [recorded], [body])
+    if undoable and created:
+        meta[payment_undo.META] = payment_undo.record(db, entry, recorded.transaction, previous)
     return finish(
-        idem, db, body, model=TransactionOut,
-        status_code=201 if recorded.outcome == posting.Outcome.CREATED else 200,
+        idem, db, body, model=TransactionOut, status_code=201 if created else 200,
         headers=_occurrence_headers(recorded.outcome, occurrence, skipped), response=response,
-        meta=_recorded_meta(entry_accounts, entry, [recorded], [body]))
+        meta=meta)
+
+
+def _recheck_undo_replay(db: Session, current_user: User, entry_id: int, meta: dict) -> None:
+    """A repeated Undo's checks, those of the first: the write rule on the entry as it is now,
+    and the right to delete the payment, on the account it had (404)."""
+    entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
+    if (not RecordAccess(db, current_user).permissions(entry)["can_edit"]
+            or not payment_undo.may_delete(db, current_user, None, meta["payment"])):
+        raise HTTPException(status_code=404, detail="Budget entry not found")
+
+
+@router.post("/{entry_id}/materialize/undo", response_model=MaterializeUndone, responses={
+    401: {"model": Refusal, "description": "Not signed in"},
+    404: {"model": Refusal, "description": (
+        "Not found, or this person may no longer edit the bill or delete the payment. Or "
+        "\"There is nothing to undo\": the key isn't theirs, is another bill's or over 7 days "
+        "old, or its payment can't be undone")},
+    409: {"model": Refusal, "description": (
+        "The payment or the bill changed since, or was already undone. Nothing was changed")},
+    422: {"model": InvalidRequest, "description": (
+        "A field is missing or wrong, or the Idempotency-Key is not a UUID or was used for "
+        "another request")},
+})
+def undo_materialize(
+    entry_id: int,
+    body: MaterializeUndo,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+    idem: Idempotency = Depends(idempotency_deferred),
+):
+    """Undo a payment this person recorded with Mark paid, with the key it was sent with.
+
+    Deletes the payment as ``DELETE /transactions/{id}`` does, and gives the bill the next
+    date, the count of payments left and the active state it had before, in one commit.
+
+    Only a payment that Mark paid itself created and posted, of an expense that isn't a
+    transfer, on the bill's own account, within 7 days, and only while the payment and the
+    bill are as it left them. Other payments tied to the bill since count as a change.
+
+    Access is checked before anything else is said, and again before a repeat with the same
+    ``Idempotency-Key`` gets the first answer.
+    """
+    if isinstance(idem, Idempotency) and idem.replay is not None:
+        _recheck_undo_replay(db, current_user, entry_id, idem.replay_meta)
+        return idem.replay
+    entry = _lock_entry_to_change(db, current_user, entry_id)
+    kept = payment_undo.find(db, current_user, body.payment_key, entry_id)
+    if kept is None:
+        raise HTTPException(status_code=404, detail=payment_undo.NOTHING_MESSAGE)
+    # The payment is the entry's creator's, so the owner lock already taken covers it.
+    txn = locking.lock_transaction(db, kept["payment"]["id"], for_delete=True)
+    if not payment_undo.may_delete(db, current_user, txn, kept["payment"]):
+        raise HTTPException(status_code=404, detail="Budget entry not found")
+    if payment_undo.changed(db, entry, txn, kept):
+        raise HTTPException(status_code=409, detail=payment_undo.CHANGED_MESSAGE)
+    from app.routers.transactions import apply_transaction_delete
+
+    # No receipt to remove: one added since is a change.
+    apply_transaction_delete(db, txn)
+    payment_undo.restore(entry, kept["before"])
+    db.flush()
+    return finish(
+        idem, db, MaterializeUndone(entry_id=entry_id, transaction_id=kept["payment"]["id"]),
+        model=MaterializeUndone, meta={"payment": kept["payment"]})
 
 
 @router.post("/{entry_id}/materialize-due", response_model=MaterializeDueResult)
