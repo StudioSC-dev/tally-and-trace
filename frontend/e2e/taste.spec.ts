@@ -95,12 +95,13 @@ const quiet = (t: { weight: number; size: string; color: string }, colour: strin
 
 test('captions are quiet: dashboard', async ({ page }) => {
   await open(page, '/', quickBalances(page), household)
-  const captions = page.locator('[data-testid="quick-balance-tile"] > div:first-child > p:first-child')
+  // STU-997: a row names the type of its account as Accounts does, under the name.
+  const captions = page.getByTestId('quick-balance-type')
   expect(await captions.count(), 'there are kind captions').toBeGreaterThan(0)
   const kinds = new Set((await captions.allInnerTexts()).map((t) => t.trim()))
-  for (const k of ['Debit', 'Credit', 'E-wallet']) expect.soft([...kinds].some((t) => t.startsWith(k)), `the fixture shows a ${k} caption`).toBe(true)
+  for (const k of ['Checking', 'Credit', 'E-wallet']) expect.soft([...kinds].some((t) => t.startsWith(k)), `the fixture shows a ${k} caption`).toBe(true)
   for (let i = 0; i < (await captions.count()); i += 1) expect.soft(quiet(await typeOf(captions.nth(i))), `kind caption ${i}`).toEqual([])
-  const owed = page.getByTestId('quick-balance-owed').first().locator('span').first()
+  const owed = page.getByTestId('quick-balance-owed').getByText('Owed', { exact: true }).first()
   await expect(owed, 'the Owed line label').toHaveText('Owed')
   expect(quiet(await typeOf(owed)), 'the Owed line label').toEqual([])
   // STU-997: in place of the "Also coming up" heading, the line under a due row's name.

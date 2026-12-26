@@ -5,8 +5,7 @@ import { useFold } from '../../hooks/useFold'
 import { useSaving } from '../../hooks/useSaving'
 import { amountClass, formatSigned } from '../../utils/amount'
 import { budgetFigures, estimateLabel } from '../../utils/budgetFigures'
-import type { BudgetFigures } from '../../utils/budgetFigures'
-import { BudgetUsageBar } from '../BudgetUsageBar'
+import { BudgetBar, BudgetLeft, BudgetSpent } from '../BudgetFacts'
 import { Button } from '../Button'
 import { RefreshNotice } from '../Kept'
 import { StatusText } from '../StatusText'
@@ -28,14 +27,6 @@ export interface BudgetActions {
 
 interface Props extends AllocationNames, BudgetActions {
   budget: Allocation
-}
-
-/** What the card says first: what is left, or by how much it is over. A budget without a limit says what is spent. */
-function Left({ figures, money }: { figures: BudgetFigures; money: (amount: number) => string }) {
-  if (figures.state === 'unlimited') return <><span data-testid="card-spent">{money(figures.spent)}</span> spent</>
-  if (figures.state === 'over') return <span className="text-danger" data-testid="card-over">Over by {money(figures.over)}</span>
-  if (figures.state === 'zero') return <span data-testid="card-zero">0 left</span>
-  return <><span data-testid="card-remaining">{money(figures.remaining)}</span> left</>
 }
 
 /**
@@ -93,20 +84,18 @@ export function BudgetCard({ budget, accountsById, categories, categoriesById, r
         </h3>
         <p className={`pointer-events-none font-semibold text-ink ${open ? 'h-9' : 'h-6'}`}>
           <span data-part="left" className={`block w-fit whitespace-nowrap ${open ? 'text-xl leading-9' : 'text-sm leading-6'}`}>
-            <Left figures={figures} money={money} />
+            <BudgetLeft figures={figures} money={money} />
           </span>
         </p>
         <div className="pointer-events-none col-span-full min-h-6 text-sm leading-6 text-muted">
           <p data-part="spent" className="flex w-fit flex-wrap gap-x-3">
-            {available === null ? <span>No limit</span> : (
-              <span><span data-testid="card-spent">{money(spent)}</span> of {money(available)}{carryIn !== 0 && ' available'}</span>
-            )}
+            <BudgetSpent figures={figures} money={money} />
             {!budget.is_active && <StatusText tone="muted" data-testid="card-paused">Paused</StatusText>}
           </p>
         </div>
         {available !== null && available > 0 && (
           <div data-part="bar" className="pointer-events-none col-span-full pt-1">
-            <BudgetUsageBar spent={spent} limit={available} />
+            <BudgetBar figures={figures} />
           </div>
         )}
         {estimate && (

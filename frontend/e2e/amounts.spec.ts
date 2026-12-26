@@ -339,7 +339,7 @@ test.describe('amount classes', () => {
       'src/pages/Allocations.tsx',
       'src/components/plans/recurringItem.ts',
       // Home's parts, each in a file of its own since STU-997.
-      ...['BudgetEnvelopes.tsx', 'FinancialSnapshot.tsx', 'homeDueItem.ts', 'LeadPanel.tsx', 'PeriodTotals.tsx'].map((name) => `src/components/home/${name}`),
+      ...['Budgets.tsx', 'MonthEnd.tsx', 'homeDueItem.ts', 'LeadPanel.tsx', 'PeriodTotals.tsx'].map((name) => `src/components/home/${name}`),
       'src/pages/Accounts.tsx',
       'src/components/AccountTransactionList.tsx',
       'src/components/due/dueItem.ts',

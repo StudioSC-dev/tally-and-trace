@@ -34,7 +34,8 @@
 // a row opens ('due-details', once 'payable-detail') were recorded again. So was the recurring entry form on a phone, whose
 // pickers became 44px tall.
 // Next 60 days then took the place of the cash-flow timeline, with a link to Forecast for its Details, so Home was recorded
-// once more.
+// once more. Last came its other parts: Quick balances is edited in a window of its own, whose two surfaces were recorded again
+// for it, Budgets has a link to them all, and the parts stand two by two on a wide screen.
 //
 // STU-996 rebuilt Activity's page, so its own entries were recorded again: the page, and the Spending breakdown window. The
 // dialogs that open over the page kept theirs. What their buttons do was recorded again only for the page behind them: its
@@ -437,7 +438,7 @@ const DUE_NEXT = ['All due', 'Mark paid', 'Mark paid', 'Mark paid', '3 more in t
 const GOAL = household.allocations.find((a) => a.allocation_type !== 'budget')?.name ?? ''
 
 const PAGES: Surface[] = [
-  { key: 'dashboard', dialog: false, open: (p) => openPage(p, '/', 'Home'), migrated: [...DUE_NEXT, 'Edit', 'Forecast'] },
+  { key: 'dashboard', dialog: false, open: (p) => openPage(p, '/', 'Home'), migrated: [...DUE_NEXT, 'Edit', '5 budgets', 'Forecast'] },
   {
     key: 'transactions',
     dialog: false,
@@ -497,11 +498,11 @@ const PAGES: Surface[] = [
   },
 ]
 
-/** A page in a state that shows more migrated controls: the dashboard's Quick balances editor. */
-const STATES: Surface[] = [
+/** The window that edits Home's Quick balances, with and without a choice to reset. */
+const EDITORS: Surface[] = [
   {
     key: 'quick-balances-editor',
-    dialog: false,
+    dialog: true,
     open: async (p) => {
       const api = await openPage(p, '/', 'Home')
       await p.getByTestId('quick-balances-edit').click()
@@ -509,11 +510,11 @@ const STATES: Surface[] = [
       await settle(p)
       return api
     },
-    migrated: [...DUE_NEXT, 'Cancel', 'Save', ...QUICK_BALANCES.flatMap((name) => [`Move ${name} earlier`, `Move ${name} later`, `Remove ${name}`]), '+ Add account', 'Forecast'],
+    migrated: ['Close', ...QUICK_BALANCES.flatMap((name) => [`Move ${name} earlier`, `Move ${name} later`, `Remove ${name}`]), 'Add account', 'Save'],
   },
   {
     key: 'quick-balances-editor-pinned',
-    dialog: false,
+    dialog: true,
     open: async (p) => {
       const api = await openPage(p, '/', 'Home', [], PINNED)
       await p.getByTestId('quick-balances-edit').click()
@@ -521,7 +522,7 @@ const STATES: Surface[] = [
       await settle(p)
       return api
     },
-    migrated: [...DUE_NEXT, 'Reset to defaults', 'Cancel', 'Save', ...PINNED_BALANCES.tiles.flatMap(({ name }) => [`Move ${name} earlier`, `Move ${name} later`, `Remove ${name}`]), '+ Add account', 'Forecast'],
+    migrated: ['Close', ...PINNED_BALANCES.tiles.flatMap(({ name }) => [`Move ${name} earlier`, `Move ${name} later`, `Remove ${name}`]), 'Add account', 'Reset to defaults', 'Save'],
     saved: { 'Reset to defaults': RESET_BALANCES },
   },
 ]
@@ -733,7 +734,7 @@ const DIALOGS: Surface[] = [
   },
 ]
 
-const SURFACES = [...PAGES, ...STATES, ...DIALOGS]
+const SURFACES = [...PAGES, ...EDITORS, ...DIALOGS]
 const surface = (key: string): Surface => {
   const s = SURFACES.find((x) => x.key === key)
   if (!s) throw new Error(`no surface ${key}`)

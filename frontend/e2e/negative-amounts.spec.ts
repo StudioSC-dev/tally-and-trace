@@ -59,8 +59,7 @@ async function openDashboard(page: Page, data: HouseholdData = household): Promi
 }
 
 /** The text of one quick-balance line without its caption ("Owed"): the amount alone. */
-const figureOf = (line: Locator): Promise<string> =>
-  line.evaluate((e) => [...e.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? '').join('').trim())
+const figureOf = async (line: Locator): Promise<string> => (await line.innerText()).match(/[-−(]?₱[\d,.]+\)?/)?.[0] ?? ''
 
 /** A viewport screenshot (for a dialog, which is fixed), saved under `shot()`'s naming. */
 async function viewportShot(page: Page, name: string): Promise<void> {

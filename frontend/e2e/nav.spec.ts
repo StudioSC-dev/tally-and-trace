@@ -1019,8 +1019,8 @@ test('tour points at the bar', async ({ page }, testInfo) => {
     ['Record transactions', 'Activity'],
     ['Set financial goals', 'Plans'],
     ['Current liquidity', null],
-    ['Budget envelope status', null],
-    ['Upcoming planned expenses', null],
+    ['Budgets', null],
+    ['Due next', null],
     ['Spending breakdown', null],
   ]
   for (const [i, [title, tab]] of steps.entries()) {

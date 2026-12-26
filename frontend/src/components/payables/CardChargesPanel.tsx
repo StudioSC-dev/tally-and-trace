@@ -1,13 +1,14 @@
 import { creditCheckKey, formatEntryDate, isLimitedEvent } from '@tally-trace/shared'
-import type { CardCharges, CreditCheck, FullCharge, LimitedCharge, MissedCharge } from '@tally-trace/shared'
+import type { CardCharges, CreditCheck, DashboardSnapshot, FullCharge, LimitedCharge, MissedCharge } from '@tally-trace/shared'
+import type { Kept } from '../../hooks/useKept'
+import { useListedAccount } from '../../hooks/useListedAccount'
 import { CreditCheckBadge, CreditSummary } from '../CreditSummary'
 import { estimateText, estimateTitle } from '../../utils/fx'
+import { HomePanel } from '../home/HomePanel'
+import { LateLogos } from '../home/LateLogos'
+import { Outline } from '../Kept'
+import { PanelMessage } from '../PanelMessage'
 import { StatusText } from '../StatusText'
-
-interface Props {
-  /** `DashboardSnapshot.card_charges`: one section per card the caller holds a direct role on. */
-  cards: readonly CardCharges[]
-}
 
 const KIND_LABELS: Record<FullCharge['kind'], string> = {
   installment: 'Installment',
@@ -72,20 +73,22 @@ const dayText = (charge: FullCharge | LimitedCharge): string => {
  * Read only: occurrences are recorded in the Due and overdue section of the Transactions
  * page. A charge the caller sees Limited shows its name and day only.
  */
-export function CardChargesPanel({ cards }: Props) {
-  if (cards.length === 0) return null
+export function CardChargesPanel({ view }: { view: Kept<DashboardSnapshot> }) {
+  const listed = useListedAccount()
 
-  return (
-    <div className="card" data-testid="card-charges">
-      <div className="p-4 sm:p-6 border-b border-line">
-        <h2 className="text-lg font-semibold text-ink">Card charges</h2>
-        <p className="text-sm text-muted">Charges on your cards in the next 30 days. They are paid through each card's statement.</p>
-      </div>
+  const body = (cards: readonly CardCharges[]) => {
+    if (cards.length === 0) {
+      return <PanelMessage icon="card" title="No card charges yet" note="Installments and subscriptions on a card show here." testId="card-charges-none" />
+    }
+    return (
       <div className="divide-y divide-line">
         {cards.map((card) => (
-          <section key={card.account_id} className="p-4 sm:p-6 space-y-3" data-testid="card-charges-card" aria-label={card.account_name}>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-medium text-ink" data-testid="card-charges-name">{card.account_name}</h3>
+          <section key={card.account_id} className="space-y-3 p-3 md:p-4" data-testid="card-charges-card" aria-label={card.account_name}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex max-w-full min-w-0 items-center gap-2">
+                <h3 className="line-clamp-2 min-w-0 font-medium wrap-anywhere text-ink" data-testid="card-charges-name">{card.account_name}</h3>
+                <LateLogos account={listed(card.account_id)} card />
+              </div>
               <span className="text-xs text-muted">
                 {card.currency}
                 {!card.statement_cycle && <span data-testid="card-charges-no-cycle"> · no statement cycle, so its bills are also in Due next</span>}
@@ -98,8 +101,8 @@ export function CardChargesPanel({ cards }: Props) {
               <ul className="space-y-2" data-testid="card-missed">
                 {unrecorded(card).map((item) => (
                   <li key={item.entry_id} className="flex items-start justify-between gap-3" data-testid="card-missed-row">
-                    <div>
-                      <p className="text-sm font-medium text-ink">{item.name}</p>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium wrap-anywhere text-ink">{item.name}</p>
                       <p className="text-xs text-warn" data-testid="card-missed-text">
                         {item.unlinked_count} missed since {formatEntryDate(item.oldest_unlinked)}
                       </p>
@@ -116,8 +119,8 @@ export function CardChargesPanel({ cards }: Props) {
                   if (isLimitedEvent(charge)) {
                     return (
                       <li key={key} className="flex items-start justify-between gap-3" data-testid="card-charge-row" data-view="limited">
-                        <div>
-                          <p className="text-sm font-medium text-ink">{charge.display_name}</p>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium wrap-anywhere text-ink">{charge.display_name}</p>
                           <p className="text-xs text-muted">
                             {dayText(charge)} · Shared item
                           </p>
@@ -135,8 +138,8 @@ export function CardChargesPanel({ cards }: Props) {
                       data-view={charge.view}
                       data-source={`${charge.source}:${charge.source_id}`}
                     >
-                      <div>
-                        <p className="text-sm font-medium text-ink">{charge.name}</p>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium wrap-anywhere text-ink">{charge.name}</p>
                         <p className="text-xs text-muted">
                           {dayText(charge)} · <span data-testid="card-charge-kind">{KIND_LABELS[charge.kind]}</span>
                           {charge.overdue && (
@@ -149,7 +152,7 @@ export function CardChargesPanel({ cards }: Props) {
                         {check && <CreditCheckBadge check={check} />}
                       </div>
                       <div className="text-right space-y-1 shrink-0">
-                        <p className="text-sm font-semibold text-ink" data-testid="card-charge-amount" title={estimateTitle(charge)}>
+                        <p className="tnum text-sm font-semibold whitespace-nowrap text-ink" data-testid="card-charge-amount" title={estimateTitle(charge)}>
                           {estimateText(charge.amount, charge.currency, charge)}
                         </p>
                       </div>
@@ -161,6 +164,19 @@ export function CardChargesPanel({ cards }: Props) {
           </section>
         ))}
       </div>
-    </div>
+    )
+  }
+
+  return (
+    <HomePanel
+      part="card-charges"
+      title="Card charges"
+      note="Charges on your cards in the next 30 days. They are paid through each card's statement."
+      view={view}
+      failed="Couldn't load card charges"
+      outline={<Outline label="Loading card charges" rows={4} className="px-3 py-1 md:px-4" testId="card-charges-outline" />}
+    >
+      {(snapshot) => body(snapshot.card_charges)}
+    </HomePanel>
   )
 }

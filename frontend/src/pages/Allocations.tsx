@@ -48,6 +48,7 @@ import { currentSessionGeneration } from '../store/baseQuery'
 import { recall, refuse, remember, viewKey } from '../store/visitCache'
 import { apiErrorMessage, isRefusal } from '../utils/apiError'
 import { startOfDay } from '../utils/startOfDay'
+import { canAllocate, ownAccountsOf } from '../utils/ownAccounts'
 import { Segment } from '../components/SegmentedControl'
 import { Switch } from '../components/Switch'
 import { Button } from '../components/Button'
@@ -330,8 +331,7 @@ export function AllocationsPage() {
   const askConfirm = useConfirm()
   const showToast = useToast()
   const accounts = useMemo(() => accountsData?.items ?? [], [accountsData])
-  // Allocations are private to their owner, so only the caller's own accounts can back one.
-  const ownAccounts = useMemo(() => accounts.filter((a) => a.my_role === 'owner'), [accounts])
+  const ownAccounts = useMemo(() => ownAccountsOf(accounts), [accounts])
   const ownAccountGroups = useMemo(() => accountPickerGroups(ownAccounts), [ownAccounts])
   // An empty list offers its create action only to someone who could save one: an allocation needs an account of
   // their own, a recurring entry an account they can add records to (RecurringEntryFormModal's writable accounts).
@@ -339,7 +339,7 @@ export function AllocationsPage() {
   // An empty state waits for the accounts, so its action arrives with its sentence rather than after it, and a
   // viewer never sees an action that then goes.
   const accountsSettled = accountsLoaded || accountsFailed
-  const canCreateAllocation = ownAccounts.length > 0
+  const canCreateAllocation = canAllocate(accounts)
   const canCreateRecurring = useMemo(() => accounts.some((a) => a.permissions.can_add_transactions), [accounts])
   // Every account they see is one they can only read: no recurring entry could be saved, so its Add isn't offered.
   const onlyReads = accounts.length > 0 && !canCreateRecurring

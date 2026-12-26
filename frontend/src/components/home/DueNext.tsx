@@ -21,7 +21,8 @@ import { CODE_FAILED } from '../EntryFormWait'
 import { Icon } from '../Icon'
 import { Outline } from '../Kept'
 import { onDialogOpened } from '../openDialogs'
-import { FAILED_NOTE, PanelMessage } from '../PanelMessage'
+import { PanelMessage } from '../PanelMessage'
+import { HomeFailed, HomeFrame } from './HomePanel'
 import { homeDueItem } from './homeDueItem'
 import type { HomeLookups } from './homeDueItem'
 import type { DueAsk } from './HomeDueWindows'
@@ -102,7 +103,6 @@ function HeldLines({ snapshot, manilaDay }: { snapshot: DashboardSnapshot | unde
  * rest opening in place. A row's forms and details are Plans' as well, and come with the first press that needs them.
  */
 export function DueNext({ snapshot, pending, failed, view, read, tag, manilaDay }: Props) {
-  const titleId = useId()
   const moreId = useId()
   const navigate = useNavigate()
   const say = useToast()
@@ -190,30 +190,24 @@ export function DueNext({ snapshot, pending, failed, view, read, tag, manilaDay 
   const more = items.slice(FIRST)
 
   return (
-    <section className="card" aria-labelledby={titleId} data-onboarding="upcoming-expenses" data-testid="due-next">
-      <div className="flex items-start justify-between gap-3 border-b border-line py-3 pr-1 pl-3 md:pr-2 md:pl-4">
-        <div className="min-w-0">
-          <h2 id={titleId} className="text-lg font-semibold text-ink">Due next</h2>
-          <p className="text-sm text-muted">The next 30 days. Subscriptions are in Plans.</p>
-        </div>
+    <HomeFrame
+      part="due-next"
+      title="Due next"
+      note="The next 30 days. Subscriptions are in Plans."
+      tour="upcoming-expenses"
+      action={
         <Link {...RECURRING} className={buttonClass('quiet', 'min-h-11 shrink-0')} data-variant="quiet" data-testid="due-next-all">
           All due
           <Icon name="caret-right" />
         </Link>
-      </div>
+      }
+    >
       <HeldLines snapshot={snapshot} manilaDay={manilaDay} />
       {pending ? (
         // As high as five rows.
         <Outline label="Loading what is due" rows={FIRST} className="min-h-[calc(20rem+4px)] px-3 py-1 md:min-h-[calc(17.5rem+4px)] md:px-4" testId="due-next-outline" />
       ) : failed || snapshot === undefined ? (
-        <PanelMessage
-          failed
-          icon="warning"
-          title="Couldn't load what's due"
-          note={FAILED_NOTE}
-          action={{ label: 'Try again', variant: 'secondary', onClick: view.retry, pending: view.retrying, testId: 'due-next-retry' }}
-          testId="due-next-failed"
-        />
+        <HomeFailed part="due-next" title="Couldn't load what's due" retry={view.retry} retrying={view.retrying} />
       ) : items.length === 0 ? (
         <NothingDue snapshot={snapshot} tagged={tag !== undefined} subscriptions={subscriptions} />
       ) : (
@@ -246,6 +240,6 @@ export function DueNext({ snapshot, pending, failed, view, read, tag, manilaDay 
       {started && Windows && (
         <Windows snapshot={snapshot} today={manilaDay} waits={() => waits} stateOf={stateOf} listed={listed} asked={ask !== null && askedItem !== undefined && !lapsed && !held ? { item: askedItem, ask: ask.of } : null} onAnswered={drop} />
       )}
-    </section>
+    </HomeFrame>
   )
 }
