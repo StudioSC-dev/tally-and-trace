@@ -1112,6 +1112,9 @@ for (const read of Object.keys(PARTS) as Read[]) {
     // The others work.
     if (read !== '/dashboard/snapshot') {
       await openDetails(row(page, 'Rent'))
+      // What the details read themselves is not the retry's.
+      await expect.poll(() => api.count('GET', '/categories/')).toBe(1)
+      await expect(page.getByTestId('due-details-rest-loading')).toHaveCount(0)
       await page.keyboard.press('Escape')
     }
     if (said.length === 0) return
