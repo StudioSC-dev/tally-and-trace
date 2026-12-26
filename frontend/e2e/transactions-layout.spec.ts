@@ -211,6 +211,9 @@ test('filters are one toolbar row', async ({ page }) => {
 
 test('every filter is still reachable', async ({ page }) => {
   await open(page)
+  // A finger on a phone, as a real one has: a mouse stays where it pressed, and once Filters closes that is over a link in
+  // the bar, whose page is then fetched ahead.
+  const press = (el: Locator): Promise<void> => (onPhone(page) ? el.tap() : el.click())
   const button = filtersButton(page)
   await expect(button).toHaveAttribute('aria-expanded', 'false')
   for (const f of FILTERS) await expect(f.find(page), `${f.name} is hidden while Filters is closed`).toHaveCount(0)
@@ -218,7 +221,7 @@ test('every filter is still reachable', async ({ page }) => {
   expect(await page.evaluate(() => document.body.textContent?.includes('→') ?? false), 'no element contains →').toBe(false)
   await shot(page, 'filters-closed')
 
-  await button.click()
+  await press(button)
   await expect(button).toHaveAttribute('aria-expanded', 'true')
   const panel = page.getByRole('dialog', { name: 'Filters' })
   await expect(panel).toBeVisible()
@@ -232,7 +235,7 @@ test('every filter is still reachable', async ({ page }) => {
   // A choice applies at once, behind the window, and is in the address.
   const asked: string[] = []
   page.on('request', (r) => asked.push(new URL(r.url()).pathname + new URL(r.url()).search))
-  await panel.getByRole('group', { name: 'Entered by' }).getByRole('button', { name: 'Only mine', exact: true }).click()
+  await press(panel.getByRole('group', { name: 'Entered by' }).getByRole('button', { name: 'Only mine', exact: true }))
   await expect.poll(() => listedIds(page)).toEqual(expectedIds(...MARCH, (t) => t.view === 'full'))
   await panel.getByTestId('tag-filter').selectOption({ label: TRIP_TAG?.name ?? '' })
   const chosen = expectedIds(...MARCH, (t) => t.view === 'full' && t.tags.some((tag) => tag.id === TRIP_TAG?.id))
@@ -246,7 +249,7 @@ test('every filter is still reachable', async ({ page }) => {
   // "Show results" only closes it.
   await page.waitForLoadState('networkidle')
   asked.length = 0
-  await panel.getByRole('button', { name: 'Show results', exact: true }).click()
+  await press(panel.getByRole('button', { name: 'Show results', exact: true }))
   await expect(button).toHaveAttribute('aria-expanded', 'false')
   await expect(button).toBeFocused()
   for (const f of FILTERS) await expect(f.find(page), `${f.name} is hidden again once Filters closes`).toHaveCount(0)
