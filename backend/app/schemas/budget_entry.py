@@ -1,6 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Optional, List, Literal, Union
+from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from app.core.record_dates import (
     ENTRY_END_YEARS_AHEAD, ENTRY_NEXT_YEARS_AHEAD, check_record_date,
@@ -455,6 +456,19 @@ class MaterializeDueResult(BaseModel):
     results: List[MaterializeDueItem]
     next_occurrence: datetime
     is_active: bool
+
+
+class MaterializeUndo(BaseModel):
+    """``POST /budget-entries/{id}/materialize/undo``."""
+    model_config = ConfigDict(extra="forbid")
+
+    payment_key: UUID = Field(description="The Idempotency-Key the payment was sent with")
+
+
+class MaterializeUndone(BaseModel):
+    """A payment recorded with Mark paid was undone."""
+    entry_id: int
+    transaction_id: int = Field(description="The payment that is gone")
 
 
 class PostDueInstallmentsRequest(BaseModel):
