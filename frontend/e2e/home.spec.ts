@@ -2052,6 +2052,41 @@ test('edit quick balances: the window says when the accounts are still to come o
   await expect(editor(page).getByTestId('quick-balance-add-option').first()).toBeVisible()
 })
 
+test('edit quick balances: the last accounts stay to choose from when a newer read fails, and the window says so', async ({ page }) => {
+  await openHome(page, withSixTiles(household))
+  let fails = true
+  await page.route((url) => url.pathname === '/api/v1/accounts/', (route) => (fails ? route.fulfill({ status: 500, json: { detail: 'Made-up failure' } }) : route.fallback()))
+  await go(page, 'Forecast')
+  await expect(page.getByRole('heading', { level: 1, name: 'Forecast' })).toBeVisible()
+  const failed = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/accounts/' && response.status() === 500)
+  await go(page, 'Home')
+  await failed
+  await openEditor(page)
+  await editor(page).getByRole('button', { name: 'Remove Wise Dollars' }).click()
+  await inEditor(page, 'add').click()
+  const [notice, options] = [editor(page).getByTestId('refresh-notice'), editor(page).getByTestId('quick-balance-add-option')]
+  await expect(notice).toContainText("Couldn't refresh. These are the last figures.")
+  const choices = await options.count()
+  expect(choices).toBeGreaterThan(0)
+  expect((await notice.boundingBox())!.y).toBeLessThan((await options.first().boundingBox())!.y)
+  const again = notice.getByRole('button', { name: 'Try again' })
+  if (onPhone(page)) expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+
+  // It fails once more, then works. The choices and the draft stay through both.
+  const left = [21, 22, 23, 17, 14]
+  await again.click()
+  await expect(again).toBeEnabled()
+  await expect(notice).toBeVisible()
+  expect([await draft(page), await options.count()]).toEqual([left, choices])
+  fails = false
+  await again.click()
+  await expect(notice).toHaveCount(0)
+  expect([await draft(page), await options.count()]).toEqual([left, choices])
+  // The notice took its button along, and the keyboard is still in the window.
+  await page.keyboard.press('Tab')
+  expect(await editor(page).evaluate((el) => el.contains(document.activeElement))).toBe(true)
+})
+
 test('edit quick balances: a press waits for the file of the window, and one that fails says that', async ({ page }) => {
   let release = (): void => undefined
   let [held, asked] = [new Promise<void>((resolve) => (release = resolve)), 0]

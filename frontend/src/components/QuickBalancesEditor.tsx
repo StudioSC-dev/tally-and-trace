@@ -9,7 +9,7 @@ import type { MarkHolder } from './bankLogo/banks'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
-import { Outline } from './Kept'
+import { Outline, RefreshNotice } from './Kept'
 import { FAILED_NOTE, PanelMessage } from './PanelMessage'
 
 const saveError = (error: unknown): string => {
@@ -157,8 +157,12 @@ export function QuickBalancesEditor({ tiles, pinned, accounts: accountsView, onC
       )
     }
     if (accountsView.data === undefined) return <Outline label="Loading accounts" testId="quick-balances-accounts-pending" />
-    if (groupOptionCount(groups) === 0) return <p className="text-sm text-muted">No other accounts to add.</p>
-    return <AddGroups groups={groups} onPick={add} />
+    return (
+      <>
+        <RefreshNotice of={[accountsView]} />
+        {groupOptionCount(groups) === 0 ? <p className="text-sm text-muted">No other accounts to add.</p> : <AddGroups groups={groups} onPick={add} />}
+      </>
+    )
   }
 
   return (
