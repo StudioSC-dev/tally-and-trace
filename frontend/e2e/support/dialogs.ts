@@ -314,7 +314,7 @@ export const DIALOGS: readonly DialogCase[] = [
     overlay: byId('due-details-overlay'),
     outside: true,
     ready: (page) => openPage(page, '/', 'Home'),
-    opener: (page) => page.getByTestId('due-row').first().getByTestId('due-name'),
+    opener: (page) => page.getByTestId('due-row').locator('button[data-row-title]').first(),
     starts: close,
   },
   {
