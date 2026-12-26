@@ -6,8 +6,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 /** Three quarters of the 1,327,921 bytes the single file held before the pages were split. */
 const LIMIT = 995_940
-/** The same with the figures of the next 60 days, which Home asks for on every visit: what they came to when they were made (STU-997). */
-const LIMIT_WITH_FIGURES = 1_017_903
+/** The same with the figures of the next 60 days, which Home asks for on every visit: what they came to when the rest of Home was done (STU-997). */
+const LIMIT_WITH_FIGURES = 1_017_715
 const ROOT = new URL('..', import.meta.url).pathname
 const HOME = 'src/pages/Home.tsx'
 /** The form for a new entry (STU-990), and what it is made of. */
@@ -16,6 +16,8 @@ const FORM_PARTS = [ENTRY_FORM, 'src/components/transactions/TransactionFormModa
 /** What Home's due rows open (STU-997): the forms, the details and what reads for them. */
 const DUE_WINDOWS = 'src/components/home/HomeDueWindows.tsx'
 const DUE_PARTS = [DUE_WINDOWS, 'src/components/home/homeDueDetails.ts', ...['due/DueDetails', 'due/DueEntryRead', 'due/useDueActions', 'MarkPaidDialog', 'CardPayDialog', 'EntryEditForm'].map((name) => `src/components/${name}.tsx`)]
+/** The window that edits Home's quick balances (STU-997). */
+const BALANCES_EDITOR = 'src/components/QuickBalancesEditor.tsx'
 /** The forecast chart (STU-991), the only file that may hold Recharts and what it brings. */
 const CHART = 'src/components/forecast/BalanceChart.tsx'
 const FORECAST = 'src/pages/Forecast.tsx'
@@ -108,6 +110,15 @@ describe('what Home loads (STU-985)', () => {
     // Home asks for it on demand, and is the only page that does.
     expect(manifest[DUE_WINDOWS].isDynamicEntry).toBe(true)
     expect(PAGES.filter((page) => manifest[page].dynamicImports?.includes(DUE_WINDOWS))).toEqual([HOME])
+  })
+
+  it('Home does not load the window that edits quick balances', () => {
+    const modulesOf = (...keys: string[]) => filesFor(...keys).flatMap((file) => chunks.get(file)!.moduleIds.map((id) => id.slice(ROOT.length)))
+    expect(modulesOf(BALANCES_EDITOR)).toContain(BALANCES_EDITOR)
+    expect(modulesOf('index.html', HOME, NEXT_DAYS)).not.toContain(BALANCES_EDITOR)
+    // Home asks for it on demand, and is the only page that does.
+    expect(manifest[BALANCES_EDITOR].isDynamicEntry).toBe(true)
+    expect(PAGES.filter((page) => manifest[page].dynamicImports?.includes(BALANCES_EDITOR))).toEqual([HOME])
   })
 
   it('only a chart loads the chart package', () => {
