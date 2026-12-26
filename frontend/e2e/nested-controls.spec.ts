@@ -254,7 +254,7 @@ for (const p of PAGES) {
     await open(page, p.url, p.heading)
     await expect(p.ready(page)).toBeVisible()
     if (p.name === 'Transactions') {
-      await expect(page.locator('article[data-transaction-id]').first()).toBeVisible()
+      await expect(page.locator('[data-transaction-id]').first()).toBeVisible()
     }
     if (p.name === 'Allocations Recurring') {
       // The due list is on the page.
@@ -283,7 +283,7 @@ async function openTransactions(page: Page): Promise<ApiMock> {
 }
 
 /** The Transactions row for the transaction `id`. */
-const txRow = (page: Page, id: number): Locator => page.locator(`article[data-transaction-id="${id}"]`)
+const txRow = (page: Page, id: number): Locator => page.locator(`[data-transaction-id="${id}"]`)
 
 /** The open Transaction actions dialog. */
 const actionDialog = (page: Page): Locator => page.locator('.modal-backdrop').filter({ hasText: 'Transaction actions' })
@@ -399,7 +399,8 @@ async function hoverOf(page: Page, row: Locator): Promise<{ hover: string; curso
   const result = await row.evaluate((r) => {
     const b = r.getBoundingClientRect()
     const under = document.elementFromPoint(b.left + 8, b.top + 8)
-    return { hover: getComputedStyle(r).backgroundColor, cursor: under ? getComputedStyle(under).cursor : 'none' }
+    // A table's row colours its cells, which follow the sheet's corners.
+    return { hover: getComputedStyle(r instanceof HTMLTableRowElement ? r.cells[0] : r).backgroundColor, cursor: under ? getComputedStyle(under).cursor : 'none' }
   })
   await page.mouse.move(0, 0)
   return result
@@ -478,7 +479,7 @@ test('recurring rows preserve appearance and pointer behaviour: appearance', asy
  */
 const AREAS = [
   { name: 'padding', find: (row: Locator) => row, at: () => ({ x: 8, y: 8 }) },
-  { name: 'meta line', find: (row: Locator) => row.getByTestId('row-meta').first(), at: (b: Box) => ({ x: b.width / 2, y: b.height / 2 }) },
+  { name: 'meta line', find: (row: Locator) => row.locator('[data-row-accounts]'), at: (b: Box) => ({ x: b.width / 2, y: b.height / 2 }) },
   { name: 'amount', find: (row: Locator) => row.getByTestId('row-amount'), at: (b: Box) => ({ x: b.width / 2, y: b.height / 2 }) },
   { name: 'tag chip', find: (row: Locator) => row.getByTestId('row-tags').getByTestId('tag-chip').first(), at: (b: Box) => ({ x: b.width / 2, y: b.height / 2 }) },
 ] as const
@@ -535,7 +536,7 @@ const txKey = (project: string): string => `transactions:${project}`
 
 test('transaction rows preserve appearance and pointer behaviour: appearance', async ({ page }, testInfo) => {
   await openTransactions(page)
-  const rows = page.locator('article[data-transaction-id]')
+  const rows = page.locator('[data-transaction-id]')
   const looks: RowLook[] = []
   for (let i = 0; i < (await rows.count()); i += 1) {
     const row = rows.nth(i)
@@ -578,7 +579,7 @@ for (const area of AREAS) {
     // On a phone the overflowing row's chips all fold into its "+N", so the chip is clicked on the first row that draws one.
     const row =
       area.name === 'tag chip'
-        ? page.locator('article[data-transaction-id]').filter({ has: page.getByTestId('row-tags').getByTestId('tag-chip') }).first()
+        ? page.locator('[data-transaction-id]').filter({ has: page.getByTestId('row-tags').getByTestId('tag-chip') }).first()
         : txRow(page, TAG_OVERFLOW.id)
     const name = ((await row.locator('[data-row-title]').textContent()) ?? '').trim()
     const target = area.find(row)

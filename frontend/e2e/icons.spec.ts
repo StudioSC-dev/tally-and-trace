@@ -130,7 +130,7 @@ async function pickAccount(page: Page, name: string): Promise<void> {
 }
 
 const ROW_TRANSACTION = 'Grab to Makati'
-const transactionRow = (page: Page, description: string): Locator => page.locator('article[data-transaction-id]').filter({ hasText: description }).first()
+const transactionRow = (page: Page, description: string): Locator => page.locator('[data-transaction-id]').filter({ hasText: description }).first()
 
 /** Presses an account on the list, and waits for its page and the entries on it: `settle` doesn't wait for what a press reads. */
 async function openAccount(page: Page, name: string): Promise<void> {
@@ -272,8 +272,8 @@ const SURFACES: Surface[] = [
       await addRoutes(p, householdRoutes(SAVED))
       await dialogOf(p).getByRole('button', { name: 'Add transaction', exact: true }).click()
       await expect(p.getByTestId('save-toast-dismiss')).toBeVisible()
-      // The list is read again with the new row, which says "Saving…" until then.
-      await expect(transactionRow(p, 'Icon check')).toContainText('Posted')
+      // The list is read again with the new row, which has no id until then.
+      await expect(transactionRow(p, 'Icon check')).toHaveAttribute('data-transaction-id', /\d/)
       await expect(p.getByText('Updating...')).toHaveCount(0)
       await settle(p)
     },
@@ -283,10 +283,10 @@ const SURFACES: Surface[] = [
     key: 'spending breakdown',
     page: false,
     open: async (p) => {
-      await openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Spending breakdown' }), /Spending breakdown/i)
+      await openDialog(p, '/transactions', 'Activity', (q) => q.getByRole('button', { name: 'Breakdown', exact: true }), /Spending breakdown/i)
       await expect(p.getByText('Total of the categories shown')).toBeVisible()
     },
-    target: (p) => p.getByRole('button', { name: 'Spending breakdown' }).locator('svg'),
+    target: (p) => p.getByRole('button', { name: 'Breakdown', exact: true }).locator('svg'),
   },
   {
     key: 'account create',
@@ -759,14 +759,16 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
     await expect(month).toHaveText('March 2026')
     await page.getByRole('button', { name: 'Filters', exact: true }).click()
     await page.getByRole('group', { name: 'Entered by' }).getByRole('button', { name: 'Only mine' }).click()
+    await page.getByTestId('show-results').click()
     const chip = page.getByRole('button', { name: 'Remove the Only mine filter' })
     await expect(chip).toBeVisible()
     const mineCalls = api.requests().length
     await chip.click()
     await viewportShot(page, 'filter-chip-removed')
     await expect(chip).toHaveCount(0)
+    await expect.poll(() => api.requests().length, 'removing the chip reloads the list').toBeGreaterThan(mineCalls)
+    await page.getByRole('button', { name: 'Filters', exact: true }).click()
     await expect(page.getByRole('group', { name: 'Entered by' }).getByRole('button', { name: 'Everyone' })).toHaveAttribute('aria-pressed', 'true')
-    expect(api.requests().length, 'removing the chip reloads the list').toBeGreaterThan(mineCalls)
   })
 
   test('icon replacement preserves existing behaviour: pickers select and expand', async ({ page }) => {

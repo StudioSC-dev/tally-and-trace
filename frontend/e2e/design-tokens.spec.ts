@@ -272,11 +272,11 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     expect.soft((await darkMeta.getAttribute('content'))?.toUpperCase(), 'dark theme-color is the spine').toBe(DARK.spine)
     await shot(page, 'light-dashboard')
 
-    // The dashboard has no .card; the Transactions list sits on one.
+    // The dashboard has no .card; the Transactions list sits on a sheet that looks the same (STU-996).
     await page.goto('/transactions')
-    const card = page.getByTestId('transactions-list-card')
+    const card = page.locator('main').getByTestId('list-sheet')
     await expect(card).toBeVisible()
-    expect.soft(await style(card, 'background-color'), '.card background is surface').toBe(rgb(LIGHT.surface))
+    expect.soft(await style(card, 'background-color'), 'the list is on the surface').toBe(rgb(LIGHT.surface))
     const secondary = page.locator('[data-variant="secondary"]:visible').first()
     await expect(secondary).toBeVisible()
     expect.soft(await style(secondary, 'border-top-color'), 'a secondary button border is line-strong').toBe(rgb(LIGHT['line-strong']))
@@ -301,9 +301,9 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     // The toggle stored the choice, so the next page opens dark too.
     await page.goto('/transactions')
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-    const card = page.getByTestId('transactions-list-card')
+    const card = page.locator('main').getByTestId('list-sheet')
     await expect(card).toBeVisible()
-    expect.soft(await style(card, 'background-color'), '.card background').toBe('rgb(26, 38, 31)')
+    expect.soft(await style(card, 'background-color'), 'the list background').toBe('rgb(26, 38, 31)')
     await shot(page, 'dark-transactions')
 
     const primary = await primaryOnAccounts(page)
@@ -384,10 +384,10 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     await shot(page, 'shape-dashboard')
 
     await page.goto('/transactions')
-    const card = page.getByTestId('transactions-list-card')
+    const card = page.locator('main').getByTestId('list-sheet')
     await expect(card).toBeVisible()
-    expect.soft(await style(card, 'border-radius'), '.card radius').toBe('12px')
-    expect.soft(await style(card, 'box-shadow'), '.card shadow').toMatch(PANEL_SHADOW)
+    expect.soft(await style(card, 'border-radius'), 'the list radius').toBe('12px')
+    expect.soft(await style(card, 'box-shadow'), 'the list shadow').toMatch(PANEL_SHADOW)
     const secondary = page.locator('[data-variant="secondary"]:visible').first()
     await expect(secondary).toBeVisible()
     expect.soft(await style(secondary, 'border-radius'), 'a rendered secondary button radius').toBe('12px')

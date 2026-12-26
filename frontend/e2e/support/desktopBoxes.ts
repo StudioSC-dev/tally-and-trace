@@ -45,7 +45,8 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'show and hide: more payables': [[749, 2301, 158, 16]],
   'show and hide: review notice': [[121, 361, 255, 20]],
   'skip onboarding': [[280, 17, 23, 16]],
-  'spending breakdown rows': [[269, 87, 378, 36], [269, 124, 378, 36], [269, 161, 378, 36], [269, 198, 378, 36], [269, 235, 378, 36], [269, 272, 378, 36], [269, 309, 378, 36], [269, 346, 378, 36]],
+  // Each row is 48px, with a rule between them (STU-996).
+  'spending breakdown rows': [[269, 107, 378, 48], [269, 156, 378, 48], [269, 205, 378, 48], [269, 254, 378, 48], [269, 303, 378, 48], [269, 352, 378, 48], [269, 401, 378, 48], [269, 450, 378, 48]],
   'switch to transfer': [[65, 529.2, 99, 16]],
   // 16px higher since STU-1004: a save's toast says its state on a line of its own.
   'toast dismiss': [[1375, 789, 28, 24]],

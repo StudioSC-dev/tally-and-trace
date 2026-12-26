@@ -580,7 +580,8 @@ test.describe('AC6 pick-several sequences', () => {
     await expect(popup).toHaveAttribute('role', 'dialog')
     await expect(popup).not.toHaveAttribute('aria-modal', 'true')
     await expect(page.locator('[data-account-select-search]')).toBeFocused()
-    await expect(page.locator('#root')).not.toHaveAttribute('inert', '')
+    // The Filters window keeps the page behind it switched off; the popup leaves the window itself on (STU-996).
+    await expect(page.getByTestId('transactions-filters').locator('xpath=ancestor-or-self::*[@inert]')).toHaveCount(0)
     await checkOf(await openAccountList(body(page), 'filter_accounts'), 'Maya').focus()
     await page.keyboard.press('Space')
     await expect.poll(() => lastFilter(seen)).toEqual(['406'])
@@ -612,7 +613,8 @@ test.describe('AC6 pick-several sequences', () => {
     await sheet.getByRole('button', { name: 'Done', exact: true }).click()
     await expect(sheet).toHaveCount(0)
     await expect(trigger).toBeFocused()
-    await expect(page.locator('#root')).not.toHaveAttribute('inert', '')
+    // Back in the Filters window, which keeps the page behind it switched off (STU-996).
+    await expect(page.getByTestId('transactions-filters').locator('xpath=ancestor-or-self::*[@inert]')).toHaveCount(0)
     await expect(trigger.locator('[data-account-multi-value]')).toHaveText('1 account')
   })
 

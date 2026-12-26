@@ -207,7 +207,7 @@ const HOVER_TARGETS: HoverTarget[] = [
     fill: (p) => p.locator('main article.card').first(),
   },
   { name: 'transactions list panel', url: '/transactions', heading: 'Activity', target: (p) => p.getByTestId('list-sheet').first() },
-  { name: 'transaction list row', url: '/transactions', heading: 'Activity', target: (p) => p.locator('article[data-transaction-id]').first() },
+  { name: 'transaction list row', url: '/transactions', heading: 'Activity', target: (p) => p.locator('[data-transaction-id]').first() },
   { name: 'recurring list row', url: '/allocations?tab=recurring', heading: 'Plans', target: (p) => entryRows(p).first() },
 ]
 
@@ -282,7 +282,7 @@ const SPINNERS = [
       await p.goto('/transactions')
       await expect(p.locator('[data-transaction-id]').first()).toBeVisible({ timeout: 15_000 })
       await hold()
-      await p.getByRole('button', { name: 'Spending breakdown' }).click()
+      await p.getByRole('button', { name: 'Breakdown', exact: true }).click()
     },
   },
   {
@@ -382,8 +382,8 @@ for (const scheme of SCHEMES) {
 
 /** Buttons a mouse click focuses without moving focus elsewhere. */
 const CLICKED = [
-  // STU-687: one Filters button; the click flips its aria-expanded.
-  { name: 'Transactions filter toggle', url: '/transactions', heading: 'Activity', button: (p: Page) => p.getByRole('button', { name: 'Filters', exact: true }) },
+  // STU-996: Filters opens a window, which takes the focus.
+  { name: 'Transactions Scheduled view', url: '/transactions', heading: 'Activity', button: (p: Page) => p.getByRole('button', { name: 'Scheduled', exact: true }) },
   { name: 'Allocations tab', url: '/allocations?tab=recurring', heading: 'Plans', button: (p: Page) => p.getByRole('button', { name: 'Budgets', exact: true }) },
 ] as const
 
@@ -560,9 +560,9 @@ for (const [who, data, buttons] of [
 ] as const) {
   test(`empty states invite the next step: Activity, ${who}`, async ({ page }) => {
     await open(page, '/transactions', 'Activity', { data })
-    await expect(page.getByText('No transactions found', { exact: true })).toBeVisible()
+    await expect(page.getByText('No entries in March 2026', { exact: true })).toBeVisible()
     await page.waitForLoadState('networkidle')
-    const add = page.locator('main').getByRole('button', { name: 'Add transaction', exact: true })
+    const add = page.locator('main').getByRole('button', { name: 'Add an entry', exact: true })
     await expect(add).toHaveCount(buttons)
     if (buttons === 0) return
     await add.click()
@@ -632,7 +632,7 @@ const STATES = [
     url: '/transactions',
     heading: 'Activity',
     colour: MUTED,
-    find: (p: Page) => p.locator(`article[data-transaction-id="${STATUS_STATE_IDS.pendingTransaction}"]`).getByTestId('transaction-status'),
+    find: (p: Page) => p.locator(`[data-transaction-id="${STATUS_STATE_IDS.pendingTransaction}"]`).getByTestId('transaction-status'),
   },
   {
     state: 'Paid',
@@ -640,13 +640,6 @@ const STATES = [
     heading: 'Plans',
     colour: OK,
     find: (p: Page) => p.getByTestId('installment-paid').first(),
-  },
-  {
-    state: 'Posted',
-    url: '/transactions',
-    heading: 'Activity',
-    colour: OK,
-    find: (p: Page) => p.getByTestId('transaction-status').filter({ hasText: /^Posted$/ }).first(),
   },
   {
     state: 'Charged (completed)',
@@ -686,7 +679,6 @@ const WORDS: Record<(typeof STATES)[number]['state'], string> = {
   'Due today': 'Due today',
   Pending: 'Pending',
   Paid: 'Fully paid',
-  Posted: 'Posted',
   'Charged (completed)': 'Charged',
   'Auto-post on': 'Auto-post on',
   'Auto-post off': 'Auto-post off',
