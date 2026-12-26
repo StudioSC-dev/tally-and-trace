@@ -1,15 +1,12 @@
 // What a due item's details say of it, whichever page lists it. A file of its own, so that a page can load it with the
 // details (STU-997).
-import { formatScheduleLabel, settlementLabel, shortDay } from '@tally-trace/shared'
+import { billVaries, formatScheduleLabel, settlementLabel, shortDay } from '@tally-trace/shared'
 import type { BudgetEntry, DueMissedRow } from '@tally-trace/shared'
 import { formatAmount } from '../../utils/amount'
 import type { AmountKind } from '../../utils/amount'
 import type { CurrencyCode } from '../../utils/currency'
 import { estimateText } from '../../utils/fx'
 import type { DueItem, DueLookups } from './dueItem'
-
-/** Whether the entry's amount is only a guess at the next one: a bill and an income are asked for theirs each time. */
-const varies = (type: string | null, kind: string | null): boolean => type === 'income' || kind === 'bill'
 
 interface FactsOf {
   amount: string
@@ -32,7 +29,8 @@ export function entryFacts({ amount, due, what, type, kind, entry, accountText }
     ['Account', accountText],
     ['Category', category],
     ['Settled by', full && settlementLabel(full.settlement)],
-    ['Fixed or estimate', varies(type, kind) ? 'Estimate' : 'Fixed'],
+    // What varies is asked for its amount each time. Of a bill on a bank account only its entry says so.
+    ['Fixed or estimate', type === 'income' || billVaries({ kind, billing_kind: full?.billing_kind }) ? 'Estimate' : 'Fixed'],
     ['Tags', full && full.tags.length > 0 ? full.tags.map((tag) => (tag.archived ? `${tag.name} (archived)` : tag.name)).join(', ') : null],
   ]
   return facts.filter((fact): fact is [string, string] => typeof fact[1] === 'string' && fact[1] !== '')

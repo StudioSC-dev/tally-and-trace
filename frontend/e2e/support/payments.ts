@@ -15,6 +15,7 @@ import type {
   RecurringMissed,
   ScheduledList,
   ScheduledRow,
+  SharedFullBudgetEntry,
   UpcomingOccurrence,
 } from '@tally-trace/shared'
 import { household, householdDialogRoutes, householdSaveRoutes, householdWishlistRoutes, mockHousehold, withNothingDue } from './fixtures/household'
@@ -42,7 +43,7 @@ export interface Day {
 }
 
 export interface Entry {
-  entry: FullBudgetEntry
+  entry: FullBudgetEntry | SharedFullBudgetEntry
   days: Day[]
   /** An installment: only its oldest month is listed. */
   capped?: boolean
@@ -56,6 +57,8 @@ export interface Entry {
   missed?: boolean
   /** It has a last payment, of this amount: then each missed day is among the payables too. */
   last?: number
+  /** Its dates say how many are due, and how many stand before each, as the server's do. */
+  counts?: boolean
 }
 
 /** What a card or a loan owes, and the marker its rows carry; null when it has no row on the due list. */
@@ -181,7 +184,8 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
   const face = (t: FullTransaction): number => (t.loan_payment_kind ? cents(t.amount + (t.transfer_fee ?? 0)) : (t.projected_amount ?? t.amount))
   const amountOf = (e: Entry, day: Day): number => {
     const held = heldById(day.held)
-    return held ? face(held) : e.last !== undefined && day === e.days[e.days.length - 1] ? e.last : e.entry.amount
+    // In the entry's currency, so a payment held in another one says nothing.
+    return held && (held.projected_currency ?? held.currency) === e.entry.currency ? face(held) : e.last !== undefined && day === e.days[e.days.length - 1] ? e.last : e.entry.amount
   }
   const dueOf = (day: Day): string => day.due ?? day.day
   const scheduled = (e: Entry): Day[] => (e.movesOn ? e.days.slice(e.days.map((d) => d.paid === true).lastIndexOf(true) + 1) : e.days)
@@ -316,14 +320,16 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
   }
   const total = (d: Debt): number => cents(d.items.reduce((sum, item) => sum + item.amount, 0))
 
+  /** What `due_unposted` counts. */
+  const dueNow = (e: Entry): Day[] => (e.counts ? unpaid(e).filter((d) => dueOf(d) <= TODAY) : [])
   const occurrences = (e: Entry, include: string | null): EntryOccurrences => ({
     entry_id: e.entry.id,
     today: TODAY,
     capped: e.capped === true,
     kind: e.entry.kind ?? null,
-    due_unposted: 0,
-    oldest_due: null,
-    latest_due: null,
+    due_unposted: dueNow(e).length,
+    oldest_due: dueNow(e)[0]?.day ?? null,
+    latest_due: dueNow(e).at(-1)?.day ?? null,
     oldest_unrecorded: unpaid(e)[0]?.day ?? null,
     omitted: 0,
     occurrences: (e.capped ? unpaid(e).slice(0, 1) : e.entry.is_active ? scheduled(e).filter((d, i) => i < (e.listed ?? Infinity) || d.day === include) : []).map((d): EntryOccurrence => ({
@@ -331,7 +337,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
       effective_date: dueOf(d),
       due: dueOf(d) <= TODAY,
       linked: d.paid ? 'posted' : heldById(d.held) ? 'pending' : null,
-      skipped_before: 0,
+      skipped_before: e.counts ? unpaid(e).filter((x) => x.day < d.day).length : 0,
       omitted_before: 0,
     })),
   })
@@ -448,6 +454,15 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     return done('created', 201, { amount })
   }
 
+  /** Saves the recurring form. The kind is worked out as `entry_kind` in `backend/app/services/recurring_kinds.py` does. */
+  const editEntry = ({ entry }: Entry, body: Record<string, unknown>): Answer => {
+    Object.assign(entry, body)
+    const card = data.accounts.find((a) => a.id === entry.account_id)?.account_type === 'credit'
+    const capped = entry.end_mode === 'after_occurrences' && entry.max_occurrences != null
+    entry.kind = entry.entry_type !== 'expense' || entry.transfer_to_account_id != null ? null : !card ? 'cash' : entry.billing_kind === 'bill' ? 'bill' : capped ? 'installment' : (entry.billing_kind ?? 'subscription')
+    return { status: 200, json: entry }
+  }
+
   const payCard = (accountId: number, body: Record<string, unknown>): Answer => {
     const changed = body.due_marker === undefined ? null : checkMarker(accountId, body.due_marker)
     if (changed) return changed
@@ -488,6 +503,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
         return { status: 200, json: { trigger: 'button', throttled: false, posted: debt ? 1 : 0, skipped: {}, entries: [] } }
       }
       const e = own.entries.find((x) => x.entry.id === Number(id))
+      if (e && sent.method === 'PUT') return editEntry(e, body)
       if (!e || action !== 'materialize') return refuse(404, 'Budget entry not found')
       return materialize(e, body)
     }
