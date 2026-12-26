@@ -826,8 +826,8 @@ account.
 **Budgets** has up to five of the active budgets with a limit, those that are over first. The words, the amounts and the bar come
 from the same functions as on Plans (`utils/budgetFigures.ts`, `BudgetFacts.tsx`), so both say the same, also with
 something carried in or a missing rate. "5 budgets" counts all of them and opens Plans' Budgets tab. With none it says "No
-budgets yet", with "Set a budget" unless the person has no account of their own, as on Plans (`canAllocate`). The button's
-room stays.
+budgets yet", with "Set a budget" once the accounts are known and one of them is the person's own, as on Plans (`canAllocate`).
+The button's room is there before it.
 
 **Month end** is what the rest of the month does to the cash there is now, in the currency the page reads in:
 "Bank and shared accounts now", "Expected income", "Net flow to month end" and, the largest, "Cash at month end". They are the

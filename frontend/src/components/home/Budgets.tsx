@@ -53,8 +53,8 @@ const OUTLINE = (
 export function Budgets({ view }: { view: Kept<{ items: Allocation[] }> }) {
   const navigate = useNavigate()
   const accounts = useListedAccounts()
-  // Plans lets only someone with an account of their own set one. Until the accounts are known it is offered.
-  const maySet = accounts === undefined || canAllocate(accounts)
+  // Plans lets only someone with an account of their own set one. It isn't offered before that is known, so that nobody sees it go.
+  const maySet = accounts !== undefined && canAllocate(accounts)
   const budgets = (view.data?.items ?? []).filter((a) => a.allocation_type === 'budget' && a.is_active && budgetLimit(a) !== null)
   const isOver = (budget: Allocation) => budgetFigures(budget).state === 'over'
   const shown = [...budgets.filter(isOver), ...budgets.filter((budget) => !isOver(budget))].slice(0, MOST)
@@ -74,7 +74,7 @@ export function Budgets({ view }: { view: Kept<{ items: Allocation[] }> }) {
       )}
     >
       {() => shown.length === 0 ? (
-        // As high without the button: the accounts may come later than the budgets.
+        // As high without the button, which may come later than the budgets.
         <div className="min-h-54 max-sm:min-h-60">
           <PanelMessage
             icon="budget"

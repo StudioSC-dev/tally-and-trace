@@ -2188,21 +2188,26 @@ for (const c of [
   { who: 'has no account', data: noAccountsHousehold, offered: false },
   { who: "only sees another person's accounts", data: viewerEmptyHousehold, offered: false },
   { who: 'has an account', data: withBudgets([], household), offered: true },
+  { who: 'has an account that could not be read', data: withBudgets([], household), status: 500, offered: false },
+  { who: 'may not read the accounts', data: withBudgets([], household), status: 403, offered: false },
 ])
   test(`budgets link: the first one is offered as Plans does, for someone who ${c.who}`, async ({ page }) => {
     await mockHousehold(page, c.data)
     await addRoutes(page, householdDialogRoutes(c.data))
+    if (c.status) await addRoutes(page, [errorRoute('GET', '/accounts/', c.status, 'Made-up failure')])
     const accounts = await holdRead(page, '/accounts/')
     const answered = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/accounts/')
     await page.goto('/')
-    // Offered until the accounts are known.
-    await expect(page.getByTestId('envelopes-add')).toBeVisible()
+    // Not offered before the accounts are known, so nobody sees it go.
+    await expect(page.getByTestId('envelopes-none')).toContainText('No budgets yet')
+    await expect.poll(() => accounts.sent().length).toBeGreaterThan(0)
+    await expect(page.getByTestId('envelopes-add')).toHaveCount(0)
     await page.evaluate(() => document.fonts.ready)
     const parts = 'h2, [data-icon="budget"]'
     const part = page.getByTestId('envelopes')
     const [before, height] = [await boxesIn(part, parts), (await part.boundingBox())!.height]
     await accounts.release()
-    await answered
+    await (await answered).finished()
     await page.waitForLoadState('networkidle')
     await expect(page.getByTestId('envelopes-none')).toContainText('No budgets yet')
     await expect(page.getByTestId('envelopes-add')).toHaveCount(c.offered ? 1 : 0)
