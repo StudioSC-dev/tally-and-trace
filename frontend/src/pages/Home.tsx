@@ -18,7 +18,7 @@ import { RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { viewKey } from '../store/visitCache'
 import { SegmentedControl } from '../components/SegmentedControl'
-import { BudgetEnvelopes } from '../components/home/BudgetEnvelopes'
+import { Budgets } from '../components/home/Budgets'
 import { DueNext } from '../components/home/DueNext'
 import { FinancialSnapshot } from '../components/home/FinancialSnapshot'
 import { LeadPanel } from '../components/home/LeadPanel'
@@ -62,18 +62,14 @@ export function Dashboard() {
   const allocationsView = useKept(viewKey('allocations', allocationsArgs), useGetAllocationsQuery(allocationsArgs, revalidate))
   const snapshot = snapshotView.data
   const periodSummary = summaryView.data
-  const allocationsData = allocationsView.data
 
   // A failed first read stays failed through its retry, until that answers.
   const snapshotPhase = snapshotView.data === undefined && (snapshotView.failed || snapshotView.refused) ? 'error' : snapshotView.phase
   const summaryPhase = summaryView.phase
-  const allocationsPhase = allocationsView.phase
   // Every total is read in the snapshot's currency; until it lands the profile default may be the wrong one.
   const currencyReady = snapshotPhase === 'ready'
   // A snapshot that failed has no currency to give; the totals then read in the default one.
   const totalsPending = summaryPhase === 'pending' || snapshotPhase === 'pending'
-  // The snapshot adds FxNotice above the envelopes and CardChargesPanel below them; hold both until it lands so nothing moves.
-  const envelopesPending = allocationsPhase === 'pending' || snapshotPhase === 'pending'
   const snapshotFailed = snapshotPhase === 'error'
   // The balances are whole under every tag, so the newest ones stay while another tag's snapshot loads, and when the
   // read of a tag with a kept copy fails. A tag with nothing kept whose read failed shows the message instead.
@@ -148,7 +144,7 @@ export function Dashboard() {
       {/* Financial Snapshot */}
       <FinancialSnapshot snapshot={snapshot} currency={currency} pending={snapshotPhase === 'pending'} failed={snapshotFailed} view={snapshotView} tagged={selectedTag !== undefined} />
 
-      <BudgetEnvelopes allocationsData={allocationsData} pending={envelopesPending} failed={allocationsPhase === 'error'} view={allocationsView} defaultCurrency={defaultCurrency} />
+      <Budgets view={allocationsView} />
 
       <CardChargesPanel cards={cardCharges} />
     </div>

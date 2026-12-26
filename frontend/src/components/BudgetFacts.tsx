@@ -8,11 +8,11 @@ interface FactProps {
   money: (amount: number) => string
 }
 
-/** What it says first: what is left, or by how much it is over. A budget without a limit says what is spent. */
-export function BudgetLeft({ figures, money }: FactProps) {
+/** What it says first: what is left, or by how much it is over. A budget without a limit says what is spent. `none`: the words for nothing left of nothing. */
+export function BudgetLeft({ figures, money, none = '0 left' }: FactProps & { none?: string }) {
   if (figures.state === 'unlimited') return <><span data-testid="card-spent">{money(figures.spent)}</span> spent</>
   if (figures.state === 'over') return <span className="text-danger" data-testid="card-over">Over by {money(figures.over)}</span>
-  if (figures.state === 'zero') return <span data-testid="card-zero">0 left</span>
+  if (figures.state === 'zero') return <span data-testid="card-zero">{none}</span>
   return <><span data-testid="card-remaining">{money(figures.remaining)}</span> left</>
 }
 
