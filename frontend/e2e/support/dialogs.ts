@@ -318,6 +318,17 @@ export const DIALOGS: readonly DialogCase[] = [
     starts: close,
   },
   {
+    name: 'quick balances',
+    source: 'QuickBalancesEditor.tsx',
+    role: 'dialog',
+    label: 'Quick balances',
+    overlay: '.modal-backdrop:has([data-testid="quick-balances-editor"])',
+    outside: false,
+    ready: (page) => openPage(page, '/', 'Home'),
+    opener: (page) => page.getByTestId('quick-balances-edit'),
+    starts: close,
+  },
+  {
     name: 'spending breakdown',
     source: 'SpendingBreakdownDialog.tsx',
     role: 'dialog',
