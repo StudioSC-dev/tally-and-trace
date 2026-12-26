@@ -354,13 +354,21 @@ test('a position is waited for however long the page takes to load', async ({ pa
 })
 
 // STU-996: once the reader has scrolled, no reply moves Activity.
-const ARRIVALS = ['a first visit', 'Back to a place further down', 'Back on another day'] as const
-const SCROLLS: Record<string, (page: Page, down: boolean) => Promise<void>> = {
-  wheel: async (page, down) => {
+const ARRIVALS = ['a first visit', 'Back to a place further down', 'Back on another day', 'an address whose account and tag are gone'] as const
+type Way = 'down' | 'up' | 'to the end'
+const SCROLLS: Record<string, (page: Page, way: Way) => Promise<void>> = {
+  wheel: async (page, way) => {
     await page.mouse.move(200, 300)
-    await page.mouse.wheel(0, down ? 60 : -60)
+    await page.mouse.wheel(0, { down: 60, up: -60, 'to the end': 9000 }[way])
   },
-  key: (page, down) => page.keyboard.press(down ? 'ArrowDown' : 'ArrowUp'),
+  key: (page, way) => page.keyboard.press({ down: 'ArrowDown', up: 'ArrowUp', 'to the end': 'End' }[way]),
+}
+/**
+ * Back is halfway down, or on a page still short of its place, which is at its end already. A new page is taken to its
+ * end, past everything above the list, where a browser would follow what changes there.
+ */
+const WAYS: Record<(typeof ARRIVALS)[number], Way> = {
+  'a first visit': 'to the end', 'Back to a place further down': 'down', 'Back on another day': 'up', 'an address whose account and tag are gone': 'to the end',
 }
 /** Every reply Activity waits for, but for who is signed in, which decides whether there is a page at all. */
 const activityReads = (asked: string): boolean => !asked.startsWith('/auth/')
@@ -394,7 +402,7 @@ for (const arrival of ARRIVALS)
         const days = Array.from({ length: 60 }, (_, i) => expense(9700 - i, `2026-03-${String(12 - Math.floor(i / 6)).padStart(2, '0')}`, `Fare ${i + 1}`))
         await page.clock.install({ time: HOUSEHOLD_NOW })
         await mockHousehold(page, withBills(withRows(days), [bill('Water', '2026-03-13'), bill('Internet', '2026-03-02', true)]))
-        const back = arrival !== 'a first visit'
+        const back = arrival.startsWith('Back')
         await page.goto(back ? '/transactions' : '/')
         await settled(page)
         if (back) {
@@ -405,14 +413,15 @@ for (const arrival of ARRIVALS)
         }
         const { replies, open: letAll } = await holdReads(page, activityReads)
         if (back) await page.goBack()
-        else await navTab(page, 'Activity').click()
+        else if (arrival === 'a first visit') await navTab(page, 'Activity').click()
+        // The replies that tell come one by one: until then the filters stand above the list.
+        else await page.goto('/transactions?accounts=[77771]&tag=77772')
         await expect(page.getByTestId('transactions-toolbar')).toBeVisible()
         await expect.poll(() => replies.some((reply) => reply.asked.startsWith('/transactions/?'))).toBe(true)
         const from = arrival === 'Back to a place further down' ? 700 : await restingScroll(page)
         await expectTop(page, from)
 
-        // A page still short of its place is at its end already: the reader goes up from there.
-        await SCROLLS[by](page, arrival !== 'Back on another day')
+        await SCROLLS[by](page, WAYS[arrival])
         const place = await scrolledFrom(page, from)
         await watchPlaces(page)
         // One at a time, those that are only asked for meanwhile included.
@@ -454,7 +463,7 @@ test('scrolling while it loads: a shorter list keeps the place, and leaves no ro
   const { open: letAll } = await holdReads(page, activityReads)
   await page.goBack()
   await expectTop(page, 700)
-  await SCROLLS.wheel(page, true)
+  await SCROLLS.wheel(page, 'down')
   const place = await scrolledFrom(page, 700)
   letAll()
   await expect(page.locator('main').getByTestId('row')).toHaveCount(3)

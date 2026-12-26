@@ -11,7 +11,7 @@ import { chooseAccount, clearAccounts } from './support/accountSelect'
 import { bill, DOLLARS, expense, FACTS, holdReads, limited, LIMITED_FACTS, linesOf, listRows, LONG_NAME, move, openActivity, rowById, withBills, withDollarAccount, withRows } from './support/activity'
 import { addButton, endMoves } from './support/add'
 import { colouredTexts, contrast, fadedOver } from './support/contrast'
-import { emptyHousehold, household, mockHousehold, viewerEmptyHousehold, withNothingDue, withOnlyInstallments, withOnlyUpcoming } from './support/fixtures/household'
+import { emptyHousehold, household, HOUSEHOLD_NOW, mockHousehold, viewerEmptyHousehold, withNothingDue, withOnlyInstallments, withOnlyUpcoming } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
@@ -792,10 +792,14 @@ test('due soon links to Plans: its read fails', async ({ page }) => {
 })
 
 test('due soon links to Plans: what Home kept, and after a saved change', async ({ page }) => {
+  await page.clock.install({ time: HOUSEHOLD_NOW })
   await mockHousehold(page, withBills(household, [LATE_BILL, TODAY_BILL]))
   await page.goto('/')
   await expect(page.getByTestId('leading-figure-amount')).toBeVisible({ timeout: 15_000 })
   await page.waitForLoadState('networkidle')
+  // Longer ago than the store holds a reply nobody reads.
+  await goTo(page, 'Accounts')
+  await page.clock.fastForward('05:00')
   const { replies, open: letAll } = await holdReads(page, (asked) => asked === '/dashboard/snapshot')
   await goTo(page, 'Activity')
   await expect(page.getByTestId('bills-line-text')).toHaveText('1 due soon, 1 overdue')
