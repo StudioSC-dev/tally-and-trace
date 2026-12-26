@@ -1,29 +1,19 @@
 import { useId } from 'react'
-import { formatCadenceLabel, formatEntryDate, isOwnerFull, manilaToday, RECORD_DATE_MIN, recordDateMax, transactionDescription, transactionStatus } from '@tally-trace/shared'
+import { formatCadenceLabel, formatEntryDate, manilaToday, transactionDescription, transactionStatus } from '@tally-trace/shared'
 import type { TransactionStatus } from '@tally-trace/shared'
-import { formatCurrency, getCurrencySymbol } from '../../utils/currency'
+import { formatCurrency } from '../../utils/currency'
 import { amountClass } from '../../utils/amount'
 import { Button } from '../Button'
 import { Dialog } from '../Dialog'
 import { LoadFailed } from '../Kept'
 import { Icon } from '../Icon'
 import { OwedNow } from '../OwedNow'
+import { PostingForm } from './PostingForm'
+import { ReceiptPart } from './ReceiptPart'
 import { DESTINATION_UNAVAILABLE, STATUS_LABELS } from './useTransactionDialogs'
 import type { TransactionDialogs } from './useTransactionDialogs'
 
 const STATUS_TEXT_CLASSES: Record<TransactionStatus, string> = { posted: 'text-ok', pending: 'text-warn', planned: 'text-muted' }
-
-// A receipt or invoice given as an external link: an http(s) URL only, so a stored
-// upload (shown as `/api/...`) or any other scheme is never rendered as a link.
-const externalLink = (value: string | null | undefined): string | null => {
-  if (!value) return null
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null
-  } catch {
-    return null
-  }
-}
 
 /**
  * The Transaction actions modal for the row `dialogs` has open (`openActionModal`): its dates and details, its
@@ -33,23 +23,10 @@ const externalLink = (value: string | null | undefined): string | null => {
 export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialogs }) {
   const titleId = useId()
   const {
-    isReceiptLoading,
-    receipt,
-    receiptError,
-    isReceiptUploading,
-    receiptFile,
-    setReceiptFile,
-    receiptUploadError,
-    setReceiptUploadError,
-    receiptUploaded,
-    setReceiptUploaded,
-    receiptInputKey,
     actionError,
     actionOutdated,
     actionLoadingLatest,
     postingFormState,
-    setPostingFormState,
-    postingFormHint,
     actionLoanStatus,
     actionLocked,
     actionBusy,
@@ -59,14 +36,10 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
     actionOnlyClose,
     handleRetryHeldBack,
     closeActionModal,
-    handleUploadReceipt,
-    handleViewReceipt,
     handleDelete,
     handleRevertPostedFromModal,
     handleLoadLatestInModal,
     handleInitPostingForm,
-    handleSavePostingForm,
-    handleCancelPostingForm,
     openEditFromModal,
     actionModalMeta,
     actionMeta,
@@ -227,90 +200,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
 
         {!actionOnlyClose && (
         <div className="mt-6 space-y-4">
-          {isOwnerFull(actionTransaction) && externalLink(actionTransaction.receipt_url) && (
-            <a
-              href={externalLink(actionTransaction.receipt_url) ?? undefined}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="receipt-link"
-              className="block text-sm text-ink underline break-all"
-            >
-              Open receipt link
-            </a>
-          )}
-          {isOwnerFull(actionTransaction) && externalLink(actionTransaction.invoice_url) && (
-            <a
-              href={externalLink(actionTransaction.invoice_url) ?? undefined}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="invoice-link"
-              className="block text-sm text-ink underline break-all"
-            >
-              Open invoice link
-            </a>
-          )}
-          {isOwnerFull(actionTransaction) && actionTransaction.receipt_url?.startsWith('/api/') && (
-            <div className="space-y-2">
-              <Button
-                variant="secondary"
-                onClick={() => handleViewReceipt(actionTransaction.id)}
-                disabled={isReceiptLoading}
-                data-testid="view-receipt"
-              >
-                {isReceiptLoading ? 'Loading receipt…' : 'View receipt'}
-              </Button>
-              {receiptError && <p className="text-sm text-danger">{receiptError}</p>}
-              {receipt && receipt.transactionId === actionTransaction.id && (
-                receipt.type.startsWith('image/') ? (
-                  <img src={receipt.url} alt="Receipt" data-testid="receipt-preview" className="max-h-80 rounded border border-line" />
-                ) : (
-                  <a href={receipt.url} download={`receipt-${actionTransaction.id}`} data-testid="receipt-download" className="tap-target text-sm text-ink underline pointer-coarse:inline-flex pointer-coarse:items-center">
-                    Download receipt
-                  </a>
-                )
-              )}
-            </div>
-          )}
-          {isOwnerFull(actionTransaction) && actionPermissions.can_edit && (
-            <div className="space-y-2">
-              <label htmlFor="receipt-file" className="block text-sm font-semibold text-body">
-                {actionTransaction.receipt_url ? 'Replace receipt' : 'Add a receipt'}
-              </label>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <input
-                  key={receiptInputKey}
-                  id="receipt-file"
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.pdf,.doc,.docx"
-                  data-testid="receipt-file"
-                  aria-invalid={receiptUploadError ? true : undefined}
-                  aria-describedby={receiptUploadError ? 'receipt-upload-error' : undefined}
-                  onChange={(event) => {
-                    setReceiptFile(event.target.files?.[0] ?? null)
-                    setReceiptUploadError(null)
-                    setReceiptUploaded(false)
-                  }}
-                  className="min-w-0 text-sm text-body pointer-coarse:min-h-11"
-                />
-                <Button
-                  variant="secondary"
-                  onClick={() => handleUploadReceipt(actionTransaction.id)}
-                  disabled={actionBusy || !receiptFile}
-                  data-testid="upload-receipt"
-                >
-                  {isReceiptUploading ? 'Uploading…' : 'Upload receipt'}
-                </Button>
-              </div>
-              {receiptUploadError && (
-                <p id="receipt-upload-error" role="alert" data-testid="receipt-upload-error" className="text-sm text-danger">
-                  {receiptUploadError}
-                </p>
-              )}
-              {receiptUploaded && (
-                <p role="status" data-testid="receipt-upload-done" className="text-sm text-ok">Receipt uploaded.</p>
-              )}
-            </div>
-          )}
+          <ReceiptPart transaction={actionTransaction} dialogs={dialogs} />
           {actionLoanStatus === 'pending' && (
             <p className="text-sm text-muted">Checking this transfer&apos;s destination account…</p>
           )}
@@ -391,143 +281,7 @@ export function TransactionActionsModal({ dialogs }: { dialogs: TransactionDialo
               Load the latest
             </Button>
           )}
-          {!actionTransaction.is_posted && actionPermissions.can_post && postingFormState.visible && (
-            <div className="rounded border border-ink p-4 space-y-3">
-              <p className="text-sm font-medium text-ink">
-                {postingFormState.projectedAmount
-                  ? `Projected amount: ${formatCurrency(
-                      postingFormState.projectedAmount,
-                      postingFormState.projectedCurrency
-                    )}`
-                  : 'No projected amount recorded.'}
-              </p>
-              <p className="text-xs text-ink">
-                {postingFormState.needsConversion
-                  ? `Enter the amount actually posted in ${postingFormState.accountCurrency}. The projection only estimates it.`
-                  : postingFormState.statusOnly
-                  ? 'Enter the figure this transfer needs before it can be posted.'
-                  : 'Verify the received amount. Update it only if the actual amount differs.'}
-              </p>
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                {(!postingFormState.statusOnly || postingFormState.needsConversion) && (
-                <div className="flex-1">
-                  <label className="label text-ink">
-                    {postingFormState.needsReceived ? `Amount sent (${postingFormState.accountCurrency})` : `Amount in ${postingFormState.accountCurrency}`}
-                  </label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-ink text-sm">
-                      {getCurrencySymbol(postingFormState.accountCurrency)}
-                    </span>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={postingFormState.amount}
-                      onChange={(e) =>
-                        setPostingFormState((prev) => ({
-                          ...prev,
-                          amount: e.target.value,
-                          error: null,
-                        }))
-                      }
-                      className="input-field pl-7 focus-ring"
-                      placeholder="0.00"
-                    />
-                  </div>
-                </div>
-                )}
-                {!postingFormState.statusOnly &&
-                  !postingFormState.needsConversion &&
-                  postingFormState.projectedAmount &&
-                  postingFormState.projectedAmount > 0 && (
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        setPostingFormState((prev) => ({
-                          ...prev,
-                          amount: String(prev.projectedAmount ?? ''),
-                          error: null,
-                        }))
-                      }
-                      className="min-h-9 px-3 py-1.5"
-                    >
-                      Use projected amount
-                    </Button>
-                  )}
-              </div>
-              {postingFormState.needsReceived && (
-                <div>
-                  <label className="label text-ink" htmlFor="posting-received">
-                    Amount received ({postingFormState.destinationCurrency})
-                  </label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-ink text-sm">
-                      {getCurrencySymbol(postingFormState.destinationCurrency)}
-                    </span>
-                    <input
-                      id="posting-received"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      value={postingFormState.received}
-                      onChange={(e) =>
-                        setPostingFormState((prev) => ({ ...prev, received: e.target.value, error: null }))
-                      }
-                      className="input-field pl-7 focus-ring"
-                      placeholder="0.00"
-                    />
-                  </div>
-                </div>
-              )}
-              {!postingFormState.statusOnly && (
-                <div>
-                  <label className="label text-ink" htmlFor="posting-form-date">
-                    Posted on
-                  </label>
-                  <input
-                    id="posting-form-date"
-                    type="date"
-                    value={postingFormState.postedOn}
-                    onChange={(e) =>
-                      setPostingFormState((prev) => ({ ...prev, postedOn: e.target.value, dateError: null, error: null }))
-                    }
-                    min={RECORD_DATE_MIN}
-                    max={recordDateMax()}
-                    className="input-field focus-ring"
-                    aria-invalid={postingFormState.dateError ? true : undefined}
-                    aria-describedby={postingFormState.dateError ? 'posting-form-date-error' : undefined}
-                    data-testid="posting-form-date"
-                  />
-                  {postingFormState.dateError && (
-                    <p id="posting-form-date-error" className="mt-1 text-xs text-danger" role="alert" data-testid="posting-form-date-error">
-                      {postingFormState.dateError}
-                    </p>
-                  )}
-                  {postingFormHint && (
-                    <p className="mt-1 text-xs text-muted" data-testid="posting-form-hint">{postingFormHint}</p>
-                  )}
-                </div>
-              )}
-              {postingFormState.error && (
-                <p className="text-xs text-danger" role="alert" data-testid="posting-error">{postingFormState.error}</p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="primary"
-                  onClick={handleSavePostingForm}
-                  disabled={actionLocked}
-                >
-                  Save posted amount
-                </Button>
-                <Button
-                  variant="quiet"
-                  onClick={handleCancelPostingForm}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          )}
+          {!actionTransaction.is_posted && actionPermissions.can_post && postingFormState.visible && <PostingForm dialogs={dialogs} />}
         </div>
         )}
     </Dialog>
