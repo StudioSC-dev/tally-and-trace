@@ -780,8 +780,11 @@ from either page. `frontend/src/components/home/DueNext.tsx` builds them from th
 kept key, so each page shows at once what the other has read. `frontend/src/components/home/NextDays.tsx` holds its title,
 its states and its room, and `NextDaysFigures.tsx`, a file of its own, puts Forecast's own parts in it.
 
-- **Under the title** is the main account, with its logo, or "All cash accounts" without one. When the server refuses the
-  main account it is asked for once more without it.
+- **Under the title** is the main account, or "All cash accounts" without one. Its name shows as soon as the forecast or
+  the accounts have it. Its logo comes after the name, where its room is kept, so it moves nothing. When the server refuses
+  the main account it is asked for once more without it.
+- **The currency** is Home's for all cash accounts. One account's forecast is in the account's own, as on Forecast, and
+  doesn't wait for Home's.
 - **The sentence** is Forecast's (`ForecastSentence`), then "Everyday spending isn't included." when usual spending
   doesn't count, or "Rough guess: only 2 months of history" when it counts on one, then the bills that can't be covered from
   their funding account, in every currency, with "See details".
