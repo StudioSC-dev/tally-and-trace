@@ -169,3 +169,15 @@ export const Second = ({ children }: { children: ReactNode }) => (
  * would drop the space each part starts with.
  */
 export const GIVES = 'min-w-0 overflow-hidden text-ellipsis'
+
+/** Under a name in a table: the recurring entry it is of, and whether it is reconciled. */
+export function ScheduleLine({ facts: { schedule, reconciled } }: { facts: Pick<EntryFacts, 'schedule' | 'reconciled'> }) {
+  if (!schedule && !reconciled) return null
+  return (
+    <p className="truncate text-sm text-muted" data-testid="row-meta">
+      {schedule && <span data-fact="schedule">{schedule}</span>}
+      {schedule && reconciled && ' · '}
+      {reconciled && <span className="font-medium text-ok" data-fact="reconciled">Reconciled</span>}
+    </p>
+  )
+}
