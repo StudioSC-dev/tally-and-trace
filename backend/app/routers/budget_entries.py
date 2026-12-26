@@ -1242,7 +1242,7 @@ def list_entry_occurrences(
     entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
     if not RecordAccess(db, current_user).permissions(entry)["can_post"]:
         raise HTTPException(status_code=404, detail="Budget entry not found")
-    return posting.entry_occurrences(db, entry, include)
+    return posting.entry_occurrences(db, entry, current_user, include)
 
 
 def _occurrence_headers(outcome, occurrence: datetime, skipped: list) -> dict:
@@ -1590,7 +1590,9 @@ def _recheck_mark_paid_replay(db: Session, current_user: User, entry_id: int,
                      "the schedule no longer has it, or the card or loan it pays changed since "
                      "`due_marker` was read; or, with nothing confirmed, the date is not left to "
                      "pay. Nothing was recorded; the body says what is owed now. A sentence for any other conflict",
-                     invalid=", or only part of what was confirmed was sent"),
+                     invalid=", or only part of what was confirmed was sent",
+                     refused=", or `amount` is in another currency than the payment it is "
+                             "recorded on"),
              })
 def materialize_budget_entry(
     entry_id: int,
@@ -1675,6 +1677,11 @@ def materialize_budget_entry(
     or it is refused with a 400 "Enter the amount charged in {CUR}". A
     recurring transfer between accounts in different currencies needs
     ``received_amount``, or it is refused with a 400 "Enter the amount received".
+
+    An ``amount`` is in ``amount_currency``, which must be the currency of the account the
+    payment is recorded on, a held payment's own (400 otherwise). Sent without it, the amount
+    is read as in the currency of the entry's account, or of ``account_id``, so it is a 400 on
+    a payment held in another one (``posting.refuse_other_currency``, STU-1023).
 
     A new transaction belongs to the entry's creator (``created_by_actor`` is
     the caller) and gets the entry's explicit tags. The caller needs the write

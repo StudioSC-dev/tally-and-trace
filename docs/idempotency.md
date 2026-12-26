@@ -89,6 +89,15 @@ changed since the list was read.
     entry's.
   - Charged is a 409 "This occurrence is already recorded".
   - When the caller can't read the payment, Mark paid and Charged are the `due_changed` above, without that date.
+- **The amount's currency** (STU-1023): `amount_currency` on Mark paid says what `amount` is in. It must be the currency of
+  the payment the amount is recorded on: a held payment's own (`held_currency` of the date in `GET
+  /budget-entries/{id}/occurrences`), or for a new one its account's, with Pay from and Charged too. Another one is a 400
+  "This payment is in USD. Enter the amount in USD."
+  - An `amount` without it is read in the currency of the entry's account as it is now, or of the account chosen in Pay
+    from. When the date's payment is held in another one it is a 400 "This payment is held in USD. Leave the amount out
+    to keep the held one, or change it in Activity."
+  - It is checked last, just before anything is written. A date already paid answers as it always has. Nothing is stored,
+    so the same key may be used again.
 - **The same key again**, for Mark paid and Post all due, is a 404 once the caller can no longer read a payment in the
   answer, however little of it the answer showed.
 - **The web app** (STU-993) sends what the person was looking at when the form opened, and never a newer marker than the
