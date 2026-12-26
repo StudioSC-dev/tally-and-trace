@@ -5,13 +5,16 @@ import type { Locator, Page } from '@playwright/test'
 import type { FullTransaction, InstallmentReview } from '@tally-trace/shared'
 import { openFromList } from './support/accountPage'
 import { chooseAccount, openAccountList } from './support/accountSelect'
-import { addButton } from './support/add'
+import { expense, openActivity, rowById } from './support/activity'
+import { addButton, endMoves } from './support/add'
 import { CARD_ID, DIALOGS, RIDE_ID, chooseReceipt, closeDayReport, datesReport, openCase, openPage, pressOutside } from './support/dialogs'
 import type { DialogCase } from './support/dialogs'
 import { descriptionBox, entryForm, entryPanel, openMore, saveAnother, saveButton } from './support/entryForm'
+import { mockEntries, only, scrolls } from './support/entryDetails'
 import { mockEveryPage } from './support/everyPage'
 import { household, HOUSEHOLD_NOW, housingLoan, installmentReviewRoutes, withLoan, withUnpostedRide } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
+import { pressAt } from './support/press'
 import { REFUSED, saveServer, saveToast, stopClock } from './support/saves'
 import type { SaveServer, Try } from './support/saves'
 import { SAVE_ACTIONS } from './support/saveActions'
@@ -655,6 +658,173 @@ test('keep editing: one question at a time', async ({ page }) => {
   await page.waitForLoadState('networkidle')
   await expect(question(page)).toHaveCount(0)
   expect(await questions.titles()).toEqual([ASKS])
+})
+
+// ─── The question over an entry's details ───────────────────────────────────────────────────────
+
+/** The longest a double press takes (secondPress.ts). */
+const DOUBLE_MS = 500
+const DETAILS_ID = 9951
+const button = (at: Locator, name: string): Locator => at.getByRole('button', { name, exact: true })
+
+/** Opens the details of an entry that isn't posted, on a small phone, where all of the window scrolls. */
+async function openShort(page: Page, height = 480): Promise<{ panel: Locator; sent: string[] }> {
+  const permissions = only('can_edit', 'can_delete', 'can_post', 'can_revert')
+  const row = expense(DETAILS_ID, '2026-03-12', 'Printer ink', { is_posted: false, permissions })
+  await page.setViewportSize({ width: 320, height })
+  await page.clock.install({ time: HOUSEHOLD_NOW })
+  await mockEntries(page, [row, ...Array.from({ length: 12 }, (_, i) => expense(DETAILS_ID + 1 + i, '2026-03-12', 'Printer ink', { permissions }))])
+  await page.route(`**/api/v1/transactions/${DETAILS_ID}*`, (route) => (route.request().method() === 'GET' ? route.fallback() : route.fulfill({ json: { ...row, is_posted: true } })))
+  const sent = watchWrites(page)
+  await openActivity(page)
+  await page.waitForLoadState('networkidle')
+  await rowById(page, DETAILS_ID).getByTestId('row-open').click()
+  const panel = detailsWindow(page)
+  await button(panel, 'Mark as posted').click()
+  await amountIn(panel).fill('95')
+  await endMoves(page)
+  await expect.poll(() => scrolls(page)).toBe('all of it')
+  return { panel, sent }
+}
+const middleOf = async (at: Locator): Promise<{ x: number; y: number }> => {
+  const box = (await at.boundingBox())!
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+/** Scrolls `under` to the height of the question's `name`. Gives a place that is on both. */
+async function bringUnder(page: Page, under: Locator, name: string): Promise<{ x: number; y: number }> {
+  await page.keyboard.press('Escape')
+  await asked(page)
+  await endMoves(page)
+  const over = (await button(question(page), name).boundingBox())!
+  await page.keyboard.press('Escape')
+  await expect(question(page)).toHaveCount(0)
+  const y = over.y + over.height / 2
+  await under.evaluate((el, to) => {
+    let part: HTMLElement | null = el as HTMLElement
+    while (part && part.scrollHeight <= part.clientHeight) part = part.parentElement
+    const box = el.getBoundingClientRect()
+    if (part) part.scrollTop += (box.top + box.bottom) / 2 - to
+  }, y)
+  const box = (await under.boundingBox())!
+  const [left, right] = [Math.max(box.x, over.x), Math.min(box.x + box.width, over.x + over.width)]
+  expect(right - left, 'one lies under the other').toBeGreaterThan(20)
+  expect(Math.abs(box.y + box.height / 2 - y), 'at the same height').toBeLessThan(5)
+  return { x: (left + right) / 2, y }
+}
+
+for (const way of ['mouse', 'finger'] as const) {
+  test(`keep editing by a double press by ${way}: Save under it sends nothing, and works right after`, async ({ page }) => {
+    const { panel, sent } = await openShort(page)
+    const at = await bringUnder(page, button(panel, 'Save posted amount'), 'Keep editing')
+    await stopClock(page)
+    await page.keyboard.press('Escape')
+    await asked(page)
+    // The question has been read, so only its answer starts the time.
+    await page.clock.runFor(DOUBLE_MS)
+    await pressAt(page, way, at)
+    await expect(question(page)).toHaveCount(0)
+    await pressAt(page, way, at)
+    await page.clock.runFor(DOUBLE_MS)
+    await expect(amountIn(panel)).toHaveValue('95')
+    expect(sent).toEqual([])
+    await pressAt(page, way, at)
+    // One alone, so the other was not sent late.
+    await expect.poll(() => sent).toEqual([`PUT /transactions/${DETAILS_ID}`])
+  })
+
+  test(`asks before losing changes: by a double press by ${way}, whose second is no answer`, async ({ page }) => {
+    const { panel, sent } = await openShort(page, 350)
+    const at = await bringUnder(page, button(panel, 'Edit transaction'), 'Discard changes')
+    await stopClock(page)
+    await pressAt(page, way, at)
+    await asked(page)
+    await pressAt(page, way, at)
+    await page.clock.runFor(DOUBLE_MS)
+    await asked(page)
+    await pressAt(page, way, at)
+    await expect(question(page)).toHaveCount(0)
+    await expect(entryForm(page)).toHaveCount(1)
+    expect(sent).toEqual([])
+  })
+}
+
+test('asks before losing changes: a press right after counts when it is elsewhere, or after a key', async ({ page }) => {
+  const { panel } = await openShort(page)
+  const edit = button(panel, 'Edit transaction')
+  await edit.scrollIntoViewIfNeeded()
+  const from = await middleOf(edit)
+  // No time passes from here on, so every press comes right after the one before.
+  await stopClock(page)
+  await pressAt(page, 'mouse', from)
+  await asked(page)
+  const keep = await middleOf(button(question(page), 'Keep editing'))
+  expect(Math.hypot(keep.x - from.x, keep.y - from.y), 'they are apart').toBeGreaterThan(30)
+  await pressAt(page, 'mouse', keep)
+  await expect(question(page)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await asked(page)
+  await pressAt(page, 'mouse', keep)
+  await expect(question(page)).toHaveCount(0)
+  // And so do two in one place, once there was a press elsewhere.
+  const name = panel.getByRole('heading', { name: 'Printer ink' })
+  await name.scrollIntoViewIfNeeded()
+  await name.evaluate((el) => el.addEventListener('click', () => el.setAttribute('data-clicks', String(Number(el.getAttribute('data-clicks') ?? 0) + 1))))
+  const on = await middleOf(name)
+  await pressAt(page, 'mouse', on)
+  await pressAt(page, 'mouse', on)
+  await expect(name).toHaveAttribute('data-clicks', '2')
+  await expect(amountIn(panel)).toHaveValue('95')
+})
+
+test('leaving the page: an answer right after one, with Back between them, counts', async ({ page }) => {
+  await page.clock.install({ time: HOUSEHOLD_NOW })
+  await amongPages(page)
+  await typeEntry(page)
+  await endMoves(page)
+  // No time passes from here on.
+  await stopClock(page)
+  for (let time = 0; time < 2; time += 1) {
+    await go(page, -1)
+    await asked(page)
+    await pressAt(page, 'mouse', await middleOf(button(question(page), 'Keep editing')))
+    await expect(question(page)).toHaveCount(0)
+  }
+  await expect(heading(page)).toHaveText('Activity')
+})
+
+test('keep editing on a short screen, where all of the window scrolls: it stays where it was', async ({ page }) => {
+  const { panel } = await openShort(page)
+  const edit = button(panel, 'Edit transaction')
+  await edit.scrollIntoViewIfNeeded()
+  const before = await middleOf(edit)
+  await edit.click()
+  await asked(page)
+  await keepEditing(page)
+  await expect(edit).toBeFocused()
+  await endMoves(page)
+  expect(await middleOf(edit)).toEqual(before)
+  await expect(amountIn(panel)).toHaveValue('95')
+})
+
+test('keep editing after a press that was held: the window is let go of', async ({ page }) => {
+  const { panel } = await openShort(page)
+  const frame = panel.locator('[data-testid="transaction-details"]').locator('xpath=..')
+  const edit = button(panel, 'Edit transaction')
+  await edit.scrollIntoViewIfNeeded()
+  const { x, y } = await middleOf(edit)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await expect(frame).toHaveCSS('position', 'fixed')
+  // The question comes while the button is down, and the press is then let go of over it.
+  await page.keyboard.press('Escape')
+  await asked(page)
+  await page.mouse.up()
+  await page.clock.runFor(DOUBLE_MS)
+  await asked(page)
+  await expect(frame).not.toHaveCSS('position', 'fixed')
+  await page.keyboard.press('Escape')
+  await expect(question(page)).toHaveCount(0)
+  await expect(amountIn(panel)).toHaveValue('95')
 })
 
 // ─── A press outside ────────────────────────────────────────────────────────────────────────────
