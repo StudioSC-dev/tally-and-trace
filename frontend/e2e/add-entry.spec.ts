@@ -3458,9 +3458,10 @@ test('amount when posted changes: a change of an entry that is not posted', asyn
 
 const LAST = (household.transactions.find((t) => t.view === 'full' && t.description === 'Grab to Makati') ?? savedRow) as FullTransaction
 const recentRow = (id: number, description: string, extra: Partial<FullTransaction> = {}): FullTransaction => ({ ...LAST, id, description, account_id: 13, amount: 100 + id, category_id: 22, currency: 'PHP', is_posted: true, budget_entry_id: undefined, ...extra })
+/** One seen in part is left out for that alone: whatever else came with it would do. */
 const LIMITED: Transaction = {
+  ...recentRow(70, 'Seen in part'),
   view: 'limited',
-  id: 70,
   permissions: LAST.permissions,
   created_by: 'Mara S.',
   date: '2026-03-11T00:00:00+08:00',
@@ -3570,6 +3571,15 @@ test('recent entries', async ({ page }) => {
   await page.waitForLoadState('networkidle')
   expect(sent, 'a press saves nothing').toEqual([])
   expect(await amountsSent(page, form, sent), 'the earlier plan is dropped').toEqual({ is_posted: true, amount: 180, currency: 'PHP', projected_amount: 180, projected_currency: 'PHP' })
+
+  // By the first press already, on an account in another currency than the plan's.
+  await openForm(page)
+  await setPosted(form, false)
+  await currencySelect(form).selectOption('USD')
+  await amountBox(form).fill('7')
+  await setPosted(form, true)
+  await recentButtons(page).first().click()
+  expect(await amountsSent(page, form, sent), 'and by one press').toEqual({ is_posted: true, amount: 250, currency: 'PHP', projected_amount: 250, projected_currency: 'PHP' })
 
   // Where there are none.
   await openForm(page)
