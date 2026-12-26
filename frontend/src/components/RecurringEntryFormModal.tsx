@@ -326,7 +326,7 @@ export function RecurringEntryFormModal({
     tag_ids: anyOrder(subscriptionForm.tag_ids),
     end_date: subscriptionForm.end_mode === 'on_date' ? subscriptionForm.end_date : null,
     max_occurrences: subscriptionForm.end_mode === 'after_occurrences' ? subscriptionForm.max_occurrences : null,
-    final_amount: showLastPayment ? subscriptionForm.final_amount : null,
+    final_amount: showLastPayment ? parseLastPayment(subscriptionForm.final_amount) ?? subscriptionForm.final_amount : null,
   }
   const held = useUnsaved({ values: holds, onClose, safe: formSave.saving })
   // The date input as loaded. A paused entry turned active with this date untouched is resumed: the

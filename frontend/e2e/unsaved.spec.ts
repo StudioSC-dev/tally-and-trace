@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { FullTransaction, InstallmentReview } from '@tally-trace/shared'
-import { openFromList } from './support/accountPage'
+import { chooseAction, openFromList } from './support/accountPage'
 import { chooseAccount, openAccountList } from './support/accountSelect'
 import { expense, openActivity, rowById } from './support/activity'
 import { addButton, endMoves } from './support/add'
@@ -12,7 +12,7 @@ import type { DialogCase } from './support/dialogs'
 import { descriptionBox, entryForm, entryPanel, openMore, saveAnother, saveButton } from './support/entryForm'
 import { mockEntries, only, scrolls } from './support/entryDetails'
 import { mockEveryPage } from './support/everyPage'
-import { household, HOUSEHOLD_NOW, housingLoan, installmentReviewRoutes, withLoan, withUnpostedRide } from './support/fixtures/household'
+import { household, HOUSEHOLD_NOW, housingLoan, installmentReviewRoutes, minimumDuePreset, withLoan, withUnpostedRide } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { pressAt } from './support/press'
 import { REFUSED, saveServer, saveToast, stopClock } from './support/saves'
@@ -21,7 +21,7 @@ import { SAVE_ACTIONS } from './support/saveActions'
 import { entryOf, heldInto, payServer } from './support/payments'
 import type { PayServer } from './support/payments'
 import { pressCategory, saveButton as saveUsual, usualServer, usualWindow } from './support/usualWindow'
-import { chooseFromRow, detailsWindow, DUE_URL, expandDue, filterDue } from './support/transactions'
+import { chooseFromRow, detailsWindow, DUE_URL, editEntry, expandDue, filterDue, pressRowAction } from './support/transactions'
 import { ASKS, asked, discard, keepEditing, question, recordQuestions, watchWrites } from './support/unsaved'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
@@ -214,6 +214,175 @@ test('leaving the page: several steps back in quick succession ask once', async 
   await expect(heading(page)).toHaveText('Activity')
 })
 
+/** Back and Forward pressed one after the other: each comes with the event of the one before, so while that is being put back. */
+const FAST: readonly (readonly number[])[] = [[-1, -1], [1, 1], [-1, 1], [1, -1], [-1, -1, 1], [2, -1], [-2, 1]]
+/** Before the page loads: tells which of the visited pages the browser has been on since `fast` was called. */
+async function readyFast(page: Page): Promise<(moves: readonly number[]) => Promise<void>> {
+  await page.addInitScript(() => {
+    const at = window as unknown as { __next: number[]; __been: number[] }
+    at.__next = []
+    at.__been = []
+    window.addEventListener('popstate', () => {
+      at.__been.push((window.history.state as { __TSR_index: number }).__TSR_index)
+      const steps = at.__next.shift()
+      if (steps !== undefined) window.history.go(steps)
+    })
+  })
+  return (moves) =>
+    page.evaluate(([first, ...next]) => {
+      Object.assign(window, { __next: next, __been: [] })
+      window.history.go(first)
+    }, moves)
+}
+const been = (page: Page): Promise<number[]> => page.evaluate(() => (window as unknown as { __been: number[] }).__been)
+/** The page farthest from `here` that these presses go to, which is where "Discard changes" goes. */
+function farthest(moves: readonly number[], here: number): number {
+  let [at, far] = [here, here]
+  for (const steps of moves) {
+    at += steps
+    if (Math.abs(at - here) > Math.abs(far - here)) far = at
+  }
+  return far
+}
+const NAMES = ['Home', 'Accounts', 'Activity', 'Plans', 'Forecast']
+
+for (const lists of [true, false])
+  for (const moves of FAST) {
+    const how = `${moves.join(' then ')}${lists ? '' : ', in a browser without a list of its pages'}`
+    /** Moves, and is back where it was. Without the list that takes the time the moves may take. */
+    const andBack = async (page: Page, fast: (moves: readonly number[]) => Promise<void>, before: unknown): Promise<void> => {
+      await fast(moves)
+      if (!lists) {
+        await expect.poll(async () => (await been(page)).length).toBe(moves.length)
+        await page.clock.runFor(100)
+      }
+      // Those that end where they began need no move back.
+      const ends = moves.reduce((sum, one) => sum + one, 0)
+      await expect.poll(async () => (await been(page)).length).toBeGreaterThanOrEqual(moves.length + (ends === 0 ? 0 : 1))
+      await expect.poll(() => visited(page)).toEqual(before)
+    }
+    const ready = async (page: Page) => {
+      const questions = await recordQuestions(page)
+      const fast = await readyFast(page)
+      await page.clock.install({ time: HOUSEHOLD_NOW })
+      if (!lists) await page.addInitScript(() => Object.defineProperty(window, 'navigation', { value: undefined }))
+      await amongPages(page)
+      const field = await typeEntry(page)
+      await page.locator('main').evaluate((el) => el.setAttribute('data-same', ''))
+      await endMoves(page)
+      // However slow the machine is, the moves come in quick succession.
+      await stopClock(page)
+      return { questions, fast, field, before: await visited(page) }
+    }
+    const asItWas = async (page: Page, field: Locator): Promise<void> => {
+      expect(addressOf(page)).toBe('/transactions')
+      await expect(field).toHaveValue('Pet')
+      await expect(page.locator('main[data-same]'), 'the page was not drawn anew').toHaveCount(1)
+    }
+
+    test(`leaving the page: ${how} in quick succession`, async ({ page }) => {
+      const { questions, fast, field, before } = await ready(page)
+      const here = Number(before.at)
+      await andBack(page, fast, before)
+      await asked(page)
+      await keepEditing(page)
+      await asItWas(page, field)
+      expect(await questions.titles(), 'asked once').toEqual([ASKS])
+      await andBack(page, fast, before)
+      await asked(page)
+      const to = farthest(moves, here)
+      await discard(page)
+      await expect(heading(page)).toHaveText(NAMES[to])
+      expect(await visited(page)).toEqual({ at: to, length: before.length })
+      expect(await questions.titles()).toEqual([ASKS])
+    })
+
+    test(`back during a question: ${how} in quick succession`, async ({ page }) => {
+      const { questions, fast, field, before } = await ready(page)
+      await page.keyboard.press('Escape')
+      await asked(page)
+      await andBack(page, fast, before)
+      await expect(question(page)).toHaveCount(0)
+      await asItWas(page, field)
+      expect(await questions.titles(), 'only the one that was open').toEqual([ASKS])
+      // The next Back asks again.
+      await page.clock.runFor(DOUBLE_MS)
+      await fast([-1])
+      if (!lists) {
+        await expect.poll(async () => (await been(page)).length).toBe(1)
+        await page.clock.runFor(100)
+      }
+      await asked(page)
+      expect(await visited(page)).toEqual(before)
+      expect(await questions.titles()).toEqual([ASKS])
+    })
+  }
+
+for (const lists of [true, false])
+  for (const [times, drops] of [['once', 1], ['every time', 99]] as const)
+    test(`leaving the page: the move back is dropped ${times}${lists ? '' : ', in a browser without a list of its pages'}, and a fresh Back works`, async ({ page }) => {
+      const questions = await recordQuestions(page)
+      await page.clock.install({ time: HOUSEHOLD_NOW })
+      await page.addInitScript((has) => {
+        const at = window as unknown as { __drops: number; navigation?: { traverseTo: (key: string) => unknown } }
+        at.__drops = 0
+        if (!has) Object.defineProperty(window, 'navigation', { value: undefined })
+        const go = window.history.go.bind(window.history)
+        window.history.go = (steps) => {
+          if (at.__drops > 0) at.__drops -= 1
+          else go(steps)
+        }
+        if (!at.navigation) return
+        const to = at.navigation.traverseTo.bind(at.navigation)
+        at.navigation.traverseTo = (key) => {
+          if (at.__drops === 0) return to(key)
+          at.__drops -= 1
+          // The one that is dropped is never answered, and each of the many is refused.
+          const answer = at.__drops === 0 ? new Promise(() => undefined) : Promise.reject(new Error('refused'))
+          return { committed: answer, finished: answer }
+        }
+      }, lists)
+      await amongPages(page)
+      const before = await visited(page)
+      const field = await typeEntry(page)
+      await endMoves(page)
+      await stopClock(page)
+      /** Lets a little time pass, again and again, so that what the browser does comes between. */
+      const comes = (): Promise<void> =>
+        expect
+          .poll(async () => {
+            await page.clock.runFor(100)
+            return question(page).count()
+          }, { intervals: [50], timeout: READY_MS })
+          .toBe(1)
+      // The person's own move, and then the drops.
+      await page.evaluate((n) => {
+        window.history.go(-1)
+        Object.assign(window, { __drops: n })
+      }, drops)
+      await expect.poll(async () => (await visited(page)).at).toBe(Number(before.at) - 1)
+      if (drops === 1) {
+        await comes()
+        await asked(page)
+        expect(await visited(page)).toEqual(before)
+        await keepEditing(page)
+        expect(await questions.titles()).toEqual([ASKS])
+      } else {
+        // More than all the moves back may take together.
+        await page.clock.runFor(10_000)
+        await page.evaluate(() => void Object.assign(window, { __drops: 0 }))
+      }
+      expect(await questions.titles()).toEqual([])
+      await expect(field).toHaveValue('Pet')
+      await go(page, -1)
+      await comes()
+      await asked(page)
+      expect(await visited(page)).toEqual(before)
+      expect(await questions.titles()).toEqual([ASKS])
+      await discard(page)
+      await expect(heading(page)).toHaveText(drops === 1 ? 'Accounts' : 'Home')
+    })
+
 test('leaving the page: with nothing changed it goes at once', async ({ page }) => {
   const questions = await recordQuestions(page)
   await amongPages(page)
@@ -275,20 +444,25 @@ test('leaving the page: from a window opened from the dashboard', async ({ page 
 
 test('back during a question: over a window that is unsaved it means Keep editing', async ({ page }) => {
   const questions = await recordQuestions(page)
+  await page.clock.install({ time: HOUSEHOLD_NOW })
   await amongPages(page)
   const before = await visited(page)
   const field = await typeEntry(page)
   await page.keyboard.press('Escape')
   await asked(page)
+  await endMoves(page)
+  await stopClock(page)
   for (const steps of [-1, 1]) {
     await go(page, steps)
     await expect(question(page)).toHaveCount(0)
     await expect(field).toHaveValue('Pet')
     await expect.poll(() => visited(page)).toEqual(before)
     await expect(heading(page)).toHaveText('Activity')
-    // The next one asks again.
+    // The next one, not in quick succession, asks again.
+    await page.clock.runFor(DOUBLE_MS)
     await go(page, steps)
     await asked(page)
+    await page.clock.runFor(DOUBLE_MS)
   }
   expect(await questions.titles()).toEqual([ASKS, ASKS, ASKS])
 })
@@ -501,6 +675,16 @@ async function neverAsks(page: Page, d: DialogCase, touch: (panel: Locator) => P
 for (const d of WINDOWS.filter((one) => one.change))
   test(`not a change: ${d.name} opened and closed`, ({ page }) => neverAsks(page, d, () => Promise.resolve()))
 
+/** The same amount, with its cents or without: 1500.00 and 1500. */
+async function writtenAnotherWay(field: Locator): Promise<void> {
+  await expect(field).toHaveValue(/\d/)
+  const written = await field.inputValue()
+  const other = written === String(Number(written)) ? Number(written).toFixed(2) : String(Number(written))
+  expect(other).not.toBe(written)
+  await field.fill(other)
+  await expect(field).toHaveValue(other)
+}
+
 const UNDONE: readonly [window: string, what: string, touch: (panel: Locator) => Promise<void>][] = [
   ['transaction form', 'a list opened and left', async (panel) => {
     await openAccountList(panel, 'account_id')
@@ -535,6 +719,18 @@ const UNDONE: readonly [window: string, what: string, touch: (panel: Locator) =>
     await panel.getByTestId('share-email').fill('lia@example.com')
     await panel.getByTestId('share-email').fill('')
   }],
+  ['account form', 'Loan chosen and the first type again', async (panel) => {
+    const type = panel.getByLabel('Account type')
+    const first = await type.inputValue()
+    await type.selectOption('loan')
+    await expect(panel.getByText('Loan terms', { exact: true })).toBeVisible()
+    await type.selectOption(first)
+  }],
+  ['card payment', 'the amount written another way', (panel) => writtenAnotherWay(panel.getByTestId('card-pay-amount'))],
+  ['transaction actions, posting', 'the amount written another way', async (panel) => {
+    await panel.getByRole('button', { name: 'Mark as posted' }).click()
+    await writtenAnotherWay(amountIn(panel))
+  }],
   ['transaction actions, posting', 'the small form opened', (panel) => panel.getByRole('button', { name: 'Mark as posted' }).click()],
   ['transaction actions, posting', 'the small form changed and left by its own Cancel', async (panel) => {
     await panel.getByRole('button', { name: 'Mark as posted' }).click()
@@ -545,6 +741,73 @@ const UNDONE: readonly [window: string, what: string, touch: (panel: Locator) =>
 ]
 for (const [name, what, touch] of UNDONE)
   test(`not a change: ${name}, ${what}`, ({ page }) => neverAsks(page, WINDOWS.find((d) => d.name === name)!, touch))
+
+test('not a change: mark paid, the amount written another way', async ({ page }) => {
+  const questions = await recordQuestions(page)
+  await payServer(page, { held: [], debts: [], entries: [{ entry: entryOf(BILL.name, BILL.amount, BILL.day, { kind: 'bill' }), days: [{ day: BILL.day }, { day: '2026-04-10' }] }] })
+  await page.goto(DUE_URL)
+  await expandDue(page)
+  await filterDue(page, 'due')
+  await pressRowAction(page.getByTestId('due-panel-due').getByTestId('due-row').filter({ hasText: BILL.name }), 'due-posted')
+  await writtenAnotherWay(page.getByTestId('mark-paid-amount'))
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('mark-paid-dialog')).toHaveCount(0)
+  expect(await questions.titles()).toEqual([])
+})
+
+test('not a change: recurring entry form, the last payment written another way', async ({ page }) => {
+  const questions = await recordQuestions(page)
+  const entries = household.entries.map((e) => (e.view === 'full' && e.name === 'Maynilad water' ? { ...e, end_mode: 'after_occurrences' as const, max_occurrences: 12, final_amount: 700 } : e))
+  await openPage(page, '/allocations', 'Plans', { ...household, entries })
+  await editEntry(page, 'Maynilad water')
+  const panel = page.getByRole('dialog').last()
+  const last = panel.locator('[data-field="final_amount"]')
+  await writtenAnotherWay(last)
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  expect(await questions.titles()).toEqual([])
+})
+
+/** The form of a card with a rule for its minimum. */
+async function openCardForm(page: Page, rule = minimumDuePreset.rule): Promise<Locator> {
+  const accounts = household.accounts.map((one) => (one.id === CARD_ID ? { ...one, minimum_due_rule: rule } : one))
+  await openPage(page, '/accounts', 'Accounts', { ...household, accounts })
+  await openFromList(page, accounts.find(({ id }) => id === CARD_ID)!.name)
+  await chooseAction(page, 'Edit account')
+  return page.getByRole('dialog').last()
+}
+test("not a change: account form, a card's least payment written another way", async ({ page }) => {
+  const questions = await recordQuestions(page)
+  const panel = await openCardForm(page)
+  await panel.getByRole('button', { name: 'Show details' }).click()
+  await writtenAnotherWay(panel.getByTestId('minimum-due-floor'))
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  expect(await questions.titles()).toEqual([])
+})
+test("not a change: account form, a card's least payment changed and changed back, with one in another currency", async ({ page }) => {
+  const questions = await recordQuestions(page)
+  const panel = await openCardForm(page, { ...minimumDuePreset.rule, floor: { PHP: '500', USD: '10' } })
+  await panel.getByRole('button', { name: 'Show details' }).click()
+  const least = panel.getByTestId('minimum-due-floor')
+  await expect(least).toHaveValue('500')
+  await least.fill('600')
+  await least.fill('500')
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  expect(await questions.titles()).toEqual([])
+})
+test('not a change: account form, an account made a loan and its own type again', async ({ page }) => {
+  const questions = await recordQuestions(page)
+  const panel = await openCardForm(page)
+  const type = panel.getByLabel('Account type')
+  await type.selectOption('loan')
+  await expect(panel.getByText('Loan terms', { exact: true })).toBeVisible()
+  await type.selectOption('credit')
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  expect(await questions.titles()).toEqual([])
+})
 
 for (const { name, tick, path, report, days } of [
   // Its dates are changed first, since nothing is confirmed before that, and changed back after.
@@ -747,6 +1010,29 @@ for (const way of ['mouse', 'finger'] as const) {
     expect(sent).toEqual([])
   })
 }
+
+for (const [way, press] of [
+  ['the keyboard', (at: Locator) => at.press('Enter')],
+  // As a screen reader presses: a click of no place.
+  ['a screen reader', (at: Locator) => at.evaluate((el) => (el as HTMLElement).click())],
+] as const)
+  test(`keep editing by a double press: Save by ${way} right after sends one`, async ({ page }) => {
+    const { panel, sent } = await openShort(page)
+    const at = await bringUnder(page, button(panel, 'Save posted amount'), 'Keep editing')
+    // No time passes from here on.
+    await stopClock(page)
+    await page.keyboard.press('Escape')
+    await asked(page)
+    await pressAt(page, 'mouse', at)
+    await expect(question(page)).toHaveCount(0)
+    await pressAt(page, 'mouse', at)
+    await expect(amountIn(panel)).toHaveValue('95')
+    expect(sent).toEqual([])
+    await press(button(panel, 'Save posted amount'))
+    await expect.poll(() => sent).toEqual([`PUT /transactions/${DETAILS_ID}`])
+    await page.waitForLoadState('networkidle')
+    expect(sent).toHaveLength(1)
+  })
 
 test('asks before losing changes: a press right after counts when it is elsewhere, or after a key', async ({ page }) => {
   const { panel } = await openShort(page)
@@ -1079,6 +1365,77 @@ test('while and after saving: a field typed once it has cleared asks, also while
   await page.keyboard.press('Escape')
   await asked(page)
   await expect(overlay(page).getByTestId('save-and-add-another')).toHaveText(/Saved$/)
+})
+
+const FORMS = ['add account', 'edit account', 'add recurring entry', 'edit recurring entry']
+/** Opens one of those, types in it, and saves it with the reply held. */
+async function saveHeld(page: Page, name: string): Promise<{ panel: Locator; field: Locator; typed: string; sent: string[]; answer: (as: { status: number; json: unknown } | 'saved') => void }> {
+  const action = actionOf(name)
+  const { button, field, typed } = await action.open(page)
+  let answer: (as: { status: number; json: unknown } | 'saved') => void = () => undefined
+  const reply = new Promise<{ status: number; json: unknown } | 'saved'>((resolve) => (answer = resolve))
+  await page.route((url) => action.path.test(url.pathname), async (route) => {
+    if (route.request().method() !== action.method) return route.fallback()
+    const as = await reply
+    return as === 'saved' ? route.fallback() : route.fulfill(as)
+  })
+  const sent = watchWrites(page)
+  await button.click()
+  await expect.poll(() => sent).toHaveLength(1)
+  return { panel: page.getByRole('dialog').last(), field: field!, typed: typed!, sent, answer }
+}
+
+for (const name of FORMS) {
+  test(`while and after saving: ${name}, what is typed after the press asks, and all of it after a refusal`, async ({ page }) => {
+    const questions = await recordQuestions(page)
+    const { panel, field, typed, sent, answer } = await saveHeld(page, name)
+    await field.fill('Typed since')
+    await page.keyboard.press('Escape')
+    await asked(page)
+    await keepEditing(page)
+    await expect(field).toHaveValue('Typed since')
+    await field.fill(typed)
+    answer({ status: 422, json: { detail: REFUSED } })
+    await expect(panel).toContainText(REFUSED)
+    expect(await questions.titles()).toEqual([ASKS])
+    await page.keyboard.press('Escape')
+    await asked(page)
+    expect(sent, 'sent once').toHaveLength(1)
+  })
+
+  test(`while and after saving: ${name}, what was sent closes without a question`, async ({ page }) => {
+    const questions = await recordQuestions(page)
+    const { panel, field, typed, sent, answer } = await saveHeld(page, name)
+    // Typed and taken out again.
+    await field.fill('Typed since')
+    await field.fill(typed)
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    answer('saved')
+    await page.waitForLoadState('networkidle')
+    expect(await questions.titles()).toEqual([])
+    expect(sent).toHaveLength(1)
+  })
+}
+
+test('while and after saving: a form that closes once it is saved takes its question with it', async ({ page }) => {
+  const questions = await recordQuestions(page)
+  const { panel, field, answer } = await saveHeld(page, 'add account')
+  await field.fill('Typed since')
+  await page.keyboard.press('Escape')
+  await asked(page)
+  answer('saved')
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+  await expect(panel).toHaveCount(0)
+  await expect(question(page)).toHaveCount(0)
+  // And nothing of it is left: the next one asks for itself.
+  await page.getByRole('button', { name: 'Add account', exact: true }).click()
+  await field.fill('Pet')
+  await page.keyboard.press('Escape')
+  await asked(page)
+  await discard(page)
+  await expect(panel).toHaveCount(0)
+  expect(await questions.titles()).toEqual([ASKS, ASKS])
 })
 
 const actionOf = (name: string): (typeof SAVE_ACTIONS)[number] => SAVE_ACTIONS.find((one) => one.name === name)!

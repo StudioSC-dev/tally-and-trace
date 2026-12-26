@@ -30,11 +30,14 @@ interface Options {
   from?: unknown
   /** What was sent, while the window stays open for that: only what differs from it can be lost. */
   sent?: unknown
-  /** Nothing can be lost: its own save is under way or done. */
+  /** Its own save is under way or done: what it held as that began can't be lost, only what is changed after it. */
   safe?: boolean
   /** Opened again after a refusal, so nothing else has it. */
   refused?: boolean
 }
+
+/** An amount as the number that would be sent, so that writing it another way is no change. Empty or not a number, it stays as typed. */
+export const asFigure = (typed: string): string | number => (typed.trim() === '' || Number.isNaN(Number(typed)) ? typed : Number(typed))
 
 /** Ids whose order means nothing, so that taking one out and choosing it again is no change. */
 export const anyOrder = (ids: readonly number[] = []): number[] => [...ids].sort((a, b) => a - b)
@@ -84,6 +87,7 @@ let isSecond = false
  * place, which counts.
  */
 function onPress(event: Event): void {
+  sameUntil = 0
   if (event.type === 'keydown') {
     pressed = null
     return
@@ -104,6 +108,9 @@ const awaitSecond = (): void => {
   doubleUntil = performance.now() + DOUBLE_PRESS_MS
 }
 
+/** The windows that the open question is about. */
+const asking = new Set<Holding[]>()
+
 /** Asks for `these`, then does `then`. One question at a time: while another is open, this is no answer to it. */
 async function askFor(these: Holding[], then: () => void): Promise<boolean> {
   const asks = these[these.length - 1]
@@ -115,7 +122,9 @@ async function askFor(these: Holding[], then: () => void): Promise<boolean> {
     else top.focusInside()
   }
   awaitSecond()
+  asking.add(these)
   const discards = await asks.confirm(QUESTION)
+  asking.delete(these)
   awaitSecond()
   if (!discards) return false
   these.forEach((one) => one.discard())
@@ -146,34 +155,95 @@ const placeOf = (state: unknown): number | undefined => {
 
 /** The router's own list of visited pages, with the page on the screen. */
 let shown: RouterHistory | undefined
-/** A move that is being put back: where it went, and whether a question was open then. */
-let putBack: { to: number; answered: boolean } | null = null
+/** A move of the person's: how many pages from here it went. */
+interface Move {
+  to: number
+}
+let lastMove: Move = { to: 0 }
+/** Until when another move is part of the last one, unless something is pressed. */
+let sameUntil = 0
+/** The one that is being put back. */
+let putBack: Move | null = null
+/** Hears of the next move while one is being put back. */
+let heard: () => void = () => undefined
+
+/** How far the page on the screen is from where the browser is, in visited pages. */
+const stepsBack = (): number => {
+  const here = placeOf(shown?.location.state)
+  const at = placeOf(window.history.state)
+  return here === undefined || at === undefined ? 0 : here - at
+}
+
+/** The browser's own list of visited pages, where it has one (TypeScript doesn't know it). */
+interface VisitedPages {
+  currentEntry: { index: number } | null
+  entries: () => { key: string }[]
+  traverseTo: (key: string) => Record<'committed' | 'finished', Promise<unknown>>
+}
+/** For a browser without that list: how long the moves that were asked for may take to come, in ms. */
+const MOVES_COME_MS = 100
+/** How long one move back may take to land, in ms, and how many are made before it is left where it is. */
+const LANDS_MS = 1000
+const MOST_MOVES_BACK = 5
+const inTime = <T>(landing: Promise<T>): Promise<T | undefined> => Promise.race([landing, new Promise<undefined>((late) => setTimeout(late, LANDS_MS))])
+
+/**
+ * One move back to the page on the screen, done once it has landed, another took its place or it is late. By its name
+ * that page is the right one whatever moves came meanwhile. By a number of steps it is only once no other is on its way.
+ */
+async function moveBack(): Promise<void> {
+  const { navigation } = window as Window & { navigation?: VisitedPages }
+  const page = navigation?.entries()[(navigation.currentEntry?.index ?? NaN) + stepsBack()]
+  if (navigation && page) {
+    const { committed, finished } = navigation.traverseTo(page.key)
+    const landed = await inTime(Promise.allSettled([committed, finished]))
+    // Another took its place: that one is heard of first.
+    if (landed?.[0].status === 'rejected') await new Promise((next) => setTimeout(next))
+    return
+  }
+  await new Promise((next) => setTimeout(next, MOVES_COME_MS))
+  const steps = stepsBack()
+  if (steps === 0) return
+  const landed = new Promise<void>((done) => (heard = done))
+  window.history.go(steps)
+  await inTime(landed)
+}
 
 /**
  * Back and Forward, which the browser has made by the time it tells. The router's own blocker puts a move back only
  * after the answer, and always by one step, so this one keeps the event from the router, goes back to where the page
- * is, and asks there.
+ * is, and asks there. One move back is under way at a time, and the next starts from where that one landed. Moves in
+ * quick succession are one, to the farthest page: they neither ask twice nor close the question that the first brought.
  */
 function onMove(event: PopStateEvent): void {
-  const here = placeOf(shown?.location.state)
-  const at = placeOf(window.history.state)
-  if (here === undefined || at === undefined) return
-  if (at !== here) {
-    if (!putBack && unsaved().length === 0) return
-    pressed = null
-    event.stopImmediatePropagation()
-    const question = topDialog()?.cancel
-    question?.()
-    if (!putBack) putBack = { to: at, answered: question !== undefined }
-    else if (Math.abs(at - here) > Math.abs(putBack.to - here)) putBack.to = at
-    window.history.go(here - at)
-    return
-  }
-  if (!putBack) return
+  const steps = stepsBack()
+  if (!putBack && (steps === 0 || unsaved().length === 0)) return
   event.stopImmediatePropagation()
-  const { to, answered } = putBack
-  putBack = null
-  if (!answered) void leaveFor(() => window.history.go(to - here))
+  if (!putBack) {
+    pressed = null
+    const isNew = performance.now() >= sameUntil
+    const question = topDialog()?.cancel
+    if (isNew) {
+      question?.()
+      lastMove = { to: 0 }
+    }
+    putBack = lastMove
+    void returnAndAsk(putBack, isNew && question === undefined)
+  }
+  if (Math.abs(steps) > Math.abs(putBack.to)) putBack.to = -steps
+  heard()
+}
+async function returnAndAsk(move: Move, asks: boolean): Promise<void> {
+  try {
+    for (let moves = 0; stepsBack() !== 0 && moves < MOST_MOVES_BACK; moves += 1) await moveBack()
+  } finally {
+    // Also when it never landed: the next Back is heard of as ever.
+    putBack = null
+    heard = () => undefined
+  }
+  if (stepsBack() !== 0) return
+  sameUntil = performance.now() + DOUBLE_PRESS_MS
+  if (asks) void leaveFor(() => window.history.go(move.to))
 }
 
 /** Links and View, which the router holds before the address changes, and reloading. In place while such a window is open. */
@@ -203,6 +273,8 @@ function hold(one: Holding): () => void {
   holding.push(one)
   return () => {
     holding.splice(holding.indexOf(one), 1)
+    // It was saved under its question, which goes with it.
+    if ([...asking].some((these) => these.includes(one))) topDialog()?.cancel?.()
     if (holding.length === 0) release?.()
   }
 }
@@ -213,17 +285,26 @@ function createUnsaved(latest: { readonly current: Options }, context: { readonl
   let start: string | null = null
   /** What the last thing they did found, until it has been answered. */
   let before: string | null = null
+  /** While its own save runs, what `start` was before that: it counts again after a refusal. */
+  let sending: { start: string | null } | null = null
   let discarded = false
   let focused: HTMLElement | null = null
 
   /**
    * A change counts when it comes of something the person did in the window, so what a form starts with and what loads
-   * later don't, nor does opening a list without choosing.
+   * later don't, nor does opening a list without choosing. Once its own save has begun, that is what it held then.
    */
   const settle = () => {
     if (before !== null && before !== now()) start ??= before
-    if (start === now()) start = null
     before = null
+    if (latest.current.safe && !sending) {
+      sending = { start }
+      start = null
+    } else if (!latest.current.safe && sending) {
+      start = sending.start ?? start
+      sending = null
+    }
+    if (start === now()) start = null
   }
   const onUse = () => {
     settle()
@@ -236,11 +317,12 @@ function createUnsaved(latest: { readonly current: Options }, context: { readonl
   }
   const isUnsaved = () => {
     const { from, sent, safe, refused } = latest.current
-    if (discarded || safe) return false
+    if (discarded) return false
     if (sent !== undefined) return JSON.stringify(sent) !== now()
+    settle()
+    if (safe) return start !== null
     if (refused) return true
     if (from !== undefined) return JSON.stringify(from) !== now()
-    settle()
     return start !== null
   }
   const self: Holding = {
@@ -264,6 +346,7 @@ function createUnsaved(latest: { readonly current: Options }, context: { readonl
   const restart = (from?: unknown) => {
     start = from === undefined ? null : JSON.stringify(from)
     before = null
+    if (sending) sending.start = null
     discarded = false
   }
   return {

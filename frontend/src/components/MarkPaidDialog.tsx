@@ -85,7 +85,7 @@ import { OwedAmountPick, OwedNow } from './OwedNow'
 import { AccountSelect } from './AccountSelect'
 import { buildMarkPaidDraft } from './markPaidDraft'
 import { isLeftOverPress } from './doublePress'
-import { useUnsaved } from './unsaved'
+import { asFigure, useUnsaved } from './unsaved'
 
 type EditableEntry = FullBudgetEntry | SharedFullBudgetEntry
 
@@ -470,7 +470,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   const sendsAmount = isFixed ? edited : markPaidSendsAmount({ needsCharged, editableAmount, linked: selected?.linked, edited })
   const showsAmount = (needsCharged || editableAmount) && !awaitsHeld
   holds.current = {
-    values: [askWhich ? null : selected?.occurrence_date, day, showsAmount ? amountShown : null, needsReceived ? received : null, pick, makeEntryAccount, pickedOwed],
+    values: [askWhich ? null : selected?.occurrence_date, day, showsAmount ? asFigure(amountShown) : null, needsReceived ? received : null, pick, makeEntryAccount, pickedOwed],
     safe: busy || alreadyPaid,
   }
 
