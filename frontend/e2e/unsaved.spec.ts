@@ -214,6 +214,104 @@ test('leaving the page: several steps back in quick succession ask once', async 
   await expect(heading(page)).toHaveText('Activity')
 })
 
+/** Back and Forward pressed one after the other: each comes with the event of the one before, so while that is being put back. */
+const FAST: readonly (readonly number[])[] = [[-1, -1], [1, 1], [-1, 1], [1, -1], [-1, -1, 1], [2, -1], [-2, 1]]
+/** Before the page loads: tells which of the visited pages the browser has been on since `fast` was called. */
+async function readyFast(page: Page): Promise<(moves: readonly number[]) => Promise<void>> {
+  await page.addInitScript(() => {
+    const at = window as unknown as { __next: number[]; __been: number[] }
+    at.__next = []
+    at.__been = []
+    window.addEventListener('popstate', () => {
+      at.__been.push((window.history.state as { __TSR_index: number }).__TSR_index)
+      const steps = at.__next.shift()
+      if (steps !== undefined) window.history.go(steps)
+    })
+  })
+  return (moves) =>
+    page.evaluate(([first, ...next]) => {
+      Object.assign(window, { __next: next, __been: [] })
+      window.history.go(first)
+    }, moves)
+}
+const been = (page: Page): Promise<number[]> => page.evaluate(() => (window as unknown as { __been: number[] }).__been)
+/** The page farthest from `here`, which is where "Discard changes" goes. */
+const farthest = (pages: readonly number[], here: number): number => pages.reduce((far, one) => (Math.abs(one - here) > Math.abs(far - here) ? one : far), here)
+const NAMES = ['Home', 'Accounts', 'Activity', 'Plans', 'Forecast']
+
+for (const lists of [true, false])
+  for (const moves of FAST) {
+    const how = `${moves.join(' then ')}${lists ? '' : ', in a browser without a list of its pages'}`
+    /** Moves, and is back where it was. Without the list that takes the time the moves may take. */
+    const andBack = async (page: Page, fast: (moves: readonly number[]) => Promise<void>, before: unknown): Promise<void> => {
+      await fast(moves)
+      if (!lists) {
+        await expect.poll(async () => (await been(page)).length).toBe(moves.length)
+        await page.clock.runFor(100)
+      }
+      // Those that end where they began need no move back.
+      const ends = moves.reduce((sum, one) => sum + one, 0)
+      await expect.poll(async () => (await been(page)).length).toBeGreaterThanOrEqual(moves.length + (ends === 0 ? 0 : 1))
+      await expect.poll(() => visited(page)).toEqual(before)
+    }
+    const ready = async (page: Page) => {
+      const questions = await recordQuestions(page)
+      const fast = await readyFast(page)
+      await page.clock.install({ time: HOUSEHOLD_NOW })
+      if (!lists) await page.addInitScript(() => Object.defineProperty(window, 'navigation', { value: undefined }))
+      await amongPages(page)
+      const field = await typeEntry(page)
+      await page.locator('main').evaluate((el) => el.setAttribute('data-same', ''))
+      await endMoves(page)
+      // However slow the machine is, the moves come in quick succession.
+      await stopClock(page)
+      return { questions, fast, field, before: await visited(page) }
+    }
+    const asItWas = async (page: Page, field: Locator): Promise<void> => {
+      expect(addressOf(page)).toBe('/transactions')
+      await expect(field).toHaveValue('Pet')
+      await expect(page.locator('main[data-same]'), 'the page was not drawn anew').toHaveCount(1)
+    }
+
+    test(`leaving the page: ${how} in quick succession`, async ({ page }) => {
+      const { questions, fast, field, before } = await ready(page)
+      const here = Number(before.at)
+      await andBack(page, fast, before)
+      await asked(page)
+      await keepEditing(page)
+      await asItWas(page, field)
+      expect(await questions.titles(), 'asked once').toEqual([ASKS])
+      await andBack(page, fast, before)
+      await asked(page)
+      const to = farthest(await been(page), here)
+      expect(to, 'one that they went to').not.toBe(here)
+      await discard(page)
+      await expect(heading(page)).toHaveText(NAMES[to])
+      expect(await visited(page)).toEqual({ at: to, length: before.length })
+      expect(await questions.titles()).toEqual([ASKS])
+    })
+
+    test(`back during a question: ${how} in quick succession`, async ({ page }) => {
+      const { questions, fast, field, before } = await ready(page)
+      await page.keyboard.press('Escape')
+      await asked(page)
+      await andBack(page, fast, before)
+      await expect(question(page)).toHaveCount(0)
+      await asItWas(page, field)
+      expect(await questions.titles(), 'only the one that was open').toEqual([ASKS])
+      // The next Back asks again.
+      await page.clock.runFor(DOUBLE_MS)
+      await fast([-1])
+      if (!lists) {
+        await expect.poll(async () => (await been(page)).length).toBe(1)
+        await page.clock.runFor(100)
+      }
+      await asked(page)
+      expect(await visited(page)).toEqual(before)
+      expect(await questions.titles()).toEqual([ASKS])
+    })
+  }
+
 test('leaving the page: with nothing changed it goes at once', async ({ page }) => {
   const questions = await recordQuestions(page)
   await amongPages(page)
@@ -275,20 +373,25 @@ test('leaving the page: from a window opened from the dashboard', async ({ page 
 
 test('back during a question: over a window that is unsaved it means Keep editing', async ({ page }) => {
   const questions = await recordQuestions(page)
+  await page.clock.install({ time: HOUSEHOLD_NOW })
   await amongPages(page)
   const before = await visited(page)
   const field = await typeEntry(page)
   await page.keyboard.press('Escape')
   await asked(page)
+  await endMoves(page)
+  await stopClock(page)
   for (const steps of [-1, 1]) {
     await go(page, steps)
     await expect(question(page)).toHaveCount(0)
     await expect(field).toHaveValue('Pet')
     await expect.poll(() => visited(page)).toEqual(before)
     await expect(heading(page)).toHaveText('Activity')
-    // The next one asks again.
+    // The next one, not in quick succession, asks again.
+    await page.clock.runFor(DOUBLE_MS)
     await go(page, steps)
     await asked(page)
+    await page.clock.runFor(DOUBLE_MS)
   }
   expect(await questions.titles()).toEqual([ASKS, ASKS, ASKS])
 })

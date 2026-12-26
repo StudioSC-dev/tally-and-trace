@@ -84,6 +84,7 @@ let isSecond = false
  * place, which counts.
  */
 function onPress(event: Event): void {
+  sameUntil = 0
   if (event.type === 'keydown') {
     pressed = null
     return
@@ -151,34 +152,85 @@ const placeOf = (state: unknown): number | undefined => {
 
 /** The router's own list of visited pages, with the page on the screen. */
 let shown: RouterHistory | undefined
-/** A move that is being put back: where it went, and whether a question was open then. */
-let putBack: { to: number; answered: boolean } | null = null
+/** A move of the person's: how many pages from here it went. */
+interface Move {
+  to: number
+}
+let lastMove: Move = { to: 0 }
+/** Until when another move is part of the last one, unless something is pressed. */
+let sameUntil = 0
+/** The one that is being put back. */
+let putBack: Move | null = null
+/** Hears of the next move while one is being put back. */
+let heard: () => void = () => undefined
+
+/** How far the page on the screen is from where the browser is, in visited pages. */
+const stepsBack = (): number => {
+  const here = placeOf(shown?.location.state)
+  const at = placeOf(window.history.state)
+  return here === undefined || at === undefined ? 0 : here - at
+}
+
+/** The browser's own list of visited pages, where it has one (TypeScript doesn't know it). */
+interface VisitedPages {
+  currentEntry: { index: number } | null
+  entries: () => { key: string }[]
+  traverseTo: (key: string) => Record<'committed' | 'finished', Promise<unknown>>
+}
+/** For a browser without that list: how long the moves that were asked for may take to come, in ms. */
+const MOVES_COME_MS = 100
+
+/**
+ * One move back to the page on the screen, done once it has landed or another took its place. By its name that page is
+ * the right one whatever moves came meanwhile. By a number of steps it is only once no other is on its way.
+ */
+async function moveBack(): Promise<void> {
+  const { navigation } = window as Window & { navigation?: VisitedPages }
+  const page = navigation?.entries()[(navigation.currentEntry?.index ?? NaN) + stepsBack()]
+  if (navigation && page) {
+    const { committed, finished } = navigation.traverseTo(page.key)
+    const [landed] = await Promise.allSettled([committed, finished])
+    // Another took its place: that one is heard of first.
+    if (landed.status === 'rejected') await new Promise((next) => setTimeout(next))
+    return
+  }
+  await new Promise((next) => setTimeout(next, MOVES_COME_MS))
+  const steps = stepsBack()
+  if (steps === 0) return
+  const landed = new Promise<void>((done) => (heard = done))
+  window.history.go(steps)
+  await landed
+}
 
 /**
  * Back and Forward, which the browser has made by the time it tells. The router's own blocker puts a move back only
  * after the answer, and always by one step, so this one keeps the event from the router, goes back to where the page
- * is, and asks there.
+ * is, and asks there. One move back is under way at a time, and the next starts from where that one landed. Moves in
+ * quick succession are one, to the farthest page: they neither ask twice nor close the question that the first brought.
  */
 function onMove(event: PopStateEvent): void {
-  const here = placeOf(shown?.location.state)
-  const at = placeOf(window.history.state)
-  if (here === undefined || at === undefined) return
-  if (at !== here) {
-    if (!putBack && unsaved().length === 0) return
-    pressed = null
-    event.stopImmediatePropagation()
-    const question = topDialog()?.cancel
-    question?.()
-    if (!putBack) putBack = { to: at, answered: question !== undefined }
-    else if (Math.abs(at - here) > Math.abs(putBack.to - here)) putBack.to = at
-    window.history.go(here - at)
-    return
-  }
-  if (!putBack) return
+  const steps = stepsBack()
+  if (!putBack && (steps === 0 || unsaved().length === 0)) return
   event.stopImmediatePropagation()
-  const { to, answered } = putBack
+  if (!putBack) {
+    pressed = null
+    const isNew = performance.now() >= sameUntil
+    const question = topDialog()?.cancel
+    if (isNew) {
+      question?.()
+      lastMove = { to: 0 }
+    }
+    putBack = lastMove
+    void returnAndAsk(putBack, isNew && question === undefined)
+  }
+  if (Math.abs(steps) > Math.abs(putBack.to)) putBack.to = -steps
+  heard()
+}
+async function returnAndAsk(move: Move, asks: boolean): Promise<void> {
+  while (stepsBack() !== 0) await moveBack()
   putBack = null
-  if (!answered) void leaveFor(() => window.history.go(to - here))
+  sameUntil = performance.now() + DOUBLE_PRESS_MS
+  if (asks) void leaveFor(() => window.history.go(move.to))
 }
 
 /** Links and View, which the router holds before the address changes, and reloading. In place while such a window is open. */
