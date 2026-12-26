@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 /** Three quarters of the 1,327,921 bytes the single file held before the pages were split. */
 const LIMIT = 995_940
+/** The same with the figures of the next 60 days, which Home asks for on every visit: what they came to when they were made (STU-997). */
+const LIMIT_WITH_FIGURES = 1_017_903
 const ROOT = new URL('..', import.meta.url).pathname
 const HOME = 'src/pages/Home.tsx'
 /** The form for a new entry (STU-990), and what it is made of. */
@@ -64,10 +66,19 @@ function filesFor(...keys: string[]): string[] {
 }
 
 describe('what Home loads (STU-985)', () => {
-  it('is at most three quarters of the single file it replaced', () => {
-    const sizes = filesFor('index.html', HOME).map((file) => [file, new TextEncoder().encode(chunks.get(file)!.code).length] as const)
+  /** Holds these entries, with all they import straight away, to `limit` bytes. A file they share counts once. */
+  const expectAtMost = (limit: number, ...keys: string[]): void => {
+    const sizes = filesFor(...keys).map((file) => [file, new TextEncoder().encode(chunks.get(file)!.code).length] as const)
     const total = sizes.reduce((sum, [, bytes]) => sum + bytes, 0)
-    expect(total, sizes.map(([file, bytes]) => `${file} ${bytes}`).join('\n')).toBeLessThanOrEqual(LIMIT)
+    expect(total, sizes.map(([file, bytes]) => `${file} ${bytes}`).join('\n')).toBeLessThanOrEqual(limit)
+  }
+
+  it('is at most three quarters of the single file it replaced', () => {
+    expectAtMost(LIMIT, 'index.html', HOME)
+  })
+
+  it('grows no further with the figures of the next 60 days', () => {
+    expectAtMost(LIMIT_WITH_FIGURES, 'index.html', HOME, NEXT_DAYS)
   })
 
   it('holds no other page', () => {
