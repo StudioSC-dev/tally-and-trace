@@ -58,11 +58,18 @@ const periodPicker = (page: Page): Locator => page.getByRole('group', { name: 'P
 const tagPicker = (page: Page): Locator => page.getByTestId('tag-filter')
 const currencyPicker = (page: Page): Locator => page.getByRole('group', { name: 'Currency' }).getByRole('button', { name: /USD/ })
 
-/** STU-994: Home, with its tag, currency and period pickers. */
+const openBalances = async (page: Page): Promise<void> => {
+  await page.getByTestId('quick-balances-edit').click()
+  await page.getByTestId('quick-balances-save').waitFor()
+}
+
+/** STU-994: Home, with its tag, currency and period pickers, and the window that edits the quick balances (STU-997). */
 const HOME_RULES: RuleCase = {
   name: 'home',
   open: openHome,
-  dialogs: [],
+  dialogs: [
+    { name: 'quick balances', open: openHome, show: openBalances, panel: (page) => page.getByRole('dialog', { name: 'Quick balances', exact: true }), close: (page) => page.keyboard.press('Escape') },
+  ],
   menus: [
     { name: 'User menu', button: avatarButton },
     // On a touch screen its choices are in the details.
@@ -76,8 +83,22 @@ const HOME_RULES: RuleCase = {
     }),
     // A currency is picked from figures already read: it sends nothing.
     homePick('currency', /\/api\/v1\//, 0, currencyPicker),
+    {
+      name: 'save the quick balances',
+      method: 'PUT',
+      path: /\/dashboard\/quick-balances$/,
+      open: async (page) => {
+        await openHome(page)
+        await openBalances(page)
+        return page.getByTestId('quick-balances-save')
+      },
+    },
   ],
 }
+
+/** The message of each part of Home below the lead, with nothing in it or failed. */
+const homeParts = (page: Page, state: 'none' | 'failed'): Record<string, Locator> =>
+  Object.fromEntries(['quick-balances', 'envelopes', 'month-end', 'card-charges'].map((part) => [`${part}, ${state}`, page.getByTestId(`${part}-${state}`)]))
 
 const CASES: PageCase[] = [
   {
@@ -93,13 +114,13 @@ const CASES: PageCase[] = [
       await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible({ timeout: 15_000 })
     },
     proof: {
-      empty: (page) => ({ 'the first account message': page.getByText('Add your first account to see this.'), 'the Accounts link': page.getByRole('link', { name: 'Go to Accounts' }), 'no bills yet': page.getByTestId('due-next-none').filter({ hasText: 'No bills yet' }) }),
-      loading: (page) => ({ 'the liquidity outline': page.getByTestId('leading-figure-pending'), 'the net worth outline': page.getByTestId('net-worth-pending'), 'the outline of the due rows': page.getByTestId('due-next-outline'), 'the outline of the forecast': page.getByTestId('next-days-outline') }),
-      error: (page) => ({ 'the balances message': page.getByTestId('leading-figure-failed'), 'the totals message': page.getByTestId('totals-failed'), 'the due message': page.getByTestId('due-next-failed'), 'the forecast message': page.getByTestId('next-days-failed') }),
+      empty: (page) => ({ 'the first account message': page.getByText('Add your first account to see this.'), 'the Accounts link': page.getByRole('link', { name: 'Go to Accounts' }), 'no bills yet': page.getByTestId('due-next-none').filter({ hasText: 'No bills yet' }), ...homeParts(page, 'none') }),
+      loading: (page) => ({ 'the liquidity outline': page.getByTestId('leading-figure-pending'), 'the net worth outline': page.getByTestId('net-worth-pending'), 'the outline of the due rows': page.getByTestId('due-next-outline'), 'the outline of the forecast': page.getByTestId('next-days-outline'), 'the outline of the quick balances': page.getByTestId('quick-balances-pending'), 'the outline of the budgets': page.getByTestId('envelopes-pending'), 'the outline of month end': page.getByTestId('month-end-outline'), 'the outline of the card charges': page.getByTestId('card-charges-outline') }),
+      error: (page) => ({ 'the balances message': page.getByTestId('leading-figure-failed'), 'the totals message': page.getByTestId('totals-failed'), 'the due message': page.getByTestId('due-next-failed'), 'the forecast message': page.getByTestId('next-days-failed'), ...homeParts(page, 'failed') }),
     },
     figures: (page) => ({
       leading: page.locator('[data-testid="leading-figure-amount"], [data-testid="leading-figure-pending"], [data-testid="leading-figure-failed"]'),
-      others: page.locator('[data-testid="net-worth"], [data-testid="period-income"], [data-testid="period-expenses"], [data-testid="period-net-flow"], [data-testid="quick-balance-tile"] *, [data-testid="forecast-lowest"], [data-testid="forecast-figure"]'),
+      others: page.locator('[data-testid="net-worth"], [data-testid="period-income"], [data-testid="period-expenses"], [data-testid="period-net-flow"], [data-testid="quick-balance-tile"] *, [data-testid="envelopes"] li *, [data-testid="projected-balance"], [data-testid="forecast-lowest"], [data-testid="forecast-figure"]'),
     }),
   },
   {
@@ -400,9 +421,13 @@ test('the documents hold the rules', () => {
   expect(row(8)).not.toMatch(/at the top of the page|not on every page/)
   expect(row(10)).toContain('"Opening…"')
   expect(row(10)).toContain('"Updating..."')
-  // What is left is named, not claimed done: the tour's two send with no working words yet.
-  for (const name of ['Skip', 'Get started'])
-    expect(row(10).split('|').at(-2), name).toContain(`"${name}"`)
+  // What the rest of Home has put right (STU-997): the tour's two, and the names in the closing balances.
+  expect(row(10)).toContain('The tour\'s "Skip" and "Get started" say "Saving…" and send once.')
+  expect(row(8)).toContain("The account names in Home's closing balances and the tour's buttons are at least 44 px")
+  for (const rule of [8, 10]) expect(row(rule).split('|').at(-2), `rule ${rule}`).toBe(' Nothing ')
+  const home = documentAt('design-system.md').split("## Home's parts")[1].split('\n## ')[0].replace(/\s+/g, ' ')
+  expect(home).toContain('**Due next**, **Quick balances** and **Budgets**, **Next 60 days**, **Month end** and **Card charges**')
+  for (const part of ['Due next', 'Next 60 days', 'Quick balances', 'Budgets', 'Month end', 'Card charges']) expect(home, part).toMatch(new RegExp(`\\*\\*${part}\\*\\* (is|has) `))
   // What the lists of recurring entries and of the wishlist have put right is gone from it (STU-993).
   for (const name of ['Mark as purchased', 'Archive', 'Unarchive', 'Turn off', 'Mark purchased', 'Pause', 'Resume', 'Mark as not posted']) expect(row(10).split('|').at(-2), name).not.toContain(`"${name}`)
   for (const words of ['so does "Mark purchased" on the wishlist', '"Turn off auto-post" says "Saving…"', 'say "Archiving…" and "Unarchiving…"', '"Pause" and "Resume" on a budget, "Pause allocation" and "Resume allocation" on a savings goal, and "Mark as not posted" say "Saving…" too']) expect(row(10)).toContain(words)
