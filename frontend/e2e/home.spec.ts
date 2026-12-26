@@ -1871,7 +1871,8 @@ for (const c of TILE_CASES)
   })
 
 test('quick balances: nothing moves as the logos come, and an amount never wraps', async ({ page }) => {
-  for (const width of [360, 1024, 1440]) {
+  // At 320 px a card's amount and date no longer fit on one line together.
+  for (const width of [320, 360, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     const data = withSixTiles(household)
     await mockHousehold(page, data)
@@ -1890,8 +1891,14 @@ test('quick balances: nothing moves as the logos come, and an amount never wraps
     await expect(tiles(page).and(page.locator(visa))).toContainText('No limit set')
     const after = await boxesIn(quick(page), parts)
     expect(after.slice(0, 1 + 5 + 7), `${width} px, down to the Visa`).toEqual(before.slice(0, 1 + 5 + 7).map((box, i) => (i === 0 ? after[0] : box)))
-    // Each run with a digit is one line high.
-    const wrapped = await quick(page).evaluate((el) => [...el.querySelectorAll<HTMLElement>('[data-testid="quick-balance-figures"] span.whitespace-nowrap')].filter((s) => s.getClientRects().length !== 1 || s.getBoundingClientRect().right > el.getBoundingClientRect().right).map((s) => s.textContent))
+    // Each amount and date is on one line, and none is wider than the part.
+    const facts = await quick(page).evaluate((el) =>
+      [...el.querySelectorAll<HTMLElement>('[data-testid="quick-balance-figures"] span')]
+        .filter((span) => span.children.length === 0 && /\d/.test(span.textContent ?? ''))
+        .map((span) => ({ text: span.textContent, whole: span.getClientRects().length === 1 && span.getBoundingClientRect().right <= el.getBoundingClientRect().right })),
+    )
+    expect(facts.length, `${width} px: the amounts and dates`).toBeGreaterThanOrEqual(8)
+    const wrapped = facts.filter((fact) => !fact.whole).map((fact) => fact.text)
     expect(wrapped, `${width} px`).toEqual([])
   }
 })
