@@ -15,6 +15,7 @@ import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { formatCurrency } from '../utils/currency'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 import { EntryEditForm } from './EntryEditForm'
 import { useUnsaved } from './unsaved'
 
@@ -153,12 +154,12 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
       overlayTestId="installment-review-overlay"
       data-testid="installment-review-dialog"
     >
-      <div className="flex items-start justify-between gap-4">
+      <DialogHead>
         <h2 id={titleId} className="text-lg font-semibold text-ink" data-testid="installment-review-title">{title}</h2>
         <Button variant="secondary" ref={closeRef} onClick={held.close}>
           Close
         </Button>
-      </div>
+      </DialogHead>
 
       {notFound && (
         <p className="text-sm text-warn" role="alert" data-testid="installment-review-not-found">

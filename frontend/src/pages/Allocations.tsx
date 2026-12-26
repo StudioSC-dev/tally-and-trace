@@ -24,6 +24,7 @@ import { CategoryPicker } from '../components/GroupedPicker'
 import { AccountMultiSelect } from '../components/AccountMultiSelect'
 import { AccountSelect } from '../components/AccountSelect'
 import { Dialog } from '../components/Dialog'
+import { DialogHead } from '../components/DialogHead'
 import { onDialogOpened } from '../components/openDialogs'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { PageReads } from '../hooks/useFirstRead'
@@ -1182,7 +1183,7 @@ export function AllocationsPage() {
           width="max-w-2xl"
           className="dialog-pad"
         >
-            <div className="flex items-start justify-between mb-4">
+            <DialogHead className="flex items-start justify-between mb-4">
               <div className="space-y-1">
                 <h2 id={formTitleId} className="text-xl font-semibold text-ink">
                   {editingAllocation
@@ -1204,7 +1205,7 @@ export function AllocationsPage() {
               >
                 <Icon name="close" />
               </button>
-                </div>
+                </DialogHead>
                 
             <form onSubmit={handleSubmit} onChange={handleFormChange} onInvalidCapture={handleInvalid} className="space-y-5">
               <>

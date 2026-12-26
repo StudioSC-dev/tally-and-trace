@@ -5,6 +5,7 @@ import { useId, useLayoutEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 import type { Holds } from './Dialog'
 import { showEntryForm } from './entryFormMoves'
 import { ENTRY_FOOTER, measureFooter } from './entryPlace'
@@ -23,12 +24,12 @@ export function EntryPanel({ title, children, ...dialog }: EntryPanelProps) {
   const titleId = useId()
   return (
     <Dialog moves={showEntryForm} atEdge aria-labelledby={titleId} {...dialog}>
-      <div className="flex shrink-0 items-center justify-between gap-3 py-2 pl-5 pr-2">
+      <DialogHead className="flex shrink-0 items-center justify-between gap-3 py-2 pl-5 pr-2">
         <h2 id={titleId} className="text-xl font-semibold text-ink">{title}</h2>
         <Button variant="quiet" onClick={dialog.values ? dialog.values.close : dialog.onClose} aria-label="Close" className="min-h-11 min-w-11 !p-0 text-muted">
           <Icon name="close" />
         </Button>
-      </div>
+      </DialogHead>
       {children}
     </Dialog>
   )

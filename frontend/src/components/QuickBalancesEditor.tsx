@@ -8,6 +8,7 @@ import { AccountMark } from './bankLogo/BankMark'
 import type { MarkHolder } from './bankLogo/banks'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 import { Icon } from './Icon'
 import { Outline, RefreshNotice } from './Kept'
 import { FAILED_NOTE, PanelMessage } from './PanelMessage'
@@ -169,10 +170,10 @@ export function QuickBalancesEditor({ tiles, pinned, accounts: accountsView, onC
 
   return (
     <Dialog values={held} busy={saving} aria-labelledby={titleId} className="dialog-fit flex flex-col" data-testid="quick-balances-editor">
-      <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <DialogHead className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <h2 id={titleId} className="text-lg font-semibold text-ink">Quick balances</h2>
         <Button variant="secondary" onClick={held.close} disabled={saving} className="min-h-11" data-testid="quick-balances-close">Close</Button>
-      </div>
+      </DialogHead>
       {/* While it saves, the draft can't be changed. */}
       <div ref={panel} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6" inert={saving}>
         <p className="text-sm text-muted">Choose up to 6 accounts and put them in order.</p>

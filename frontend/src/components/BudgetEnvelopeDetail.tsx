@@ -7,6 +7,7 @@ import { amountClass, formatAmount, formatSigned } from '../utils/amount'
 import { estimateLabel, estimateOf } from '../utils/budgetFigures'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 import { EmptyState } from './EmptyState'
 import { Icon } from './Icon'
 import { ListSheet } from './ListSheet'
@@ -142,7 +143,7 @@ export function BudgetEnvelopeDetail({ allocation, refresh, onClose }: Props) {
       className="p-6"
       data-testid="budget-detail"
     >
-      <div className="flex items-start justify-between gap-4">
+      <DialogHead>
         <div>
           <h2 id={titleId} className="text-xl font-semibold text-ink">{envelope.name}</h2>
           <p className="text-sm text-muted">Budget envelope history</p>
@@ -155,7 +156,7 @@ export function BudgetEnvelopeDetail({ allocation, refresh, onClose }: Props) {
         >
           <Icon name="close" />
         </button>
-      </div>
+      </DialogHead>
 
       {phase === 'loading' && <SkeletonRows rows={3} className="mt-6" />}
 

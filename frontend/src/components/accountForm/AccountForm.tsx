@@ -18,6 +18,7 @@ import { Button } from '../Button'
 import { CARD_NETWORK_NAMES, CARD_NETWORKS } from '../cardNetwork/networks'
 import { CloseDayDialog } from '../CloseDayDialog'
 import { Dialog } from '../Dialog'
+import { DialogHead } from '../DialogHead'
 import { Icon } from '../Icon'
 import { TagPicker } from '../TagPicker'
 import { anyOrder, useUnsaved } from '../unsaved'
@@ -293,7 +294,7 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
   return (
     <>
       <Dialog values={held} aria-labelledby={formTitleId} className="p-6">
-          <div className="flex items-center justify-between mb-6">
+          <DialogHead className="flex items-center justify-between mb-6">
             <h2 id={formTitleId} className="text-xl font-semibold text-ink">
               {editingAccount ? 'Edit account' : 'Create account'}
             </h2>
@@ -304,7 +305,7 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
             >
               <Icon name="close" />
             </button>
-          </div>
+          </DialogHead>
           
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>

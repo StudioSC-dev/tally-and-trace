@@ -24,6 +24,7 @@ import {
 import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 import { useUnsaved } from './unsaved'
 
 /** The occurrence or loan due date whose date is being changed. */
@@ -228,7 +229,7 @@ export function ForceDateDialog({ target, onClose, onChanged }: Props) {
       overlayTestId="force-date-overlay"
       data-testid="force-date-dialog"
     >
-      <div className="flex items-start justify-between gap-4">
+      <DialogHead>
         <div>
           <h2 id={titleId} className="text-lg font-semibold text-ink">Change date: {target.name}</h2>
           <p className="text-sm text-muted" data-testid="force-date-scheduled">
@@ -239,7 +240,7 @@ export function ForceDateDialog({ target, onClose, onChanged }: Props) {
         <Button variant="secondary" onClick={held.close} data-testid="force-date-close">
           {confirmation ? 'Done' : 'Close'}
         </Button>
-      </div>
+      </DialogHead>
 
       {cascadeDone ? (
         <div className="space-y-3">

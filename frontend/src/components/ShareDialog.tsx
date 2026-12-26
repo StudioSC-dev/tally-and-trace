@@ -13,6 +13,7 @@ import { useConfirm } from '../hooks/useConfirm'
 import { Button } from './Button'
 import { useSaving } from '../hooks/useSaving'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 import { Icon } from './Icon'
 import { useUnsaved } from './unsaved'
 
@@ -157,7 +158,7 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
       className="p-6"
       overlayTestId="share-dialog"
     >
-      <div className="flex items-start justify-between gap-4">
+      <DialogHead>
         <div>
           <h2 className="text-xl font-semibold text-ink">Share {account.name}</h2>
           <p className="text-sm text-muted">Choose who can see or work on this account.</p>
@@ -170,7 +171,7 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
         >
           <Icon name="close" />
         </button>
-      </div>
+      </DialogHead>
 
       {isLoading && <LoadingLine className="mt-4">Loading shares...</LoadingLine>}
 

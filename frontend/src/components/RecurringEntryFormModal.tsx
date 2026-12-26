@@ -30,6 +30,7 @@ import { accountPickerGroups, categoryPickerGroups } from '@tally-trace/shared'
 import { PickerOptGroups } from './PickerOptGroups'
 import { AccountSelect } from './AccountSelect'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 import { RecurringScheduleFields } from './RecurringScheduleFields'
 import { useCreateBudgetEntryMutation, useUpdateBudgetEntryMutation } from '../store/api'
 import type { Account, Allocation, BudgetEntry, Category, FullBudgetEntry, SharedFullBudgetEntry } from '../store/api'
@@ -548,7 +549,7 @@ export function RecurringEntryFormModal({
     })
   return (
     <Dialog values={held} aria-labelledby={titleId} width="max-w-2xl" className="dialog-pad">
-        <div className="flex items-start justify-between mb-4">
+        <DialogHead className="flex items-start justify-between mb-4">
           <div className="space-y-1">
             <h2 id={titleId} className="text-xl font-semibold text-ink">
               {editingBudgetEntry ? 'Edit recurring entry' : 'Add recurring entry'}
@@ -564,7 +565,7 @@ export function RecurringEntryFormModal({
           >
             <Icon name="close" />
           </button>
-        </div>
+        </DialogHead>
 
         <form ref={formRef} onSubmit={handleSubmit} onChange={handleFormChange} onInvalidCapture={handleInvalid} className="space-y-5">
               <div>

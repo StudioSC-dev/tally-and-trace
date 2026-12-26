@@ -10,6 +10,7 @@ import { formatCurrency } from '../../utils/currency'
 import type { CurrencyCode } from '../../utils/currency'
 import { Button } from '../Button'
 import { Dialog } from '../Dialog'
+import { DialogHead } from '../DialogHead'
 import { Icon } from '../Icon'
 import { LoadFailed, Outline, RefreshNotice } from '../Kept'
 import { StatusText } from '../StatusText'
@@ -79,7 +80,7 @@ export function WishlistDetails({ item, list, account, planned, flow, saving, er
 
   return (
     <Dialog values={null} onClose={onClose} closesOutside initialFocus={closeRef} aria-labelledby={titleId} overlayTestId="wishlist-details-overlay" data-testid="wishlist-details">
-      <div className="flex items-start justify-between gap-4">
+      <DialogHead>
         <div className="min-w-0 space-y-1">
           <h2 id={titleId} className="text-lg font-semibold break-words text-ink">{item.name}</h2>
           <p className="flex flex-wrap items-center gap-x-3 text-sm">
@@ -88,7 +89,7 @@ export function WishlistDetails({ item, list, account, planned, flow, saving, er
           </p>
         </div>
         <Button variant="secondary" ref={closeRef} onClick={onClose}>Close</Button>
-      </div>
+      </DialogHead>
 
       <dl className="divide-y divide-line border-y border-line text-sm">
         <Fact label="Cost">{formatCurrency(item.estimated_cost, currency)}</Fact>
