@@ -896,7 +896,7 @@ the list never gets shorter than what is on screen (`useHeldPlace`) until the re
 One form for a new entry and for a change, "Add entry" and "Edit entry", with the same order (`TransactionFormModal`):
 
 1. Expense, Income, Transfer
-2. Amount, at 72px with 32px digits and its currency's sign. A transfer between currencies has "Amount received" under it.
+2. Amount, at 72px with 32px digits and its currency's sign. Its keyboard ring is around the sign too, inside the box. A transfer between currencies has "Amount received" under it.
 3. Recent: up to three of the person's last expenses, in a new one only
 4. What was it?
 5. Paid with, Into, or From and To, with "Recording in PHP (₱)"

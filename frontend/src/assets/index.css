@@ -1309,9 +1309,21 @@ a:active > .nav-press {
   }
 }
 
-/* The entry form's amount: 72px high, with the currency's sign before 32px digits. The line is under both. */
+/*
+  The entry form's amount: 72px high, with the currency's sign before 32px digits. The line is under both and the keyboard
+  ring around both. The ring is inside the box, which has room for it at each side, so it is clear of the label.
+*/
 .amount-box {
-  @apply flex h-18 items-center gap-2 border-b border-line transition-colors focus-within:border-ink;
+  @apply flex h-18 items-center gap-2 border-b border-line px-2 transition-colors focus-within:border-ink;
+}
+
+.amount-box:has(:focus-visible) {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: -2px;
+}
+
+.amount-box input.input-field[type]:focus-visible {
+  outline: none;
 }
 
 /* As specific as the touch rule that holds inputs at 16px, so the digits are as large there. */

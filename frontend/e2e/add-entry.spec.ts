@@ -3217,6 +3217,53 @@ test('more options: an error inside opens it and has the focus', async ({ page }
   await refusedAt(fee, () => fee.fill('-5'), 'a fee below zero')
 })
 
+test('approved form: the ring around the amount', async ({ page }) => {
+  await openOverActivity(page)
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const form = await openForm(page)
+    await endMoves(page)
+    /** The ring as it is drawn around `box`, and what it is drawn with. */
+    const ringOf = (box: Locator) =>
+      box.evaluate((el) => {
+        const { outlineStyle, outlineWidth, outlineColor, outlineOffset } = getComputedStyle(el)
+        const { left, top, right, bottom } = el.getBoundingClientRect()
+        const out = parseFloat(outlineOffset) + parseFloat(outlineWidth)
+        return { look: [outlineStyle, outlineWidth, outlineColor].join(' '), left: left - out, top: top - out, right: right + out, bottom: bottom + out }
+      })
+    await descriptionBox(form).focus()
+    const { look } = await ringOf(descriptionBox(form))
+    expect(look, 'a ring to compare with').toMatch(/^solid 2px /)
+    const box = amountBox(form).locator('..')
+    expect((await ringOf(box)).look, 'none without the focus').not.toBe(look)
+
+    const around = async (why: string): Promise<void> => {
+      await expect(amountBox(form), why).toBeFocused()
+      const ring = await ringOf(box)
+      expect(ring.look, `${width}, ${why}: as every field's`).toBe(look)
+      expect((await ringOf(amountBox(form))).look, `${width}, ${why}: one ring`).toMatch(/^none /)
+      const [label, field, mark, digits] = [await boxOf(form.locator('label[for="transaction-amount"]')), await boxOf(descriptionBox(form)), await boxOf(sign(form)), await boxOf(amountBox(form))]
+      expect(ring.left, `${width}, ${why}: as wide as the fields`).toBe(field.left)
+      expect(ring.right).toBe(field.left + field.width)
+      expect(ring.top, `${width}, ${why}: clear of the label`).toBeGreaterThanOrEqual(label.top + label.height)
+      // Room for the ring itself and some air.
+      expect(mark.left - ring.left, `${width}, ${why}: the sign is inside`).toBeGreaterThanOrEqual(4)
+      expect(ring.right - (digits.left + digits.width), `${width}, ${why}: and the digits`).toBeGreaterThanOrEqual(4)
+    }
+    await amountBox(form).focus()
+    await around('empty')
+    await describe(form, 'Lunch')
+    await chooseAccount(form, 'account_id', 'GCash')
+    await amountBox(form).fill('0')
+    await saveButton(form).click()
+    const reason = form.locator('#transaction-amount-error')
+    await expect(reason).toBeVisible()
+    await around('refused')
+    expect((await boxOf(reason)).top, 'the reason is under it').toBeGreaterThanOrEqual((await ringOf(box)).bottom)
+    await closeForm(page)
+  }
+})
+
 for (const { what, kind, reply, focus, reason } of [
   { what: 'repeat the server does not have', kind: KINDS[3], reply: { status: 405, json: { detail: 'Method Not Allowed' } }, focus: '[data-testid="repeat-retry"]', reason: /Repeat isn't available right now/ },
   { what: 'a repeat the server refuses', kind: KINDS[3], reply: { status: 422, json: { detail: [{ loc: ['body', 'repeat', 'something_new'], msg: REFUSAL, type: 'value_error' }] } }, focus: '[data-testid="repeat-toggle"] input', reason: new RegExp(REFUSAL) },
