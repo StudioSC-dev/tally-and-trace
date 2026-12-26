@@ -270,7 +270,7 @@ async function openAdd(page: Page): Promise<Locator> {
 }
 
 async function openEdit(page: Page, description: string): Promise<Locator> {
-  await page.locator('article[data-transaction-id]').filter({ hasText: description }).first().click()
+  await page.locator('[data-transaction-id]').filter({ hasText: description }).first().click()
   const actions = dialogNamed(page, 'Transaction actions')
   await expect(actions).toBeVisible()
   await actions.getByRole('button', { name: 'Edit transaction', exact: true }).click()

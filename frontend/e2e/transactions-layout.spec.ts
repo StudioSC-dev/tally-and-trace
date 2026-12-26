@@ -1,22 +1,25 @@
-// STU-687: on Transactions the list leads; the list's controls
-// are one toolbar row (search, month picker, Filters) and every other filter opens in a disclosure under it. The due
+// STU-687: on Activity the list leads; its controls are one toolbar row and every other filter opens in a window
+// (STU-996), where a phone has Month and Year too and the search a line of its own. The due
 // list is on Plans (STU-993): a one-line banner (count and most urgent item, with an expand control), absent only when
 // all five of its tabs are empty. Activity has one line that leads there. The API is
 // faked in the browser with the shared household fixture; there is no backend.
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
-import type { Locator, Page } from '@playwright/test'
-import type { Transaction } from '@tally-trace/shared'
+import type { Locator, Page, Route } from '@playwright/test'
+import type { PayableOrEvent, ScheduledList, Transaction, TransactionSummary, UpcomingOccurrence } from '@tally-trace/shared'
 import { chooseAccount, clearAccounts } from './support/accountSelect'
-import { addButton } from './support/add'
-import { household, mockHousehold, withNothingDue, withOnlyInstallments, withOnlyUpcoming } from './support/fixtures/household'
+import { bill, DOLLARS, expense, FACTS, holdReads, limited, LIMITED_FACTS, linesOf, listRows, LONG_NAME, move, openActivity, rowById, withBills, withDollarAccount, withRows } from './support/activity'
+import { addButton, endMoves } from './support/add'
+import { colouredTexts, contrast, fadedOver } from './support/contrast'
+import { emptyHousehold, household, HOUSEHOLD_NOW, mockHousehold, viewerEmptyHousehold, withNothingDue, withOnlyInstallments, withOnlyUpcoming } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
+import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { filterDue, gotoDue, onPhone } from './support/transactions'
 
 /** The first list row's highest allowed top, per project (AC1; 882 and 614 before this change). */
 const FOLD: Record<string, number> = { phone: 460, desktop: 420 }
-/** The tallest the collapsed Due banner and the toolbar may be (AC2, AC4). */
+/** The tallest one row of the toolbar may be (AC4). */
 const BAR_MAX = 56
 /** The phone project's viewport width (playwright.config.ts). */
 const PHONE_WIDTH = 390
@@ -62,7 +65,7 @@ async function openPlans(page: Page, data: HouseholdData = household): Promise<v
   await page.evaluate(() => document.fonts.ready)
 }
 
-const rows = (page: Page): Locator => page.locator('article[data-transaction-id]')
+const rows = (page: Page): Locator => page.locator('main [data-testid="row"][data-transaction-id]')
 const dueSection = (page: Page): Locator => page.getByTestId('due-section')
 const filtersButton = (page: Page): Locator => page.getByRole('button', { name: 'Filters', exact: true })
 
@@ -92,6 +95,7 @@ const expectedIds = (start: string, end: string, keep: (t: Transaction) => boole
     .map((t) => t.id)
 /** The month the page opens on: the frozen clock's March 2026. */
 const MARCH = ['2026-03-01', '2026-03-31'] as const
+const MARCH_IDS = expectedIds(...MARCH)
 const GCASH_ID = household.accounts.find((a) => a.name === 'GCash')?.id ?? -1
 const TRIP_TAG = household.tags.find((t) => t.name === 'Japan trip')
 
@@ -157,7 +161,7 @@ test('due list is in Plans', async ({ page }) => {
   })
   await open(page)
   const link = page.getByTestId('due-in-plans-link')
-  await expect(link).toHaveText('Due and overdue bills are in Plans')
+  await expect(link).toHaveText('See due list')
   await expect(link).toHaveAttribute('href', '/allocations?tab=recurring')
   await expect(dueSection(page)).toHaveCount(0)
   await page.waitForLoadState('networkidle')
@@ -190,12 +194,16 @@ test('filters are one toolbar row', async ({ page }) => {
     centres[name] = b.y + b.height / 2
   }
   await shot(page, 'toolbar')
-  const reference = centres.search
-  for (const [name, y] of Object.entries(centres)) {
-    expect(Math.abs(y - reference), `${name}'s centre y (${y}) is within 2px of the search's (${reference})`).toBeLessThanOrEqual(2)
+  const [searchLine, rest] = [centres.search, Object.entries(centres).filter(([name]) => name !== 'search')]
+  // On a phone the search has a line of its own (STU-996), and the rest is one row under it.
+  const reference = onPhone(page) ? centres.Filters : searchLine
+  for (const [name, y] of rest) expect(Math.abs(y - reference), `${name}'s centre y (${y}) is within 2px of its row's (${reference})`).toBeLessThanOrEqual(2)
+  const [box, field] = [await boxOf(toolbar), await boxOf(controls.search)]
+  if (onPhone(page)) {
+    expect(field.width, 'the search is as wide as the toolbar').toBeCloseTo(box.width, 0)
+    expect(field.y + field.height, 'and above the rest').toBeLessThanOrEqual((await boxOf(controls.Filters)).y)
   }
-  const height = (await boxOf(toolbar)).height
-  expect(height, `the toolbar's height (${height})`).toBeLessThanOrEqual(BAR_MAX)
+  expect(box.height, `the toolbar's height (${box.height})`).toBeLessThanOrEqual(onPhone(page) ? 2 * BAR_MAX : BAR_MAX)
 })
 
 // ─── AC5 ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -211,18 +219,66 @@ test('every filter is still reachable', async ({ page }) => {
 
   await button.click()
   await expect(button).toHaveAttribute('aria-expanded', 'true')
-  const panel = page.locator(`#${await button.getAttribute('aria-controls')}`)
+  const panel = page.getByRole('dialog', { name: 'Filters' })
   await expect(panel).toBeVisible()
   for (const f of FILTERS) await expect(panel.locator(f.find(page)), `${f.name} shows inside the open Filters`).toBeVisible()
+  await expect(panel.getByTestId('transactions-period')).toHaveCount(onPhone(page) ? 1 : 0)
   await expect(page.getByText(/^Date range:/)).toHaveCount(1)
   await expect(panel.getByText(/^Date range:/)).toBeVisible()
   expect(await page.evaluate(() => document.body.textContent?.includes('→') ?? false), 'no element contains → with Filters open').toBe(false)
   await shot(page, 'filters-open')
 
-  await button.click()
+  // A choice applies at once, behind the window, and is in the address.
+  const asked: string[] = []
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname + new URL(r.url()).search))
+  await panel.getByRole('group', { name: 'Entered by' }).getByRole('button', { name: 'Only mine', exact: true }).click()
+  await expect.poll(() => listedIds(page)).toEqual(expectedIds(...MARCH, (t) => t.view === 'full'))
+  await panel.getByTestId('tag-filter').selectOption({ label: TRIP_TAG?.name ?? '' })
+  const chosen = expectedIds(...MARCH, (t) => t.view === 'full' && t.tags.some((tag) => tag.id === TRIP_TAG?.id))
+  await expect.poll(() => listedIds(page)).toEqual(chosen)
+  expect(chosen.length).toBeGreaterThan(0)
+  expect(asked.filter((path) => path.startsWith('/api/v1/transactions/?')).map((path) => [...new URLSearchParams(path.split('?')[1])].filter(([name]) => ['entered_by', 'tag'].includes(name)).join(' '))).toEqual(['entered_by,me', `entered_by,me tag,${TRIP_TAG?.id}`])
+  const address = page.url()
+  expect([...new URL(address).searchParams]).toEqual([['by', 'me'], ['tag', String(TRIP_TAG?.id)]])
+  await expect(panel.getByRole('link', { name: 'View summary', exact: true })).toHaveAttribute('href', `/tags/${TRIP_TAG?.id}`)
+
+  // "Show results" only closes it.
+  await page.waitForLoadState('networkidle')
+  asked.length = 0
+  await panel.getByRole('button', { name: 'Show results', exact: true }).click()
   await expect(button).toHaveAttribute('aria-expanded', 'false')
+  await expect(button).toBeFocused()
   for (const f of FILTERS) await expect(f.find(page), `${f.name} is hidden again once Filters closes`).toHaveCount(0)
-  await expect(page.getByText(/^Date range:/)).toHaveCount(0)
+  await page.waitForLoadState('networkidle')
+  expect(asked, 'and sends nothing').toEqual([])
+  expect(page.url()).toBe(address)
+  expect(await listedIds(page)).toEqual(chosen)
+
+  // The choices are still there after a reload and Back.
+  await page.route(`**/api/v1/tags/${TRIP_TAG?.id}/summary*`, (route) => route.fulfill({ status: 404, json: { detail: 'Not found' } }))
+  const kept = async (): Promise<void> => {
+    await expect.poll(() => listedIds(page)).toEqual(chosen)
+    await filtersButton(page).click()
+    await expect(panel.getByTestId('tag-filter')).toHaveValue(String(TRIP_TAG?.id))
+    await expect(panel.getByRole('button', { name: 'Only mine', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  }
+  await page.reload()
+  await kept()
+  await panel.getByRole('link', { name: 'View summary', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/tags/${TRIP_TAG?.id}$`))
+  // The address changes before the next page is drawn, and until then this one is still open.
+  await expect(panel).toHaveCount(0)
+  await page.goBack()
+  await kept()
+  await panel.getByRole('button', { name: 'Show results', exact: true }).click()
+
+  // The row of active filters keeps its buttons.
+  const active = page.getByTestId('transactions-list-card').locator('[aria-label="Active filters"]')
+  await active.getByRole('button', { name: 'Remove the Only mine filter', exact: true }).click()
+  await expect.poll(() => new URL(page.url()).search).toBe(`?tag=${TRIP_TAG?.id}`)
+  await active.getByRole('button', { name: 'Reset filters', exact: true }).click()
+  await expect.poll(() => listedIds(page)).toEqual(MARCH_IDS)
+  expect(new URL(page.url()).search).toBe('')
   await shot(page, 'filters-closed-again')
 })
 
@@ -271,7 +327,6 @@ interface FilterCase {
   panel?: boolean
 }
 
-const MARCH_IDS = expectedIds(...MARCH)
 const pressIn = (page: Page, field: string, name: string | RegExp): Promise<void> =>
   page.locator(`[data-field="${field}"]`).getByRole('button', { name, exact: typeof name === 'string' }).first().click()
 
@@ -331,7 +386,7 @@ const CASES: readonly FilterCase[] = [
       await p.getByLabel('Custom start date').fill('2026-03-05')
       await p.getByLabel('Custom end date').fill('2026-03-07')
     },
-    clear: (p) => p.getByRole('button', { name: 'Reset filters', exact: true }).click(),
+    clear: (p) => p.getByTestId('transactions-filters').getByRole('button', { name: 'Reset filters', exact: true }).click(),
   },
 ]
 
@@ -353,7 +408,7 @@ for (const c of CASES) {
 test('transaction filters and add action retain their behavior: no match', async ({ page }) => {
   await open(page)
   await page.getByTestId('transactions-search').fill('no such purchase')
-  await expect(page.getByText('No transactions found')).toBeVisible()
+  await expect(page.getByText('No match for “no such purchase”')).toBeVisible()
   expect(await rows(page).count(), 'a search that matches nothing lists no rows').toBe(0)
   await shot(page, 'filter-no-match')
   await page.getByTestId('transactions-search').fill('')
@@ -368,4 +423,734 @@ test('transaction filters and add action retain their behavior: add transaction'
   await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
   await expect(page.locator('#transaction-amount')).toBeVisible()
   await shot(page, 'add-transaction')
+})
+
+// ─── The list (STU-996) ─────────────────────────────────────────────────────────────────────────
+
+const ALL_FACTS = [...FACTS, ...LIMITED_FACTS]
+const PAGE_ROWS = ALL_FACTS.map((fact) => fact.row)
+const setWidth = (page: Page, width: number): Promise<void> => page.setViewportSize({ width, height: 900 })
+/** Opens Activity on `transactions` and waits until every read has been answered. */
+async function openWith(page: Page, transactions: Transaction[], address = '/transactions'): Promise<void> {
+  await mockHousehold(page, withRows(transactions))
+  await openActivity(page, address)
+  await expect(listRows(page).first()).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await page.evaluate(() => document.fonts.ready)
+}
+/** Goes to a page of the menu, within the app. */
+async function goTo(page: Page, name: string): Promise<void> {
+  await page.getByRole('link', { name, exact: true }).filter({ visible: true }).first().click()
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
+}
+/** What sticks out of the page or is cut: the page itself, and every amount. */
+const cutAmounts = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const wide = document.documentElement.clientWidth
+    const problems = document.documentElement.scrollWidth > wide ? [`the page is ${document.documentElement.scrollWidth}px wide`] : []
+    for (const amount of document.querySelectorAll<HTMLElement>('main [data-testid="row-amount"], main [data-fact="original"], main [data-fact="projected"]')) {
+      const box = amount.getBoundingClientRect()
+      const lines = new Set([...amount.getClientRects()].map((one) => Math.round(one.top))).size
+      const sheet = amount.closest('[data-testid="list-sheet"]')!.getBoundingClientRect()
+      if (lines !== 1 || amount.scrollWidth > Math.ceil(box.width) || box.right > sheet.right || box.left < sheet.left || box.width === 0) problems.push(amount.innerText)
+      // Nothing lies over it: what is drawn at both its ends is the amount or its row's own button.
+      for (const x of [box.left + 1, box.right - 1]) {
+        amount.scrollIntoView({ block: 'center', behavior: 'instant' })
+        const at = document.elementFromPoint(x, amount.getBoundingClientRect().top + box.height / 2)
+        if (at !== amount && at?.closest('[data-testid="row"]') !== amount.closest('[data-testid="row"]')) problems.push(`${amount.innerText} is covered by ${at?.outerHTML.slice(0, 120)}`)
+      }
+    }
+    return problems
+  })
+
+for (const width of [768, 1440]) {
+  test(`table on desktop: ${width}`, async ({ page }) => {
+    await setWidth(page, width)
+    await openWith(page, PAGE_ROWS)
+    const table = page.getByRole('table', { name: 'Transactions' })
+    await expect(table.getByRole('columnheader')).toHaveText(['Date', 'What', 'Account', 'Category', 'Amount'])
+    await expect(table.getByTestId('row')).toHaveCount(ALL_FACTS.length)
+    await expect(page.getByTestId('day')).toHaveCount(0)
+    for (const { row, date, what, account, category, amount } of ALL_FACTS) {
+      const said: string[] = []
+      for (const cell of await rowById(page, row.id).getByRole('cell').all()) said.push(await linesOf(cell))
+      // The narrow table has no room for a tag beside these names: it is one of the "+1".
+      expect.soft(said, what).toEqual([date, width === 768 ? what.replace('Household', '+1') : what, account, category, amount])
+    }
+    expect(await cutAmounts(page)).toEqual([])
+    // Each cell stands under its heading.
+    const lefts = (cells: Locator): Promise<number[]> => cells.evaluateAll((all) => all.map((cell) => Math.round(cell.getBoundingClientRect().left)))
+    expect(await lefts(rowById(page, PAGE_ROWS[0].id).getByRole('cell'))).toEqual(await lefts(table.getByRole('columnheader')))
+    await shot(page, `table-${width}`)
+  })
+}
+
+/** How far a second line's first "·" is from what it follows, in px. */
+const spaceBeforeDot = (second: Locator): Promise<number> =>
+  second.evaluate((line) => {
+    const accounts = line.querySelector('[data-row-accounts]')
+    const words = document.createTreeWalker(accounts?.nextElementSibling ?? line, NodeFilter.SHOW_TEXT)
+    for (let node = words.nextNode(); node; node = words.nextNode()) {
+      const at = (node.textContent ?? '').indexOf('·')
+      if (at === -1) continue
+      const dot = document.createRange()
+      dot.setStart(node, at)
+      dot.setEnd(node, at + 1)
+      return dot.getBoundingClientRect().left - (accounts?.getBoundingClientRect().right ?? 0)
+    }
+    return 0
+  })
+
+test('rows on a phone', async ({ page }) => {
+  await setWidth(page, 360)
+  await openWith(page, PAGE_ROWS)
+  await expect(page.getByRole('table')).toHaveCount(0)
+  for (const { row, phone, amount } of ALL_FACTS) {
+    const at = rowById(page, row.id)
+    const second = at.getByTestId('row-meta')
+    expect.soft([await linesOf(at.locator('[data-row-title]').locator('..')), await linesOf(second), await linesOf(at.getByTestId('row-amount'))]).toEqual([phone.first, phone.second, amount.split(' | ')[0]])
+    expect.soft((await second.boundingBox())?.height, `${phone.first}: the second line is one line`).toBeLessThanOrEqual(20)
+    expect.soft(await spaceBeforeDot(second), `${phone.first}: the words after the account stand apart from it`).toBeGreaterThan(2)
+    expect.soft(await at.evaluate((el) => el.scrollWidth <= el.clientWidth), phone.first).toBe(true)
+  }
+  // What only the details have.
+  await expect(listRows(page).filter({ hasText: /Original|Projected|Reconciled|Posted|Monthly/ })).toHaveCount(0)
+  expect(await cutAmounts(page)).toEqual([])
+  await shot(page, 'rows-360')
+})
+
+test('table on desktop, rows on a phone: the pager, a row and its button', async ({ page }) => {
+  const many = Array.from({ length: 60 }, (_, i) => expense(9700 + i, i < 40 ? '2026-03-11' : '2026-03-10', `Fare ${i}`))
+  await openWith(page, many)
+  const pager = page.getByTestId('transactions-pager')
+  for (const width of [360, 1440]) {
+    await setWidth(page, width)
+    await expect(listRows(page)).toHaveCount(25)
+    await expect(pager).toContainText('1–25 of 60')
+    await pager.getByRole('button', { name: 'Next', exact: true }).click()
+    await expect(pager).toContainText('26–50 of 60')
+    await expect(listRows(page)).toHaveCount(25)
+    await pager.getByLabel('Per page').selectOption('50')
+    await expect(pager).toContainText('1–50 of 60')
+    await expect(pager.getByLabel('Per page').locator('option')).toHaveText(['25', '50', '100'])
+    await expect(listRows(page)).toHaveCount(50)
+    await pager.getByLabel('Per page').selectOption('25')
+    // The whole row opens it, by the one button that has its name and says its type.
+    const row = listRows(page).first()
+    await expect(row.getByRole('button')).toHaveCount(1)
+    await expect(row.getByRole('button', { name: await row.locator('[data-row-title]').innerText(), exact: true })).toHaveAccessibleDescription('Expense')
+    await row.scrollIntoViewIfNeeded()
+    const box = await boxOf(row)
+    await page.mouse.click(box.x + box.width - 4, box.y + box.height / 2)
+    await expect(page.locator('.modal-backdrop')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+  }
+})
+
+// ─── Nothing is faded ───────────────────────────────────────────────────────────────────────────
+
+test('no faded rows', async ({ page }) => {
+  await openWith(page, PAGE_ROWS)
+  // The saves are never answered in this test.
+  await page.route('**/api/v1/transactions/*', (route) => (route.request().method() === 'GET' ? route.fallback() : undefined))
+  const [deleted, saved] = [rowById(page, FACTS[5].row.id), rowById(page, FACTS[4].row.id)]
+  await deleted.getByRole('button').click()
+  await page.locator('.modal-backdrop').getByRole('button', { name: 'Delete transaction' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction', exact: true }).click()
+  await expect(deleted.getByTestId('row-saving')).toHaveText('Deleting…')
+  await saved.getByRole('button').click()
+  await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit transaction' }).click()
+  await page.locator('#transaction-amount').fill('101')
+  await page.locator('.modal-backdrop').getByRole('button', { name: 'Save changes', exact: true }).click()
+  await expect(saved.getByTestId('row-saving')).toHaveText('Saving…')
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+
+  // Neither opens anything, by a press or a key.
+  for (const row of [deleted, saved]) {
+    const box = await boxOf(row)
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    // A press opens within its own event, so one that opened something shows here.
+    expect(await page.locator('.modal-backdrop').count(), 'after a press').toBe(0)
+    await expect(row.getByRole('button')).toHaveAttribute('aria-disabled', 'true')
+    await row.getByRole('button').press('Enter')
+    expect(await page.locator('.modal-backdrop').count(), 'after a key').toBe(0)
+  }
+  await rowById(page, FACTS[6].row.id).getByRole('button').click()
+  await expect(page.locator('.modal-backdrop'), 'the row pressed last is the only one open').toHaveCount(1)
+  await expect(page.locator('.modal-backdrop')).toContainText(LONG_NAME)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+
+  // The list is read again as well: away and back, with its reply held.
+  const { replies, open: letAll } = await holdReads(page, (asked) => asked === '/transactions/')
+  await goTo(page, 'Accounts')
+  await goTo(page, 'Activity')
+  await expect.poll(() => replies.length).toBeGreaterThan(0)
+  const status = page.getByTestId('transactions-list-card').getByRole('status').filter({ hasText: 'Updating...' })
+  await expect(status).toBeVisible()
+  await page.mouse.move(0, 0)
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme })
+    await endMoves(page)
+    const updating = (await colouredTexts(status.locator('..'))).filter((text) => text.text.includes('Updating...'))
+    expect.soft(await fadedOver(status), theme).toEqual([])
+    for (const part of await listRows(page).all()) {
+      expect.soft(await fadedOver(part), theme).toEqual([])
+      const texts = [...updating, ...(await colouredTexts(part))]
+      expect(texts.length).toBeGreaterThan(updating.length)
+      expect.soft(texts.filter((text) => contrast(text.colour, text.behind) < 4.5), `${theme}: text of low contrast`).toEqual([])
+    }
+    expect(updating).toHaveLength(1)
+    await shot(page, `not-faded-${theme}`)
+  }
+  letAll()
+  await expect(status).toHaveCount(0)
+})
+
+// ─── Days and their totals ──────────────────────────────────────────────────────────────────────
+
+/** The days as they stand at one moment: the name, the total or none, and how many rows are under it. */
+const daysOn = (page: Page): Promise<[string, string | null, number][]> =>
+  page.getByTestId('day').evaluateAll((days) =>
+    days.map((day): [string, string | null, number] => [
+      day.querySelector('h2')?.innerText ?? '',
+      day.querySelector<HTMLElement>('[data-testid="day-total"]')?.innerText.replace(/\s*\n\s*/g, ' ') ?? null,
+      day.querySelectorAll('[data-testid="row"]').length,
+    ]),
+  )
+const TOTALS_NOTE = 'Day totals add up the posted income and expenses listed. Transfers aren\'t counted.'
+
+test('days on a phone', async ({ page }) => {
+  await setWidth(page, 360)
+  const income = { transaction_type: 'credit', category_id: undefined } as const
+  const rowsByDay = [
+    expense(9801, '2026-03-12', 'Coffee', { amount: 0.1 }),
+    expense(9802, '2026-03-12', 'Milk', { amount: 0.2 }),
+    move(9803, '2026-03-12', 'Savings move', { transfer_fee: 25 }),
+    expense(9804, '2026-03-11', 'Refund', { ...income, amount: 500 }),
+    expense(9805, '2026-03-11', 'Not posted', { is_posted: false, amount: 90 }),
+    expense(9806, '2026-03-10', 'Sold', { ...income, amount: 75.5 }),
+    expense(9807, '2026-03-10', 'Bought', { amount: 75.5 }),
+    expense(9808, '2026-03-09', 'Kindle', { amount: 12.5, currency: 'USD', account_id: DOLLARS }),
+    expense(9809, '2026-03-09', 'Dinner', { amount: 1250 }),
+    move(9810, '2026-03-08', 'Only a move'),
+    limited(9811, '2026-03-07', 'Shared taxi'),
+  ]
+  const last = expense(9812, '2025-12-31', 'New year fireworks', { amount: 40 })
+  const data = withDollarAccount(withRows([...rowsByDay, last]))
+  await mockHousehold(page, data)
+  await openActivity(page)
+  const expected: [string, string | null, number][] = [
+    ['Today', '−₱0.30', 3],
+    ['Yesterday', '+₱500.00', 2],
+    ['Mar 10', '₱0.00', 2],
+    ['Mar 9', '−₱1,250.00 −$12.50', 2],
+    ['Mar 8', null, 1],
+    ['Mar 7', '−₱320.00', 1],
+  ]
+  await expect.poll(() => daysOn(page)).toEqual(expected)
+  await expect(page.getByText(TOTALS_NOTE, { exact: true })).toBeVisible()
+  await shot(page, 'days-360')
+
+  // A filtered list's totals are those of what it lists.
+  await page.getByTestId('transactions-search').fill('Coffee')
+  await expect.poll(() => daysOn(page)).toEqual([['Today', '−₱0.10', 1]])
+  await page.getByTestId('transactions-search').fill('')
+  await expect.poll(() => daysOn(page)).toEqual(expected)
+  // Another year's day says its year.
+  await openActivity(page, '/transactions?month=2025-12')
+  await expect.poll(() => daysOn(page)).toEqual([['Dec 31, 2025', '−₱40.00', 1]])
+  // From 768 px there are neither days nor totals.
+  await setWidth(page, 768)
+  await expect(page.getByRole('table', { name: 'Transactions' }).getByTestId('row')).toHaveCount(1)
+  await expect(page.getByTestId('day')).toHaveCount(0)
+  await expect(page.getByTestId('day-total')).toHaveCount(0)
+  await expect(page.getByText(/Day totals/)).toHaveCount(0)
+})
+
+test('days on a phone: a row being saved, refused or deleted', async ({ page }) => {
+  await setWidth(page, 360)
+  await openWith(page, [expense(9821, '2026-03-12', 'Coffee', { amount: 60 }), expense(9822, '2026-03-12', 'Bread', { amount: 40 }), expense(9823, '2026-03-11', 'Fare', { amount: 15 })])
+  // A new entry's save is held, then refused.
+  let refuse: () => void = () => undefined
+  const held = new Promise<void>((go) => (refuse = go))
+  await page.route('**/api/v1/transactions/', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await held
+    await route.fulfill({ status: 400, json: { detail: 'Made-up refusal' } })
+  })
+  await addButton(page).click()
+  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add transaction', exact: true }) })
+  await form.locator('input[placeholder="Add notes about this transaction"]').fill('Lunch')
+  await chooseAccount(form, 'account_id', 'Cash on hand')
+  await form.locator('#transaction-amount').fill('777')
+  await form.getByRole('button', { name: 'Add transaction', exact: true }).click()
+  const pending = listRows(page).filter({ hasText: 'Lunch' })
+  await expect(pending.getByTestId('row-saving')).toHaveText('Saving…')
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+  const days = [['Today', '−₱100.00', 3], ['Yesterday', '−₱15.00', 1]]
+  expect(await daysOn(page), 'a new entry counts once it is there').toEqual(days)
+  const names = (): Promise<string[]> => listRows(page).locator('[data-row-title]').allInnerTexts()
+  const order = ['Bread', 'Coffee', 'Lunch', 'Fare']
+  expect(await names()).toEqual(order)
+  refuse()
+  await expect(pending).toHaveAttribute('data-state', 'failed')
+  await expect(pending.getByTestId('row-saving')).toHaveCount(0)
+  await expect(pending).toContainText('Not saved, tap to edit')
+  await expect(pending.getByTestId('row-amount')).toHaveText('₱777.00')
+  expect(await names(), 'a refused entry stays where it stood').toEqual(order)
+  expect(await daysOn(page), 'and counts for nothing').toEqual(days)
+
+  // A delete is never answered.
+  await page.route('**/api/v1/transactions/*', (route) => (route.request().method() === 'DELETE' ? undefined : route.fallback()))
+  await rowById(page, 9821).getByRole('button').click()
+  await page.locator('.modal-backdrop').getByRole('button', { name: 'Delete transaction' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction', exact: true }).click()
+  await expect(rowById(page, 9821).getByTestId('row-saving')).toHaveText('Deleting…')
+  expect(await daysOn(page), 'a row being deleted counts until it is gone').toEqual(days)
+})
+
+test('no total for part of a day', async ({ page }) => {
+  await setWidth(page, 360)
+  // 30 rows on the 11th, 25 on the 10th and 3 on the 9th: pages of 25 cut the 11th and the 10th.
+  const at = (i: number): string => (i < 30 ? '2026-03-11' : i < 55 ? '2026-03-10' : '2026-03-09')
+  await openWith(page, [expense(9999, '2026-03-12', 'Today only', { amount: 5 }), ...Array.from({ length: 58 }, (_, i) => expense(9900 - i, at(i), `Fare ${i}`, { amount: 1 }))])
+  const next = page.getByTestId('transactions-pager').getByRole('button', { name: 'Next', exact: true })
+  await expect.poll(() => daysOn(page)).toEqual([['Today', '−₱5.00', 1], ['Yesterday', null, 24]])
+  await next.click()
+  await expect.poll(() => daysOn(page)).toEqual([['Yesterday', null, 6], ['Mar 10', null, 19]])
+  await next.click()
+  await expect.poll(() => daysOn(page)).toEqual([['Mar 10', null, 6], ['Mar 9', '−₱3.00', 3]])
+  // One page for all of them: every day is whole.
+  await page.getByTestId('transactions-pager').getByLabel('Per page').selectOption('100')
+  await expect.poll(() => daysOn(page)).toEqual([['Today', '−₱5.00', 1], ['Yesterday', '−₱30.00', 30], ['Mar 10', '−₱25.00', 25], ['Mar 9', '−₱3.00', 3]])
+  await setWidth(page, 1440)
+  await expect(page.getByRole('table', { name: 'Transactions' })).toBeVisible()
+  await expect(page.getByTestId('day-total')).toHaveCount(0)
+  await expect(page.getByText(/Day totals/)).toHaveCount(0)
+})
+
+// ─── The line about bills ───────────────────────────────────────────────────────────────────────
+
+const PLAIN_LINE = 'Due and overdue bills are in Plans'
+const [TODAY_BILL, SOON_BILL, LATER_BILL, LATE_BILL] = [bill('Water', '2026-03-12'), bill('Power', '2026-03-15'), bill('Phone', '2026-03-16'), bill('Internet', '2026-03-02', true)]
+const LIMITED_BILL: PayableOrEvent = {
+  view: 'limited', public_id: 'made-up', date: '2026-03-13', original_date: null, overdue: false, display_name: 'Shared rent', face_amount: 900, cash_delta: -900, currency: 'PHP', account: null, kind: 'expense',
+}
+const billsLine = (page: Page): Locator => page.getByTestId('bills-line')
+/** The line's words, whether it warns, and where it leads. */
+const billsLineOf = async (page: Page): Promise<[string, string, string | null]> => [
+  await page.getByTestId('bills-line-text').innerText(),
+  (await billsLine(page).getAttribute('data-counted')) ?? '',
+  await billsLine(page).getByRole('link', { name: 'See due list', exact: true }).getAttribute('href'),
+]
+const DUE_LINK = '/allocations?tab=recurring'
+/** The boxes of what stands on the page around the line. */
+const boxesOn = (page: Page): Promise<number[][]> =>
+  page.locator('[data-testid="page-header"], [data-testid="bills-line"], [data-testid="due-in-plans-link"], [data-testid="transactions-toolbar"], main [data-testid="row"], [data-testid="transactions-pager"]').evaluateAll((all) =>
+    all.map((one) => {
+      const box = one.getBoundingClientRect()
+      return [box.x, box.y + window.scrollY, box.width, box.height]
+    }),
+  )
+
+const BILL_CASES: readonly [string, PayableOrEvent[], string | null][] = [
+  ['both kinds', [LATE_BILL, bill('Old', '2026-02-02', true), TODAY_BILL, SOON_BILL, LATER_BILL, LIMITED_BILL], '3 due soon, 2 overdue'],
+  ['due soon only', [TODAY_BILL, LATER_BILL], '1 due soon'],
+  ['overdue only', [LATE_BILL, LATER_BILL], '1 overdue'],
+  ['none', [], null],
+  ['only later ones', [LATER_BILL], null],
+]
+for (const [name, payables, said] of BILL_CASES) {
+  test(`due soon links to Plans: ${name}`, async ({ page }) => {
+    const asked: string[] = []
+    page.on('request', (request) => {
+      if (request.url().includes('/dashboard/snapshot')) asked.push(new URL(request.url()).search)
+    })
+    await mockHousehold(page, withBills(household, payables))
+    await openActivity(page, `/transactions?tag=${TRIP_TAG?.id}`)
+    await expect(listRows(page).first()).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    const expected = [said ?? PLAIN_LINE, String(said !== null), DUE_LINK]
+    await expect.poll(() => billsLineOf(page)).toEqual(expected)
+    expect(asked, 'asked once, without the tag').toEqual([''])
+    const searched = page.waitForResponse((response) => new URL(response.url()).searchParams.get('search') === 'Ramen')
+    await page.getByTestId('transactions-search').fill('Ramen')
+    await searched
+    await expect(page.getByTestId('transactions-empty')).toContainText('No match for “Ramen”')
+    expect(await billsLineOf(page), 'a search and a tag leave it as it is').toEqual(expected)
+    expect(asked).toEqual([''])
+    await billsLine(page).getByRole('link').click()
+    await expect(page).toHaveURL(/\/allocations\?tab=recurring$/)
+  })
+}
+
+test('due soon links to Plans: its reply is held, and moves nothing', async ({ page }) => {
+  await mockHousehold(page, withBills(household, [LATE_BILL, TODAY_BILL]))
+  const { replies, open: letAll } = await holdReads(page, (asked) => asked === '/dashboard/snapshot')
+  await openActivity(page)
+  await expect(listRows(page)).toHaveCount(MARCH_IDS.length)
+  await expect(billsLine(page)).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await expect.poll(() => replies.length).toBe(1)
+  expect(await billsLineOf(page)).toEqual([PLAIN_LINE, 'false', DUE_LINK])
+  const before = await boxesOn(page)
+  letAll()
+  await expect(page.getByTestId('bills-line-text')).toHaveText('1 due soon, 1 overdue')
+  expect(await boxesOn(page), 'every part stands where it stood').toEqual(before)
+  await shot(page, 'bills-line')
+})
+
+test('due soon links to Plans: its read fails', async ({ page }) => {
+  await mockHousehold(page, withBills(household, [LATE_BILL]))
+  await addRoutes(page, [errorRoute('GET', '/dashboard/snapshot', 500, 'Internal Server Error')])
+  const answered = page.waitForResponse((response) => response.url().includes('/dashboard/snapshot'))
+  await openActivity(page)
+  expect((await answered).status()).toBe(500)
+  await expect(listRows(page)).toHaveCount(MARCH_IDS.length)
+  await page.waitForLoadState('networkidle')
+  expect(await billsLineOf(page)).toEqual([PLAIN_LINE, 'false', DUE_LINK])
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+for (const [how, answer] of [
+  ['a server error', (route) => route.fulfill({ status: 500, json: { detail: 'Internal Server Error' } })],
+  ['no connection', (route) => route.abort('internetdisconnected')],
+  ['a refusal', (route) => route.fulfill({ status: 403, json: { detail: 'Not allowed' } })],
+] satisfies [string, (route: Route) => Promise<void>][]) {
+  test(`due soon links to Plans: what Home kept goes when the read fails, ${how}`, async ({ page }) => {
+    await mockHousehold(page, withBills(household, [LATE_BILL, TODAY_BILL]))
+    await page.goto('/')
+    await expect(page.getByTestId('leading-figure-amount')).toBeVisible({ timeout: 15_000 })
+    await page.waitForLoadState('networkidle')
+    let reads = 0
+    let letGo: () => void = () => undefined
+    const held = new Promise<void>((go) => (letGo = go))
+    await page.route('**/api/v1/dashboard/snapshot*', async (route) => {
+      reads += 1
+      await held
+      await answer(route)
+    })
+    await goTo(page, 'Activity')
+    await expect(listRows(page)).toHaveCount(MARCH_IDS.length)
+    await expect.poll(() => reads).toBe(1)
+    await page.evaluate(() => document.fonts.ready)
+    expect(await billsLineOf(page), 'while it is read, what Home kept').toEqual(['1 due soon, 1 overdue', 'true', DUE_LINK])
+    const before = await boxesOn(page)
+    letGo()
+    await expect.poll(() => billsLineOf(page)).toEqual([PLAIN_LINE, 'false', DUE_LINK])
+    await expect(billsLine(page)).not.toHaveClass(/warn/)
+    await expect(billsLine(page).locator('[data-icon]')).toHaveAttribute('data-icon', 'info')
+    expect(await boxesOn(page), 'every part stands where it stood').toEqual(before)
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(reads, 'it is not asked for again').toBe(1)
+  })
+}
+
+test('due soon links to Plans: what Home kept, and after a saved change', async ({ page }) => {
+  await page.clock.install({ time: HOUSEHOLD_NOW })
+  await mockHousehold(page, withBills(household, [LATE_BILL, TODAY_BILL]))
+  await page.goto('/')
+  await expect(page.getByTestId('leading-figure-amount')).toBeVisible({ timeout: 15_000 })
+  await page.waitForLoadState('networkidle')
+  // Longer ago than the store holds a reply nobody reads.
+  await goTo(page, 'Accounts')
+  await page.clock.fastForward('05:00')
+  const { replies, open: letAll } = await holdReads(page, (asked) => asked === '/dashboard/snapshot')
+  await goTo(page, 'Activity')
+  await expect(page.getByTestId('bills-line-text')).toHaveText('1 due soon, 1 overdue')
+  await expect.poll(() => replies.length, 'it is read again').toBe(1)
+  letAll()
+  await expect(listRows(page)).toHaveCount(MARCH_IDS.length)
+  await page.waitForLoadState('networkidle')
+
+  // A saved change asks once more.
+  let asked = 0
+  page.on('request', (request) => {
+    if (request.url().includes('/dashboard/snapshot')) asked += 1
+  })
+  await addRoutes(page, [apiRoute('GET', '/dashboard/snapshot', { ...household.snapshot, payables: [LATE_BILL] })])
+  await page.route('**/api/v1/transactions/*', (route) => (route.request().method() === 'DELETE' ? route.fulfill({ status: 204 }) : route.fallback()))
+  await rows(page).first().getByRole('button').click()
+  await page.locator('.modal-backdrop').getByRole('button', { name: 'Delete transaction' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete transaction', exact: true }).click()
+  await expect(page.getByTestId('bills-line-text')).toHaveText('1 overdue')
+  await page.waitForLoadState('networkidle')
+  expect(asked).toBe(1)
+})
+
+// ─── Breakdown ──────────────────────────────────────────────────────────────────────────────────
+
+const [GROCERIES, FEES] = ['Groceries', 'Transfer fees']
+const SPENT: TransactionSummary = {
+  ...household.summary,
+  by_currency: household.summary.by_currency.map((row) => ({
+    ...row,
+    category_breakdown: { [GROCERIES]: { income: 0, expenses: 600 }, Dining: { income: 0, expenses: 300 }, [FEES]: { income: 0, expenses: 100 }, Uncategorized: { income: 0, expenses: 1000 }, Salary: { income: 900, expenses: 0 } },
+  })),
+  household_private: [{ currency: 'PHP', total_expenses: 450, transaction_count: 1, category_breakdown: { [GROCERIES]: 450 } }],
+}
+
+test('breakdown filters the list', async ({ page }) => {
+  await mockHousehold(page)
+  await addRoutes(page, [apiRoute('GET', '/transactions/summary/period', SPENT)])
+  await openActivity(page)
+  await expect(listRows(page)).toHaveCount(MARCH_IDS.length)
+  const breakdown = page.getByRole('dialog', { name: 'Spending breakdown' })
+  const openBreakdown = async (): Promise<void> => {
+    await page.getByTestId('page-header').getByRole('button', { name: 'Breakdown', exact: true }).click()
+    await expect(breakdown.getByTestId('spend-row')).toHaveCount(5)
+  }
+  await openBreakdown()
+  expect(await Promise.all((await breakdown.getByTestId('spend-row').all()).map(linesOf))).toEqual([
+    'Uncategorized | 50.0% | ₱1,000.00',
+    'Groceries | 30.0% | ₱600.00',
+    'Dining | 15.0% | ₱300.00',
+    'Transfer fees | Can\'t filter the list by this. | 5.0% | ₱100.00',
+    'Groceries | ₱450.00',
+  ])
+  await expect(breakdown).toContainText('Total of the categories shown')
+  await expect(breakdown).toContainText('₱2,000.00')
+  await expect(breakdown).toContainText('Household: paid from other accounts')
+  await shot(page, 'breakdown')
+
+  // The row that can't filter is no button, and a press on it does nothing.
+  const cannot = breakdown.getByTestId('spend-row').filter({ hasText: FEES })
+  await expect(cannot.getByRole('button')).toHaveCount(0)
+  await cannot.click()
+  await expect(breakdown).toBeVisible()
+  expect(new URL(page.url()).search).toBe('')
+
+  await breakdown.getByTestId('spend-row').filter({ hasText: '₱600.00' }).getByRole('button').click()
+  await expect(breakdown).toHaveCount(0)
+  const groceries = expectedIds(...MARCH, (t) => categoryOf(t) === GROCERIES || (t.view === 'limited' && t.category_name === GROCERIES))
+  expect(groceries.length).toBeGreaterThan(0)
+  await expect.poll(() => listedIds(page)).toEqual(groceries)
+  expect([...new URL(page.url()).searchParams]).toEqual([['categories', JSON.stringify([GROCERIES])]])
+
+  // Uncategorized also takes the rows without one, and replaces the category picked before.
+  const asked: URLSearchParams[] = []
+  await addRoutes(page, [queryRoute('GET', '/transactions/', (query) => {
+    asked.push(query)
+    return { items: [household.transactions[0]], total: 1, limit: 25, offset: 0 }
+  })])
+  await openBreakdown()
+  await breakdown.getByTestId('spend-row').filter({ hasText: 'Uncategorized' }).getByRole('button').click()
+  await expect(breakdown).toHaveCount(0)
+  await expect(listRows(page)).toHaveCount(1)
+  expect([...new URL(page.url()).searchParams].sort()).toEqual([['categories', '["Uncategorized"]'], ['uncategorized', 'true']])
+  expect([asked.at(-1)?.getAll('category_names'), asked.at(-1)?.get('uncategorized')]).toEqual([['Uncategorized'], 'true'])
+})
+
+// ─── Scheduled ──────────────────────────────────────────────────────────────────────────────────
+
+const OCCURRENCE = household.occurrences.find((one) => !one.is_transfer && one.entry_type === 'expense') as UpcomingOccurrence
+const occurrence = (entry_id: number, name: string, day: string, patch: Partial<UpcomingOccurrence> = {}): ScheduledList['items'][number] => ({
+  kind: 'occurrence', day: patch.effective_date ?? day,
+  occurrence: { ...OCCURRENCE, entry_id, name, occurrence_date: day, effective_date: undefined, amount: 100, account_name: 'GCash', can_mark_paid: true, recordable: true, can_review: false, auto_post: null, block_reason: null, plan_kind: null, ...patch },
+})
+const later = (transaction: Transaction): ScheduledList['items'][number] => ({ kind: 'transaction', day: dayOf(transaction), transaction })
+const SCHEDULED_ITEMS = [
+  later(expense(9851, '2026-03-13', 'Dentist', { is_posted: false, amount: 1500 })),
+  later(limited(9852, '2026-03-13', 'Shared dinner', { is_posted: false })),
+  occurrence(9861, 'Water', '2026-03-13'),
+  occurrence(9862, 'Salary', '2026-03-15', { entry_type: 'income', amount: 41250.5 }),
+  occurrence(9863, 'Rent', '2026-03-01', { effective_date: '2026-03-16', amount: 22000 }),
+  occurrence(9864, 'To savings', '2026-03-16', { is_transfer: true, transfer_to_account_name: 'BPI Savings', recordable: false, can_mark_paid: false }),
+]
+/** Day, name, account, amount, notes and buttons, as the page said them before. */
+const SCHEDULED_ROWS: readonly { day: string; date: string; name: string; account: string; amount: string; notes: string; buttons: string[] }[] = [
+  { day: 'Tomorrow', date: 'Mar 13', name: 'Dentist', account: 'GCash', amount: '₱1,500.00', notes: 'Planned', buttons: [] },
+  { day: 'Tomorrow', date: 'Mar 13', name: 'Shared dinner', account: '', amount: '₱320.00', notes: 'Planned', buttons: [] },
+  { day: 'Tomorrow', date: 'Mar 13', name: 'Water', account: 'GCash', amount: '−₱100.00', notes: 'Not recorded', buttons: ['Mark paid', 'Change date'] },
+  { day: 'Mar 15', date: 'Mar 15', name: 'Salary', account: 'GCash', amount: '+₱41,250.50', notes: 'Not recorded', buttons: ['Mark received', 'Change date'] },
+  { day: 'Mar 16', date: 'Mar 16', name: 'Rent', account: 'GCash', amount: '−₱22,000.00', notes: 'Not recorded · Moved from Mar 1', buttons: ['Mark paid', 'Change date'] },
+  { day: 'Mar 16', date: 'Mar 16', name: 'To savings', account: 'GCash to BPI Savings', amount: '₱100.00', notes: 'Not recorded', buttons: [] },
+]
+const scheduledList = (items: ScheduledList['items'], patch: Partial<ScheduledList> = {}): ScheduledList => ({
+  items, total: items.length, transactions_total: 2, occurrences_total: items.length - 2, occurrences_through: '2026-04-11', auto_post_scheduled: true, next_cursor: null, ...patch,
+})
+
+for (const width of [360, 1440]) {
+  test(`scheduled in the new look: ${width}`, async ({ page }) => {
+    await setWidth(page, width)
+    await mockHousehold(page)
+    const asked: URLSearchParams[] = []
+    await addRoutes(page, [queryRoute<ScheduledList>('GET', '/transactions/scheduled', (query) => {
+      asked.push(query)
+      return query.get('cursor') === null ? scheduledList(SCHEDULED_ITEMS.slice(0, 4), { total: 6, next_cursor: 'made-up' }) : scheduledList(SCHEDULED_ITEMS.slice(4), { total: 6 })
+    })])
+    await openActivity(page, '/transactions?view=scheduled')
+    const list = page.getByTestId('scheduled-list')
+    const due = list.getByTestId('due-row')
+    // All rows at one moment.
+    const read = (): Promise<(typeof SCHEDULED_ROWS)[number][]> =>
+      due.evaluateAll((all) =>
+        all.map((row) => {
+          const textOf = (part: string): string => (row.querySelector<HTMLElement>(part)?.innerText ?? '').replace(/\s+/g, ' ').trim()
+          return {
+            day: row.closest('section')?.querySelector('h2')?.innerText ?? '',
+            date: row.closest('section') ? '' : textOf('td'),
+            name: textOf('[data-testid="upcoming-occurrence-name"], [data-testid="upcoming-transaction"]'),
+            account: textOf('[data-testid="scheduled-account"]'),
+            amount: textOf('[data-testid="scheduled-amount"]'),
+            notes: textOf('[data-testid="due-notes"]'),
+            buttons: [...row.querySelectorAll<HTMLElement>('button.button')].map((button) => button.innerText),
+          }
+        }),
+      )
+    const expected = SCHEDULED_ROWS.map((row) => ({ ...row, ...(onPhone(page) ? { date: '' } : { day: '' }) }))
+    await expect.poll(read).toEqual(expected.slice(0, 4))
+    await expect(page.getByRole('table', { name: 'Scheduled' })).toHaveCount(onPhone(page) ? 0 : 1)
+    if (!onPhone(page)) await expect(list.getByRole('columnheader')).toHaveText(['Date', 'What', 'Account', 'Amount', 'Actions'])
+    await expect(page.getByTestId('day-total')).toHaveCount(0)
+    await expect(page.getByText(/Day totals/)).toHaveCount(0)
+    expect(await fadedOver(list)).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    await shot(page, `scheduled-${width}`)
+    // No Month and Year, stepper or Breakdown.
+    await expect(page.getByTestId('transactions-period')).toHaveCount(0)
+    await expect(page.getByTestId('page-header').getByRole('button', { name: 'Breakdown' })).toHaveCount(0)
+
+    // A transaction opens its details, an occurrence only by its buttons.
+    const dialog = page.locator('.modal-backdrop')
+    await due.filter({ hasText: 'Salary' }).getByTestId('upcoming-occurrence-name').click()
+    await expect(dialog).toHaveCount(0)
+    await due.filter({ hasText: 'Dentist' }).getByRole('button').click()
+    await expect(dialog).toContainText('Dentist')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    // Both windows read the entry, which isn't there: only that they open for the row counts here.
+    await page.route('**/api/v1/budget-entries/9861**', (route) => route.fulfill({ status: 404, json: { detail: 'Not found' } }))
+    await page.route('**/api/v1/budget-entries/9861/**', (route) => route.fulfill({ status: 404, json: { detail: 'Not found' } }))
+    for (const button of ['Mark paid', 'Change date']) {
+      await due.filter({ hasText: 'Water' }).getByRole('button', { name: button, exact: true }).click()
+      await expect(dialog).toContainText('Water')
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+    }
+
+    // The pages are the server's.
+    await page.getByTestId('scheduled-next').click()
+    await expect.poll(read).toEqual(expected.slice(4))
+    expect(asked.at(-1)?.get('cursor')).toBe('made-up')
+    await expect(page.getByTestId('scheduled-range-text')).toHaveText('Showing 26–27 of 6')
+    await page.getByTestId('scheduled-previous').click()
+    await expect.poll(read).toEqual(expected.slice(0, 4))
+  })
+}
+
+test('scheduled in the new look: its states', async ({ page }) => {
+  await mockHousehold(page, emptyHousehold)
+  await openActivity(page, '/transactions?view=scheduled')
+  const empty = page.getByTestId('scheduled-empty')
+  await expect(empty).toContainText('Nothing scheduled')
+  await expect(empty).toContainText('No transactions or recurring payments are scheduled in this range.')
+  await page.getByTestId('transactions-search').fill('coffee')
+  await expect(empty).toContainText('Nothing scheduled matches the current filters in this range. Try adjusting them or reset to see more.')
+  await shot(page, 'scheduled-empty')
+
+  await addRoutes(page, [errorRoute('GET', '/transactions/scheduled', 500, 'Internal Server Error')])
+  await openActivity(page, '/transactions?view=scheduled')
+  await expect(page.getByTestId('scheduled-error')).toContainText('Could not load the scheduled list.')
+  await addRoutes(page, [apiRoute('GET', '/transactions/scheduled', scheduledList(SCHEDULED_ITEMS))])
+  const { replies, open: letAll } = await holdReads(page, (asked) => asked === '/transactions/scheduled')
+  await page.getByTestId('scheduled-retry').click()
+  await expect.poll(() => replies.length).toBe(1)
+  letAll()
+  await expect(page.getByTestId('scheduled-list').getByTestId('due-row')).toHaveCount(SCHEDULED_ITEMS.length)
+})
+
+// ─── States ─────────────────────────────────────────────────────────────────────────────────────
+
+const emptyState = (page: Page): Locator => page.getByTestId('transactions-empty')
+const asksOf = async (page: Page): Promise<{ said: string; buttons: string[] }> => ({ said: await linesOf(emptyState(page).locator('p').locator('..').first()), buttons: await emptyState(page).getByRole('button').allInnerTexts() })
+
+test('activity states: loading', async ({ page }) => {
+  await mockHousehold(page)
+  const { open: letAll } = await holdReads(page, (asked) => asked === '/transactions/')
+  await openActivity(page)
+  const outline = page.getByTestId('transactions-outline')
+  await expect(outline).toBeVisible()
+  await expect(outline.locator('.space-y-2 > *')).toHaveCount(10)
+  await expect(page.getByTestId('transactions-toolbar')).toBeVisible()
+  await expect(emptyState(page)).toHaveCount(0)
+  letAll()
+  await expect(listRows(page)).toHaveCount(MARCH_IDS.length)
+  await expect(outline).toHaveCount(0)
+})
+
+test('activity states: a search and filters that match nothing', async ({ page }) => {
+  await openWith(page, household.transactions)
+  const search = page.getByTestId('transactions-search')
+  await search.fill('coffee roastery')
+  await expect(emptyState(page)).toBeVisible()
+  expect(await asksOf(page)).toEqual({ said: 'No match for “coffee roastery” | Search looks at descriptions.', buttons: ['Clear'] })
+  await emptyState(page).getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect.poll(() => listedIds(page)).toEqual(MARCH_IDS)
+  await expect(search).toBeFocused()
+
+  // With a filter on too, Clear leaves the filter.
+  await openActivity(page, '/transactions?by=me&q=coffee%20roastery')
+  await expect(emptyState(page)).toBeVisible()
+  expect(await asksOf(page)).toEqual({ said: 'No match for “coffee roastery” | Search looks at descriptions.', buttons: ['Clear', 'Reset filters'] })
+  await shot(page, 'state-search-and-filter')
+  await emptyState(page).getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(search).toHaveValue('')
+  await expect.poll(() => listedIds(page)).toEqual(expectedIds(...MARCH, (t) => t.view === 'full'))
+  expect(new URL(page.url()).search).toBe('?by=me')
+
+  // Each kind of filter by itself.
+  await addRoutes(page, [queryRoute('GET', '/transactions/', () => ({ items: [], total: 0, limit: 25, offset: 0 }))])
+  for (const address of [`?accounts=[${GCASH_ID}]`, '?types=["credit"]', `?categories=["${GROCERIES}"]`, '?uncategorized=true', '?by=me', `?tag=${TRIP_TAG?.id}`, '?range=custom&start=2026-02-01&end=2026-02-02']) {
+    await openActivity(page, `/transactions${address}`)
+    await expect(emptyState(page), address).toBeVisible()
+    expect.soft(await asksOf(page), address).toEqual({ said: 'No match | No entries fit these filters.', buttons: ['Reset filters'] })
+  }
+  await shot(page, 'state-filter')
+  await emptyState(page).getByRole('button', { name: 'Reset filters', exact: true }).click()
+  await expect.poll(() => new URL(page.url()).search).toBe('')
+  await expect(emptyState(page)).toContainText('No entries in March 2026')
+})
+
+test('activity states: a month or year without entries', async ({ page }) => {
+  await mockHousehold(page, emptyHousehold)
+  for (const [address, when] of [['', 'March 2026'], ['?month=2026-01', 'January 2026'], ['?period=year', '2026'], ['?period=year&month=2025-03', '2025']] as const) {
+    await openActivity(page, `/transactions${address}`)
+    await expect(emptyState(page), address).toBeVisible()
+    expect.soft(await asksOf(page), address).toEqual({ said: `No entries in ${when} | Add what you spent today.`, buttons: ['Add an entry'] })
+  }
+  await shot(page, 'state-empty')
+  await emptyState(page).getByRole('button', { name: 'Add an entry', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Add transaction' })).toBeVisible()
+})
+
+test('activity states: no account to add to', async ({ page }) => {
+  await mockHousehold(page, viewerEmptyHousehold)
+  await openActivity(page)
+  await expect(emptyState(page)).toBeVisible()
+  expect(await asksOf(page)).toEqual({ said: 'No entries in March 2026', buttons: [] })
+})
+
+test('activity states: a failed read, without rows and with them', async ({ page }) => {
+  await mockHousehold(page)
+  let failing = true
+  await page.route('**/api/v1/transactions/?*', (route) => (failing ? route.fulfill({ status: 500, json: { detail: 'Internal Server Error' } }) : route.fallback()))
+  await openActivity(page)
+  const alert = page.getByTestId('transactions-load-error')
+  await expect(alert).toContainText('Could not load transactions.')
+  await expect(emptyState(page)).toHaveCount(0)
+  await shot(page, 'state-failed')
+  failing = false
+  await alert.getByRole('button', { name: 'Retry', exact: true }).click()
+  await expect(listRows(page)).toHaveCount(MARCH_IDS.length)
+  await expect(alert).toHaveCount(0)
+  // The next read of the same list fails: the rows stay, under the message.
+  failing = true
+  await goTo(page, 'Accounts')
+  await goTo(page, 'Activity')
+  await expect(alert).toBeVisible()
+  await expect(listRows(page)).toHaveCount(MARCH_IDS.length)
+  expect((await boxOf(alert)).y).toBeLessThan((await boxOf(listRows(page).first())).y)
 })

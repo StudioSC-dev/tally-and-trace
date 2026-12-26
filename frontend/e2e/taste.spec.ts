@@ -57,7 +57,9 @@ const typeOf = (el: Locator): Promise<{ weight: number; size: string; color: str
   })
 
 const quickBalances = (page: Page): Locator => page.getByTestId('quick-balance-tile').first()
-const rows = (page: Page): Locator => page.locator('article[data-transaction-id]')
+const rows = (page: Page): Locator => page.locator('[data-transaction-id]')
+/** The rows that open and say nothing about their state: they are posted. */
+const postedRows = (page: Page): Locator => rows(page).filter({ has: page.getByTestId('row-open'), hasNot: page.getByTestId('transaction-status') })
 
 // ─── AC1 ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -90,8 +92,6 @@ const quiet = (t: { weight: number; size: string; color: string }, colour: strin
   ['12px', '13px'].includes(t.size) ? '' : `size ${t.size}`,
   t.color === colour ? '' : `colour ${t.color}`,
 ].filter((x) => x !== '')
-// STU-692: Posted is a done state, shown as a StatusText dot and word in `ok`; the other row words stay muted.
-const OK = 'rgb(42, 100, 64)'
 
 test('captions are quiet: dashboard', async ({ page }) => {
   await open(page, '/', quickBalances(page), household)
@@ -115,16 +115,10 @@ test('captions are quiet: transaction row status', async ({ page }) => {
   if (!source) throw new Error('the fixture has no posted expense')
   const pending = { ...source, id: 9001, description: 'Pending clone', is_posted: false }
   await open(page, '/transactions', rows(page).first(), { ...household, transactions: [pending, ...household.transactions] })
-  const seen = new Set<string>()
-  for (const word of ['Expense', 'Income', 'Posted', 'Pending']) {
-    // STU-692: the status word leads the meta line outside the cut text, so the words are looked for at any depth.
-    const status = rows(page).locator('[data-testid="row-meta"] span').filter({ hasText: new RegExp(`^${word}$`) })
-    const n = await status.count()
-    if (n === 0) continue
-    seen.add(word)
-    for (let i = 0; i < n; i += 1) expect.soft(quiet(await typeOf(status.nth(i)), word === 'Posted' ? OK : MUTED), `${word} status text ${i}`).toEqual([])
-  }
-  expect([...seen].sort(), 'the fixture lists all four status words').toEqual(['Expense', 'Income', 'Pending', 'Posted'])
+  // A posted row says nothing about its state (STU-996).
+  const status = rows(page).getByTestId('transaction-status')
+  await expect(status, "the fixture's unposted row says so").toHaveText(['Pending'])
+  expect(quiet(await typeOf(status), MUTED), 'Pending status text').toEqual([])
   await shot(page, 'captions-transactions')
 })
 
@@ -133,7 +127,7 @@ test('captions are quiet: transaction row status', async ({ page }) => {
 for (const scheme of ['light', 'dark'] as const) {
   test(`undo is not a warning: ${scheme}`, async ({ page }) => {
     await open(page, '/transactions', rows(page).first(), household, scheme)
-    await rows(page).filter({ hasText: 'Posted' }).first().click()
+    await postedRows(page).first().click()
     const undo = page.getByRole('button', { name: 'Mark as not posted' })
     await expect(undo).toBeVisible()
     expect(['secondary', 'quiet'], 'the variant is neutral').toContain(await undo.getAttribute('data-variant'))
@@ -236,7 +230,7 @@ test('taste fixes change only their targets: transactions', async ({ page }) => 
   const api = await mockHousehold(page, household)
   await page.goto('/transactions')
   await expect(rows(page).first()).toBeVisible({ timeout: READY_MS })
-  const row = rows(page).filter({ hasText: 'Posted' }).first()
+  const row = postedRows(page).first()
   const id = Number(await row.getAttribute('data-transaction-id'))
   const found = household.transactions.find((t) => t.id === id)
   if (!found || found.view === 'limited') throw new Error(`fixture transaction ${id} not found`)
@@ -253,7 +247,7 @@ test('taste fixes change only their targets: transactions', async ({ page }) => 
 
 test('mark as not posted says it is saving and is sent once', async ({ page }) => {
   await open(page, '/transactions', rows(page).first(), household, 'light')
-  const row = rows(page).filter({ hasText: 'Posted' }).first()
+  const row = postedRows(page).first()
   const id = Number(await row.getAttribute('data-transaction-id'))
   const txn = household.transactions.find((t) => t.id === id)
   if (!txn || txn.view === 'limited') throw new Error(`fixture transaction ${id} not found`)
@@ -344,9 +338,11 @@ const cornersOf = (page: Page): Promise<Corners> =>
 
       if (is('input[type="checkbox"], input[type="radio"], option, optgroup')) continue
       if (is('[data-testid="row"]')) {
-        const sheet = el.parentElement
-        const [top, bottom] = [sheet?.firstElementChild === el ? '11px' : '0px', sheet?.lastElementChild === el ? '11px' : '0px']
-        check('row', el, got, `${top} ${top} ${bottom} ${bottom}`)
+        // The last row follows the sheet's bottom corners. The table's head and a phone's first day are over the first.
+        const last = !el.nextElementSibling && !el.closest('[data-day]')?.nextElementSibling ? '11px' : '0px'
+        // A table's row can't be rounded, so the cells at its two ends are.
+        const [left, right] = el instanceof HTMLTableRowElement ? [getComputedStyle(el.cells[0]), getComputedStyle(el.cells[el.cells.length - 1])] : [s, s]
+        check('row', el, [left.borderTopLeftRadius, right.borderTopRightRadius, right.borderBottomRightRadius, left.borderBottomLeftRadius].join(' '), `0px 0px ${last} ${last}`)
       } else if (is('[data-testid="due-row"]')) {
         // Plans' rows are divided by rules inside their panel and have no fill, so they have no corner.
         check('row', el, got, all('0px'))
@@ -430,7 +426,7 @@ const shadowsOf = (page: Page): Promise<{ what: string; shadow: string }[]> =>
   })
 
 /** How many panels each page shows on its background, at the least, so a check that finds too few fails. Recurring has two: what is due, and every entry. */
-const PANELS: Record<string, number> = { home: 6, accounts: 5, 'one account': 9, transactions: 2, allocations: 2, budgets: 5, forecast: 3, settings: 5, household: 3 }
+const PANELS: Record<string, number> = { home: 6, accounts: 5, 'one account': 9, transactions: 1, allocations: 2, budgets: 5, forecast: 3, settings: 5, household: 3 }
 
 for (const p of [...PAGES, { name: 'household', url: '/household', title: 'Accounts' }]) {
   test(`shadows only where named: ${p.name}`, async ({ page }) => {
@@ -633,18 +629,8 @@ for (const scheme of SCHEMES) {
 }
 
 test('dark sunken states remain distinct', async ({ page }, testInfo) => {
-  const { surface, sunken } = LOOK.dark
   const fillOf = (el: Locator): Promise<string> => el.evaluate((e) => getComputedStyle(e).backgroundColor)
   await openLook(page, PAGES[3], 'dark')
-  const pending = rows(page).filter({ hasText: 'Grab to Makati' })
-  const posted = rows(page).filter({ hasText: 'Mercury Drug' })
-  await expect(pending).toContainText('Pending')
-  await expect(posted).toContainText('Posted')
-  expect(await fillOf(pending), 'an unposted row is sunken').toBe(sunken)
-  expect(await fillOf(posted), 'a posted row shows its sheet').toBe('rgba(0, 0, 0, 0)')
-  expect(await fillOf(page.getByTestId('list-sheet').first()), 'the sheet').toBe(surface)
-  await shot(page, 'sunken-row')
-
   // A tab held down is filled where the current one is, more faintly. On a phone that is behind the icon.
   const phone = testInfo.project.name === 'phone'
   const bar = page.locator(phone ? 'nav.safe-area-bottom' : 'nav.safe-area-top')

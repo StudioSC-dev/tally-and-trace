@@ -68,7 +68,7 @@ const BASE_TOTALS = {
   'available-cash': '₱343,230.90',
 }
 // STU-1003 moved the "Updating..." status line into the list card, above the choice between the two views.
-const BASE_TRANSACTIONS_SECTIONS = ['due-in-plans-link', 'transactions-list-card', 'holds:list-sheet']
+const BASE_TRANSACTIONS_SECTIONS = ['bills-line', 'transactions-list-card', 'holds:list-sheet']
 /**
  * The Allocations tabs, in order, with each tab's create button (in the page header) and its `SectionIntro` heading
  * (STU-796: one layout on every tab).
@@ -155,8 +155,6 @@ const transactionsSections = (page: Page): Promise<string[]> =>
         if (id) return id
         const role = c.getAttribute('role')
         if (role) return `role:${role}`
-        const heading = c.querySelector('h2, h3')?.textContent?.trim()
-        if (heading) return `heading:${heading}`
         return `holds:${c.querySelector('[data-testid]')?.getAttribute('data-testid') ?? c.tagName.toLowerCase()}`
       }),
   )
@@ -343,7 +341,7 @@ test('excluded page features are unchanged: dashboard totals', async ({ page }) 
 
 test('excluded page features are unchanged: transactions order', async ({ page }) => {
   await open(page, ROUTES[1])
-  await expect(page.locator('article[data-transaction-id]').first()).toBeVisible()
+  await expect(page.locator('[data-transaction-id]').first()).toBeVisible()
   expect(await transactionsSections(page), "Transactions keeps main's section order").toEqual(BASE_TRANSACTIONS_SECTIONS)
   await shot(page, 'unchanged-transactions')
 })

@@ -21,7 +21,8 @@ const SRC = path.join(FRONTEND, 'src')
 const MUTED = 'rgb(74, 89, 80)'
 const INK = 'rgb(22, 36, 28)'
 /** The one date form the lists print, e.g. "Mar 12th, 2026". */
-const DATE = /[A-Z][a-z]{2} \d{1,2}(?:st|nd|rd|th), \d{4}/g
+/** A date of this year as a row says it. */
+const DATE = /\b[A-Z][a-z]{2} \d{1,2}\b/g
 
 async function open(page: Page, route: string, data: HouseholdData = household): Promise<void> {
   await mockHousehold(page, data)
@@ -111,6 +112,8 @@ interface Surface {
   labels: string[]
   /** The captions (`h3`, `h4`, `dt`, `th`, `.label`, `label`) it shows. */
   captions: string[]
+  /** What a phone shows instead, where that differs. */
+  phoneCaptions?: string[]
   /** The labels' colour where the surface draws them on another ground than the page. */
   muted?: string
 }
@@ -142,7 +145,9 @@ const TRANSACTIONS: Surface = {
   route: '/transactions',
   // STU-687: the search sits in the one-row toolbar with a visually hidden label, so no .label shows until Filters opens.
   labels: [],
-  captions: [],
+  // From 768 px the list is a table, with a name over each column (STU-996).
+  captions: ['Date', 'What', 'Account', 'Category', 'Amount'],
+  phoneCaptions: [],
 }
 // STU-993: the recurring list's groups are headed by a kind and how many of it there are.
 const ALLOCATIONS: Surface = { name: 'allocations', route: '/allocations?tab=recurring', labels: [], captions: ['Income\n1', 'Bills\n10', 'Subscriptions\n3'] }
@@ -194,7 +199,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
         expect.soft(l.family.startsWith('"IBM Plex Sans"'), `"${l.text}" font-family ${l.family}`).toBe(true)
         expect.soft(l.color, `"${l.text}" colour is muted`).toBe(surface.muted ?? MUTED)
       }
-      expect.soft(await captionsIn(main), `${surface.name} captions read in sentence case`).toEqual(surface.captions)
+      expect.soft(await captionsIn(main), `${surface.name} captions read in sentence case`).toEqual((onPhone(page) && surface.phoneCaptions) || surface.captions)
       const caps = await uppercaseIn(main)
       expect.soft(caps.scanned, 'the scan saw the page').toBeGreaterThan(50)
       expect.soft(caps.found, `${surface.name}: nothing in main is uppercase`).toEqual([])
@@ -334,8 +339,8 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
   const chrome = /•|→| — /
   const chromeSurfaces: { name: string; text: (page: Page) => Promise<string>; anchor: string }[] = [
     { name: 'dashboard', anchor: 'Cash-flow timeline', text: async (p) => (await open(p, '/'), p.locator('main').innerText()) },
-    // STU-687: the Date range line lives only inside the open Filters disclosure.
-    { name: 'transactions', anchor: 'Date range:', text: async (p) => (await open(p, '/transactions'), await openTransactionFilters(p), p.locator('main').innerText()) },
+    // STU-687: the Date range line lives only inside the open Filters window.
+    { name: 'transactions', anchor: 'Date range:', text: async (p) => (await open(p, '/transactions'), await openTransactionFilters(p), `${await p.locator('main').innerText()}\n${await p.getByTestId('transactions-filters').innerText()}`) },
     { name: 'allocations', anchor: 'All recurring entries', text: async (p) => (await open(p, '/allocations?tab=recurring'), p.locator('main').innerText()) },
     { name: 'add transaction dialog', anchor: 'Transaction type', text: async (p) => (await openAddTransaction(p)).innerText() },
     { name: 'recurring entry dialog', anchor: 'Add recurring entry', text: async (p) => (await openRecurringEntry(p)).innerText() },
@@ -364,18 +369,26 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
   test('date facts are preserved and links carry no arrow', async ({ page }) => {
     await open(page, '/transactions')
-    const rows = page.locator('article[data-transaction-id]')
+    const rows = page.locator('[data-transaction-id]')
     expect.soft(await rows.count(), 'the page lists its transactions').toBe(19)
-    const texts = await rows.allInnerTexts()
-    for (const text of texts) {
-      const name = text.split('\n').find((l) => l.trim() !== '' && !DATE.test(l)) ?? text.slice(0, 20)
-      DATE.lastIndex = 0
-      expect.soft(text.match(DATE)?.length ?? 0, `"${name}" shows one date`).toBe(1)
+    // STU-996: the table has a date in each row, and a phone's list has it over the rows of its day. Only a heading says Today.
+    const dated = await rows.evaluateAll((all) =>
+      all.map((row) => ({
+        name: row.querySelector('[data-row-title]')?.textContent ?? '',
+        // Less the name, which may have a date in it.
+        text: (row as HTMLElement).innerText.replace(row.querySelector('[data-row-title]')?.textContent ?? '', ''),
+        day: row.closest('section')?.querySelector('h2')?.innerText ?? null,
+      })),
+    )
+    for (const { name, text, day } of dated) {
+      expect.soft(text.match(DATE)?.length ?? 0, `"${name}" shows its date once`).toBe(onPhone(page) ? 0 : 1)
+      expect.soft(day === null, `"${name}" is under a day on a phone only`).toBe(!onPhone(page))
+      if (day !== null) expect.soft(day, `"${name}": its day`).toMatch(/^(Today|Yesterday|[A-Z][a-z]{2} \d{1,2})$/)
       expect.soft(/\b(Today|Yesterday|Tomorrow)\b/i.test(text), `"${name}" has no relative-day label`).toBe(false)
     }
-    // The row dated on the page's today keeps its date and drops the "Today" label.
-    const today = page.locator('article[data-transaction-id]', { hasText: 'Puregold weekly groceries' })
-    expect.soft(await today.innerText(), 'the row dated today').toContain('Mar 12th, 2026')
+    expect.soft(dated.find(({ name }) => name === 'Puregold weekly groceries'), 'the row dated today').toMatchObject(
+      onPhone(page) ? { day: 'Today' } : { text: expect.stringMatching(/^Mar 12\b/) },
+    )
     await openTransactionFilters(page)
     const range = page.getByText(/^Date range:/)
     expect.soft((await range.innerText()).replace(/\s+/g, ' '), 'the range keeps both endpoints').toBe('Date range: Mar 1st, 2026 to Mar 31st, 2026')
@@ -460,12 +473,12 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
     // Transactions: a transfer row keeps both accounts and its category (STU-689: not who entered it, on Mara's own accounts); the range keeps both ends.
     await open(page, '/transactions')
-    const transfer = await page.locator('article[data-transaction-id]', { hasText: 'Move to emergency fund' }).innerText()
-    for (const fact of ['BPI Payroll', 'Metrobank Savings', 'Savings transfer', 'Transfer', 'Mar 8th, 2026']) {
+    const transfer = await page.locator('[data-transaction-id]', { hasText: 'Move to emergency fund' }).innerText()
+    for (const fact of ['BPI Payroll', 'to', 'Metrobank Savings', 'Savings transfer', ...(onPhone(page) ? [] : ['Mar 8'])]) {
       expect.soft(transfer, `the transfer row keeps "${fact}"`).toContain(fact)
     }
-    const dinner = await page.locator('article[data-transaction-id]', { hasText: 'Dinner, Manam' }).innerText()
-    for (const fact of ['HSBC Red Mastercard', 'Dining out', 'Japan trip', 'Mar 7th, 2026']) {
+    const dinner = await page.locator('[data-transaction-id]', { hasText: 'Dinner, Manam' }).innerText()
+    for (const fact of ['HSBC Red Mastercard', 'Dining out', 'Japan trip', ...(onPhone(page) ? [] : ['Mar 7'])]) {
       expect.soft(dinner, `the tagged row keeps "${fact}"`).toContain(fact)
     }
     await shot(page, 'facts-transactions')

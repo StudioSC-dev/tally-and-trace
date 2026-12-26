@@ -62,7 +62,7 @@ const control = (modal, key) => modal.locator(`[data-field="${key}"]`)
 const postedBox = (modal) => modal.getByRole('checkbox', { name: 'Mark as posted' })
 const isCreate = (r) => r.method() === 'POST' && new URL(r.url()).pathname.replace(/\/$/, '').endsWith('/transactions')
 const isUpdate = (r) => r.method() === 'PUT' && /\/transactions\/\d+$/.test(new URL(r.url()).pathname)
-const rowFor = (page, description) => page.locator('article[data-transaction-id]').filter({ hasText: description }).first()
+const rowFor = (page, description) => page.locator('[data-transaction-id]').filter({ hasText: description }).first()
 
 const seed = (description, extra = {}) =>
   client.post(user.token, '/transactions/', {

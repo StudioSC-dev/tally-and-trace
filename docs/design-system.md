@@ -538,8 +538,8 @@ list, `NAV_TABS`, and only one shows at a time.
     `row-amount`. What a row lists is
     `data-row-kind` (`limited-entry`, `pending-row`). Click, keyboard and ARIA
     attributes pass through to the `<article>`.
-  - Used by Activity. Plans' Recurring and Wishlist tabs have rows of their own (see "The due
-    list" and "All recurring entries"). A budget is a `.card` that opens in place and a savings goal a
+  - Used in a budget's details and the "Usual spending" window. Activity and Plans' Recurring and Wishlist
+    tabs have rows of their own (see "A list of entries", "The due list" and "All recurring entries"). A budget is a `.card` that opens in place and a savings goal a
     row with a handle (see "Budgets" and "Savings goals").
   - Home's quick balances are account lines on their panel, ruled with
     `line`, figures right-aligned, with no tile fill; their editor's controls are
@@ -817,6 +817,53 @@ balance isn't counted in Forecast or in the month-end figures."
 **A statement** is one line that opens in place on its charges and on what is behind its figures. The current cycle is
 first. Past the sixth closed one, a paid statement with its usual dates waits behind "Show … older". Each line's own
 actions are in its menu.
+
+## A list of entries
+
+Activity's list (`EntryTable` and `EntryDays` in `frontend/src/components/transactions/`). What a row says is decided once, in
+`entryFacts.ts`, and both read it. Only one of them is on the page at a time.
+
+**A table from 768px,** with the headings Date, What, Account, Category and Amount, on one panel. A row is 56px between rules,
+and taller when it has a second line:
+
+| Column | First | Under it, when there is one |
+|---|---|---|
+| Date | "Mar 28", with the year when it isn't this one | "Posted Mar 30", when it was posted on another day |
+| What | The category's tile, the description, the tags, then "Pending" or "Planned", or "Saving…" or "Deleting…" | "Rent (Monthly)", the recurring entry it came from, and "Reconciled" |
+| Account | The account with its logo, or both of a transfer | "by Ana L.", when someone else entered it |
+| Category | The category's name | "Fee ₱25.00" |
+| Amount | The amount, with "+" on income only | The original amount and the projected one, in their own currencies |
+
+**Days on a phone:** the rows stand under "Today", "Yesterday" or "Mar 28". A row is the tile, the description and the amount,
+then one line with the account, the person, the category and the fee. That line is cut at its end when it is too long. The
+rest is in the details.
+
+**A day's total** is the posted income less the posted expenses of the rows under it: "−₱1,250.00", "+₱500.00", or "₱0.00"
+when both are equal. It is added up in whole centavos (`utils/dayTotals.ts`).
+
+- Transfers and their fees, entries that aren't posted, and an entry whose save is still under way are left out. A row that is
+  being deleted counts until it is gone. A day with nothing to count has no total.
+- Every currency has its own total, the default one first. They are never added together.
+- A day that is cut by the pages has no total: the first day of any page but the first, and the last day while more follow.
+- One line under the list says so: "Day totals add up the posted income and expenses listed. Transfers aren't counted."
+
+**The amount is never cut or wrapped.** The other columns give way. The category's colour is never the only way to tell it.
+
+**Nothing is faded.** A word says what is under way, and all text is at least 4.5 to 1.
+
+**Someone else's entry that is seen in part** shows its day, name, account, person, category and amount, and nothing else.
+
+**Scheduled** has the same two forms with the due list's rows and actions, and its days have no totals.
+
+**The toolbar** has the search, Month and Year, the stepper and Filters. On a phone the search has a line of its own, and Month
+and Year are in the window, as "Period". **Filters** is a dialog. Every choice in it applies at once, and "Show results" only
+closes it. The line above the toolbar counts what is due in the next three days and what is overdue, and leads to Plans.
+
+**Nothing found:** 'No match for "coffee"' with "Clear" for a search, "No match" with "Reset filters" for a filter, and "No entries in
+March 2026" with "Add an entry" when nothing was chosen.
+
+**Once the reader has scrolled, no reply moves the page.** What stands above the list has its final height from the start, and
+the list never gets shorter than what is on screen (`useHeldPlace`) until the reader asks for another one.
 
 ## The due list
 

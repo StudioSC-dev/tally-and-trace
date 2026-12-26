@@ -879,9 +879,9 @@ test('plan_save_refreshes_card_data_and_shows_plan_toast_without_transaction_row
   const noRows = async (): Promise<void> => {
     await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
     await expect(page).toHaveURL(/\/transactions$/)
-    await expect(page.getByText('No transactions found')).toBeVisible()
+    await expect(page.getByText(/^No entries in /)).toBeVisible()
     await expect(page.locator('[data-row-kind="pending-row"]')).toHaveCount(0)
-    await expect(page.locator('article[data-transaction-id]')).toHaveCount(0)
+    await expect(page.locator('[data-transaction-id]')).toHaveCount(0)
     await page.goBack()
   }
   await expect.poll(() => plans.length).toBe(1)

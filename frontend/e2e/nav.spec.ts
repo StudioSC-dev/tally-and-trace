@@ -801,7 +801,7 @@ test('phone frame', async ({ page }, testInfo) => {
     // A toast, and a dialog's own buttons, at the same insets.
     if (phone) await insets(47, 34)
     await openEveryPage(page, EVERY_PAGE[2] as EveryPage)
-    await page.locator('article[data-transaction-id]').filter({ hasText: 'Mercury Drug' }).first().click()
+    await page.locator('[data-transaction-id]').filter({ hasText: 'Mercury Drug' }).first().click()
     await page.getByRole('button', { name: 'Edit transaction', exact: true }).click()
     const amount = page.locator('#transaction-amount')
     await amount.fill('1000')

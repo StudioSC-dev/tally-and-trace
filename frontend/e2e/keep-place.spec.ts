@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { BudgetEntry, CashflowTimeline, FullBudgetEntry, FullTransaction, HouseholdView, PaginatedResponse, ScheduledList, Tag, Transaction, WishlistItem } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount } from './support/accountSelect'
+import { bill, expense, holdReads, rowById, withBills, withRows } from './support/activity'
 import { addButton } from './support/add'
 import { loadEnvelopes, mockEnvelopes, showsEnvelopes } from './support/envelopes'
 import {
@@ -20,7 +21,7 @@ import {
 import { addRoutes, apiRoute, errorRoute, meRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
 import { timelineRoute } from './support/forecast'
-import { expandDue, filterDue, openTransactionFilters } from './support/transactions'
+import { closeTransactionFilters, expandDue, filterDue, onPhone, openTransactionFilters } from './support/transactions'
 import type { DueFilter } from './support/transactions'
 import { avatarButton } from './support/avatarMenu'
 import { slowReplies } from './support/saves'
@@ -190,8 +191,14 @@ const pressed = (locator: Locator): Promise<void> => expect(locator).toHaveAttri
 const tagFilter = (page: Page): Locator => page.getByTestId('tag-filter')
 const periodToggle = (page: Page, name: string): Locator =>
   page.getByRole('group', { name: 'Period for actual totals' }).getByRole('button', { name, exact: true })
-const transactionsPeriod = (page: Page, name: string): Locator =>
-  page.getByRole('group', { name: 'Period' }).getByRole('button', { name, exact: true })
+/** Month or Year on Activity: in the toolbar, and on a phone in the Filters window, which is closed again (STU-996). */
+async function atPeriod(page: Page, name: string, act: (option: Locator) => Promise<void>): Promise<void> {
+  if (onPhone(page)) await openTransactionFilters(page)
+  await act(page.getByRole('group', { name: 'Period' }).getByRole('button', { name, exact: true }))
+  if (onPhone(page)) await closeTransactionFilters(page)
+}
+const choosePeriod = (page: Page, name: string): Promise<void> => atPeriod(page, name, (option) => option.click())
+const showsPeriod = (page: Page, name: string): Promise<void> => atPeriod(page, name, pressed)
 const periodLabel = (page: Page): Locator => page.getByTestId('transactions-month').locator('span')
 const search = (page: Page): Locator => page.getByTestId('transactions-search')
 
@@ -240,7 +247,7 @@ test('returning to a navigation tab restores its last view', async ({ page }) =>
   await shortWindow(page)
   await open(page, '/transactions')
   await search(page).fill('a')
-  await transactionsPeriod(page, 'Year').click()
+  await choosePeriod(page, 'Year')
   await settled(page)
   await scrollTo(page, 200)
   await goTab(page, 'Plans')
@@ -250,7 +257,7 @@ test('returning to a navigation tab restores its last view', async ({ page }) =>
   await scrollTo(page, 60)
   await goTab(page, 'Activity')
   await expect(search(page)).toHaveValue('a')
-  await pressed(transactionsPeriod(page, 'Year'))
+  await showsPeriod(page, 'Year')
   await expectTop(page, 200)
   await goTab(page, 'Plans')
   await pressed(button(page.locator('main'), 'Budgets'))
@@ -344,6 +351,142 @@ test('a position is waited for however long the page takes to load', async ({ pa
   answer()
   await settled(page)
   await expectTop(page, bottom)
+})
+
+// STU-996: once the reader has scrolled, no reply moves Activity.
+const ARRIVALS = ['a first visit', 'Back to a place further down', 'Back on another day', 'an address whose account and tag are gone'] as const
+type Way = 'down' | 'up' | 'to the end'
+const SCROLLS: Record<string, (page: Page, way: Way) => Promise<void>> = {
+  wheel: async (page, way) => {
+    await page.mouse.move(200, 300)
+    await page.mouse.wheel(0, { down: 60, up: -60, 'to the end': 9000 }[way])
+  },
+  key: (page, way) => page.keyboard.press({ down: 'ArrowDown', up: 'ArrowUp', 'to the end': 'End' }[way]),
+}
+/**
+ * Back is halfway down, or on a page still short of its place, which is at its end already. A new page is taken to its
+ * end, past everything above the list, where a browser would follow what changes there.
+ */
+const WAYS: Record<(typeof ARRIVALS)[number], Way> = {
+  'a first visit': 'to the end', 'Back to a place further down': 'down', 'Back on another day': 'up', 'an address whose account and tag are gone': 'to the end',
+}
+/** Every reply Activity waits for, but for who is signed in, which decides whether there is a page at all. */
+const activityReads = (asked: string): boolean => !asked.startsWith('/auth/')
+/** Notes every place the page is at from now on. */
+const watchPlaces = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const places = ((window as unknown as { __places: number[] }).__places = [window.scrollY])
+    window.addEventListener('scroll', () => places.push(window.scrollY))
+  })
+const placesSeen = (page: Page): Promise<number[]> => page.evaluate(() => (window as unknown as { __places: number[] }).__places)
+const twoFrames = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+/** The place once it has left `from` and two looks in a row agree. */
+async function scrolledFrom(page: Page, from: number): Promise<number> {
+  let last = from
+  await expect
+    .poll(async () => {
+      const now = await page.evaluate(() => window.scrollY)
+      const same = now === last
+      last = now
+      return same && now !== from
+    })
+    .toBe(true)
+  return last
+}
+
+for (const arrival of ARRIVALS)
+  for (const by of Object.keys(SCROLLS))
+    for (const order of ['first', 'last'] as const)
+      test(`scrolling while it loads: ${arrival}, by ${by}, the ${order} reply first`, async ({ page }) => {
+        await shortWindow(page)
+        const days = Array.from({ length: 60 }, (_, i) => expense(9700 - i, `2026-03-${String(12 - Math.floor(i / 6)).padStart(2, '0')}`, `Fare ${i + 1}`))
+        await page.clock.install({ time: HOUSEHOLD_NOW })
+        await mockHousehold(page, withBills(withRows(days), [bill('Water', '2026-03-13'), bill('Internet', '2026-03-02', true)]))
+        const back = arrival.startsWith('Back')
+        await page.goto(back ? '/transactions' : '/')
+        await settled(page)
+        if (back) {
+          await scrollTo(page, 700)
+          await goTab(page, 'Home')
+          // Another day's list isn't kept: it is asked for with nothing to show meanwhile.
+          if (arrival === 'Back on another day') await page.clock.setSystemTime(new Date(HOUSEHOLD_NOW.getTime() + 24 * 60 * 60 * 1000))
+        }
+        const { replies, open: letAll } = await holdReads(page, activityReads)
+        if (back) await page.goBack()
+        else if (arrival === 'a first visit') await navTab(page, 'Activity').click()
+        // The replies that tell come one by one: until then the filters stand above the list.
+        else await page.goto('/transactions?accounts=[77771]&tag=77772')
+        await expect(page.getByTestId('transactions-toolbar')).toBeVisible()
+        await expect.poll(() => replies.some((reply) => reply.asked.startsWith('/transactions/?'))).toBe(true)
+        const from = arrival === 'Back to a place further down' ? 700 : await restingScroll(page)
+        await expectTop(page, from)
+
+        await SCROLLS[by](page, WAYS[arrival])
+        const place = await scrolledFrom(page, from)
+        await watchPlaces(page)
+        // One at a time, those that are only asked for meanwhile included.
+        const waiting = [...replies]
+        let seen = replies.length
+        while (waiting.length > 0) {
+          const reply = order === 'first' ? waiting.shift() : waiting.pop()
+          await reply?.let()
+          await twoFrames(page)
+          waiting.push(...replies.slice(seen))
+          seen = replies.length
+        }
+        letAll()
+        await expect(rowById(page, 9700)).toHaveCount(1)
+        await expect(page.getByTestId('bills-line-text')).toHaveText(/due soon, 1 overdue/)
+        await settled(page)
+        await twoFrames(page)
+        const moved = (await placesSeen(page)).filter((y) => Math.abs(y - place) > 1)
+        expect(moved, `the page left ${place}`).toEqual([])
+      })
+
+test('scrolling while it loads: a shorter list keeps the place, and leaves no room once scrolled back or paged', async ({ page }) => {
+  await shortWindow(page)
+  const days = Array.from({ length: 60 }, (_, i) => expense(9700 - i, '2026-03-12', `Fare ${i + 1}`))
+  let left = days.length
+  await mockHousehold(page, household)
+  await addRoutes(page, [
+    queryRoute<PaginatedResponse<Transaction>>('GET', '/transactions/', (q) => {
+      const skip = Number(q.get('offset') ?? 0)
+      const items = days.slice(0, left).slice(skip, skip + Number(q.get('limit')))
+      return { items, total: left, has_more: false, skip, limit: Number(q.get('limit')) }
+    }),
+  ])
+  await page.goto('/transactions')
+  await settled(page)
+  await scrollTo(page, 700)
+  await goTab(page, 'Home')
+  left = 3
+  const { open: letAll } = await holdReads(page, activityReads)
+  await page.goBack()
+  await expectTop(page, 700)
+  await SCROLLS.wheel(page, 'down')
+  const place = await scrolledFrom(page, 700)
+  letAll()
+  await expect(page.locator('main').getByTestId('row')).toHaveCount(3)
+  await settled(page)
+  await twoFrames(page)
+  expect(await page.evaluate(() => window.scrollY), 'the place').toBeCloseTo(place, 0)
+  await page.mouse.wheel(0, -place - 200)
+  await expectTop(page, 0)
+  const listEnds = () => page.evaluate(() => Math.round(document.documentElement.scrollHeight - (document.querySelector('[data-testid="transactions-pager"]')?.getBoundingClientRect().bottom ?? 0) - window.scrollY))
+  const under = await listEnds()
+
+  // The last page is short: its rows are there to see, with nothing held under them.
+  left = 53
+  await page.reload()
+  await settled(page)
+  await page.getByTestId('transactions-pager').getByLabel(/Per page/).selectOption('50')
+  await expect(page.locator('main').getByTestId('row')).toHaveCount(50)
+  await page.mouse.wheel(0, 9000)
+  await expect.poll(async () => (await maxScroll(page)) - (await scrollY(page))).toBe(0)
+  await page.getByTestId('transactions-pager').getByRole('button', { name: 'Next' }).click()
+  await expect(page.locator('main').getByTestId('row')).toHaveCount(3)
+  await expect(page.locator('main').getByTestId('row').last()).toBeInViewport()
+  expect(await listEnds(), 'no room under the pager').toBe(under)
 })
 
 test('new and shorter views use the available position', async ({ page }) => {
@@ -450,10 +593,10 @@ test('see everything scheduled opens Activity from its top with the list in view
       await page.getByTestId('see-scheduled-link').click()
       await expect(page).toHaveURL(/view=scheduled/)
       await settled(page)
-      await expect(page.getByTestId('scheduled-list').locator('> *')).toHaveCount(rows.length)
+      await expect(page.getByTestId('scheduled-list').getByTestId('due-row')).toHaveCount(rows.length)
       expect(await restingScroll(page)).toBe(0)
       expect(await belowTopBar(page, page.getByTestId('transactions-list-card')), 'the list is clear of the top bar').toBeGreaterThanOrEqual(0)
-      await expect(page.getByTestId('scheduled-list').locator('> *').first()).toBeInViewport()
+      await expect(page.getByTestId('scheduled-list').getByTestId('due-row').first()).toBeInViewport()
     })
   }
 })
@@ -510,7 +653,7 @@ test.describe('address keeps search, filters and section', () => {
     await search(page).fill('a')
     await openTransactionFilters(page)
     const panel = page.getByTestId('transactions-filters')
-    await chooseAccount(page.locator('main'), 'filter_accounts', 'BPI Payroll')
+    await chooseAccount(page.locator('body'), 'filter_accounts', 'BPI Payroll')
     const types = page.getByRole('group', { name: 'Transaction types' })
     await types.getByRole('button', { name: 'Expense', exact: true }).click()
     await button(page.getByRole('group', { name: 'Entered by' }), 'Only mine').click()
@@ -518,13 +661,15 @@ test.describe('address keeps search, filters and section', () => {
     await survivesReload(page, async () => {
       await openTransactionFilters(page)
       await expect(search(page)).toHaveValue('a')
-      await expect(accountTrigger(page.locator('main'), 'filter_accounts')).toContainText('1 account')
+      await expect(accountTrigger(page.locator('body'), 'filter_accounts')).toContainText('1 account')
       expect(query(page).get('accounts')).toBe(`[${ACCOUNT_ID}]`)
       await pressed(types.getByRole('button', { name: 'Expense', exact: true }))
       await pressed(button(page.getByRole('group', { name: 'Entered by' }), 'Only mine'))
       await expect(panel.getByTestId('tag-filter')).toHaveValue(String(TAG.id))
     })
+    await closeTransactionFilters(page)
     await search(page).fill('')
+    await openTransactionFilters(page)
     await types.getByRole('button', { name: 'All types' }).click()
     await button(page.getByRole('group', { name: 'Entered by' }), 'Everyone').click()
     await panel.getByTestId('tag-filter').selectOption('')
@@ -726,6 +871,7 @@ test('transaction date ranges survive a round trip', async ({ page }) => {
     await expect(end).toHaveValue('')
   })
 
+  await closeTransactionFilters(page)
   await button(page.locator('main'), 'Scheduled').click()
   await openTransactionFilters(page)
   const from = page.getByTestId('scheduled-from')
@@ -746,7 +892,7 @@ test('transaction date ranges survive a round trip', async ({ page }) => {
   // Reset filters in the To date view goes back to the current month.
   await page.goto('/transactions?month=2025-12&range=custom&start=2025-12-03')
   await openTransactionFilters(page)
-  await page.getByRole('button', { name: /Reset/ }).first().click()
+  await page.getByTestId('transactions-filters').getByRole('button', { name: /Reset/ }).click()
   await expect(periodLabel(page)).toContainText('March 2026')
   await expect(start).toHaveValue('2026-03-01')
   expect([...query(page).keys()]).toEqual([])
@@ -786,7 +932,7 @@ test.describe('restored choices drive the requests', () => {
     const plain = String(await sentOnReload(page, sent))
     await search(page).fill('a')
     await openTransactionFilters(page)
-    await chooseAccount(page.locator('main'), 'filter_accounts', 'BPI Payroll')
+    await chooseAccount(page.locator('body'), 'filter_accounts', 'BPI Payroll')
     await page.getByRole('group', { name: 'Transaction types' }).getByRole('button', { name: 'Expense', exact: true }).click()
     await page.getByTestId('transactions-filters').getByTestId('tag-filter').selectOption(String(TAG.id))
     await settled(page)
@@ -797,7 +943,7 @@ test.describe('restored choices drive the requests', () => {
     expect(chosen.get('tag')).toBe(String(TAG.id))
     await search(page).fill('')
     await openTransactionFilters(page)
-    await page.getByRole('button', { name: /Reset/ }).first().click()
+    await page.getByTestId('transactions-filters').getByRole('button', { name: /Reset/ }).click()
     await settled(page)
     expect(String(await sentOnReload(page, sent))).toBe(plain)
   })
@@ -821,7 +967,7 @@ test.describe('restored choices drive the requests', () => {
     expect(openEnded.has('start_date')).toBe(false)
     expect(openEnded.get('end_date')).toContain('2026-03-10')
     await openTransactionFilters(page)
-    await page.getByRole('button', { name: /Reset/ }).first().click()
+    await page.getByTestId('transactions-filters').getByRole('button', { name: /Reset/ }).click()
     await settled(page)
     const cleared = await sentOnReload(page, sent)
     for (const name of ['category_names', 'uncategorized', 'entered_by']) expect(cleared.has(name), name).toBe(false)
@@ -1120,12 +1266,12 @@ test('unknown value falls back', async ({ page }) => {
   await expect(page.getByTestId('household-switcher')).toHaveValue(String(OTHER_SHARER))
   await expect(page.getByTestId('household-dashboard')).toBeVisible()
   await page.goto('/transactions?period=week&month=soon&types=%5B%22gift%22%5D&accounts=%5B424242%5D&q=a')
+  await showsPeriod(page, 'Month')
   await openTransactionFilters(page)
-  await pressed(transactionsPeriod(page, 'Month'))
   await expect(periodLabel(page)).toContainText('March 2026')
   await expect(search(page)).toHaveValue('a')
   await pressed(button(page.getByRole('group', { name: 'Transaction types' }), 'All types'))
-  await expect(accountTrigger(page.locator('main'), 'filter_accounts')).toContainText('All accounts')
+  await expect(accountTrigger(page.locator('body'), 'filter_accounts')).toContainText('All accounts')
   await page.goto('/allocations?tab=nope&tag=9999&q=a')
   await settled(page)
   await pressed(button(page.locator('main'), 'Recurring'))
@@ -1169,7 +1315,7 @@ async function leavePlaces(page: Page): Promise<void> {
   await shortWindow(page)
   await page.goto('/transactions')
   await settled(page)
-  await transactionsPeriod(page, 'Year').click()
+  await choosePeriod(page, 'Year')
   await search(page).fill('a')
   await settled(page)
   await scrollTo(page, 120)
@@ -1198,7 +1344,7 @@ async function expectDefaults(page: Page): Promise<void> {
   await goTab(page, 'Activity')
   await expectTop(page, 0)
   await expect(search(page)).toHaveValue('')
-  await pressed(transactionsPeriod(page, 'Month'))
+  await showsPeriod(page, 'Month')
   await goTab(page, 'Plans')
   await pressed(button(page.locator('main'), 'Recurring'))
   await goTab(page, 'Home')
@@ -1236,8 +1382,8 @@ test('an old history entry gives its choices but not its position after signing 
   await settled(page)
   expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true)
   await expect(search(page)).toHaveValue('a')
-  await pressed(transactionsPeriod(page, 'Year'))
   await expectTop(page, 0)
+  await showsPeriod(page, 'Year')
 })
 
 test('session expiry clears places', async ({ page }) => {
@@ -1293,7 +1439,7 @@ test('an explicit link still works after sign-out', async ({ page }) => {
   await page.goto('/transactions?q=a&period=year')
   await settled(page)
   await expect(search(page)).toHaveValue('a')
-  await pressed(transactionsPeriod(page, 'Year'))
+  await showsPeriod(page, 'Year')
 })
 
 test('a browser that limits address changes keeps typing and catches up', async ({ page }) => {
@@ -1422,10 +1568,10 @@ test('Transactions list views keep their own positions', async ({ page }) => {
   await open(page, '/transactions')
   const view = (name: string) => button(page.locator('main'), name)
   await scrollTo(page, 220)
-  await choose(page, transactionsPeriod(page, 'Year'))
+  await atPeriod(page, 'Year', (option) => choose(page, option))
   await expectTop(page, 0)
   await scrollTo(page, 140)
-  await choose(page, transactionsPeriod(page, 'Month'))
+  await atPeriod(page, 'Month', (option) => choose(page, option))
   await expectTop(page, 220)
   await choose(page, view('Scheduled'))
   await expectTop(page, 0)
@@ -1553,7 +1699,7 @@ async function saveFromFiltered(page: Page, status: number): Promise<void> {
 
 async function expectFiltersKept(page: Page): Promise<void> {
   await expect(search(page)).toHaveValue('a')
-  await pressed(transactionsPeriod(page, 'Year'))
+  await showsPeriod(page, 'Year')
   expect(query(page).get('q')).toBe('a')
   expect(query(page).get('period')).toBe('year')
 }
@@ -1644,6 +1790,8 @@ test.describe('a message about a save keeps the Transactions filters', () => {
     await saveFromFiltered(page, 422)
     await page.getByTestId('save-toast-edit').click()
     await expect(editForm(page)).toHaveCount(1)
+    // The filters are read once the form is out of the way.
+    await editForm(page).getByRole('button', { name: 'Close transaction modal' }).click()
     await expectFiltersKept(page)
   })
 

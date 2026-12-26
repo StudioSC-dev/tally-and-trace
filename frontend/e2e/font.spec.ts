@@ -31,7 +31,7 @@ interface PageCase {
 /** The three pages. `row` is the fixed locator for the first content row of each. */
 const PAGES: PageCase[] = [
   { name: 'dashboard', path: '/', row: (page) => page.getByTestId('quick-balance-tile').first(), late: (page) => page.getByTestId('payables'), label: (row) => row.getByTestId('quick-balance-name'), amount: (row) => row.getByTestId('quick-balance-balance') },
-  { name: 'transactions', path: '/transactions', row: (page) => page.locator('article[data-transaction-id]').first(), label: (row) => row.locator('[data-row-title]'), amount: (row) => row.locator('p.text-lg') },
+  { name: 'transactions', path: '/transactions', row: (page) => page.locator('[data-transaction-id]').first(), label: (row) => row.locator('[data-row-title]'), amount: (row) => row.getByTestId('row-amount') },
   { name: 'allocations', path: '/allocations', row: (page) => entryRows(page).first(), label: (row) => row.getByTestId('due-name'), amount: (row) => row.getByTestId('due-amount') },
 ]
 

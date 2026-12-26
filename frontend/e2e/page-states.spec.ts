@@ -17,6 +17,7 @@ import { addButton } from './support/add'
 import { withAdd } from './support/addRules'
 import { ACCOUNT_LIST_CASES, ACCOUNT_LIST_RULES } from './support/accountListRules'
 import { ACCOUNT_CASES, ACCOUNT_RULES } from './support/accountRules'
+import { ACTIVITY_CASES, ACTIVITY_RULES } from './support/activityRules'
 import { FORECAST_CASES, FORECAST_RULES } from './support/forecastRules'
 import { BUDGETS_CASE, BUDGETS_FULL, PLANS_CASES, PLANS_RULES, SAVINGS_CASE, SAVINGS_FULL, WISHLIST_CASE, WISHLIST_FULL } from './support/plansRules'
 import { SETTINGS_RULES } from './support/settingsRules'
@@ -121,6 +122,7 @@ const CASES: PageCase[] = [
   BUDGETS_CASE,
   SAVINGS_CASE,
   WISHLIST_CASE,
+  ...ACTIVITY_CASES,
 ]
 
 const sizeOf = (project: string): { width: number; height: number } => (project === 'phone' ? { width: 360, height: 780 } : { width: 1440, height: 900 })
@@ -219,7 +221,7 @@ test('the checks catch a bad page', async ({ page }) => {
 })
 
 /** Every page's own list, and what Add in the bar brings to all of them. */
-const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES, ...ACCOUNT_LIST_RULES, ...ACCOUNT_RULES, FORECAST_RULES, ...PLANS_RULES].map(withAdd)
+const RULE_CASES: readonly RuleCase[] = [SETTINGS_RULES, HOME_RULES, ...ACCOUNT_LIST_RULES, ...ACCOUNT_RULES, FORECAST_RULES, ...PLANS_RULES, ...ACTIVITY_RULES].map(withAdd)
 
 const documentAt = (name: string): string => fs.readFileSync(`../docs/${name}`, 'utf8')
 /** The reasons the document accepts for a menu of more than five. */
@@ -449,7 +451,7 @@ test('the documents hold the rules', () => {
   expect(design).toContain('`docs/interaction-principles.md` sets rules 6 to 10')
   expect(design).toContain('**Page label:**')
   expect(design).toContain('**`pending`:**')
-  expect(principles).toContain('Settings, Home, Accounts, a Household,\nForecast, Plans\' four tabs, and one account as a card, a loan and a wallet.')
+  expect(principles).toContain('Settings, Home, Accounts, a Household,\nActivity, Forecast, Plans\' four tabs, and one account as a card, a loan and a wallet.')
   // The due list (STU-993).
   expect(times.split('\n').find((line) => line.includes('| The pulse of a save that worked'))).toContain('the main button of a due row')
   expect(row(1)).toContain('A due row\'s button says "Paid" and pulses once')
@@ -466,6 +468,12 @@ test('the documents hold the rules', () => {
   const [budgets, goals] = ['Budgets', 'Savings goals'].map((name) => design.split(`\n## ${name}\n`)[1].split('\n## ')[0].replace(/\s+/g, ' '))
   for (const words of ['"₱4,200 left of ₱15,000"', 'One that is overspent counts below zero', 'never added up', '**A press opens the card in place:**', 'Past periods, Pause, Edit and Delete']) expect(budgets).toContain(words)
   for (const words of ['"When money is short, the goal at the bottom gives way first."', '"Short by ₱800 a month"', '**The handle** at the left is at least 44 by 44px', "the page's own scrolling is never touched", '"Japan trip is now 2 of 3"', '**No card or row is faded,**']) expect(goals).toContain(words)
+  // Activity (STU-996).
+  expect(row(7)).toContain("So are Activity's Filters window, its pages, and its months and years, and no reply moves the page once it has been scrolled")
+  expect(row(8)).toContain('An entry on Activity is one target, its whole row')
+  expect(row(9)).toContain("Activity's toolbar shows the search, the month and Filters")
+  const listOf = design.split('\n## A list of entries\n')[1].split('\n## ')[0].replace(/\s+/g, ' ')
+  for (const words of ['Date, What, Account, Category and Amount', 'posted income less the posted expenses of the rows under it', 'Transfers and their fees, entries that aren\'t posted, and an entry whose save is still under way are left out', 'They are never added together', 'A day that is cut by the pages has no total', "Day totals add up the posted income and expenses listed. Transfers aren't counted.", 'The amount is never cut or wrapped', '**Nothing is faded.**', 'no reply moves the page']) expect(listOf).toContain(words)
   expect(row(9)).toContain('the menu on a due row')
   expect(row(9).split('|').at(-2)).not.toContain('due row')
   expect(row(10)).toContain('a due row says "Saving…" while its payment is on its way')

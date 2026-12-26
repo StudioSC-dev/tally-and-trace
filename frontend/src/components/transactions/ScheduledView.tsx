@@ -5,16 +5,17 @@ import {
   scheduledPageText,
   scheduledThroughNote,
 } from '@tally-trace/shared'
-import type { ScheduledQuery, ScheduledRange, Transaction } from '@tally-trace/shared'
+import type { ScheduledQuery, ScheduledRange, Transaction, UpcomingOccurrence } from '@tally-trace/shared'
 import { useGetScheduledQuery } from '../../store/api'
 import { Outline, RefreshNotice } from '../Kept'
 import { useKept } from '../../hooks/useKept'
 import { viewKey } from '../../store/visitCache'
-import type { CurrencyCode } from '../../utils/currency'
-import { UpcomingOccurrenceRow } from './UpcomingOccurrenceRow'
-import { UpcomingTransactionRow } from './UpcomingTransactionRow'
+import type { Account } from '../../store/api'
+import type { DueAction } from '../due/dueItem'
+import { ScheduledRows } from './ScheduledRows'
 import { useOccurrenceDialogs } from './useOccurrenceDialogs'
 import { Button } from '../Button'
+import { PanelMessage } from '../PanelMessage'
 
 const TOUCH = 'min-h-11'
 
@@ -25,6 +26,8 @@ interface Props {
   pageSize: number
   pageSizes: readonly number[]
   onPageSize: (size: number) => void
+  /** The reader turned the page. */
+  onPage: () => void
   /** The Manila day: a new day is page 1. */
   today: string
   /** The viewer's local day, for a transaction's Planned / Pending label only. */
@@ -34,7 +37,10 @@ interface Props {
   onChanged: () => void
   /** The search whose rows (or failure, or outline) are now on screen. */
   onSearchAnswered: (search: string) => void
-  accountCurrencies?: ReadonlyMap<number, CurrencyCode> | undefined
+  /** The rows on screen are being read again. */
+  onRefreshing: (refreshing: boolean) => void
+  /** The accounts by id, for a foreign row's own currency and the account's name. */
+  accountsById: ReadonlyMap<number, Account>
   /** Whether a search or filter is on, for the empty line. */
   filtered: boolean
 }
@@ -54,12 +60,14 @@ export function ScheduledView({
   pageSize,
   pageSizes,
   onPageSize,
+  onPage,
   today,
   localDay,
   onOpenTransaction,
   onChanged,
   onSearchAnswered,
-  accountCurrencies,
+  onRefreshing,
+  accountsById,
   filtered,
 }: Props) {
   const { openRecord, openChangeDate, openReview, dialogs } = useOccurrenceDialogs(onChanged)
@@ -99,6 +107,11 @@ export function ScheduledView({
     return () => clearTimeout(timer)
   }, [unanswered, search, onSearchAnswered])
 
+  useEffect(() => {
+    onRefreshing(unanswered)
+    return () => onRefreshing(false)
+  }, [unanswered, onRefreshing])
+
   // A page emptied by a post or a move (it was the last row of a later page): go back one page.
   const emptied = result.currentData !== undefined && result.currentData.items.length === 0 && cursors.length > 0
   useEffect(() => {
@@ -107,9 +120,19 @@ export function ScheduledView({
 
   const next = data?.next_cursor ?? null
   const goNext = () => {
-    if (next !== null) setStack({ key: resetKey, cursors: [...cursors, next] })
+    if (next === null) return
+    onPage()
+    setStack({ key: resetKey, cursors: [...cursors, next] })
   }
-  const goPrevious = () => setStack({ key: resetKey, cursors: cursors.slice(0, -1) })
+  const goPrevious = () => {
+    onPage()
+    setStack({ key: resetKey, cursors: cursors.slice(0, -1) })
+  }
+
+  const act = ({ entry_id, name, occurrence_date }: UpcomingOccurrence, action: DueAction) => {
+    if (action.does === 'review') openReview(entry_id, name)
+    else if (action.does === 'record') openRecord(entry_id, name, occurrence_date, action.action)
+  }
 
   const note = scheduledThroughNote(range)
   const pageText = data ? scheduledPageText(cursors.length, pageSize, data.items.length, data.total) : null
@@ -139,51 +162,30 @@ export function ScheduledView({
         </div>
       )}
       {data !== undefined && data.items.length === 0 && !busy && (
-        <div className="card p-6 text-center" data-testid="scheduled-empty">
-          <p className="text-lg font-semibold text-ink">Nothing scheduled</p>
-          <p className="text-sm text-muted mt-1">
-            {filtered
-              ? 'Nothing scheduled matches the current filters in this range. Try adjusting them or reset to see more.'
-              : 'No transactions or recurring payments are scheduled in this range.'}
-          </p>
+        <div className="card">
+          <PanelMessage
+            icon="transactions"
+            title="Nothing scheduled"
+            note={
+              filtered
+                ? 'Nothing scheduled matches the current filters in this range. Try adjusting them or reset to see more.'
+                : 'No transactions or recurring payments are scheduled in this range.'
+            }
+            testId="scheduled-empty"
+          />
         </div>
       )}
       {data !== undefined && data.items.length > 0 && (
-        <ul
-          className={`card divide-y divide-line [&>:first-child>button]:rounded-t-[calc(var(--radius)_-_1px)] [&>:last-child>button]:rounded-b-[calc(var(--radius)_-_1px)] transition-opacity ${busy ? 'opacity-60' : ''}`}
-          data-testid="scheduled-list"
-        >
-          {data.items.map((row) =>
-            row.kind === 'transaction' ? (
-              <UpcomingTransactionRow
-                key={`txn:${row.transaction.id}`}
-                transaction={row.transaction}
-                localDay={localDay}
-                onOpen={onOpenTransaction}
-                accountCurrencies={accountCurrencies}
-              />
-            ) : (
-              <UpcomingOccurrenceRow
-                key={`occ:${row.occurrence.entry_id}:${row.occurrence.occurrence_date}`}
-                occurrence={row.occurrence}
-                scheduled={data.auto_post_scheduled}
-                touch
-                onRecord={(action) =>
-                  openRecord(row.occurrence.entry_id, row.occurrence.name, row.occurrence.occurrence_date, action)
-                }
-                onReview={() => openReview(row.occurrence.entry_id, row.occurrence.name)}
-                onChangeDate={() =>
-                  openChangeDate(
-                    row.occurrence.entry_id,
-                    row.occurrence.name,
-                    row.occurrence.occurrence_date,
-                    row.occurrence.effective_date ?? undefined,
-                  )
-                }
-              />
-            ),
-          )}
-        </ul>
+        <ScheduledRows
+          rows={data.items}
+          autoPost={data.auto_post_scheduled}
+          today={today}
+          localDay={localDay}
+          accountsById={accountsById}
+          onOpenTransaction={onOpenTransaction}
+          onAct={act}
+          onChangeDate={({ entry_id, name, occurrence_date, effective_date }) => openChangeDate(entry_id, name, occurrence_date, effective_date ?? undefined)}
+        />
       )}
       {total > 0 && (
         <nav
