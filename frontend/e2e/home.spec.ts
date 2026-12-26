@@ -9,7 +9,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { balanceWith, estimateOf, planned, spends, timelineRoute } from './support/forecast'
 import { drawn, READY_MS } from './support/forecastChart'
 import { FIRST_FIVE, MONTH_ENDS, otherBudgets, sevenBudgets, wholeHome, withBudgets, withMonthEnd, withOtherTiles, withRates, withSevenBudgets, withSixTiles, withTiles } from './support/homeParts'
-import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
+import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { dueOnHome, HOME_ROWS, homeDue, homeParts, homeServer, limitedOf, missedOf, payableOf, snapshotRoute, upcomingOf } from './support/homeDue'
 import type { DueParts, HomeServer } from './support/homeDue'
@@ -2264,8 +2264,22 @@ const PESOS = [
 ]
 const DOLLARS = [['Bank and shared accounts now', '$1,250.00'], ['Expected income', '$0.00'], ['Net flow to month end', '−$1,312.40'], ['Cash at month end', '−$62.40'], ['Wise Dollars', '−$62.40']]
 
+// Under tag 41 only its own flows move the projection. What there is now stays whole.
+const TAG_ENDS = {
+  PHP: { ...MONTH_ENDS.PHP, income: 2500, net: -1000.1, close: 342230.8, closings: [[11, 'BPI Payroll', 83250.3], [12, 'Metrobank Savings', 212600], [16, 'BDO Joint household', 46380.5]], unassigned: 0 },
+  USD: { ...MONTH_ENDS.USD, income: 300.4, net: 285.15, close: 1535.15, closings: [[24, 'Wise Dollars', 1535.15]] },
+} satisfies typeof MONTH_ENDS
+const TAG_PESOS = [
+  ['Bank and shared accounts now', '₱343,230.90'], ['Expected income', '₱2,500.00'], ['Net flow to month end', '−₱1,000.10'], ['Cash at month end', '₱342,230.80'],
+  ['BPI Payroll', '₱83,250.30'], ['Metrobank Savings', '₱212,600.00'], ['BDO Joint household', '₱46,380.50'],
+]
+const TAG_DOLLARS = [['Bank and shared accounts now', '$1,250.00'], ['Expected income', '$300.40'], ['Net flow to month end', '$285.15'], ['Cash at month end', '$1,535.15'], ['Wise Dollars', '$1,535.15']]
+
 test('month end: the four figures, the closings, the notes and the rates, in two currencies and with a tag', async ({ page }) => {
-  await openHome(page, withRates(withMonthEnd(withSixTiles(household))))
+  const data = withSixTiles(household)
+  await openHome(page, withRates(withMonthEnd(data)))
+  const [whole, tagged] = [withRates(withMonthEnd(data)).snapshot, withRates(withMonthEnd(data, TAG_ENDS)).snapshot]
+  await addRoutes(page, [queryRoute('GET', '/dashboard/snapshot', (query) => (query.get('tag') === '41' ? tagged : whole))])
   await expect(monthEnd(page).getByRole('heading', { level: 2 })).toHaveText('Month end')
   await expect(monthEnd(page)).toContainText('Projected to Mar 31')
   expect(await factsOf(page)).toEqual(PESOS)
@@ -2283,8 +2297,11 @@ test('month end: the four figures, the closings, the notes and the rates, in two
   expect(await factsOf(page)).toEqual(DOLLARS)
   await page.getByTestId('tag-filter').selectOption('41')
   await expect(page.getByTestId('month-end-note')).toHaveText(`${END_NOTE} ${TAG_NOTE}`)
-  expect(await factsOf(page)).toEqual(DOLLARS)
+  await expect.poll(() => factsOf(page)).toEqual(TAG_DOLLARS)
+  await page.getByRole('group', { name: 'Currency' }).getByRole('button', { name: /PHP/ }).click()
+  expect(await factsOf(page)).toEqual(TAG_PESOS)
 
+  await page.getByRole('group', { name: 'Currency' }).getByRole('button', { name: /USD/ }).click()
   const link = monthEnd(page).getByRole('link', { name: 'Wise Dollars' })
   if (onPhone(page)) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await link.click()
