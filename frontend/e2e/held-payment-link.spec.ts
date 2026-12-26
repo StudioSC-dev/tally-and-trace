@@ -146,7 +146,7 @@ for (const { when, day, view } of [
   })
 
 // STU-996: someone who may post it but not change it is asked nothing by "Mark as posted", so the second press of a
-// double one on Home must not reach it. The window opens over Activity, some time after the press.
+// double one on Home must not reach it. Activity's file is held, so both are on Home, and the button is then pressed as it comes.
 for (const way of ['mouse', 'finger'] as const)
   for (const from of ['its line', "its row's button"] as const)
     test(`a double press by ${way} on ${from} opens a held payment and posts nothing`, async ({ page }) => {
@@ -168,9 +168,18 @@ for (const way of ['mouse', 'finger'] as const)
       await press.scrollIntoViewIfNeeded()
       await page.waitForLoadState('networkidle')
       const at = await press.evaluate((el) => { const box = el.getClientRects()[0]; return { x: box.left + box.width / 2, y: box.top + box.height / 2 } })
+      let come: () => void = () => undefined
+      const held = new Promise<void>((go) => (come = go))
+      await page.route('**/assets/Transactions-*.js', async (route) => {
+        await held
+        await route.continue()
+      })
+      const asked = page.waitForRequest(/\/assets\/Transactions-.*\.js$/)
       await stopClock(page)
       await pressAt(page, way, at)
       await pressAt(page, way, at)
+      await asked
+      come()
       const button = detailsWindow(page).getByRole('button', { name: 'Mark as posted' })
       // The change of page needs time to go on. It opens within the last tenth of a second.
       await expect.poll(async () => { await page.clock.runFor(100); return button.count() }, { timeout: 15_000 }).toBe(1)
