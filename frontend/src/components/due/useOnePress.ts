@@ -82,13 +82,15 @@ export function useOnePress(onPresses: (presses: readonly DuePress[]) => void, o
     }
     // As when Undo of the date before was pressed meanwhile.
     if (blocked(true)) return done()
+    // Nothing is sent behind a window that was opened meanwhile, and no form opens over it.
+    if (topDialog() !== undefined) {
+      done()
+      return say(notPaid(item.name))
+    }
     const payment = data === undefined ? null : onePressPayment(occurrenceDate, item.shows, data)
     if (payment === null || data?.account == null) {
       done()
-      // Never over a window that was opened meanwhile.
-      if (topDialog() === undefined) openForm(item, action)
-      else say(notPaid(item.name))
-      return
+      return openForm(item, action)
     }
     const { id, name, currency } = data.account
     const draft = buildMarkPaidDraft({

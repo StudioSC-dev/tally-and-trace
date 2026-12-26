@@ -1062,6 +1062,7 @@ it is another year's). A name takes two lines at most, and is never cut on a row
   "Posted") with one pulse. When the pulse is over the row shows what the new list says. Counts and totals don't wait for it.
 - **Mark paid on a fixed bill is one press.** The row says "Saving…", the bill is read again, and when it is certain what
   the untouched form would send, that is sent. In every other case the form opens, and nothing has been recorded.
+  With another window open by then nothing is sent, and a message says that the bill wasn't marked as paid.
   `onePressPayment` in `due/onePress.ts` decides it for Home and Plans. The other buttons always ask, and so do All
   recurring entries and a bill whose amount varies.
 - **A varying bill with a held payment** is asked for its amount in the currency of that payment. Only when it is the one
