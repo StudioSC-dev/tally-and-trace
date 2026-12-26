@@ -5,28 +5,27 @@ import { useId, useLayoutEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import type { Holds } from './Dialog'
 import { showEntryForm } from './entryFormMoves'
 import { ENTRY_FOOTER, measureFooter } from './entryPlace'
 import { Icon } from './Icon'
 
-interface EntryPanelProps {
+type EntryPanelProps = Holds & {
   title: string
-  onClose: () => void
   /** As `Dialog`'s. */
   returnFocus?: () => HTMLElement | null | undefined
   initialFocus?: RefObject<HTMLElement | null>
-  values?: unknown
   'aria-busy'?: 'true' | undefined
   children: ReactNode
 }
 
-export function EntryPanel({ title, onClose, children, ...dialog }: EntryPanelProps) {
+export function EntryPanel({ title, children, ...dialog }: EntryPanelProps) {
   const titleId = useId()
   return (
-    <Dialog onClose={onClose} moves={showEntryForm} atEdge aria-labelledby={titleId} {...dialog}>
+    <Dialog moves={showEntryForm} atEdge aria-labelledby={titleId} {...dialog}>
       <div className="flex shrink-0 items-center justify-between gap-3 py-2 pl-5 pr-2">
         <h2 id={titleId} className="text-xl font-semibold text-ink">{title}</h2>
-        <Button variant="quiet" onClick={onClose} aria-label="Close" className="min-h-11 min-w-11 !p-0 text-muted">
+        <Button variant="quiet" onClick={dialog.values ? dialog.values.close : dialog.onClose} aria-label="Close" className="min-h-11 min-w-11 !p-0 text-muted">
           <Icon name="close" />
         </Button>
       </div>

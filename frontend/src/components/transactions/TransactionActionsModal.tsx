@@ -135,7 +135,7 @@ function DetailsWindow({ transaction, dialogs }: { transaction: Transaction; dia
   const formRef = useRef<HTMLDivElement>(null)
   const partsRef = useRef<HTMLDivElement>(null)
   const fit = useRef<() => void>(undefined)
-  const { postingFormState, actionPermissions, heldBack, actionOnlyClose, handleRetryHeldBack, closeActionModal, actionMeta } = dialogs
+  const { postingFormState, actionPermissions, heldBack, actionOnlyClose, handleRetryHeldBack, heldDetails, actionMeta } = dialogs
   const moves = (middle: HTMLElement) => {
     if (!partsRef.current) return () => undefined
     const parts = fitParts(middle, partsRef.current)
@@ -158,7 +158,7 @@ function DetailsWindow({ transaction, dialogs }: { transaction: Transaction; dia
   }, [asksPosting])
   return (
     <Dialog
-      onClose={closeActionModal}
+      values={heldDetails}
       closesOutside
       aria-labelledby={titleId}
       width="max-w-lg"
@@ -172,9 +172,9 @@ function DetailsWindow({ transaction, dialogs }: { transaction: Transaction; dia
           {/* A name of any length: a very long one scrolls in its own place. */}
           <h2 id={titleId} className="max-h-35 min-w-0 overflow-y-auto text-xl font-semibold wrap-anywhere text-ink">{entryName(transaction)}</h2>
           {actionOnlyClose ? (
-            <Button variant="secondary" onClick={closeActionModal}>Close</Button>
+            <Button variant="secondary" onClick={heldDetails.close}>Close</Button>
           ) : (
-            <button type="button" onClick={closeActionModal} className="tap-target text-muted transition-colors duration-200 hover:text-body" aria-label="Close actions modal">
+            <button type="button" onClick={heldDetails.close} className="tap-target text-muted transition-colors duration-200 hover:text-body" aria-label="Close actions modal">
               <Icon name="close" />
             </button>
           )}

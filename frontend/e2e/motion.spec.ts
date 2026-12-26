@@ -15,6 +15,7 @@ import { trackOf } from './support/switch'
 import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, words } from './support/saves'
 import type { Reply, SaveServer } from './support/saves'
 import { descriptionBox, openMore } from './support/entryForm'
+import { discard } from './support/unsaved'
 
 const READY_MS = 15_000
 const OPEN_MS = 520
@@ -843,6 +844,7 @@ test('never blocks', async ({ page }) => {
   await page.keyboard.press('Escape')
   await begunMoves(page)
   await closeForm(page)
+  await discard(page)
 
   // The picture is held too, and nothing but the eye finds it.
   expect(await begunMoves(page)).toEqual([
@@ -953,6 +955,7 @@ test('the picture shows what was typed', async ({ page }) => {
   const before = await page.screenshot({ clip })
   await holdMoves(page)
   await page.getByRole('button', { name: 'Close', exact: true }).evaluate((button: HTMLElement) => button.click())
+  await discard(page)
   await expect(entryForm(page)).toHaveCount(0)
   const after = await page.screenshot({ clip })
   await test.info().attach('before', { body: before, contentType: 'image/png' })
@@ -1663,6 +1666,8 @@ for (const cause of ['nothing', 'the setting', 'the device'] as const) {
       await say(['save: Saving…', 'reply', 'save: Save'])
       await page.clock.runFor(1_000)
       await closeForm(page)
+      // One with no answer is kept in its toast, so closing it loses nothing.
+      if (how === 'refused') await discard(page)
       await expect(entryForm(page)).toHaveCount(0)
     }
     await say(['toast: Not confirmed'])

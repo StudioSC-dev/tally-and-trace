@@ -43,7 +43,7 @@ export function GoalActions({ goal, flow, accountsById, categoriesById, onClose,
   const category = mode === 'transaction_total' && categoryId ? categoriesById.get(categoryId) : undefined
 
   return (
-    <Dialog onClose={onClose} closesOutside aria-labelledby={titleId} width="max-w-2xl" className="dialog-pad" data-testid="goal-actions">
+    <Dialog values={null} onClose={onClose} closesOutside aria-labelledby={titleId} width="max-w-2xl" className="dialog-pad" data-testid="goal-actions">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 id={titleId} className="text-xl font-semibold break-words text-ink">{goal.name}</h2>

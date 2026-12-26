@@ -26,6 +26,7 @@ import type { DueFilter } from './support/transactions'
 import { avatarButton } from './support/avatarMenu'
 import { slowReplies } from './support/saves'
 import { descriptionBox } from './support/entryForm'
+import { discard } from './support/unsaved'
 
 const READY_MS = 15_000
 const SHARER = household.user.id
@@ -1759,6 +1760,7 @@ test.describe('a message pressed on the Dashboard opens its page from the top', 
     await expect(descriptionBox(form)).toHaveValue('Typed before the refusal')
     expect(path(page)).toBe('/')
     await page.getByRole('button', { name: 'Close', exact: true }).click()
+    await discard(page)
     await expect(form).toHaveCount(0)
     await settled(page)
     expect(path(page)).toBe('/')
@@ -1793,6 +1795,7 @@ test.describe('a message about a save keeps the Transactions filters', () => {
     await expect(editForm(page)).toHaveCount(1)
     // The filters are read once the form is out of the way.
     await editForm(page).getByRole('button', { name: 'Close', exact: true }).click()
+    await discard(page)
     await expectFiltersKept(page)
   })
 

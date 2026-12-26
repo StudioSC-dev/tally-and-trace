@@ -22,6 +22,7 @@ import { recordWords, saveToast, stopClock, words } from './support/saves'
 import { labelOf } from './support/switch'
 import { actionInside, chooseFromRow, DUE_URL, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './support/transactions'
 import type { DueFilter } from './support/transactions'
+import { discard } from './support/unsaved'
 import { both, daily, DATA, day, FINE, inDollars, on, pair, SENTENCES, SHORT, withDollars as dollarsBeside, withItems } from './support/usualCases'
 import type { Estimate } from './support/usualCases'
 
@@ -2016,6 +2017,7 @@ test('edit quick balances: a refusal is said in the window and keeps the changes
   await expect(inEditor(page, 'save-error')).toHaveText('Made-up refusal')
   expect(await draft(page)).toEqual([24, 21, 22, 23, 17])
   await inEditor(page, 'close').click()
+  await discard(page)
   await expect(editor(page)).toHaveCount(0)
   expect((await shownTiles(page)).map(([id]) => id)).toEqual([24, 21, 22, 23, 17, 14])
   await openEditor(page)

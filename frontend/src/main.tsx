@@ -20,6 +20,7 @@ initSentry()
 // Import your generated route tree
 import { routeTree } from './routeTree.gen'
 import { Button } from './components/Button'
+import { watchMoves } from './components/openDialogs'
 import { watchPages } from './store/pageCode'
 import { movePages } from './store/pageMoves'
 import { keepPlaces, tolerateAddressLimit } from './store/places'
@@ -27,6 +28,7 @@ import { watchMotion } from './utils/motion'
 
 // Create a new router instance
 tolerateAddressLimit()
+watchMoves()
 const router = createRouter({ 
   routeTree,
   defaultPreload: 'intent',

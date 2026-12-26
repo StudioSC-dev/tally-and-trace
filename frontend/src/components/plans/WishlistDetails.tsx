@@ -78,7 +78,7 @@ export function WishlistDetails({ item, list, account, planned, flow, saving, er
   const flowCurrency = (planned?.currency ?? item.currency) as CurrencyCode
 
   return (
-    <Dialog onClose={onClose} closesOutside initialFocus={closeRef} aria-labelledby={titleId} overlayTestId="wishlist-details-overlay" data-testid="wishlist-details">
+    <Dialog values={null} onClose={onClose} closesOutside initialFocus={closeRef} aria-labelledby={titleId} overlayTestId="wishlist-details-overlay" data-testid="wishlist-details">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <h2 id={titleId} className="text-lg font-semibold break-words text-ink">{item.name}</h2>

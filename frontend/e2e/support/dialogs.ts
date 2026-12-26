@@ -38,7 +38,7 @@ const RIDE = household.transactions.find((t) => t.view !== 'limited' && t.descri
 if (!RIDE) throw new Error('the fixture has no Grab to Makati')
 export const RIDE_ID = RIDE.id
 
-const closeDayReport: CloseDayReport = {
+export const closeDayReport: CloseDayReport = {
   card_id: CARD_ID,
   dry_run: true,
   changed: false,
@@ -53,7 +53,7 @@ const closeDayReport: CloseDayReport = {
   history_shift_accepted: false,
 }
 
-const datesReport: StatementDatesReport = {
+export const datesReport: StatementDatesReport = {
   card_id: CARD_ID,
   dry_run: true,
   changed: true,
@@ -176,6 +176,8 @@ export interface DialogCase {
   overlay: string
   /** Whether a press on the dark area closes it. */
   outside: boolean
+  /** Changes something in it, as a person does (STU-998). Null for one that holds nothing that can be lost. */
+  change: ((panel: Locator) => Promise<void>) | null
   /** Goes to where `opener` can be pressed. */
   ready: (page: Page) => Promise<ApiMock>
   /** The menu button to press first, when `opener` is a choice in a menu. */
@@ -222,6 +224,10 @@ const duePage = async (page: Page, data?: HouseholdData): Promise<ApiMock> => {
   return api
 }
 
+const fills = (field: (panel: Locator) => Locator, value: string) => (panel: Locator): Promise<void> => field(panel).fill(value)
+/** Chooses a receipt, which is not sent before Upload. */
+export const chooseReceipt = (panel: Locator): Promise<void> => panel.getByTestId('receipt-file').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: Buffer.from('made up') })
+
 /** Every pop-up that uses the shared dialog, as in the ticket's table. */
 export const DIALOGS: readonly DialogCase[] = [
   {
@@ -231,6 +237,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /^Delete/,
     overlay: byId('confirm-dialog-overlay'),
     outside: true,
+    change: null,
     ready: async (page) => {
       const api = await openPage(page, '/transactions', 'Activity')
       await page.locator(`[data-transaction-id="${RIDE_ID}"]`).first().click()
@@ -246,6 +253,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /closing day/i,
     overlay: byId('close-day-overlay'),
     outside: false,
+    change: null,
     ready: async (page) => {
       const api = await openPage(page, '/accounts', 'Accounts')
       await openFromList(page, CARD.name)
@@ -264,6 +272,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /dates/i,
     overlay: byId('statement-dates-overlay'),
     outside: false,
+    change: fills((panel) => panel.getByTestId('statement-dates-close'), '2026-02-21'),
     ready: (page) => openPage(page, `/accounts/${CARD_ID}`, CARD.name),
     menu: statementActions,
     opener: (page) => page.getByRole('menuitem', { name: 'Edit dates', exact: true }),
@@ -276,6 +285,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Enter the minimum',
     overlay: titled('Enter the minimum'),
     outside: false,
+    change: fills((panel) => panel.getByTestId('card-minimum-input'), '512'),
     ready: (page) => openPage(page, `/accounts/${CARD_ID}`, CARD.name),
     menu: statementActions,
     opener: (page) => page.getByRole('menuitem', { name: 'Enter the minimum', exact: true }),
@@ -288,6 +298,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Record payment',
     overlay: titled('Record payment'),
     outside: false,
+    change: fills((panel) => panel.getByTestId('loan-payment-amount'), '512'),
     ready: async (page) => {
       const api = await openPage(page, '/accounts', 'Accounts', withLoan(household))
       await openFromList(page, housingLoan.name)
@@ -303,6 +314,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /^Pay/,
     overlay: byId('card-pay-overlay'),
     outside: true,
+    change: fills((panel) => panel.getByTestId('card-pay-amount'), '512'),
     ready: (page) => duePage(page),
     opener: (page) => page.getByTestId('due-pay').first(),
     starts: close,
@@ -314,6 +326,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /./,
     overlay: byId('due-details-overlay'),
     outside: true,
+    change: null,
     ready: (page) => openPage(page, '/', 'Home'),
     opener: (page) => page.getByTestId('due-row').locator('button[data-row-title]').first(),
     starts: close,
@@ -325,6 +338,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Quick balances',
     overlay: '.modal-backdrop:has([data-testid="quick-balances-editor"])',
     outside: false,
+    change: (panel) => panel.locator('[data-testid^="quick-balance-remove-"]').first().click(),
     ready: (page) => openPage(page, '/', 'Home'),
     opener: (page) => page.getByTestId('quick-balances-edit'),
     starts: close,
@@ -336,6 +350,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /^Spending/,
     overlay: byId('spending-breakdown-dialog'),
     outside: true,
+    change: null,
     ready: (page) => openPage(page, '/transactions', 'Activity'),
     opener: (page) => page.getByRole('button', { name: 'Breakdown', exact: true }),
     starts: close,
@@ -347,6 +362,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Filters',
     overlay: '.modal-backdrop:has([data-testid="transactions-filters"])',
     outside: true,
+    change: null,
     ready: (page) => openPage(page, '/transactions', 'Activity'),
     opener: (page) => page.getByTestId('transactions-filters-toggle'),
     starts: (panel) => panel.locator('button:not([disabled])').first(),
@@ -358,6 +374,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /./,
     overlay: byId('mark-paid-overlay'),
     outside: true,
+    change: fills((panel) => panel.getByTestId('mark-paid-date'), '2026-03-07'),
     ready: (page) => duePage(page),
     opener: (page) => page.getByTestId('due-mark-paid').first(),
     starts: close,
@@ -369,6 +386,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /^Emergency fund top-up$/,
     overlay: byId('due-details-overlay'),
     outside: true,
+    change: null,
     ready: (page) => duePage(page),
     opener: (page) => page.getByTestId('due-row').locator('button[data-row-title]').first(),
     starts: close,
@@ -380,6 +398,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /date/i,
     overlay: byId('force-date-overlay'),
     outside: true,
+    change: fills((panel) => panel.getByTestId('force-date-input'), '2026-03-27'),
     ready: (page) => duePage(page),
     // In the row's menu, or on a phone, which has none, in its details.
     menu: (page) => {
@@ -396,6 +415,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: /Laptop, 12 months|review/i,
     overlay: byId('installment-review-overlay'),
     outside: true,
+    change: (panel) => panel.getByTestId('installment-review-link').first().click(),
     ready: async (page) => {
       const api = await duePage(page, withInstallmentReview(household))
       await filterDue(page, 'installments')
@@ -411,6 +431,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Dining out',
     overlay: `.modal-backdrop:has(${byId('budget-detail')})`,
     outside: true,
+    change: null,
     ready: async (page) => {
       const api = await openPage(page, '/allocations', 'Plans')
       await page.getByRole('button', { name: 'Budgets', exact: true }).click()
@@ -427,6 +448,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Share BPI Payroll',
     overlay: byId('share-dialog'),
     outside: true,
+    change: fills((panel) => panel.getByTestId('share-email'), 'lia@example.com'),
     ready: async (page) => {
       const api = await openPage(page, '/accounts', 'Accounts')
       await openFromList(page, 'BPI Payroll')
@@ -444,6 +466,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Add entry',
     overlay: titled('Add entry'),
     outside: false,
+    change: fills((panel) => descriptionBox(panel), 'Pet'),
     ready: (page) => openPage(page, '/transactions', 'Activity'),
     opener: (page) => addButton(page),
     starts: (panel) => amountBox(panel),
@@ -456,6 +479,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Add recurring entry',
     overlay: titled('Add recurring entry'),
     outside: false,
+    change: fills(firstText, 'Pet'),
     ready: (page) => openPage(page, '/allocations', 'Plans'),
     opener: (page) => page.getByRole('button', { name: 'Add recurring entry', exact: true }),
     starts: close,
@@ -468,6 +492,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Create account',
     overlay: titled('Create account'),
     outside: false,
+    change: fills((panel) => panel.getByPlaceholder('Enter account name'), 'Pet'),
     ready: (page) => openPage(page, '/accounts', 'Accounts'),
     opener: (page) => page.getByRole('button', { name: 'Add account', exact: true }),
     starts: close,
@@ -480,6 +505,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Create budget envelope',
     overlay: titled('Create budget envelope'),
     outside: false,
+    change: fills(firstText, 'Pet'),
     ready: (page) => openPage(page, '/allocations?tab=budgets', 'Plans'),
     opener: (page) => page.getByRole('button', { name: 'Add budget', exact: true }),
     starts: close,
@@ -492,6 +518,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Add tag',
     overlay: titled('Add tag'),
     outside: true,
+    change: fills(firstText, 'Pet'),
     ready: (page) => openPage(page, '/settings', 'Settings'),
     opener: (page) => page.getByRole('button', { name: 'Add tag', exact: true }),
     starts: firstText,
@@ -504,6 +531,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Add category',
     overlay: titled('Add category'),
     outside: true,
+    change: fills(firstText, 'Pet'),
     ready: (page) => openPage(page, '/settings', 'Settings'),
     opener: (page) => page.getByRole('button', { name: 'Add category', exact: true }),
     starts: firstText,
@@ -516,6 +544,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Add item',
     overlay: titled('Add item'),
     outside: true,
+    change: fills(firstText, 'Pet'),
     ready: (page) => openPage(page, '/allocations?tab=wishlist', 'Plans'),
     opener: (page) => page.getByRole('button', { name: 'Add wishlist item', exact: true }),
     starts: close,
@@ -528,6 +557,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Work laptop',
     overlay: byId('wishlist-details-overlay'),
     outside: true,
+    change: null,
     ready: (page) => openPage(page, '/allocations?tab=wishlist', 'Plans'),
     opener: (page) => page.getByTestId('wishlist-name').getByRole('button', { name: 'Work laptop', exact: true }),
     starts: close,
@@ -539,6 +569,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Grab to Makati',
     overlay: byId('transaction-details-overlay'),
     outside: true,
+    change: chooseReceipt,
     ready: (page) => openPage(page, '/transactions', 'Activity'),
     opener: (page) => page.locator(`[data-transaction-id="${RIDE_ID}"]`).getByTestId('row-open').first(),
     starts: close,
@@ -550,6 +581,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Emergency fund',
     overlay: titled('Emergency fund'),
     outside: true,
+    change: null,
     ready: (page) => openPage(page, '/allocations?tab=savings', 'Plans'),
     opener: (page) => goalRow(page, 'Emergency fund').getByTestId('goal-name').getByRole('button'),
     starts: close,
@@ -561,6 +593,7 @@ export const DIALOGS: readonly DialogCase[] = [
     label: 'Usual spending',
     overlay: titled('Usual spending'),
     outside: false,
+    change: (panel) => panel.getByRole('slider', { name: 'Compared with usual' }).press('ArrowRight'),
     ready: async (page) => {
       const api = await mockHousehold(page, household)
       await addRoutes(page, [timelineRoute(forecastOf(household.timeline, 20_000, []), (t) => estimateOf([FULL()], [balanceWith(t, 'PHP', (i) => 200 * (i + 1))]))])

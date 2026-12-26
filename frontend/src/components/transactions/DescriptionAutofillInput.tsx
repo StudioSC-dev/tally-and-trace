@@ -99,6 +99,8 @@ export function DescriptionAutofillInput({ value, onValueChange, enabled, onAuto
       pick(items[active])
     } else if (event.key === 'Escape') {
       event.preventDefault()
+      // Closes the list alone, not the form.
+      event.stopPropagation()
       setDismissed(true)
     }
   }

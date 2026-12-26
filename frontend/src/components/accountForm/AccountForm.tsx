@@ -20,7 +20,8 @@ import { CloseDayDialog } from '../CloseDayDialog'
 import { Dialog } from '../Dialog'
 import { Icon } from '../Icon'
 import { TagPicker } from '../TagPicker'
-import { blankForm, defaultAmortization, LOAN_FIELDS, sameRule, todayInput } from './formRules'
+import { anyOrder, useUnsaved } from '../unsaved'
+import { blankForm, defaultAmortization, LOAN_FIELDS, ruleFigures, sameRule, todayInput } from './formRules'
 import type { LoanAmortization, LoanKind } from './formRules'
 import { MinimumDueRuleFields } from './MinimumDueRuleFields'
 
@@ -163,78 +164,95 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
     return sameRule(ruleDraft, stored) ? {} : { minimum_due_rule: ruleDraft }
   }
 
+  // The fields that only their own type sends. Loan terms are accepted on loans only: drop them from every other type.
+  const isLoan = formData.account_type === 'loan'
+  const isCredit = formData.account_type === 'credit'
+  const isCash = formData.account_type === 'cash'
+  const ownFields = () => {
+    const { tag_ids: selectedTagIds, is_active: isActive, card_network: cardNetwork, bank, ...payload } = formData
+    if (!isLoan) {
+      for (const field of LOAN_FIELDS) delete payload[field]
+    }
+    return { selectedTagIds, isActive, cardNetwork, bank, payload }
+  }
+  // What a save sends. `editing` is the account being edited, as the server has it.
+  const editBody = (editing: Account) => {
+    const { selectedTagIds, isActive, cardNetwork, bank, payload } = ownFields()
+    // Routing is sent only when it changes: the backend checks every target it is
+    // sent, and an admin may not use a stored one (the owner's own account).
+    // A cleared selector is undefined, which JSON drops; send null so "None" saves.
+    delete payload.payment_account_id
+    delete payload.payment_overflow_account_id
+    // The link, likewise, goes only when it changes; None sends null to unlink. A linked
+    // card has no limit of its own, so a stored one is not sent along with a new link.
+    delete payload.shares_limit_with_account_id
+    const link = isLoan || formData.account_type !== 'credit' ? null : formData.shares_limit_with_account_id ?? null
+    const changedLink = link !== (editing.shares_limit_with_account_id ?? null)
+    if (link !== null) delete payload.credit_limit
+    const routing = {
+      payment_account_id: formData.payment_account_id ?? null,
+      payment_overflow_account_id: isLoan ? null : formData.payment_overflow_account_id ?? null,
+    }
+    const changedRouting = Object.fromEntries(
+      Object.entries(routing).filter(
+        ([field, value]) => value !== (editing[field as keyof typeof routing] ?? null),
+      ),
+    )
+    return {
+      ...payload,
+      // Activating or deactivating is the owner's alone: an admin's save leaves it out.
+      ...(editing.permissions.can_delete ? { is_active: isActive } : {}),
+      ...tagIdsIfChanged(selectedTagIds, tagIdsOf(editing.tags)),
+      ...changedRouting,
+      ...(changedLink ? { shares_limit_with_account_id: link } : {}),
+      // The network goes only when it changes, and only on a card; None sends null to clear it.
+      ...(isCredit && cardNetwork !== (editing.card_network ?? null) ? { card_network: cardNetwork } : {}),
+      // The bank goes only when it changes, and never for cash (the API clears it on a change to cash); None
+      // sends null to clear it.
+      ...(!isCash && bank !== (editing.bank ?? null) ? { bank } : {}),
+      ...changedRule(editing),
+      ...(isLoan
+        ? {
+            loan_annual_rate: formData.loan_annual_rate ?? null,
+            loan_term_months: formData.loan_term_months ?? null,
+            loan_payment_amount: formData.loan_payment_amount ?? null,
+            loan_first_payment_date: formData.loan_first_payment_date || null,
+            loan_payments_made_offset: formData.loan_payments_made_offset ?? null,
+          }
+        : {}),
+    }
+  }
+  const createBody = () => {
+    const { selectedTagIds, isActive, cardNetwork, bank, payload } = ownFields()
+    if (payload.shares_limit_with_account_id !== undefined) delete payload.credit_limit
+    return {
+      ...payload,
+      is_active: isActive,
+      tag_ids: selectedTagIds,
+      ...(isCredit && cardNetwork !== null ? { card_network: cardNetwork } : {}),
+      ...(!isCash && bank !== null ? { bank } : {}),
+      ...(isCredit && ruleDraft ? { minimum_due_rule: ruleDraft } : {}),
+    }
+  }
+  // The type's own fields go with it: those of a type that isn't chosen any more are not sent, so they can't be lost.
+  const held = useUnsaved({
+    values: [
+      { ...(editingAccount ? editBody(editingAccount) : createBody()), tag_ids: undefined, minimum_due_rule: undefined },
+      anyOrder(formData.tag_ids),
+      isCredit && ruleDraft && ruleFigures(ruleDraft),
+    ],
+    onClose,
+    safe: formSave.saving,
+  })
+
   // Saves the form. `editing` is the account being edited: after the closing-day step it is the
   // account as it now stands, so the PUT carries the new day as its stored one.
   const saveAccount = (editing: Account | null, afterCloseDay = false) => formSave.save(() => sendAccount(editing, afterCloseDay))
 
   const sendAccount = async (editing: Account | null, afterCloseDay: boolean) => {
     try {
-      const isLoan = formData.account_type === 'loan'
-      // Loan terms are accepted on loans only: drop them from every other type.
-      const { tag_ids: selectedTagIds, is_active: isActive, card_network: cardNetwork, bank, ...payload } = formData
-      const isCredit = formData.account_type === 'credit'
-      const isCash = formData.account_type === 'cash'
-      if (!isLoan) {
-        for (const field of LOAN_FIELDS) delete payload[field]
-      }
-      if (editing) {
-        // Routing is sent only when it changes: the backend checks every target it is
-        // sent, and an admin may not use a stored one (the owner's own account).
-        // A cleared selector is undefined, which JSON drops; send null so "None" saves.
-        delete payload.payment_account_id
-        delete payload.payment_overflow_account_id
-        // The link, likewise, goes only when it changes; None sends null to unlink. A linked
-        // card has no limit of its own, so a stored one is not sent along with a new link.
-        delete payload.shares_limit_with_account_id
-        const link = isLoan || formData.account_type !== 'credit' ? null : formData.shares_limit_with_account_id ?? null
-        const changedLink = link !== (editing.shares_limit_with_account_id ?? null)
-        if (link !== null) delete payload.credit_limit
-        const routing = {
-          payment_account_id: formData.payment_account_id ?? null,
-          payment_overflow_account_id: isLoan ? null : formData.payment_overflow_account_id ?? null,
-        }
-        const changedRouting = Object.fromEntries(
-          Object.entries(routing).filter(
-            ([field, value]) => value !== (editing[field as keyof typeof routing] ?? null),
-          ),
-        )
-        await updateAccount({
-          id: editing.id,
-          data: {
-            ...payload,
-            // Activating or deactivating is the owner's alone: an admin's save leaves it out.
-            ...(editing.permissions.can_delete ? { is_active: isActive } : {}),
-            ...tagIdsIfChanged(selectedTagIds, tagIdsOf(editing.tags)),
-            ...changedRouting,
-            ...(changedLink ? { shares_limit_with_account_id: link } : {}),
-            // The network goes only when it changes, and only on a card; None sends null to clear it.
-            ...(isCredit && cardNetwork !== (editing.card_network ?? null) ? { card_network: cardNetwork } : {}),
-            // The bank goes only when it changes, and never for cash (the API clears it on a change to cash); None
-            // sends null to clear it.
-            ...(!isCash && bank !== (editing.bank ?? null) ? { bank } : {}),
-            ...changedRule(editing),
-            ...(isLoan
-              ? {
-                  loan_annual_rate: formData.loan_annual_rate ?? null,
-                  loan_term_months: formData.loan_term_months ?? null,
-                  loan_payment_amount: formData.loan_payment_amount ?? null,
-                  loan_first_payment_date: formData.loan_first_payment_date || null,
-                  loan_payments_made_offset: formData.loan_payments_made_offset ?? null,
-                }
-              : {}),
-          },
-        }).unwrap()
-      } else {
-        if (payload.shares_limit_with_account_id !== undefined) delete payload.credit_limit
-        await createAccount({
-          ...payload,
-          is_active: isActive,
-          tag_ids: selectedTagIds,
-          ...(isCredit && cardNetwork !== null ? { card_network: cardNetwork } : {}),
-          ...(!isCash && bank !== null ? { bank } : {}),
-          ...(formData.account_type === 'credit' && ruleDraft ? { minimum_due_rule: ruleDraft } : {}),
-        }).unwrap()
-      }
+      if (editing) await updateAccount({ id: editing.id, data: editBody(editing) }).unwrap()
+      else await createAccount(createBody()).unwrap()
       onClose()
       await onSaved()
     } catch (error) {
@@ -274,13 +292,13 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
 
   return (
     <>
-      <Dialog onClose={onClose} values={[formData, ruleDraft]} aria-labelledby={formTitleId} className="p-6">
+      <Dialog values={held} aria-labelledby={formTitleId} className="p-6">
           <div className="flex items-center justify-between mb-6">
             <h2 id={formTitleId} className="text-xl font-semibold text-ink">
               {editingAccount ? 'Edit account' : 'Create account'}
             </h2>
             <button
-              onClick={onClose}
+              onClick={held.close}
               className="tap-target text-muted hover:text-body transition-colors duration-200 w-full sm:w-auto"
               aria-label="Close account modal"
             >
@@ -802,7 +820,7 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
               </Button>
               <Button
                 variant="quiet"
-                onClick={onClose}
+                onClick={held.close}
                 className="flex-1 w-full sm:w-auto py-3 px-4 text-base"
               >
                 Cancel

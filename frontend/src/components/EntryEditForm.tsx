@@ -47,6 +47,7 @@ export function EntryEditForm({ entryId, read, from = REVIEW, onBack, onDeleted 
   }
   return (
     <Dialog
+      values={null}
       onClose={onBack}
       aria-label={from.title}
       overlayTestId={`${from.testId}-overlay`}

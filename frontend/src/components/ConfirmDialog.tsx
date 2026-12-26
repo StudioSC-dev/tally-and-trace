@@ -67,6 +67,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         <Dialog
           question
           role="alertdialog"
+          values={null}
           onClose={() => flow.dismiss()}
           closesOutside
           busy={view.pending}

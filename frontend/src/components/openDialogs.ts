@@ -1,7 +1,8 @@
-/** One open `Dialog`: its panel, and how to put focus back inside it. */
+/** One open `Dialog`: its panel, how to put focus back inside it, and for a question its Cancel, which does nothing while that is at work. */
 interface OpenDialog {
   panel: HTMLElement
   focusInside: () => void
+  cancel?: () => void
 }
 
 const open: OpenDialog[] = []
@@ -36,3 +37,17 @@ export function focusOpenDialog(): void {
   const active = document.activeElement
   if (active === null || active === document.body || active === top?.panel) top?.focusInside()
 }
+
+/** Does `then` once no window has anything unsaved to lose, after asking if one has (unsaved.ts, which comes with the first such window). */
+export let withNothingUnsaved = (then: () => void): void => then()
+let onMove = (event: PopStateEvent): void => void event
+export function guardWindows(guard: typeof withNothingUnsaved, move: typeof onMove): void {
+  withNothingUnsaved = guard
+  onMove = move
+}
+
+/**
+ * Lets the windows see Back and Forward before the router does. Call it before the router is made: browsers call what
+ * listens on the window itself in the order it was added, whatever `capture` says.
+ */
+export const watchMoves = (): void => window.addEventListener('popstate', (event) => onMove(event), { capture: true })

@@ -17,6 +17,7 @@ import type { Debt, PayServer } from './support/payments'
 import { recordWords, REFUSED, saveToast, stopClock, words } from './support/saves'
 import type { Try } from './support/saves'
 import { actionInside, detailsWindow, DUE_URL, dueCount, entryRow, expandDue, filterDue, onPhone, openDetails, pressAtOnce, pressRowAction } from './support/transactions'
+import { discard } from './support/unsaved'
 
 test.use({ locale: 'en-US' })
 
@@ -565,11 +566,12 @@ async function expectOwed(page: Page, items: string[], total: string): Promise<v
   await expect(page.getByTestId('owed-now-total')).toHaveText(`Total${total}`)
 }
 /** Only Close is left, and it closes the form with nothing sent. */
-async function expectOnlyClose(page: Page, form: Locator, server: PayServer): Promise<void> {
+async function expectOnlyClose(page: Page, form: Locator, server: PayServer, from: 'the toast' | 'the form' = 'the toast'): Promise<void> {
   const tries = server.tries.length
   await expect(form.getByRole('button')).toHaveText(['Close'])
   await expect(form.locator('input, select')).toHaveCount(0)
   await form.getByRole('button', { name: 'Close' }).click()
+  if (from === 'the toast') await discard(page)
   await expect(form).toHaveCount(0)
   await page.waitForLoadState('networkidle')
   expect(server.tries).toHaveLength(tries)
@@ -1328,7 +1330,7 @@ test('changed since: nothing is owed, in the open form', async ({ page }) => {
   server.books.entries[0].entry.is_active = false
   await submit(page).click()
   await expect(page.getByTestId('owed-nothing')).toBeVisible()
-  await expectOnlyClose(page, markPaid(page), server)
+  await expectOnlyClose(page, markPaid(page), server, 'the form')
   expect(server.recorded).toEqual([])
 })
 
@@ -1380,7 +1382,7 @@ test('already paid: in the open form', async ({ page }) => {
   await submit(page).click()
   await expect(page.getByTestId('mark-paid-already')).toHaveText('Already paid')
   await expect(markPaid(page).getByRole('button', { name: 'Close' })).toBeFocused()
-  await expectOnlyClose(page, markPaid(page), server)
+  await expectOnlyClose(page, markPaid(page), server, 'the form')
   expect(server.recorded).toEqual([])
 })
 
@@ -1408,6 +1410,7 @@ test('failed payment', async ({ page }) => {
   await editFailed(page)
   await expect(page.getByTestId('mark-paid-amount')).toHaveValue('1622.40')
   await markPaid(page).getByRole('button', { name: 'Cancel' }).click()
+  await discard(page)
   await expect(saveToast(page)).toHaveCount(0)
 
   // No answer: Retry sends the same body with the same key, and one payment is written down.
@@ -1541,7 +1544,7 @@ test('open form: another save lands while its own is on its way', async ({ page 
   await expect(page.getByTestId('mark-paid-which'), 'nothing is asked while it is on its way').toHaveCount(0)
   await releaseOwn()
   await expect(page.getByTestId('mark-paid-already')).toHaveText('Already paid')
-  await expectOnlyClose(page, markPaid(page), server)
+  await expectOnlyClose(page, markPaid(page), server, 'the form')
   expect(server.recorded).toEqual([{ what: BILL.name, amount: 1500 }])
 })
 
@@ -1673,6 +1676,7 @@ for (const [place, address] of Object.entries(PLACES)) {
       await expect(form.getByTestId(field)).toHaveValue(typed)
       expect(new URL(page.url()).pathname).toBe('/allocations')
       await form.getByRole('button', { name: 'Cancel' }).click()
+      await discard(page)
       await expect(form).toHaveCount(0)
     }
     expect(server.recorded).toEqual([])

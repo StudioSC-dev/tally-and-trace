@@ -75,11 +75,9 @@ export interface OutboxSliceState extends OutboxState {
   onRows: RowSave[]
   /** Successes that a form or a due row showed itself, by client id: their toast says so without the pulse. */
   answered: string[]
-  /** The entry form stayed open after "Save and add another", and holds something of a next entry that is nowhere else. */
-  nextTyped: boolean
 }
 
-const initialState: OutboxSliceState = { ...emptyOutbox, highlight: null, editRequest: null, latestRequest: null, lockedRows: [], held: null, onRows: [], answered: [], nextTyped: false }
+const initialState: OutboxSliceState = { ...emptyOutbox, highlight: null, editRequest: null, latestRequest: null, lockedRows: [], held: null, onRows: [], answered: [] }
 
 /** Runs a pure rule on a plain copy of the state (the rules build new objects, never drafts). */
 function applyRule(draft: OutboxSliceState, rule: (state: OutboxState) => OutboxState): OutboxSliceState {
@@ -162,9 +160,6 @@ const outboxSlice = createSlice({
     /** The rows show what the new list says. */
     rowsUpToDate(state, action: PayloadAction<string[]>) {
       state.onRows = state.onRows.filter((save) => !action.payload.includes(save.clientId))
-    },
-    nextTyped(state, action: PayloadAction<boolean>) {
-      state.nextTyped = action.payload
     },
     editHandled(state, action: PayloadAction<string>) {
       // The draft is in the form (again): the failed entry is replaced by whatever it saves next.

@@ -33,6 +33,7 @@ import { Button } from './Button'
 import { Dialog } from './Dialog'
 import { LoadFailed } from './Kept'
 import { OwedNow } from './OwedNow'
+import { asFigure, useUnsaved } from './unsaved'
 
 /** The credit check looks 30 days ahead, today included: a later payment isn't counted. */
 const CREDIT_WINDOW_DAYS = 31
@@ -159,6 +160,13 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
   const planned = validDate && isPlannedPayment(paymentDate, today)
   const beyondWindow = planned && paymentDate >= addDays(today, CREDIT_WINDOW_DAYS)
 
+  const held = useUnsaved({
+    values: [asFigure(amountShown), payerId, crossCurrency ? sentInput : null, paymentDate],
+    onClose,
+    safe: submitting,
+    refused: restore !== undefined,
+  })
+
   const notFound = apiErrorStatus(detailQuery.error) === 404
   const loadError = notFound
     ? null
@@ -263,7 +271,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
 
   return (
     <Dialog
-      onClose={onClose}
+      values={held}
       closesOutside
       initialFocus={closeRef}
       aria-labelledby={titleId}
@@ -272,7 +280,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
     >
       <div className="flex items-start justify-between gap-4">
         <h2 id={titleId} className="text-lg font-semibold text-ink" data-testid="card-pay-title">{title}</h2>
-        <Button variant="secondary" ref={closeRef} onClick={onClose}>
+        <Button variant="secondary" ref={closeRef} onClick={held.close}>
           Close
         </Button>
       </div>
@@ -480,7 +488,7 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
               {submitting ? 'Paying…' : 'Pay'}
             </Button>
           )}
-          <Button variant="quiet" onClick={onClose}>Cancel</Button>
+          <Button variant="quiet" onClick={held.close}>Cancel</Button>
         </div>
       )}
     </Dialog>

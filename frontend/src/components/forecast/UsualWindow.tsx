@@ -17,6 +17,7 @@ import { Row } from '../Row'
 import { Slider } from '../Slider'
 import { StatusText } from '../StatusText'
 import { Switch } from '../Switch'
+import { useUnsaved } from '../unsaved'
 import { categoryLines, monthWith, purchaseLists } from './usualDraft'
 import type { Purchase } from './usualDraft'
 
@@ -143,6 +144,7 @@ export function UsualWindow({ figures, old, accounts, onClose }: Props) {
   const titleId = useId()
   const form = useUsualDraft(onClose, old)
   const { settings, opened, draft, saving } = form
+  const held = useUnsaved({ values: form.unsent, from: [], onClose: form.close, safe: saving })
   const ready = figures !== null && draft !== null
 
   const body = () => {
@@ -223,9 +225,8 @@ export function UsualWindow({ figures, old, accounts, onClose }: Props) {
 
   return (
     <Dialog
-      onClose={form.close}
+      values={held}
       busy={saving}
-      values={draft && { ...draft, leftOut: [...draft.leftOut], purchases: [...draft.purchases] }}
       aria-labelledby={titleId}
       width="max-w-lg"
       className="dialog-fit flex flex-col"
@@ -233,7 +234,7 @@ export function UsualWindow({ figures, old, accounts, onClose }: Props) {
     >
       <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <h2 id={titleId} className="text-lg font-semibold text-ink">Usual spending</h2>
-        <Button variant="secondary" onClick={form.close} disabled={saving}>Close</Button>
+        <Button variant="secondary" onClick={held.close} disabled={saving}>Close</Button>
       </div>
       {/* While it saves, the draft can't be changed. */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6" inert={saving} data-testid="usual-window-body">

@@ -22,6 +22,7 @@ import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, st
 import type { SaveServer, Try } from './support/saves'
 import { standInView } from './support/seenView'
 import { useStrictApp } from './support/strictApp'
+import { asked, discard, keepEditing } from './support/unsaved'
 
 test.use({ timezoneId: 'Asia/Manila' })
 
@@ -531,6 +532,11 @@ const editToast = (page: Page): Locator => failedToast(page).getByTestId('save-t
 const navTab = (page: Page, name: string): Locator =>
   page.locator('nav').getByRole('link', { name, exact: true }).filter({ visible: true }).first()
 const closeForm = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close', exact: true }).click()
+/** Closes a form that holds something, which asks first (STU-998). */
+const dropForm = async (page: Page): Promise<void> => {
+  await closeForm(page)
+  await discard(page)
+}
 /** The Add or Edit form, whoever opened it, or its outline. */
 const anyForm = (page: Page): Locator => page.locator('.entry-overlay')
 /** What Add shows until its form is there. */
@@ -635,7 +641,7 @@ test.describe('one form answers Edit', () => {
       await editToast(page).click()
       await expect(anyForm(page)).toHaveCount(1)
       await KINDS[5].typed(formOf(page))
-      await closeForm(page)
+      await dropForm(page)
       await expect(anyForm(page)).toHaveCount(0)
       expect(addressOf(page)).toBe(address)
       expect(await page.evaluate(() => window.history.length), 'nothing is added to Back').toBe(entries)
@@ -667,6 +673,11 @@ test.describe('one form answers Edit', () => {
     const form = await openForm(page)
     await descriptionBox(form).fill('Something else')
     await editToast(page).click()
+    await asked(page)
+    await keepEditing(page)
+    await expect(descriptionBox(form)).toHaveValue('Something else')
+    await editToast(page).click()
+    await discard(page)
     await expect(anyForm(page)).toHaveCount(1)
     await KINDS[0].typed(formOf(page))
   })
@@ -683,7 +694,7 @@ test.describe('one form answers Edit', () => {
     await page.waitForLoadState('networkidle')
     expect(new URL(page.url()).pathname).toBe('/transactions')
     await expect(anyForm(page)).toHaveCount(1)
-    await closeForm(page)
+    await dropForm(page)
     await expect(anyForm(page)).toHaveCount(0)
     await page.waitForLoadState('networkidle')
     expect(new URL(page.url()).pathname, 'closing the new entry goes nowhere').toBe('/transactions')
@@ -707,6 +718,7 @@ test.describe('one form answers Edit', () => {
     await expect(anyForm(page)).toHaveCount(1)
     await KINDS[0].typed(formOf(page))
     await editToast(page).click()
+    await discard(page)
     await expect(edited).toHaveCount(1)
     await expect(anyForm(page)).toHaveCount(1)
     await expect(edited.locator('#transaction-amount')).toHaveValue('77')
@@ -722,7 +734,7 @@ test.describe('one form answers Edit', () => {
     await expect(anyForm(page)).toHaveCount(1)
     await KINDS[0].typed(formOf(page))
     await expect.poll(() => focusIsIn(page)).toBe(true)
-    await closeForm(page)
+    await dropForm(page)
     await expect(anyForm(page), 'the row is not opened again').toHaveCount(0)
     await page.waitForLoadState('networkidle')
     expect(addressOf(page)).toBe(`/accounts/${row.account_id}`)
@@ -734,12 +746,19 @@ test.describe('one form answers Edit', () => {
     await page.getByRole('button', { name: 'Add account', exact: true }).click({ timeout: 15_000 })
     const other = page.getByRole('dialog', { name: 'Create account' })
     const name = other.getByRole('textbox').first()
+    // It asks while something there would be lost.
     await name.fill('Holiday fund')
     await editToast(page).click()
-    await KINDS[0].typed(formOf(page))
-    await closeForm(page)
+    await asked(page)
+    await keepEditing(page)
     await expect(anyForm(page)).toHaveCount(0)
     await expect(name).toHaveValue('Holiday fund')
+    await name.fill('')
+    await editToast(page).click()
+    await KINDS[0].typed(formOf(page))
+    await dropForm(page)
+    await expect(anyForm(page)).toHaveCount(0)
+    await expect(name).toBeVisible()
     await expect.poll(() => other.evaluate((el) => el.contains(document.activeElement)), 'it has the focus').toBe(true)
   })
 
@@ -767,7 +786,7 @@ test.describe('one form answers Edit', () => {
     await expect(anyForm(page)).toHaveCount(1)
     await expect(typed).toHaveValue('Typed meanwhile')
     await expect(typed).toBeFocused()
-    await closeForm(page)
+    await dropForm(page)
     await expect(anyForm(page), 'it does not turn up later').toHaveCount(0)
     await editToast(page).click()
     await KINDS[0].typed(formOf(page))
@@ -786,6 +805,7 @@ test.describe('one form answers Edit', () => {
     await expect(name).toHaveValue('Holiday fund')
     await expect(name).toBeFocused()
     await editToast(page).click()
+    await discard(page)
     await KINDS[0].typed(formOf(page))
   })
 
@@ -814,7 +834,7 @@ test.describe('one form answers Edit', () => {
     await release()
     await expect(anyForm(page)).toHaveCount(1)
     await KINDS[0].typed(formOf(page))
-    await closeForm(page)
+    await dropForm(page)
     await expect(anyForm(page), 'Add was answered too').toHaveCount(0)
   })
 
@@ -898,8 +918,9 @@ test.describe('one form answers Edit', () => {
     await editToast(page).click()
     await expect(anyForm(page)).toHaveCount(1)
     await KINDS[0].typed(formOf(page))
-    // Leaving with it open closes it, as it did when the form belonged to a page.
+    // Leaving with it open closes it, as it did when the form belonged to a page. It asks first.
     await page.goBack()
+    await discard(page)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home')
     await expect(anyForm(page)).toHaveCount(0)
     await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden')
@@ -939,7 +960,7 @@ test.describe('a linked row leaves the entry form alone', () => {
       await expect(page.locator('.modal-backdrop')).toHaveCount(1)
       await expect(typed).toHaveValue('Typed meanwhile')
       await expect(typed).toBeFocused()
-      await closeForm(page)
+      await dropForm(page)
       await expect(page.locator('.modal-backdrop')).toHaveCount(0)
       expect(addressOf(page), 'closing it stays here').toBe('/transactions')
     })
@@ -1114,7 +1135,7 @@ test('closing while it loads: pressed twice, one dialog closes', async ({ page }
   await addButton(page).evaluate((button: HTMLElement) => button.click())
   await expect(page.locator('.modal-backdrop')).toHaveCount(1)
   await expect(descriptionBox(formOf(page)), 'a press behind it does not clear it').toHaveValue('Typed once')
-  await closeForm(page)
+  await dropForm(page)
   await expect(page.locator('.modal-backdrop')).toHaveCount(0)
 })
 
@@ -2304,7 +2325,7 @@ test('closing while it saves: Close', async ({ page }) => {
 })
 
 test('closing while it saves: Escape', async ({ page }) => {
-  // As ever, it closes only a form in which nothing was changed. The others close by themselves, and nothing is lost.
+  // Whatever was changed is on its way, so it closes at once, without a question (STU-998).
   const server = await openForSaves(page)
   await openChanged(page, false)
   await ready(page)
@@ -2320,14 +2341,14 @@ test('closing while it saves: Escape', async ({ page }) => {
   await openForm(page)
   await KINDS[0].fill(formOf(page))
   await ready(page)
+  const next = server.hold()
   await mainButton(page).click()
+  await says(page, ['save: Saving…'])
   await page.keyboard.press('Escape')
-  await says(page, ['save: Saving…', 'save: Saved'])
-  await page.keyboard.press('Escape')
-  await expect(anyForm(page)).toHaveCount(1)
-  await page.clock.runFor(480)
-  await expect(anyForm(page)).toHaveCount(0)
-  await expect(toastState(page).last()).toHaveText('Saved')
+  await expect(anyForm(page), 'with everything typed by hand too').toHaveCount(0)
+  await says(page, ['toast: Saving…'])
+  await next()
+  await says(page, ['reply', 'toast: Saved'])
   expect(server.made).toHaveLength(2)
 })
 
@@ -2482,9 +2503,10 @@ test('save and add another: slow, and then refused', async ({ page }) => {
   // The next goes behind it, with a key of its own.
   await descriptionBox(formOf(page)).fill('Coffee')
   await mainButton(page).click()
+  // The first is refused all the same: its answer was settled as it was sent.
+  server.reply = 'saved'
   await reply()
   await expect(toastState(page).first()).toHaveText('Not saved')
-  server.reply = 'saved'
   await expect.poll(() => server.tries.length).toBe(2)
   expect(server.tries[1].key).not.toBe(server.tries[0].key)
   expect((server.tries[1].body as { description: string }).description).toBe('Coffee')
@@ -2550,9 +2572,10 @@ async function bothKept(page: Page, next: (form: Locator) => Promise<void>): Pro
   await expect(formOf(page).getByTestId('transaction-saved-notice')).toHaveText('')
   await expect(mainButton(page)).toHaveText('Save')
   await expect(anotherButton(page)).toHaveText('Save, add another')
-  // Edit takes nothing's place: it says what to do first.
+  // Edit takes nothing's place without asking.
   await editToast(page).click()
-  await expect(saveToast(page).getByTestId('save-toast-note')).toHaveText('Save or close the entry in the form first, then press Edit.')
+  await asked(page)
+  await keepEditing(page)
   await next(formOf(page))
   await expect(toastState(page)).toHaveText('Not saved')
 }
@@ -2566,7 +2589,6 @@ async function bothSaved(page: Page, server: SaveServer, first: Kind): Promise<T
   await expect(mainButton(page)).toHaveText(/Saved$/)
   await page.clock.runFor(480)
   await expect(anyForm(page)).toHaveCount(0)
-  await expect(failedToast(page).getByTestId('save-toast-note')).toHaveCount(0)
   await editToast(page).click()
   await first.typed(formOf(page))
   await expect(formError(page)).toHaveText(REFUSED)
@@ -2662,7 +2684,7 @@ test('save and add another: a quick failure, after no answer, with the next one 
   NEXT[0].sends((await bothSaved(page, server, KINDS[0]))[0].body)
 })
 
-test('save and add another: Edit waits for a next entry, and not for an empty form', async ({ page }) => {
+test('save and add another: Edit asks before it takes the place of a next entry, and not of an empty form', async ({ page }) => {
   const server = await openForSaves(page)
   await KINDS[0].fill(await openForm(page))
   await ready(page)
@@ -2675,10 +2697,10 @@ test('save and add another: Edit waits for a next entry, and not for an empty fo
   await expect(toastState(page)).toHaveText('Not saved')
   await descriptionBox(formOf(page)).fill('Coffee')
   await editToast(page).click()
-  await expect(saveToast(page).getByTestId('save-toast-note')).toBeVisible()
+  await asked(page)
+  await keepEditing(page)
   await expect(descriptionBox(formOf(page))).toHaveValue('Coffee')
   await descriptionBox(formOf(page)).fill('')
-  await expect(saveToast(page).getByTestId('save-toast-note')).toHaveCount(0)
   await editToast(page).click()
   await KINDS[0].typed(formOf(page))
   await expect(saveToast(page)).toHaveCount(0)
@@ -3049,7 +3071,7 @@ test('approved form', async ({ page }) => {
   await form.getByTestId('installment-toggle').check()
   await expect(total(form)).toHaveAttribute('id', 'transaction-amount')
   await largeAsDrawn(total(form))
-  await closeForm(page)
+  await dropForm(page)
 
   // A change has the same order. The focus is where it was before: on the first thing in the panel.
   for (const [row, names, why] of [
@@ -3163,7 +3185,7 @@ test('more options: what opens it', async ({ page }) => {
   await chooseAccount(form, 'transfer_to_account_id', 'Pag-IBIG housing loan')
   await opened(form, 'a payment into a loan')
   await expect(form.locator('label[for="transfer-fee"]')).toHaveText('Interest')
-  await closeForm(page)
+  await dropForm(page)
 
   // A form that opens with something set, and one with nothing.
   await opened(await openRow(page, ROWS.planned), 'a planned entry')
@@ -3263,7 +3285,7 @@ test('approved form: the ring around the amount', async ({ page }) => {
     await expect(reason).toBeVisible()
     await around('refused')
     expect((await boxOf(reason)).top, 'the reason is under it').toBeGreaterThanOrEqual((await ringOf(box)).bottom)
-    await closeForm(page)
+    await dropForm(page)
   }
 })
 
@@ -3697,7 +3719,7 @@ test('recent entries', async ({ page }) => {
   await openMore(form)
   await form.getByTestId('installment-toggle').check()
   await none('installments')
-  await closeForm(page)
+  await dropForm(page)
   const asked = server.asked.length
   await openRow(page, ROWS.posted)
   await page.waitForLoadState('networkidle')

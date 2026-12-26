@@ -91,6 +91,7 @@ import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
 import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton } from './support/avatarMenu'
 import { descriptionBox, openMore } from './support/entryForm'
+import { discard } from './support/unsaved'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -301,6 +302,8 @@ interface Surface {
   saved?: Record<string, Saved>
   /** A migrated control whose name another control on the surface shares, by name: the test id that pins it. */
   targets?: Record<string, string>
+  /** What closes a surface that was changed while it opened, so the question has to be answered (STU-998). */
+  asks?: string[]
 }
 
 /**
@@ -552,6 +555,7 @@ const DIALOGS: Surface[] = [
       return api
     },
     migrated: ['Close', 'More options', 'Change', 'Save', 'Save, add another'],
+    asks: ['Close'],
     // The Category field shows a "Change" of its own; this case is the installment's.
     targets: { Change: 'installment-change' },
     fill: { 'Save': fillInstallment, 'Save, add another': fillInstallment },
@@ -917,7 +921,7 @@ async function untilStill(page: Page, requests: RequestTracker): Promise<void> {
   throw new Error(`the dialog did not settle within ${QUIET_TRIES} windows of ${QUIET_MS}ms (in flight: ${pending.join(', ') || 'none'})`)
 }
 
-async function effectOf(page: Page, target: Locator, row?: Locator): Promise<Effect> {
+async function effectOf(page: Page, target: Locator, row?: Locator, asks = false): Promise<Effect> {
   const seen: string[] = []
   const onRequest = (r: Request): void => {
     const url = new URL(r.url())
@@ -926,6 +930,7 @@ async function effectOf(page: Page, target: Locator, row?: Locator): Promise<Eff
   }
   page.on('request', onRequest)
   await target.click()
+  if (asks) await discard(page)
   // A save refetches what it invalidates after it lands, and a dialog fills in after its lookups: read the effect
   // only once neither the requests nor the screen have changed for QUIET_MS.
   let screen = await screenOf(page, row)
@@ -1286,7 +1291,7 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
         }
         const project = testInfo.project.name
         const enabled = await target.isEnabled()
-        const seen = enabled ? await effectOf(page, target, saved?.row(page)) : null
+        const seen = enabled ? await effectOf(page, target, saved?.row(page), s.asks?.includes(c.name)) : null
         const withoutWishlist = seen && isWishlist(s.key) ? withoutWishlistAdditions(seen, c.name === 'Add wishlist item' || c.name === 'Edit') : seen
         const effect = withoutWishlist && isSettings(s.key) ? withoutTagKindAdditions(withoutWishlist) : withoutWishlist
         await viewportShot(page, `effect-${c.key.replace(/[^a-z0-9]+/gi, '-')}`)
@@ -1561,6 +1566,7 @@ test.describe('AC8: button preserves native interaction semantics', () => {
     expect(await cancel.evaluate((e) => (e as HTMLButtonElement).form !== null), 'Cancel sits inside the account form').toBe(true)
     await dialogOf(page).getByPlaceholder('Enter account name').fill(newAccountInput.name)
     await cancel.click()
+    await discard(page)
     await expect(page.getByRole('heading', { name: 'Create account' })).toBeHidden()
     await settle(page)
     expect(await submits(page), 'form submits from Cancel').toBe(0)

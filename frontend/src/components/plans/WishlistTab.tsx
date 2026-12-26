@@ -29,6 +29,7 @@ import { Dialog } from '../Dialog'
 import { FAILED_NOTE, PanelMessage } from '../PanelMessage'
 import { SectionIntro } from '../SectionIntro'
 import { SegmentedControl } from '../SegmentedControl'
+import { useUnsaved } from '../unsaved'
 import { useSaving } from '../../hooks/useSaving'
 import { WishlistDetails } from './WishlistDetails'
 import { WishlistRow } from './WishlistRow'
@@ -189,6 +190,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
     setForm({ ...emptyForm, currency: defaultCurrency })
     onCreateClose()
   }
+  const held = useUnsaved({ values: form, onClose: closeModal, safe: formSave.saving })
 
   const openEdit = (item: WishlistItem) => {
     sessionRef.current += 1
@@ -418,10 +420,10 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
 
       {/* Create/Edit modal */}
       {isModalOpen && (
-        <Dialog onClose={closeModal} closesOutside values={form} aria-labelledby={formTitleId} className="p-6">
+        <Dialog values={held} closesOutside aria-labelledby={formTitleId} className="p-6">
               <div className="flex items-center justify-between mb-6">
                 <h2 id={formTitleId} className="text-xl font-semibold text-ink">{editing ? 'Edit item' : 'Add item'}</h2>
-                <button onClick={closeModal} className="tap-target text-muted hover:text-body" aria-label="Close wishlist modal">
+                <button onClick={held.close} className="tap-target text-muted hover:text-body" aria-label="Close wishlist modal">
                   <Icon name="close" />
                 </button>
               </div>
@@ -553,7 +555,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
                 {saveError && <p role="alert" className="text-sm text-danger" data-testid="wishlist-save-error">{saveError}</p>}
                 <div className="flex space-x-3 pt-6 border-t border-line">
                   <Button variant="primary" type="submit" pending={formSave.saving} className="flex-1 py-3 px-4 text-base">{editing ? 'Update' : 'Add'}</Button>
-                  <Button variant="quiet" onClick={closeModal} className="flex-1 py-3 px-4 text-base">Cancel</Button>
+                  <Button variant="quiet" onClick={held.close} className="flex-1 py-3 px-4 text-base">Cancel</Button>
                 </div>
               </form>
         </Dialog>

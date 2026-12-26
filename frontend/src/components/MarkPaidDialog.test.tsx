@@ -13,7 +13,7 @@ const query = <T,>(data: T) => ({ data, currentData: data, error: undefined, isL
 
 vi.mock('./Dialog', () => ({ Dialog: ({ children }: { children: unknown }) => children }))
 vi.mock('react-redux', () => ({ useDispatch: () => () => undefined }))
-vi.mock('@tanstack/react-router', () => ({ Link: () => null }))
+vi.mock('@tanstack/react-router', () => ({ Link: () => null, useRouter: () => undefined }))
 vi.mock('../store/outbox', () => ({ outboxActions: {} }))
 vi.mock('../store/outboxForms', () => ({ DUE_ENTRY_FORM: 'due-entry', dueAction: () => ({}) }))
 vi.mock('../store/api', () => ({

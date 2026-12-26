@@ -16,7 +16,7 @@ import { ownChangePending, readLatestToOpen, readLatestTransaction } from '../ut
 import { Spinner } from './Loading'
 import { Button } from './Button'
 import { Icon } from './Icon'
-import { focusOpenDialog } from './openDialogs'
+import { focusOpenDialog, withNothingUnsaved } from './openDialogs'
 
 // The in-app toast stack. Two sources share it:
 // - `useToast(message)` (STU-410): one message at a time, for an outcome with no dialog or form
@@ -38,7 +38,6 @@ import { focusOpenDialog } from './openDialogs'
 export const SAVED_TOAST_MS = 6000
 /** Toasts shown before the rest fold into "+N more". */
 export const MAX_VISIBLE_TOASTS = 4
-const EDIT_WAITS = 'Save or close the entry in the form first, then press Edit.'
 /** Space kept between the last content and the top of the stack, in px. */
 const TOAST_ROOM_GAP_PX = 8
 
@@ -123,7 +122,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const completions = useSelector((state: RootState) => state.outbox.completions)
   const lockedRows = useSelector((state: RootState) => state.outbox.lockedRows)
   const held = useSelector((state: RootState) => state.outbox.held)
-  const nextTyped = useSelector((state: RootState) => state.outbox.nextTyped)
   const [info, setInfo] = useState<{ id: number; seq: number; message: string } | null>(null)
   const [expanded, setExpanded] = useState(false)
   // The stack element, once shown, so its height can be reported to the page (STU-629).
@@ -149,8 +147,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [latestNotes, setLatestNotes] = useState<ReadonlyMap<string, string>>(new Map())
   // The outdated change whose Load the latest waits for an open form to close, by client id.
   const [heldLatest, setHeldLatest] = useState<string | null>(null)
-  // The failure whose Edit was pressed while the form held a next entry, by client id.
-  const [editWaits, setEditWaits] = useState<string | null>(null)
 
   const show = useCallback((message: string) => {
     nextSeq.current += 1
@@ -355,13 +351,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         label: 'Edit',
         testId: 'save-toast-edit',
         onClick: () => {
-          // It would open in place of the next entry, which is only in the form: neither is lost, and the toast says why.
-          const waits = store.getState().outbox.nextTyped
-          setEditWaits(waits ? entry.clientId : null)
-          if (waits) return
-          dispatch(outboxActions.editRequested(entry.clientId))
-          // A new entry's form opens over the page on screen (EntryForm.tsx).
-          if (!isNewEntry(entry)) goToForm(handlers.path, handlers.editTarget?.(entry.draft) ?? null)
+          // It opens in place of what is open.
+          withNothingUnsaved(() => {
+            dispatch(outboxActions.editRequested(entry.clientId))
+            // A new entry's form opens over the page on screen (EntryForm.tsx).
+            if (!isNewEntry(entry)) goToForm(handlers.path, handlers.editTarget?.(entry.draft) ?? null)
+          })
         },
       })
     }
@@ -374,7 +369,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       variant: failed ? 'error' : 'pending',
       state: stateOf(entry),
       message: failed ? failureMessage(entry) : savedOf(entry),
-      note: stale ? latestNotes.get(entry.clientId) : nextTyped && editWaits === entry.clientId ? EDIT_WAITS : undefined,
+      note: stale ? latestNotes.get(entry.clientId) : undefined,
       actions,
       onDismiss: null,
       clientId: entry.clientId,
@@ -390,8 +385,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         label: 'View',
         testId: 'save-toast-view',
         onClick: () => {
-          dispatch(outboxActions.highlightRequested({ form: completion.form, id: serverId }))
-          void navigate(toForm(handlers.path))
+          withNothingUnsaved(() => {
+            dispatch(outboxActions.highlightRequested({ form: completion.form, id: serverId }))
+            void navigate(toForm(handlers.path))
+          })
         },
       })
     }

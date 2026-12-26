@@ -83,7 +83,7 @@ export function ActivityFilters({ filters, accounts, categories, scheduled, rece
   }, [categories, recentCategoryIds])
 
   return (
-    <Dialog onClose={onClose} closesOutside aria-labelledby={titleId} width="max-w-xl" className="dialog-fit flex flex-col" data-testid="transactions-filters">
+    <Dialog values={null} onClose={onClose} closesOutside aria-labelledby={titleId} width="max-w-xl" className="dialog-fit flex flex-col" data-testid="transactions-filters">
       <div className="space-y-2 px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
         <h2 id={titleId} className="text-lg font-semibold text-ink">Filters</h2>
         <div>

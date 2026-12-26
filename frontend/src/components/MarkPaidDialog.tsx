@@ -78,6 +78,7 @@ import { LoadFailed } from './Kept'
 import { OwedAmountPick, OwedNow } from './OwedNow'
 import { AccountSelect } from './AccountSelect'
 import { buildMarkPaidDraft } from './markPaidDraft'
+import { asFigure, useUnsaved } from './unsaved'
 
 type EditableEntry = FullBudgetEntry | SharedFullBudgetEntry
 
@@ -180,9 +181,21 @@ export function MarkPaidDialog(props: Props) {
   const [refused, setRefused] = useState<{ attempt: number; restore: MarkPaidRestore } | null>(null)
   const { entry, restore, ...rest } = props
   const from = refused?.restore ?? restore
+  // The form's own, which starts again under the same window after a refusal.
+  const form = useRef<FormHolds>({ values: null, safe: false })
+  const held = useUnsaved({
+    get values() {
+      return form.current.values
+    },
+    get safe() {
+      return form.current.safe
+    },
+    onClose: props.onClose,
+    refused: restore !== undefined,
+  })
   return (
     <Dialog
-      onClose={props.onClose}
+      values={held}
       closesOutside
       initialFocus={closeRef}
       aria-labelledby={titleId}
@@ -196,6 +209,8 @@ export function MarkPaidDialog(props: Props) {
         {...(from ? { restore: from } : {})}
         titleId={titleId}
         closeRef={closeRef}
+        holds={form}
+        onCancel={held.close}
         inPlace={refused !== null}
         onRefused={(next) => setRefused((last) => ({ attempt: (last?.attempt ?? 0) + 1, restore: next }))}
       />
@@ -207,16 +222,26 @@ export function MarkPaidDialog(props: Props) {
 const standInFor = (occurrences: readonly EntryOccurrence[]): EntryOccurrence | null =>
   occurrences.find((o) => o.linked === null) ?? occurrences[0] ?? null
 
+/** What the form would send, and whether that is sent or recorded. */
+interface FormHolds {
+  values: unknown
+  safe: boolean
+}
+
 interface FormProps extends Props {
   titleId: string
   closeRef: RefObject<HTMLButtonElement | null>
+  /** Where it says what it holds. */
+  holds: RefObject<FormHolds>
+  /** Close and Cancel. */
+  onCancel: () => void
   /** Started again in the open dialog: the focus goes to what is owed now. */
   inPlace: boolean
   /** What is owed had changed: the form starts again from what it held. */
   onRefused: (restore: MarkPaidRestore) => void
 }
 
-function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, onPaid, background = false, restore, due: givenDue, focusAmount = false, titleId, closeRef, inPlace, onRefused }: FormProps) {
+function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, onPaid, background = false, restore, due: givenDue, focusAmount = false, titleId, closeRef, holds, onCancel, inPlace, onRefused }: FormProps) {
   const dispatch = useDispatch<AppDispatch>()
   const changed = restore?.changed ?? null
   // A payment that was checked once is never sent again without the check.
@@ -367,6 +392,10 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
 
   const defaultDay = selected && today ? defaultMarkPaidDay({ kind, occurrenceDate: selected.occurrence_date, effectiveDate: selected.effective_date, today }) : ''
   const day = dayInput ?? defaultDay
+  holds.current = {
+    values: [askWhich ? null : selected?.occurrence_date, day, showsAmount ? asFigure(amountShown) : null, needsReceived ? received : null, pick, makeEntryAccount, pickedOwed],
+    safe: busy || alreadyPaid,
+  }
   // A card installment is dated on its occurrence; another day may land it on another statement.
   const card = source?.account_type === 'credit' ? source : undefined
   const cycleWarning =
@@ -636,7 +665,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
         <div>
           <h2 id={titleId} className="text-lg font-semibold text-ink">{recurringDialogTitle(name, actionRow)}</h2>
         </div>
-        <Button variant="secondary" ref={closeRef} onClick={onClose}>
+        <Button variant="secondary" ref={closeRef} onClick={onCancel}>
           Close
         </Button>
       </div>
@@ -918,7 +947,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                 : `Post all ${listing.due_unposted} due (${formatEntryDate(dueRange.oldest)} – ${formatEntryDate(dueRange.latest)})`}
             </Button>
           )}
-          <Button variant="quiet" onClick={onClose}>Cancel</Button>
+          <Button variant="quiet" onClick={onCancel}>Cancel</Button>
         </div>
       )}
     </>

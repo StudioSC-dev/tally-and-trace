@@ -14,6 +14,7 @@ import { Button } from './Button'
 import { useSaving } from '../hooks/useSaving'
 import { Dialog } from './Dialog'
 import { Icon } from './Icon'
+import { useUnsaved } from './unsaved'
 
 const ROLE_LABELS: Record<ShareRole, string> = {
   viewer: 'Viewer',
@@ -61,6 +62,8 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
   const [notice, setNotice] = useState<string | null>(null)
 
   const roles = grantableRoles(account.my_role)
+  // The role is asked once the person is found.
+  const held = useUnsaved({ values: [email.trim(), match ? role : 'viewer'], from: ['', 'viewer'], onClose, safe: sharing.saving })
 
   const handleLookup = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -146,7 +149,7 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
 
   return (
     <Dialog
-      onClose={onClose}
+      values={held}
       closesOutside
       initialFocus="panel"
       aria-label={`Share ${account.name}`}
@@ -161,7 +164,7 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
         </div>
         <button
           type="button"
-          onClick={onClose}
+          onClick={held.close}
           className="tap-target text-muted hover:text-body transition-colors duration-200"
           aria-label="Close share dialog"
         >

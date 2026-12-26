@@ -37,6 +37,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { expandDue, filterDue, gotoDue, pressRowAction, entryRow, openDetails } from './support/transactions'
+import { discard } from './support/unsaved'
 
 test.use({ locale: 'en-US' })
 
@@ -256,6 +257,12 @@ const sent = (api: ApiMock, e: { id: number }): Body[] => api.bodies('POST', mat
 
 async function closeDialog(dialog: Locator): Promise<void> {
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+}
+/** Closes one that a refused payment was opened in again, which asks first (STU-998). */
+async function dropDialog(dialog: Locator): Promise<void> {
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await discard(dialog.page())
   await expect(dialog).toHaveCount(0)
 }
 
@@ -720,7 +727,7 @@ test.describe('Mark paid: a refused background save', () => {
       await expect(tick(reopened)).toBeChecked()
       await expect(reopened.getByTestId('mark-paid-date')).toHaveValue('2026-03-05')
       await expect(amountField(reopened)).toHaveValue('1750')
-      await closeDialog(reopened)
+      await dropDialog(reopened)
     })
 
     await test.step('the occurrence is now linked', async () => {
@@ -738,7 +745,7 @@ test.describe('Mark paid: a refused background save', () => {
       await expect(payFrom(reopened)).toContainText(CARD_A_NAME)
       await expect(tick(reopened)).toHaveCount(0)
       await expect(note(reopened)).toHaveText(ENTRY_NOTE)
-      await closeDialog(reopened)
+      await dropDialog(reopened)
     })
 
     await test.step('the account is no longer offered', async () => {
@@ -756,7 +763,7 @@ test.describe('Mark paid: a refused background save', () => {
       await expect(amountField(reopened)).toHaveValue('1750')
       await expect(payFrom(reopened)).toContainText(CARD_A_NAME)
       await expect(tick(reopened)).toHaveCount(0)
-      await closeDialog(reopened)
+      await dropDialog(reopened)
       server.inactive.delete(CARD_B)
     })
 
@@ -797,7 +804,7 @@ test.describe('Mark paid: a refused background save', () => {
       await expect(payFrom(reopened)).toContainText('BDO Joint household')
       await expect(tick(reopened)).toBeChecked()
       await expect(amountField(reopened)).toHaveValue('1750')
-      await closeDialog(reopened)
+      await dropDialog(reopened)
       await page.unroute(isOccurrences, refuseInclude)
     })
 

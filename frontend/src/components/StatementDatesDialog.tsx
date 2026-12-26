@@ -3,6 +3,7 @@ import { addDays, datesBounds, needsHistoryAck, previewLines } from '@tally-trac
 import type { StatementDatesReport } from '@tally-trace/shared'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { useUnsaved } from './unsaved'
 import { useStatementDatesMutation } from '../store/api'
 import { newOutboxId } from '../store/outbox'
 import { apiErrorMessage } from '../utils/apiError'
@@ -238,6 +239,8 @@ export function StatementDatesDialog({ accountId, currency, closeDate, periodSta
   const attempt = useRef(0)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const applying = phase.kind === 'applying'
+  const held = useUnsaved({ values: draft, onClose, safe: applying })
 
   // An answer that arrives after it closed is dropped.
   useEffect(
@@ -313,11 +316,11 @@ export function StatementDatesDialog({ accountId, currency, closeDate, periodSta
 
   return (
     <Dialog
-      onClose={onClose}
-      busy={phase.kind === 'applying'}
+      values={held}
+      busy={applying}
       initialFocus="panel"
       aria-labelledby={titleId}
-      aria-busy={phase.kind === 'checking' || phase.kind === 'applying' ? 'true' : undefined}
+      aria-busy={phase.kind === 'checking' || applying ? 'true' : undefined}
       width="max-w-lg"
       overlayTestId="statement-dates-overlay"
       data-testid="statement-dates-dialog"
@@ -336,7 +339,7 @@ export function StatementDatesDialog({ accountId, currency, closeDate, periodSta
         onUsual={() => change({ start: usualStart, close: usualClose, usual: true })}
         onAck={setAck}
         onSave={() => phase.kind === 'review' && void apply(phase.report)}
-        onCancel={onClose}
+        onCancel={held.close}
         onRetry={retry}
       />
     </Dialog>
