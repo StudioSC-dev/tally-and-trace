@@ -928,6 +928,29 @@ for (const way of ['mouse', 'finger'] as const) {
   })
 }
 
+for (const [way, press] of [
+  ['the keyboard', (at: Locator) => at.press('Enter')],
+  // As a screen reader presses: a click of no place.
+  ['a screen reader', (at: Locator) => at.evaluate((el) => (el as HTMLElement).click())],
+] as const)
+  test(`keep editing by a double press: Save by ${way} right after sends one`, async ({ page }) => {
+    const { panel, sent } = await openShort(page)
+    const at = await bringUnder(page, button(panel, 'Save posted amount'), 'Keep editing')
+    // No time passes from here on.
+    await stopClock(page)
+    await page.keyboard.press('Escape')
+    await asked(page)
+    await pressAt(page, 'mouse', at)
+    await expect(question(page)).toHaveCount(0)
+    await pressAt(page, 'mouse', at)
+    await expect(amountIn(panel)).toHaveValue('95')
+    expect(sent).toEqual([])
+    await press(button(panel, 'Save posted amount'))
+    await expect.poll(() => sent).toEqual([`PUT /transactions/${DETAILS_ID}`])
+    await page.waitForLoadState('networkidle')
+    expect(sent).toHaveLength(1)
+  })
+
 test('asks before losing changes: a press right after counts when it is elsewhere, or after a key', async ({ page }) => {
   const { panel } = await openShort(page)
   const edit = button(panel, 'Edit transaction')
