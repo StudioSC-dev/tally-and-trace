@@ -8,9 +8,10 @@ import type { FullTransaction } from '@tally-trace/shared'
 import { expense, holdReads, openActivity, rowById } from './support/activity'
 import { endMoves } from './support/add'
 import { pressAt } from './support/press'
-import { mockEntries, only } from './support/entryDetails'
+import { mockEntries, only, scrolls } from './support/entryDetails'
 import { HOUSEHOLD_NOW } from './support/fixtures/household'
 import { stopClock } from './support/saves'
+import { standInView } from './support/seenView'
 import { detailsWindow } from './support/transactions'
 
 const ALL = only('can_edit', 'can_delete', 'can_post', 'can_revert')
@@ -165,6 +166,87 @@ for (const way of ['mouse', 'finger'] as const) {
       await letGo()
       await expect(DOES[name](page), 'the press counts').toHaveCount(1)
     })
+
+  // On a short screen all of the window scrolls. Which part does is never changed under a press.
+  for (const { what, open } of HELD)
+    for (const name of ['Edit transaction', 'Delete transaction'])
+      test(`a press held on the details by ${way}: on a short screen, ${what}, on ${name}`, async ({ page }) => {
+        await page.setViewportSize({ width: 740, height: 360 })
+        await openPage(page)
+        const meanwhile = await open(page)
+        expect(await scrolls(page)).toBe('all of it')
+        const button = named(page, name)
+        await button.scrollIntoViewIfNeeded()
+        await endMoves(page)
+        const before = await placeOf(button)
+        const letGo = await pressOn(page, way, button)
+        await meanwhile()
+        // What grows over it is made up for in the scroll as the next frame is drawn, and the reading can come before that.
+        await expect.poll(() => placeOf(button), 'it stays under the press').toEqual(before)
+        await letGo()
+        await expect(DOES[name](page), 'the press counts').toHaveCount(1)
+      })
+
+  for (const [what, from, to] of [['comes', 740, 360], ['goes', 360, 740]] as const)
+    test(`a press held on the details by ${way}: the keyboard ${what}`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 740 })
+      const showing = await standInView(page, { height: 740, offsetTop: 0 })
+      await openPage(page)
+      await openRow(page, SHORT.id)
+      await showing({ height: from, offsetTop: 0 })
+      const [first, then] = from === 740 ? ['the part between', 'all of it'] : ['all of it', 'the part between']
+      await expect.poll(() => scrolls(page)).toBe(first)
+      const button = named(page, 'Edit transaction')
+      await button.scrollIntoViewIfNeeded()
+      await endMoves(page)
+      const before = await placeOf(button)
+      const letGo = await pressOn(page, way, button)
+      await showing({ height: to, offsetTop: 0 })
+      // The library says so to the window a moment later.
+      await expect.poll(() => detailsWindow(page).evaluate((el) => [el, ...el.querySelectorAll<HTMLElement>('*')].map((one) => (one as HTMLElement).style.getPropertyValue('--visual-viewport-height')).find(Boolean))).toBe(`${to}px`)
+      expect(await placeOf(button), 'it stays under the press').toEqual(before)
+      expect(await scrolls(page), 'nothing changes in the middle of it').toBe(first)
+      const [left, top] = await placeOf(detailsWindow(page).getByRole('heading', { level: 2 }))
+      if (to === 740) {
+        await letGo()
+        await expect(DOES['Edit transaction'](page), 'the press counts').toHaveCount(1)
+        return
+      }
+      await letGo({ x: left + 8, y: top + 8 })
+      await page.clock.runFor(CLICK_MS)
+      await expect(DOES['Edit transaction'](page)).toHaveCount(0)
+      expect(await scrolls(page), 'and it does once let go of').toBe(then)
+    })
+
+  test(`a press held on the details by ${way}: a refusal takes the room there was`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 520 })
+    await openPage(page)
+    let answer: () => void = () => undefined
+    const held = new Promise<void>((go) => (answer = go))
+    await page.route('**/api/v1/transactions/9862*', async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback()
+      await held
+      return route.fulfill({ status: 409, json: { detail: { code: 'stale_copy', message: 'This transaction changed since you opened it; reload it and try again' } } })
+    })
+    await openRow(page, SHORT.id)
+    await page.clock.runFor(DOUBLE_MS)
+    await named(page, 'Mark as not posted').click()
+    await expect(named(page, 'Saving…')).toHaveCount(1)
+    expect(await scrolls(page)).toBe('the part between')
+    await endMoves(page)
+    const button = named(page, 'Close actions modal')
+    const before = await placeOf(button)
+    const letGo = await pressOn(page, way, button)
+    answer()
+    await expect(named(page, 'Load the latest')).toHaveCount(1)
+    expect(await placeOf(button), 'it stays under the press').toEqual(before)
+    expect(await scrolls(page), 'nothing changes in the middle of it').toBe('the part between')
+    const [left, top] = await placeOf(detailsWindow(page).getByRole('heading', { level: 2 }))
+    await letGo({ x: left + 8, y: top + 8 })
+    await page.clock.runFor(CLICK_MS)
+    expect(await scrolls(page), 'and it does once let go of').toBe('all of it')
+    await expect(named(page, 'Load the latest'), 'the refusal is in view').toBeInViewport({ ratio: 1 })
+  })
 
   test(`a press held on the details by ${way}: let go of over the name, the window takes its new place`, async ({ page }) => {
     await openPage(page)

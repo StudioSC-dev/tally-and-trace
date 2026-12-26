@@ -9,6 +9,7 @@ import { LoadFailed } from '../Kept'
 import { Icon } from '../Icon'
 import { OwedNow } from '../OwedNow'
 import { useSecondPress } from '../secondPress'
+import { fitParts, WINDOW_BETWEEN, WINDOW_PARTS } from '../windowParts'
 import { entryName } from './entryFacts'
 import { EntryPairs } from './EntryPairs'
 import { PostingForm } from './PostingForm'
@@ -130,7 +131,21 @@ function DetailsFooter({ transaction, dialogs }: { transaction: Transaction; dia
 function DetailsWindow({ transaction, dialogs }: { transaction: Transaction; dialogs: TransactionDialogs }) {
   const titleId = useId()
   const formRef = useRef<HTMLDivElement>(null)
+  const partsRef = useRef<HTMLDivElement>(null)
+  const fit = useRef<() => void>(undefined)
   const { postingFormState, actionPermissions, heldBack, actionOnlyClose, handleRetryHeldBack, closeActionModal, actionMeta } = dialogs
+  const moves = (middle: HTMLElement) => {
+    if (!partsRef.current) return () => undefined
+    const parts = fitParts(middle, partsRef.current)
+    fit.current = parts.fit
+    const letGo = holdForPress(middle, parts.fit)
+    return () => {
+      letGo()
+      parts.end()
+    }
+  }
+  // What the title and the buttons say may have changed.
+  useLayoutEffect(() => fit.current?.())
   const asksPosting = !actionOnlyClose && !transaction.is_posted && actionPermissions.can_post && postingFormState.visible
   // The form comes in among what scrolls, so a press on Mark as posted shows it. One that the window opened with is
   // under what it was refused over, which is read first.
@@ -146,52 +161,54 @@ function DetailsWindow({ transaction, dialogs }: { transaction: Transaction; dia
       aria-labelledby={titleId}
       width="max-w-lg"
       className="dialog-fit flex flex-col"
-      moves={holdForPress}
+      moves={moves}
       overlayTestId="transaction-details-overlay"
       data-testid="transaction-details"
     >
-      <div className="flex shrink-0 items-start justify-between gap-4 px-5 pt-5 pb-3 sm:px-6">
-        {/* A name of any length: a very long one scrolls in its own place. */}
-        <h2 id={titleId} className="max-h-35 min-w-0 overflow-y-auto text-xl font-semibold wrap-anywhere text-ink">{entryName(transaction)}</h2>
-        {actionOnlyClose ? (
-          <Button variant="secondary" onClick={closeActionModal}>Close</Button>
-        ) : (
-          <button type="button" onClick={closeActionModal} className="tap-target text-muted transition-colors duration-200 hover:text-body" aria-label="Close actions modal">
-            <Icon name="close" />
-          </button>
-        )}
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-6" data-window-scrolls>
-        <div className="space-y-4">
-          {/* A held payment that came back (STU-993): what is owed now, over the form it was sent from. */}
-          {heldBack && (
-            <div className="space-y-2 empty:hidden">
-              {heldBack.changed && <OwedNow changed={heldBack.changed} today={manilaToday()} />}
-              {heldBack.failure !== null && heldBack.changed?.items.length !== 0 ? (
-                <LoadFailed message={heldBack.failure} onRetry={handleRetryHeldBack} retrying={heldBack.retrying} stays testId="held-payment-failed" />
-              ) : actionOnlyClose && !heldBack.changed ? (
-                <p className="text-sm text-danger" role="alert" data-testid="held-payment-closed">
-                  {heldBack.error ?? 'This payment is no longer on the due list.'}
-                </p>
-              ) : null}
-              {!actionOnlyClose && heldBack.phase !== 'ready' && (
-                <p className="text-sm text-muted" role="status" data-testid="held-payment-loading">Loading…</p>
-              )}
-            </div>
+      <div ref={partsRef} className={WINDOW_PARTS}>
+        <div className="flex shrink-0 items-start justify-between gap-4 px-5 pt-5 pb-3 sm:px-6">
+          {/* A name of any length: a very long one scrolls in its own place. */}
+          <h2 id={titleId} className="max-h-35 min-w-0 overflow-y-auto text-xl font-semibold wrap-anywhere text-ink">{entryName(transaction)}</h2>
+          {actionOnlyClose ? (
+            <Button variant="secondary" onClick={closeActionModal}>Close</Button>
+          ) : (
+            <button type="button" onClick={closeActionModal} className="tap-target text-muted transition-colors duration-200 hover:text-body" aria-label="Close actions modal">
+              <Icon name="close" />
+            </button>
           )}
-          {actionMeta && <LargeAmount key={actionMeta.amountLabel} text={actionMeta.amountLabel} className={actionMeta.amountClass} />}
-          <EntryPairs transaction={transaction} dialogs={dialogs} />
-          {asksPosting && (
-            <div ref={formRef}>
-              <PostingForm dialogs={dialogs} />
-            </div>
-          )}
-          {!actionOnlyClose && <ReceiptPart transaction={transaction} dialogs={dialogs} />}
         </div>
-      </div>
 
-      {!actionOnlyClose && <DetailsFooter key={transaction.id} transaction={transaction} dialogs={dialogs} />}
+        <div className={`${WINDOW_BETWEEN} px-5 pb-5 sm:px-6`} data-window-scrolls>
+          <div className="space-y-4">
+            {/* A held payment that came back (STU-993): what is owed now, over the form it was sent from. */}
+            {heldBack && (
+              <div className="space-y-2 empty:hidden">
+                {heldBack.changed && <OwedNow changed={heldBack.changed} today={manilaToday()} />}
+                {heldBack.failure !== null && heldBack.changed?.items.length !== 0 ? (
+                  <LoadFailed message={heldBack.failure} onRetry={handleRetryHeldBack} retrying={heldBack.retrying} stays testId="held-payment-failed" />
+                ) : actionOnlyClose && !heldBack.changed ? (
+                  <p className="text-sm text-danger" role="alert" data-testid="held-payment-closed">
+                    {heldBack.error ?? 'This payment is no longer on the due list.'}
+                  </p>
+                ) : null}
+                {!actionOnlyClose && heldBack.phase !== 'ready' && (
+                  <p className="text-sm text-muted" role="status" data-testid="held-payment-loading">Loading…</p>
+                )}
+              </div>
+            )}
+            {actionMeta && <LargeAmount key={actionMeta.amountLabel} text={actionMeta.amountLabel} className={actionMeta.amountClass} />}
+            <EntryPairs transaction={transaction} dialogs={dialogs} />
+            {asksPosting && (
+              <div ref={formRef}>
+                <PostingForm dialogs={dialogs} />
+              </div>
+            )}
+            {!actionOnlyClose && <ReceiptPart transaction={transaction} dialogs={dialogs} />}
+          </div>
+        </div>
+
+        {!actionOnlyClose && <DetailsFooter key={transaction.id} transaction={transaction} dialogs={dialogs} />}
+      </div>
     </Dialog>
   )
 }
