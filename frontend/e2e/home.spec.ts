@@ -1916,11 +1916,14 @@ const openEditor = async (page: Page): Promise<void> => {
   await expect(editor(page)).toBeVisible()
 }
 interface Pins {
-  sent: number[][]
+  /** Every request that isn't a read: its method and its whole body. */
+  sent: { method: string; body: unknown }[]
   /** What the server says to the next save: it keeps it, or refuses it with these words. */
   refuse: string | null
   hold: () => () => void
 }
+/** The one way to save them: the whole list, in order. */
+const pinned = (...account_ids: number[]) => ({ method: 'PUT', body: { account_ids } })
 /** Keeps what is sent and answers with it from then on. */
 async function pinServer(page: Page, data: HouseholdData): Promise<Pins> {
   let now = data.quickBalances
@@ -1935,9 +1938,11 @@ async function pinServer(page: Page, data: HouseholdData): Promise<Pins> {
     },
   }
   await page.route((url) => url.pathname === `/api/v1${PINS}`, async (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: now })
-    const { account_ids } = route.request().postDataJSON() as { account_ids: number[] }
-    pins.sent.push(account_ids)
+    const request = route.request()
+    if (request.method() === 'GET') return route.fulfill({ json: now })
+    const body = request.postDataJSON() as { account_ids: number[] }
+    const { account_ids } = body
+    pins.sent.push({ method: request.method(), body })
     await gate
     if (pins.refuse !== null) return route.fulfill({ status: 422, json: { detail: pins.refuse } })
     const tileOf = (id: number) => {
@@ -1996,7 +2001,7 @@ test('edit quick balances: order, remove, add and save, which is sent once', asy
   release()
   await expect(editor(page)).toHaveCount(0)
   await expect.poll(async () => (await shownTiles(page)).map(([id]) => id)).toEqual(chosen)
-  expect(pins.sent).toEqual([chosen])
+  expect(pins.sent).toEqual([pinned(...chosen)])
   await expect(page.getByTestId('quick-balances-edit')).toBeFocused()
 })
 
@@ -2022,7 +2027,7 @@ test('edit quick balances: a refusal is said in the window and keeps the changes
   await inEditor(page, 'reset').click()
   await expect(editor(page)).toHaveCount(0)
   await expect.poll(async () => (await shownTiles(page)).map(([id]) => id)).toEqual([11, 13])
-  expect(pins.sent).toEqual([[24, 21, 22, 23, 17], []])
+  expect(pins.sent).toEqual([pinned(24, 21, 22, 23, 17), pinned()])
   await openEditor(page)
   await expect(inEditor(page, 'reset')).toHaveCount(0)
   await page.keyboard.press('Escape')
