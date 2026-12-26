@@ -1624,7 +1624,8 @@ async function watchStore(page: Page): Promise<{ invalidate: (tags: string[]) =>
     const capture = (enhancers: Enhancer[]): Enhancer => (createStore) => (...args: unknown[]) => {
       const enhanced = enhancers.reduceRight((next, enhancer) => enhancer(next), createStore) as (...a: unknown[]) => AppStore
       const store = enhanced(...args)
-      ;(window as StoreWatch).stu816Store = store
+      // The app's is the first: a chart makes a store of its own later.
+      ;(window as StoreWatch).stu816Store ??= store
       return store
     }
     ;(window as StoreWatch).__REDUX_DEVTOOLS_EXTENSION_COMPOSE__ = (...args: unknown[]) =>
