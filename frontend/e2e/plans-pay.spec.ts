@@ -16,7 +16,7 @@ import { DUE_CHANGED, entryOf, heldInto, heldOf, payServer, TODAY } from './supp
 import type { Debt, PayServer } from './support/payments'
 import { recordWords, REFUSED, saveToast, stopClock, words } from './support/saves'
 import type { Try } from './support/saves'
-import { dueCount, DUE_URL, expandDue, filterDue, onPhone, pressRowAction, entryRow } from './support/transactions'
+import { actionInside, dueCount, DUE_URL, expandDue, filterDue, onPhone, openDetails, pressRowAction, entryRow } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -2295,6 +2295,100 @@ test('row and details: what each missed date costs', async ({ page }) => {
   expect(await amount(RENT.name)).toBe('₱1,500.00 for each date')
   // 500 + 480 + 2 x 1,500.
   await expect(page.getByTestId('to-pay-total')).toHaveText('₱3,980.00')
+})
+
+/** Every choice in the open details, and whether it can be pressed. */
+const choicesIn = (page: Page): Promise<Record<string, boolean>> =>
+  page.getByTestId('due-details-actions').getByRole('button').evaluateAll((all) => Object.fromEntries(all.map((el) => [(el as HTMLElement).innerText, !(el as HTMLButtonElement).disabled])))
+const dueIn = (page: Page): Promise<string> => page.getByTestId('due-details').locator('[data-fact="Due"] dd').innerText()
+/** The page takes the focus, which has the due list read again. */
+const comeBack = (page: Page): Promise<void> => page.evaluate(() => void window.dispatchEvent(new Event('focus')))
+const [ON, OFF] = [true, false] as const
+const PAYS = { 'Mark paid': ON, 'Change amount or account': ON, 'Change date': ON }
+const PAYS_NO_MORE = { 'Mark paid': OFF, 'Change amount or account': OFF, 'Change date': OFF }
+const REST = { 'Edit recurring entry': ON, 'View account': ON }
+const GYM = { name: 'Gym', day: '2026-03-20' }
+const listedBooks = () => ({ held: [], debts: [statement()], entries: [rent(), { entry: entryOf(GYM.name, 800, GYM.day), days: [{ day: GYM.day }, { day: '2026-04-20' }] }, { ...missedRent(['2026-02-10', '2026-02-20']), entry: entryOf('Water', 700, '2026-02-10') }] })
+type Row = 'Rent' | 'Gym' | 'Water' | typeof CARD_NAME
+
+/** What comes with the next read of the list while a row's details are open. */
+const WHILE_OPEN: { name: string; row: Row; beside: string; tab?: DueTabName; change: (books: PayServer['books']) => void; away?: true; due: string; choices: Record<string, boolean> }[] = [
+  { name: 'the row has gone', row: 'Rent', beside: 'Water', change: ({ entries }) => void (entries[0].days[0].paid = true), away: true, due: 'Mar 10th, 2026', choices: { ...PAYS_NO_MORE, ...REST } },
+  { name: 'the row may not be paid', row: 'Rent', beside: 'Water', change: ({ entries }) => void (entries[0].readOnly = true), due: 'Mar 10th, 2026', choices: REST },
+  { name: 'the row is for another date', row: 'Water', beside: 'Rent', change: ({ entries }) => void (entries[2].days[0].paid = true), due: 'Feb 20th, 2026', choices: { ...PAYS, ...REST } },
+  {
+    name: 'the row is on another page',
+    row: 'Rent',
+    beside: 'Aa',
+    change: ({ entries }) => void entries.push(...['Aa', 'Bb', 'Cc'].map((name) => ({ entry: entryOf(name, 100, '2026-03-01'), days: [{ day: '2026-03-01' }] }))),
+    away: true,
+    due: 'Mar 10th, 2026',
+    choices: { ...PAYS, ...REST },
+  },
+  { name: 'the upcoming row has gone', row: 'Gym', beside: 'Rent', tab: 'upcoming', change: ({ entries }) => void (entries[1].days[0].paid = true), away: true, due: 'Mar 20th, 2026', choices: { ...PAYS_NO_MORE, ...REST } },
+  { name: 'the card has been paid', row: CARD_NAME, beside: 'Rent', change: ({ debts }) => void (debts[0].items = []), away: true, due: 'Mar 13th, 2026', choices: { Pay: OFF, 'View account': ON } },
+]
+for (const c of WHILE_OPEN)
+  test(`row and details: open while the list is read again, and ${c.name}`, async ({ page }) => {
+    const server = await payServer(page, listedBooks())
+    const tab = c.tab ?? 'due'
+    await openDue(page, tab)
+    const row = dueRow(page, tab, c.row)
+    await openDetails(row)
+    c.change(server.books)
+    const reads = server.dueReads()
+    await comeBack(page)
+    await expect.poll(server.dueReads).toBeGreaterThan(reads)
+    await expect(row).toHaveCount(c.away ? 0 : 1)
+    // Another row can be paid again, so the list is there.
+    await expect(dueRow(page, tab, c.beside).locator('[data-due-main]')).toBeEnabled()
+    expect(await choicesIn(page)).toEqual(c.choices)
+    expect(await dueIn(page), 'what it says stays to be read').toBe(c.due)
+    if (c.choices['Mark paid'] ?? false) {
+      await actionInside(page, c.tab === 'upcoming' ? 'upcoming-mark-paid' : 'due-mark-paid').click()
+      const day = c.row === 'Water' ? '2026-02-20' : BILL.day
+      await submit(page).click()
+      await expect.poll(() => bodies(server)).toMatchObject([{ occurrence_date: wire(day), confirmed_due_date: day }])
+      return
+    }
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('due-details')).toHaveCount(0)
+    expect(server.tries).toEqual([])
+  })
+
+test('row and details: open while the list is read again, and its own work is under way', async ({ page }) => {
+  const server = await payServer(page, { held: [], entries: [], debts: [statement({ postable: 300 })] })
+  await openDue(page)
+  await openDetails(dueRow(page, 'due', CARD_NAME))
+  const release = server.hold()
+  const post = actionInside(page, 'due-unposted-post')
+  await post.click()
+  await expect(post).toHaveText('Posting…', { useInnerText: true })
+  // The months are posted by someone else meanwhile, so the row has nothing left to post.
+  delete server.books.debts[0].postable
+  const reads = server.dueReads()
+  await comeBack(page)
+  await expect.poll(server.dueReads).toBeGreaterThan(reads)
+  await expect(dueRow(page, 'due', CARD_NAME).getByTestId('due-unposted-note')).toHaveCount(0)
+  await expect(post, 'it still says what it is doing').toHaveText('Posting…', { useInnerText: true })
+  await release()
+  await expect(page.getByTestId('due-details')).toHaveCount(0)
+})
+
+test('row and details: an entry in the list below that is paused while its details are open', async ({ page }) => {
+  const server = await payServer(page, listedBooks())
+  await openDue(page)
+  await openRecord(page, 'due', RENT.name)
+  const release = server.hold()
+  await submit(page).click()
+  await expect.poll(() => server.tries.length).toBe(1)
+  await openDetails(entryRow(page, GYM.name))
+  await expect.poll(async () => (await choicesIn(page))['Mark paid']).toBe(ON)
+  // The entries are read again once the payment is recorded.
+  server.books.entries[1].entry.is_active = false
+  await release()
+  await expect.poll(async () => Object.keys(await choicesIn(page))).toEqual(['Edit recurring entry', 'View account'])
+  expect(server.tries).toHaveLength(1)
 })
 
 test('paid pulse: from another tab it is on the message', async ({ page }) => {
