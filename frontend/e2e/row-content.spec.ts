@@ -7,7 +7,8 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { BudgetEntry, PaginatedResponse } from '@tally-trace/shared'
+import type { BudgetEntry, LimitedTransaction, PaginatedResponse } from '@tally-trace/shared'
+import { LIMITED_FACTS, linesOf, openActivity, rowById, withRows } from './support/activity'
 import {
   budgetEntriesFor,
   CREATOR_COMBOS,
@@ -50,7 +51,7 @@ const CADENCE_WORD: Record<string, string> = {
 async function openTransactions(page: Page): Promise<void> {
   await mockHousehold(page, data)
   await page.goto('/transactions')
-  await expect(page.locator('article[data-transaction-id]').first()).toBeVisible()
+  await expect(page.locator('[data-transaction-id]').first()).toBeVisible()
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready)
 }
@@ -71,10 +72,10 @@ async function searchRecurring(page: Page, name: string): Promise<void> {
 }
 
 const rowNamed = (page: Page, name: string): Locator =>
-  page.locator('article[data-testid="row"]').filter({ has: page.locator('[data-row-title]', { hasText: name }) }).first()
+  page.locator('[data-testid="row"]').filter({ has: page.locator('[data-row-title]', { hasText: name }) }).first()
 
 /** Every `by <name>` on the Transactions rows, as a count of the attribution hook. */
-const attributions = (page: Page): Locator => page.locator('article[data-testid="row"] [data-testid="created-by"]')
+const attributions = (page: Page): Locator => page.locator('[data-testid="row"] [data-testid="created-by"]')
 
 // ─── AC1 ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -268,7 +269,7 @@ for (const surface of ['transactions', 'recurring'] as const) {
     else await openRecurring(page)
     const rows =
       surface === 'transactions'
-        ? await metaOf(page.locator('main').getByTestId('list-sheet').locator('article[data-testid="row"]'))
+        ? await metaOf(page.locator('main').getByTestId('list-sheet').locator('[data-testid="row"]'))
         : await dueMetaOf(entryRows(page))
     expect(rows.length, `${surface} rows`).toBeGreaterThan(5)
     for (const r of rows) {
@@ -287,6 +288,28 @@ for (const surface of ['transactions', 'recurring'] as const) {
     for (const chip of chips) expect.soft(chip.radius, 'a tag chip has the one radius').toBe(RADIUS)
     for (const chip of chips.filter((c) => c.plain)) expect.soft(chip.background, 'a tag chip without a swatch has the chip background').toBe(SUNKEN)
     await shot(page, `plain-meta-${surface}`)
+  })
+}
+
+// ─── Someone else's entry, partly seen (STU-996) ────────────────────────────────────────────────
+
+/** What a limited reply never has. A row says none of it, even if a reply came with it. */
+const NOT_THEIRS = {
+  posting_date: '2026-03-14T00:00:00', is_reconciled: true, budget_entry_id: 1, is_recurring: true, original_amount: 8.5, original_currency: 'USD', projected_amount: 9, projected_currency: 'USD', description: 'Their own note',
+}
+for (const [size, width] of [['table', 1440], ['phone', 360]] as const) {
+  test(`limited rows show nothing more: ${size}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const extra = LIMITED_FACTS.map((fact, i) => ({ ...fact, row: { ...fact.row, ...NOT_THEIRS, id: 9631 + i } as LimitedTransaction }))
+    const all = [...LIMITED_FACTS, ...extra]
+    await mockHousehold(page, withRows(all.map((fact) => fact.row)))
+    await openActivity(page)
+    await expect(page.locator('main').getByTestId('row')).toHaveCount(all.length)
+    await page.evaluate(() => document.fonts.ready)
+    for (const { row, date, what, account, category, amount, phone } of all) {
+      const parts = width === 1440 ? [date, what, account, category, amount] : [phone.first, phone.second, amount]
+      expect.soft(await linesOf(rowById(page, row.id)), what).toBe(parts.join(' | '))
+    }
   })
 }
 
@@ -328,7 +351,7 @@ for (const surface of ['transactions', 'recurring'] as const) {
   test(`trimmed rows reach the ruled pitch: ${surface}`, async ({ page }, testInfo) => {
     if (surface === 'transactions') await openTransactions(page)
     else await openRecurring(page)
-    const rows = surface === 'transactions' ? page.locator('main').getByTestId('list-sheet').locator('article[data-testid="row"]') : entryRows(page)
+    const rows = surface === 'transactions' ? page.locator('main').getByTestId('list-sheet').locator('[data-testid="row"]') : entryRows(page)
     const heights = await rows.evaluateAll((all) =>
       all.map((r) => r.getBoundingClientRect().height - parseFloat(getComputedStyle(r).borderTopWidth) - parseFloat(getComputedStyle(r).borderBottomWidth)),
     )
@@ -366,7 +389,7 @@ for (const surface of ['recurring', 'transactions'] as const) {
     await mockHousehold(page, set)
     await addRoutes(page, [queryRoute<PaginatedResponse<BudgetEntry>>('GET', '/budget-entries/', (q) => budgetEntriesFor(set, q))])
     await page.goto(surface === 'recurring' ? '/allocations?tab=recurring' : '/transactions')
-    const rows = surface === 'recurring' ? entryRows(page) : page.locator('article[data-transaction-id]')
+    const rows = surface === 'recurring' ? entryRows(page) : page.locator('[data-transaction-id]')
     await expect(rows.first()).toBeVisible()
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => document.fonts.ready)
