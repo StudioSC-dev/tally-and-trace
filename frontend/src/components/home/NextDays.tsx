@@ -27,7 +27,7 @@ const ROOM = {
   /** The names of the lines are in rows, and under one another where they stand beside the chart. */
   key: 'min-h-11 sm:min-h-5 lg:min-h-17',
   /** The chart, then the key and the figures: under it, or beside it from 1024px. */
-  frame: 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-center lg:gap-6',
+  frame: 'grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-center lg:gap-6',
   side: 'flex min-w-0 flex-col gap-4 lg:border-l lg:border-line lg:pl-6',
 } as const
 export type NextDaysRoom = typeof ROOM
