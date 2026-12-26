@@ -33,6 +33,8 @@
 // STU-997 puts Due next on Home in place of its payables, under the lead: Home, what sits below its rows, and the details
 // a row opens ('due-details', once 'payable-detail') were recorded again. So was the recurring entry form on a phone, whose
 // pickers became 44px tall.
+// Next 60 days then took the place of the cash-flow timeline, with a link to Forecast for its Details, so Home was recorded
+// once more.
 //
 // STU-996 rebuilt Activity's page, so its own entries were recorded again: the page, and the Spending breakdown window. The
 // dialogs that open over the page kept theirs. What their buttons do was recorded again only for the page behind them: its
@@ -432,7 +434,7 @@ const DUE_NEXT = ['All due', 'Mark paid', 'Mark paid', 'Mark paid', '3 more in t
 const GOAL = household.allocations.find((a) => a.allocation_type !== 'budget')?.name ?? ''
 
 const PAGES: Surface[] = [
-  { key: 'dashboard', dialog: false, open: (p) => openPage(p, '/', 'Home'), migrated: [...DUE_NEXT, 'Edit'] },
+  { key: 'dashboard', dialog: false, open: (p) => openPage(p, '/', 'Home'), migrated: [...DUE_NEXT, 'Edit', 'Forecast'] },
   {
     key: 'transactions',
     dialog: false,
@@ -504,7 +506,7 @@ const STATES: Surface[] = [
       await settle(p)
       return api
     },
-    migrated: [...DUE_NEXT, 'Cancel', 'Save', ...QUICK_BALANCES.flatMap((name) => [`Move ${name} earlier`, `Move ${name} later`, `Remove ${name}`]), '+ Add account'],
+    migrated: [...DUE_NEXT, 'Cancel', 'Save', ...QUICK_BALANCES.flatMap((name) => [`Move ${name} earlier`, `Move ${name} later`, `Remove ${name}`]), '+ Add account', 'Forecast'],
   },
   {
     key: 'quick-balances-editor-pinned',
@@ -516,7 +518,7 @@ const STATES: Surface[] = [
       await settle(p)
       return api
     },
-    migrated: [...DUE_NEXT, 'Reset to defaults', 'Cancel', 'Save', ...PINNED_BALANCES.tiles.flatMap(({ name }) => [`Move ${name} earlier`, `Move ${name} later`, `Remove ${name}`]), '+ Add account'],
+    migrated: [...DUE_NEXT, 'Reset to defaults', 'Cancel', 'Save', ...PINNED_BALANCES.tiles.flatMap(({ name }) => [`Move ${name} earlier`, `Move ${name} later`, `Remove ${name}`]), '+ Add account', 'Forecast'],
     saved: { 'Reset to defaults': RESET_BALANCES },
   },
 ]

@@ -1,6 +1,6 @@
 // STU-991: the forecast chart's steps, its dates and the place of the low label.
 import { describe, expect, it } from 'vitest'
-import { LABEL_GAP, dateMarks, dayAt, placeLabel, roundScale, roundStep, shortAmount } from './chartScale'
+import { LABEL_GAP, dateMarks, dayAt, placeLabel, roundScale, roundStep, shortAmount, threeStepScale } from './chartScale'
 import type { Box, LabelSpace, Point } from './chartScale'
 
 const days = (count: number, from = '2026-03-12'): string[] =>
@@ -48,6 +48,31 @@ describe('the steps', () => {
   it('are written short', () => {
     expect([0, 250, 2_500, 12_500, 1_250_000, 4e9, 2e12, -4_000].map((n) => shortAmount(n, 'PHP'))).toEqual(['₱0', '₱250', '₱2.5k', '₱12.5k', '₱1.25M', '₱4B', '₱2T', '−₱4k'])
     expect(shortAmount(-2_500, 'EUR')).toBe('−2,5k €')
+  })
+})
+
+describe('three steps', () => {
+  it.each([
+    ['above zero', [0, 57_500], [0, 25_000, 50_000]],
+    ['far above it', [9_000, 118_000], [0, 50_000, 100_000]],
+    ['on both sides of it', [-17_299, 88_000], [0, 40_000, 80_000]],
+    ['below it', [-60_000, -4_000], [-50_000, -25_000, 0]],
+    ['for nothing at all', [0], [0, 40, 80]],
+  ])('are round %s', (_, values, steps) => {
+    expect(threeStepScale(values).steps).toEqual(steps)
+  })
+
+  it('are three whatever the values, evenly apart, with zero, and with room for every value', () => {
+    for (let size = 1; size < 1e13; size *= 1.07) {
+      for (const values of [[size], [-size, size / 7], [-size / 7, size], [-size, size], [-size, -size / 3], [size, size * 1.01]]) {
+        const { low, high, steps } = threeStepScale(values)
+        expect(steps, String(values)).toHaveLength(3)
+        expect(steps[2] - steps[1]).toBeCloseTo(steps[1] - steps[0], 6)
+        expect(steps).toContain(0)
+        expect(steps[0] >= low && steps[2] <= high, `${values}: inside`).toBe(true)
+        for (const value of values) expect(value > low && value < high, `${value} has room`).toBe(true)
+      }
+    }
   })
 })
 

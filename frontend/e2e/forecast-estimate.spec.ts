@@ -6,7 +6,7 @@ import type { Locator, Page, Route } from '@playwright/test'
 import type { CashflowTimeline, CurrencyCode, CurrencyEstimate, EstimateMode, EstimateSettings, SpendingEstimate } from '@tally-trace/shared'
 import { household, mockHousehold, withMainAccount } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { balanceWith, dayAfter, estimateOf, forecastOf, planned, spends, timelineRoute, withHorizon } from './support/forecast'
+import { balanceWith, dayAfter, estimateOf, planned, spends, timelineRoute, withHorizon } from './support/forecast'
 import type { Planned, PlannedLimited } from './support/forecast'
 import { balancePlot, boxOf, chart, chooseCurrency, corners, dayLine, daysAcross, drawing, drawn, longDate, overlaps, period, peso, pointAt, READY_MS, scaleOf, shortDate, spoken, written } from './support/forecastChart'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
@@ -15,32 +15,8 @@ import { moved, recordMotion } from './support/pageRules'
 import { labelOf } from './support/switch'
 import { adjustButton, CATEGORIES, categorySwitch, CHOSEN, FULL, openUsualWindow, pressCategory, SETTINGS, settingsWith, slider, total, usualServer, usualWindow, saveButton } from './support/usualWindow'
 import type { UsualServer } from './support/usualWindow'
-
-const TODAY = household.timeline.window_start
-/** The made-up day `n`: 0 is today. */
-const day = (n: number): string => dayAfter(TODAY, n)
-const on = (n: number): string => shortDate(day(n))
-/** An estimated amount, as the page writes it. */
-const whole = (n: number, sign = '₱'): string => `${n < 0 ? '−' : ''}${sign}${Math.max(Math.round(Math.abs(n)), n < 0 ? 1 : 0).toLocaleString('en-US')}`
-
-type Estimate = (timeline: CashflowTimeline, query: URLSearchParams) => SpendingEstimate
-
-const withItems = (opening: number, items: readonly (Planned | PlannedLimited)[], data: HouseholdData = household): HouseholdData => ({ ...data, timeline: forecastOf(data.timeline, opening, items) })
-/** `data` with dollars of its own beside the pesos. */
-const withDollars = (data: HouseholdData, opening: number, items: readonly Planned[]): HouseholdData => ({ ...data, timeline: forecastOf(data.timeline, opening, items, 'USD') })
-const RENT = planned(day(12), 'Rent', -15_000)
-const SALARY = planned(day(16), 'Salary', 42_500)
-/** On schedule it never goes below ₱5,000. */
-const DATA = withItems(20_000, [RENT, SALARY])
-
-const spread = (i: number): number => 250.25 * Math.sqrt(i + 1)
-/** `perDay` is spent every day, in pesos. */
-const daily = (perDay: number, more: Parameters<typeof spends>[1] = {}, extra: Parameters<typeof estimateOf>[2] = {}): Estimate => (timeline) =>
-  estimateOf([spends('PHP', more)], [balanceWith(timeline, 'PHP', (i) => perDay * (i + 1) + 0.37, spread)], extra)
-/** It leaves ₱2,399.63 before the salary. */
-const FINE = daily(200)
-/** It leaves −₱1,500.37 before the salary: below zero from the day the rent is paid. */
-const SHORT = daily(406.25)
+import { both, daily, DATA, day, FINE, inDollars, on, pair, RENT, SALARY, SENTENCES, SHORT, spread, TODAY, whole, withDollars, withItems } from './support/usualCases'
+import type { Estimate } from './support/usualCases'
 
 const saved = (mode: EstimateMode): EstimateSettings => ({ mode, adjust: 0, categories_left_out: [], entries: [] })
 const settingsRoute = apiRoute<EstimateSettings>('PATCH', '/forecast/estimate-settings', saved('default'))
@@ -298,39 +274,8 @@ const colours = (page: Page): Promise<Record<'ok' | 'warn' | 'danger' | 'ink', s
   })
 
 test('will and could', async ({ page }) => {
-  // On schedule the rent leaves −₱3,000 on day 12, and the salary comes on day 16.
-  const short = withItems(12_000, [RENT, SALARY])
-  const red = `Rent leaves it at −₱3,000.00. The next income is 4 days later. The largest bills up to then: Rent ₱15,000.00.`
-  const cases: { what: string; data: HouseholdData; estimate: Estimate; look: 'danger' | 'warn' | 'ok'; title: string; text: string }[] = [
-    { what: 'short now', data: withItems(-500, [SALARY]), estimate: SHORT, look: 'danger', title: 'Short now', text: 'The balance is −₱500.00. The lowest point is −₱500.00, now.' },
-    {
-      what: 'short now, lifted today, and below zero again with usual spending',
-      data: withItems(-500, [planned(day(0), 'Refund', 3_000)]),
-      estimate: daily(200),
-      look: 'danger',
-      title: 'Short now',
-      text: 'The balance is −₱500.00. The lowest point is −₱500.00, now.',
-    },
-    { what: 'on schedule, and earlier with usual spending', data: short, estimate: daily(1_500), look: 'danger', title: `Will run short on ${on(12)}`, text: `${red} With your usual spending, it could be as early as ${on(7)}.` },
-    { what: 'on schedule, and today with usual spending', data: short, estimate: daily(12_500), look: 'danger', title: `Will run short on ${on(12)}`, text: `${red} With your usual spending, it could be as early as today.` },
-    { what: 'on schedule, and the same day with usual spending', data: short, estimate: daily(200), look: 'danger', title: `Will run short on ${on(12)}`, text: red },
-    {
-      // The rent goes out before the pay of its day, so no day ends below zero until the estimate does, later.
-      what: 'on schedule, and later with usual spending',
-      data: withItems(12_000, [RENT, { ...SALARY, date: RENT.date }, planned(day(20), 'Tuition', -36_000)]),
-      estimate: daily(200),
-      look: 'danger',
-      title: `Will run short on ${on(12)}`,
-      text: 'Rent leaves it at −₱3,000.00. Income arrives later that day. The largest bills up to then: Rent ₱15,000.00.',
-    },
-    { what: 'only with usual spending', data: DATA, estimate: SHORT, look: 'warn', title: `Could run short: about −₱1,500 on ${on(15)}`, text: `Scheduled items alone stay above zero. With your usual spending on top, it first dips below zero on ${on(12)}.` },
-    { what: 'only with usual spending, today', data: withItems(300, [planned(day(1), 'Salary', 42_500)]), estimate: daily(400), look: 'warn', title: 'Could run short: about −₱100 today', text: 'Scheduled items alone stay above zero. With your usual spending on top, it first dips below zero today.' },
-    { what: 'nothing scheduled', data: withItems(9_000, []), estimate: daily(150), look: 'ok', title: 'On track', text: `Nothing is scheduled in this period. With your usual spending, the lowest point is about ₱4,500 on ${on(29)}.` },
-    { what: 'on track', data: DATA, estimate: FINE, look: 'ok', title: 'On track', text: `With your usual spending, the lowest point is about ₱1,800 on ${on(15)}.` },
-    { what: 'on track from now', data: withItems(9_000, [planned(day(0), 'Salary', 42_500)]), estimate: daily(50), look: 'ok', title: 'On track', text: 'With your usual spending, the lowest point is about ₱9,000, now.' },
-  ]
   const icons = { danger: 'warning', warn: 'caution', ok: 'check' }
-  for (const c of cases) {
+  for (const c of SENTENCES) {
     await openChart(page, c.data, c.estimate)
     await expect(control(page), c.what).toBeChecked()
     await expect(title(page), c.what).toHaveText(c.title)
@@ -358,15 +303,6 @@ test('will and could', async ({ page }) => {
 })
 
 test('other currencies could', async ({ page }) => {
-  const inDollars = planned(day(20), 'Hosting', -60, { currency: 'USD' })
-  const both = withDollars(DATA, 100, [inDollars])
-  /** Dollars go below zero with ₱2 spent a day: it is −$20.50 at the end. */
-  const pair =
-    (dollars: Parameters<typeof spends>[1] = {}, perDay = 2): Estimate =>
-    (t, q) => {
-      const pesos = FINE(t, q)
-      return estimateOf([...pesos.by_currency, spends('USD', dollars)], [...pesos.balances, balanceWith(t, 'USD', (i) => perDay * (i + 1) + 0.5, () => 5)])
-    }
   await openChart(page, both, pair())
   await expect(title(page)).toHaveText('On track')
   // Its lowest point is at the end, days after it first goes below zero.

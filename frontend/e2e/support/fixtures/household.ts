@@ -1345,7 +1345,7 @@ export const householdRoutes = (data: HouseholdData = household): ApiRoute[] => 
   apiRoute<QuickBalances>('GET', '/dashboard/quick-balances', data.quickBalances),
   apiRoute<DashboardSnapshot>('GET', '/dashboard/snapshot', data.snapshot),
   apiRoute<DashboardComparison>('GET', '/dashboard/comparison', noHistoryComparison(data.snapshot)),
-  timelineRoute(data.timeline),
+  timelineRoute((q) => ofAccount(data, q.get('account_id'))),
   apiRoute<Tag[]>('GET', '/tags/', data.tags),
   apiRoute<TransactionSummary>('GET', '/transactions/summary/period', data.summary),
   apiRoute<Category[]>('GET', '/categories/', data.categories),
@@ -1443,6 +1443,19 @@ export const wishlistRoutes = (data: HouseholdData = household): ApiRoute[] => [
 
 /** A variant whose user has pinned the payroll account as their main account (the Forecast's "Main" scope). */
 export const withMainAccount = (data: HouseholdData): HouseholdData => ({ ...data, user: { ...data.user, main_account_id: payroll.id } })
+
+/** The timeline of the account asked for alone, as the server names it: in the account's own currency and no other. The figures stay the same. */
+export function ofAccount({ timeline, accounts }: HouseholdData, id: string | null): CashflowTimeline {
+  if (id === null) return timeline
+  const account = accounts.find((a) => a.id === Number(id))
+  if (!account) throw new Error(`no such account: ${id}`)
+  const { currency } = account
+  const row = timeline.by_currency.find((r) => r.currency === currency)
+  if (!row) throw new Error(`the timeline has no figures in ${currency}`)
+  const { opening_balance, lowest_balance, trough_date, closing_balance, shortfall, shortfalls, by_account, events, account_shortfalls, overflow_moves } = row
+  const figures = { opening_balance, lowest_balance, trough_date, closing_balance, shortfall, shortfalls, by_account, events, account_shortfalls, overflow_moves }
+  return { ...timeline, ...figures, by_currency: [row], currencies: [currency], account: { account_id: account.id, account_name: account.name, currency } }
+}
 
 /** A variant where account `accountId` holds `balance`, in the accounts list and its quick-balance tile. */
 export const withBalance = (data: HouseholdData, accountId: number, balance: number): HouseholdData => {
@@ -2099,7 +2112,7 @@ export const SHORTFALL_BILL = { date: '2026-04-01', name: 'Rent', short: 4200 } 
 
 /**
  * A variant whose cash-flow timeline dips below zero in pesos: one shortfall point on the rent's day and the payroll
- * account short for it, so the dashboard shows the solvency banner and the funding-shortfall line. Only the timeline
+ * account short for it, so Home says it will run short, with its funding-shortfall line. Only the timeline
  * changes.
  */
 export const withShortfalls = (data: HouseholdData): HouseholdData => {
@@ -2115,9 +2128,10 @@ export const withShortfalls = (data: HouseholdData): HouseholdData => {
   }
   const short = { shortfall: true, lowest_balance: -SHORTFALL_BILL.short, trough_date: SHORTFALL_BILL.date, shortfalls: [shortfall], account_shortfalls: [accountShortfall] }
   const { timeline } = data
+  const dips = (row: CashflowTimeline['by_currency'][number]) => row.events.map((e) => (e.date === SHORTFALL_BILL.date ? { ...e, running_balance: -SHORTFALL_BILL.short } : e))
   return {
     ...data,
-    timeline: { ...timeline, ...short, by_currency: timeline.by_currency.map((row) => (row.currency === 'PHP' ? { ...row, ...short } : row)) },
+    timeline: { ...timeline, ...short, by_currency: timeline.by_currency.map((row) => (row.currency === 'PHP' ? { ...row, ...short, events: dips(row) } : row)) },
   }
 }
 

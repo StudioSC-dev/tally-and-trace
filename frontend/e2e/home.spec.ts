@@ -1,11 +1,14 @@
 // STU-997: Home's "Due next", from the snapshot alone. Its rows, forms and details are Plans', so what they say and send
-// is held against Plans itself with the same made-up books. What makes the list is in dueSection.test.ts.
+// is held against Plans itself with the same made-up books. What makes the list is in dueSection.test.ts. Its "Next 60
+// days" is held against Forecast itself, with the same made-up answers.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { CardCharges, FullBudgetEntry, FullCharge } from '@tally-trace/shared'
-import { HOUSEHOLD_NOW, household, householdDialogRoutes, housingLoan, installmentReviewRoutes, mockHousehold, noAccountsHousehold, reviewPlanEntry, withDollars } from './support/fixtures/household'
+import type { AccountShortfall, CardCharges, CashflowTimeline, CurrencyCode, EstimateSettings, FullBudgetEntry, FullCharge } from '@tally-trace/shared'
+import { acct, HOUSEHOLD_NOW, household, householdDialogRoutes, housingLoan, installmentReviewRoutes, mockHousehold, noAccountsHousehold, ofAccount, reviewPlanEntry, withDollars, withMainAccount } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { addRoutes } from './support/mockApi'
+import { balanceWith, estimateOf, planned, spends, timelineRoute } from './support/forecast'
+import { drawn, READY_MS } from './support/forecastChart'
+import { addRoutes, apiRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { dueOnHome, HOME_ROWS, homeDue, homeParts, homeServer, limitedOf, missedOf, payableOf, snapshotRoute, upcomingOf } from './support/homeDue'
 import type { DueParts, HomeServer } from './support/homeDue'
@@ -14,8 +17,11 @@ import { moved, recordMotion } from './support/pageRules'
 import { DUE_CHANGED, entryOf, payServer, TODAY } from './support/payments'
 import type { Debt, Entry, PayServer } from './support/payments'
 import { recordWords, saveToast, stopClock, words } from './support/saves'
+import { labelOf } from './support/switch'
 import { actionInside, chooseFromRow, DUE_URL, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './support/transactions'
 import type { DueFilter } from './support/transactions'
+import { both, daily, DATA, day, FINE, inDollars, on, pair, SENTENCES, SHORT, withDollars as dollarsBeside, withItems } from './support/usualCases'
+import type { Estimate } from './support/usualCases'
 
 test.use({ locale: 'en-US' })
 
@@ -1190,13 +1196,489 @@ test('card charges: every card, fact and warning, and where a card without a cyc
   expect(await names(page)).toEqual(['Converge'])
 })
 
+// ─── AC13 to AC16: the next 60 days ──────────────────────────────────────────────────────────────
+
+const next = (page: Page): Locator => page.getByTestId('next-days')
+const go = (page: Page, name: 'Home' | 'Forecast'): Promise<void> => page.locator('nav').getByRole('link', { name, exact: true }).filter({ visible: true }).first().click()
+/** Answers Home's reads, and the forecast with `data` and `estimate`. */
+async function answerWith(page: Page, data: HouseholdData, estimate?: Estimate): Promise<ApiMock> {
+  await mockHousehold(page, data)
+  return addRoutes(page, [timelineRoute((q) => ofAccount(data, q.get('account_id')), estimate)])
+}
+const openNext = async (page: Page, path = '/'): Promise<void> => {
+  await page.goto(path)
+  await expect(next(page).locator('.chart-line path')).toBeAttached({ timeout: READY_MS })
+}
+
+interface Said {
+  sentence: Record<'title' | 'text' | 'account' | 'icon' | 'colour', string | null>
+  others: (string | null)[]
+  /** The first three: the name, the amount, when, and the colour. */
+  figures: (string | null)[][]
+  /** The dashed line and the range are drawn. */
+  counts: boolean
+  notIncluded: boolean
+  rough: string | null
+}
+/** What a page says of the forecast, read at one moment. */
+const saidIn = (within: Locator): Promise<Said> =>
+  within.evaluate((root) => {
+    const find = (id: string): Element | null => root.querySelector(`[data-testid="${id}"]`)
+    const colour = (el: Element | null): string | null => el && getComputedStyle(el).color
+    const sentence = find('forecast-sentence')
+    const title = find('forecast-sentence-title')
+    return {
+      sentence: {
+        title: title?.textContent ?? null,
+        text: find('forecast-sentence-text')?.textContent ?? null,
+        account: find('forecast-sentence-account')?.textContent ?? null,
+        icon: sentence?.querySelector('svg')?.getAttribute('data-icon') ?? null,
+        colour: colour(title),
+      },
+      others: [...root.querySelectorAll('[data-testid^="forecast-short-"]')].map((el) => el.textContent),
+      figures: [...(find('forecast-figures')?.children ?? [])].slice(0, 3).map((figure) => [...[...figure.children].map((part) => part.textContent), colour(figure.querySelector('dd'))]),
+      counts: root.querySelectorAll('.chart-usual path, .chart-range path').length === 2,
+      notIncluded: find('usual-not-included') !== null,
+      rough: find('usual-rough')?.textContent ?? null,
+    }
+  })
+
+/** Nothing counts in it: no account, and nothing scheduled. */
+const uncounted = (data: HouseholdData, currency: CurrencyCode = 'PHP'): HouseholdData => ({ ...data, timeline: { ...data.timeline, by_currency: data.timeline.by_currency.map((r) => (r.currency === currency ? { ...r, by_account: [] } : r)) } })
+const BARE = uncounted(withItems(0, []))
+const LATE_BILLS = withItems(16_000, [planned(day(9), 'Rent', -15_000), planned(day(9), 'Salary', 42_500)])
+
+/** The main account holds dollars, while Home reads in pesos. */
+const WISE = acct({ id: 19, name: 'Wise Dollars', account_type: 'savings', balance: 100, currency: 'USD' })
+const mainInDollars = (data: HouseholdData): HouseholdData => ({ ...data, accounts: [...data.accounts, WISE], user: { ...data.user, main_account_id: WISE.id } })
+/** $2 is spent of it every day: it is −$20.50 at the end. */
+const dollarsSpent: Estimate = (t) => estimateOf([spends('USD')], [balanceWith(t, 'USD', (i) => 2 * (i + 1) + 0.5, () => 5)])
+
+const FORECASTS: { what: string; data: HouseholdData; estimate?: Estimate; tag?: number; counts: boolean; rough?: string; dollars?: string }[] = [
+  ...SENTENCES.map(({ what, data, estimate }) => ({ what, data, estimate, counts: true })),
+  { what: 'a dip within a day', data: LATE_BILLS, estimate: daily(20), counts: true },
+  { what: 'one that only rises', data: withItems(9_000, [planned(day(0), 'Refund', 4_000), planned(day(5), 'Salary', 42_500)]), estimate: daily(100), counts: true },
+  { what: 'the main account alone', data: withMainAccount(DATA), estimate: SHORT, counts: true },
+  { what: 'usual spending off', data: DATA, estimate: daily(406.25, { counts_by_default: false }), counts: false },
+  { what: 'usual spending off, and short', data: withItems(12_000.25, DATA.timeline.by_currency[0]!.events.map(({ date, ...e }) => planned(date, e.view === 'limited' ? 'Shared' : (e.name ?? ''), e.view === 'limited' ? e.cash_delta : e.amount))), estimate: daily(200, { counts_by_default: false }), counts: false },
+  { what: 'nothing scheduled, and usual spending off', data: withItems(9_000, []), estimate: daily(150, { counts_by_default: false }), counts: false },
+  { what: 'a rough guess that counts', data: DATA, estimate: daily(200, { status: 'rough_guess', counts_by_default: true }), counts: true, rough: 'Rough guess: only 2 months of history' },
+  { what: 'a rough guess that does not count', data: DATA, estimate: daily(200, { status: 'rough_guess' }), counts: false },
+  { what: 'not enough history', data: DATA, counts: false },
+  { what: 'figures without days', data: DATA, estimate: () => estimateOf([spends('PHP')], []), counts: false },
+  { what: 'with a tag', data: DATA, estimate: (t, q) => (q.has('tag') ? estimateOf([{ currency: 'PHP', status: 'not_available', reason: 'tag', counts_by_default: false }], []) : FINE(t, q)), tag: 41, counts: false },
+  { what: 'dollars that could run short', data: both, estimate: pair(), counts: true },
+  { what: 'a main account in dollars that could run short', data: mainInDollars(both), estimate: dollarsSpent, counts: true, dollars: 'Could run short' },
+  { what: 'a main account in dollars that will run short', data: mainInDollars(dollarsBeside(DATA, 10, [inDollars])), estimate: dollarsSpent, counts: true, dollars: 'Will run short' },
+  { what: 'a main account in dollars with nothing scheduled', data: mainInDollars(dollarsBeside(DATA, 1_250, [])), counts: false, dollars: 'On track' },
+  { what: 'dollars that will run short', data: dollarsBeside(DATA, 10, [inDollars]), estimate: pair(), counts: true },
+]
+
+for (const { what, data, estimate, tag, counts, rough, dollars } of FORECASTS) {
+  test(`small forecast matches Forecast: ${what}`, async ({ page }) => {
+    await answerWith(page, data, estimate)
+    const query = tag === undefined ? '' : `?tag=${tag}`
+    await openNext(page, `/${query}`)
+    // Three, whatever they are.
+    await expect(next(page).getByTestId('chart-amount')).toHaveCount(3)
+    const home = await saidIn(next(page))
+    const steps = await next(page).getByTestId('chart-amount').allTextContents()
+    if (dollars !== undefined) await expect(page.getByTestId('leading-figure-amount')).toContainText('₱')
+    await page.goto(`/forecast${query}`)
+    await drawn(page)
+    const forecast = await saidIn(page.locator('main'))
+    expect(forecast.figures).toHaveLength(3)
+    expect(forecast.sentence.title).not.toBeNull()
+    expect(home.sentence, 'the sentence').toEqual(forecast.sentence)
+    expect(home.others, 'the other currencies').toEqual(forecast.others)
+    expect(home.figures, 'the figures').toEqual(forecast.figures)
+    expect(home.counts, 'what counts').toBe(forecast.counts)
+    // The case is the one it says it is.
+    expect(home.counts).toBe(counts)
+    expect(home.notIncluded, 'said when it does not count').toBe(!counts)
+    expect(forecast.notIncluded).toBe(!counts)
+    // Forecast says so while it doesn't count too, beside its switch.
+    expect(home.rough).toBe(counts ? forecast.rough : null)
+    expect(home.rough).toBe(rough ?? null)
+    const inOthers = [...steps, ...home.figures.map(([, amount]) => amount ?? '')].filter((amount) => !amount.includes(dollars === undefined ? '₱' : '$'))
+    expect(inOthers, 'every amount is in the currency of what it is of').toEqual([])
+    if (dollars === undefined) return
+    expect(home.sentence.title).toContain(dollars)
+    expect(home.sentence.account).toBe('This is Wise Dollars alone, before overflow.')
+  })
+}
+
+test('small forecast matches Forecast: not enough to go on', async ({ page }) => {
+  const words = 'Not enough to forecast yet'
+  for (const data of [BARE, dollarsBeside(BARE, 10, [inDollars])]) {
+    await answerWith(page, data, FINE)
+    await page.goto('/')
+    const none = page.getByTestId('next-days-none')
+    await expect(none).toContainText(words, { timeout: READY_MS })
+    await expect(none).toContainText('Add your pay and your regular bills first.')
+    await expect(next(page).locator('[data-testid="forecast-figures"], [data-testid="next-days-chart"], [data-testid="next-days-key"]')).toHaveCount(0)
+    const home = await saidIn(next(page))
+    await page.goto('/forecast')
+    await expect(page.getByText(words)).toBeVisible({ timeout: READY_MS })
+    expect(home).toEqual(await saidIn(page.locator('main')))
+    expect(home.others).toHaveLength(data === BARE ? 0 : 1)
+  }
+
+  // A bill in dollars that its account can't cover is still counted, and its link keeps the tag.
+  const beside = withFunding(dollarsBeside(BARE, 1_250, [inDollars]), { USD: [fundingIn('USD', 'Hosting')] })
+  await answerWith(page, beside, FINE)
+  await page.goto('/?tag=41')
+  await expect(page.getByTestId('next-days-none')).toContainText(words, { timeout: READY_MS })
+  await expect(page.getByTestId('next-days-funding')).toHaveText("1 funding shortfall: a bill can't be covered from its funding account. See details")
+  await next(page).getByRole('link', { name: 'See details' }).click()
+  await expect(page).toHaveURL(/\/forecast\?tag=41$/)
+})
+
+test('small forecast matches Forecast: turned off there, it is off here on return', async ({ page }) => {
+  let mode = 'default'
+  const estimate: Estimate = (t, q) => daily(200, { counts_by_default: mode !== 'off' })(t, q)
+  await answerWith(page, DATA, estimate)
+  await addRoutes(page, [apiRoute<EstimateSettings>('PATCH', '/forecast/estimate-settings', { mode: 'off', adjust: 0, categories_left_out: [], entries: [] })])
+  page.on('request', (request) => {
+    if (request.method() === 'PATCH') mode = 'off'
+  })
+  await openNext(page)
+  await expect(page.getByTestId('next-days-key').getByRole('listitem')).toHaveCount(3)
+  await go(page, 'Forecast')
+  await drawn(page)
+  await labelOf(page.getByRole('switch', { name: 'Count usual spending' })).click()
+  await expect(page.getByRole('switch', { name: 'Count usual spending' })).not.toBeChecked()
+  await page.waitForLoadState('networkidle')
+  expect(mode).toBe('off')
+  // What was kept says so before any new answer.
+  const hold = await holdRead(page, '/forecast/timeline')
+  await go(page, 'Home')
+  await expect(next(page).locator('.chart-line path')).toBeAttached()
+  for (const held of [true, false]) {
+    if (!held) {
+      await hold.release()
+      await page.waitForLoadState('networkidle')
+    }
+    const said = await saidIn(next(page))
+    expect([said.counts, said.notIncluded], held ? 'kept' : 'answered').toEqual([false, true])
+    expect(said.figures.map(([name]) => name)).toEqual(['Lowest point', 'Now', `On ${on(59)}`])
+    await expect(page.getByTestId('next-days-key').getByRole('listitem')).toHaveText(['Scheduled'])
+  }
+})
+
+/** Holds each `GET` of `path` until it is let go. */
+async function holdRead(page: Page, path: string): Promise<{ sent: () => string[]; release: () => Promise<void> }> {
+  const sent: string[] = []
+  let release = (): void => undefined
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route((url) => url.pathname === `/api/v1${path}`, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    sent.push(new URL(route.request().url()).search)
+    await held
+    return route.fallback()
+  })
+  return { sent: () => sent, release: async () => release() }
+}
+
+const recordTimelines = (page: Page): string[] => {
+  const asked: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === '/api/v1/forecast/timeline') asked.push(url.search)
+  })
+  return asked
+}
+
+for (const [what, main, tag] of [['every cash account', false, false], ['the main account', true, false], ['a tag', false, true], ['the main account and a tag', true, true]] as const) {
+  test(`same request as Forecast: ${what}`, async ({ page }) => {
+    const data = main ? withMainAccount(DATA) : DATA
+    await answerWith(page, data, FINE)
+    const asked = recordTimelines(page)
+    const query = tag ? '?tag=41' : ''
+    await openNext(page, `/${query}`)
+    await page.waitForLoadState('networkidle')
+    const [request] = asked
+    expect(asked, 'one, on opening').toEqual([`?horizon=60d&estimate=true${tag ? '&tag=41' : ''}${main ? '&account_id=11' : ''}`])
+    await expect(page.getByTestId('next-days-account')).toHaveText(main ? 'BPI Payroll' : 'All cash accounts')
+    const home = await saidIn(next(page))
+
+    // The link has the tag. Forecast shows the kept figures while its own answer is held.
+    const { sent, release } = await holdRead(page, '/forecast/timeline')
+    await page.getByTestId('next-days-forecast').click()
+    await drawn(page)
+    await expect.poll(() => sent().length).toBe(1)
+    const forecast = await saidIn(page.locator('main'))
+    expect([forecast.sentence, forecast.figures]).toEqual([home.sentence, home.figures])
+    await release()
+    await page.waitForLoadState('networkidle')
+    expect(asked, 'Forecast asks for the same').toEqual([request, request])
+
+    // The other way round, with nothing read on Home before.
+    await answerWith(page, data, FINE)
+    await page.goto(`/forecast${query}`)
+    await drawn(page)
+    const back = await holdRead(page, '/forecast/timeline')
+    // The address of Home has its own tag, so it is given by the way back in the same visit.
+    if (!tag) {
+      await go(page, 'Home')
+      await expect(next(page).locator('.chart-line path')).toBeAttached()
+      await expect.poll(() => back.sent().length).toBe(1)
+      expect((await saidIn(next(page))).figures).toEqual(home.figures)
+    }
+    await back.release()
+  })
+}
+
+test('same request as Forecast: a refused main account is asked for once more without it', async ({ page }) => {
+  for (const status of [404, 400]) {
+    const data = withMainAccount(DATA)
+    await answerWith(page, data, FINE)
+    const asked = recordTimelines(page)
+    await page.route((url) => url.pathname === '/api/v1/forecast/timeline' && url.searchParams.has('account_id'), (route) => route.fulfill({ status, json: { detail: 'Made-up refusal' } }))
+    await openNext(page)
+    await page.waitForLoadState('networkidle')
+    expect(asked, String(status)).toEqual(['?horizon=60d&estimate=true&account_id=11', '?horizon=60d&estimate=true'])
+    await expect(page.getByTestId('next-days-account')).toHaveText('All cash accounts')
+    await expect(next(page).getByTestId('forecast-sentence-account')).toHaveCount(0)
+    await expect(page.getByTestId('next-days-failed')).toHaveCount(0)
+    page.removeAllListeners('request')
+  }
+})
+
+test('same request as Forecast: a main account that fails is not left for another', async ({ page }) => {
+  await answerWith(page, withMainAccount(DATA), FINE)
+  const asked = recordTimelines(page)
+  let fails = true
+  await page.route(isRead('/forecast/timeline'), (route) => (fails ? route.fulfill({ status: 500, json: { detail: 'Made-up failure' } }) : route.fallback()))
+  await page.goto('/')
+  const failed = page.getByTestId('next-days-failed')
+  await expect(failed).toContainText("Couldn't load the forecast", { timeout: READY_MS })
+  await expect(failed).toContainText('Check your connection and try again. Nothing you entered is lost.')
+  await expect(page.getByTestId('next-days-account')).toHaveText('BPI Payroll')
+  await page.waitForLoadState('networkidle')
+  expect(asked).toEqual(['?horizon=60d&estimate=true&account_id=11'])
+  fails = false
+  await failed.getByRole('button', { name: 'Try again' }).click()
+  await expect(next(page).locator('.chart-line path')).toBeAttached()
+  expect(asked).toEqual(Array(2).fill('?horizon=60d&estimate=true&account_id=11'))
+})
+
+const fundingIn = (currency: CurrencyCode, name: string): AccountShortfall => ({ currency, date: day(12), name, account_id: 11, account_name: 'BPI Payroll', short_amount: 500, overflow_used: 0 })
+const withFunding = (data: HouseholdData, short: Partial<Record<CurrencyCode, AccountShortfall[]>>): HouseholdData => ({
+  ...data,
+  timeline: { ...data.timeline, by_currency: data.timeline.by_currency.map((r): CashflowTimeline['by_currency'][number] => ({ ...r, account_shortfalls: short[r.currency] ?? [] })) },
+})
+
+test('small chart', async ({ page }) => {
+  await recordMotion(page)
+  await answerWith(page, withFunding(both, { PHP: [fundingIn('PHP', 'Rent')], USD: [fundingIn('USD', 'Hosting')] }), pair())
+  await openNext(page, '/?tag=41')
+  const chart = page.getByTestId('next-days-chart')
+  expect((await chart.boundingBox())!.height).toBe(176)
+  expect((await chart.locator('svg').first().boundingBox())!.height).toBe(176)
+  // Named by the sentence's first words and the lowest point, as they stand on the page.
+  const lowest = await next(page).locator('[data-testid="forecast-figures"] > div').first().locator('> *').allTextContents()
+  const title = await next(page).getByTestId('forecast-sentence-title').textContent()
+  await expect(chart).toHaveRole('img')
+  await expect(chart).toHaveAccessibleName([title, ...lowest].join(' '))
+  // Three amounts, its lines and its band. No bars, no low label.
+  await expect(chart.getByTestId('chart-amount')).toHaveCount(3)
+  await expect(chart.locator('.chart-line path, .chart-usual path, .chart-range path')).toHaveCount(3)
+  await expect(chart.locator('.chart-low circle')).toHaveCount(1)
+  expect(await chart.getByTestId('chart-date').count()).toBeGreaterThan(2)
+  await expect(next(page).locator('[data-testid="chart-bars"], [data-testid="chart-low-label"], [data-testid="day-line"], [data-testid="forecast-chart"], [role="switch"]')).toHaveCount(0)
+  await expect(page.getByTestId('next-days-key').getByRole('listitem')).toHaveText(['Scheduled', 'With usual spending', 'Likely range'])
+  // The links are all that Tab stops at.
+  const stops = await next(page).evaluate((section) => [...section.querySelectorAll<HTMLElement | SVGElement>('*')].filter((el) => el.tabIndex >= 0).map((el) => el.textContent?.trim()))
+  expect(stops).toEqual(['Forecast', 'See details'])
+  // It is there at once: nothing of this panel is wiped or faded in.
+  expect((await moved(page)).filter(({ what, piece }) => what === 'move' || piece === 'chart')).toEqual([])
+
+  await expect(page.getByTestId('next-days-funding')).toHaveText("2 funding shortfalls: a bill can't be covered from its funding account. See details")
+  for (const link of ['Forecast', 'See details']) {
+    await next(page).getByRole('link', { name: link }).click()
+    await expect(page).toHaveURL(/\/forecast\?tag=41$/)
+    await page.goBack()
+    await expect(next(page).locator('.chart-line path')).toBeAttached()
+  }
+
+  // The scheduled line alone, one shortfall, and no tag.
+  await answerWith(page, withFunding(DATA, { PHP: [fundingIn('PHP', 'Rent')] }))
+  await openNext(page)
+  await expect(page.getByTestId('next-days-key').getByRole('listitem')).toHaveText(['Scheduled'])
+  await expect(chart.locator('.chart-usual path, .chart-range path')).toHaveCount(0)
+  await expect(page.getByTestId('next-days-funding')).toHaveText("1 funding shortfall: a bill can't be covered from its funding account. See details")
+  await next(page).getByRole('link', { name: 'See details' }).click()
+  await expect(page).toHaveURL(/\/forecast$/)
+  // The same record sees the wipe Forecast opens with.
+  await page.goto('/forecast')
+  await drawn(page)
+  await expect.poll(async () => (await moved(page)).filter(({ piece }) => piece === 'chart').length).toBeGreaterThan(0)
+
+  await answerWith(page, DATA)
+  await openNext(page)
+  await expect(page.getByTestId('next-days-funding')).toHaveCount(0)
+})
+
+test('small chart: under or beside its figures', async ({ page }) => {
+  await answerWith(page, DATA, FINE)
+  for (const width of [360, 768, 1023, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await openNext(page)
+    const box = async (id: string) => (await next(page).getByTestId(id).boundingBox())!
+    const [chart, key, figures] = [await box('next-days-chart'), await box('next-days-key'), await box('forecast-figures')]
+    if (width < 1024) expect([key.y >= chart.y + chart.height, figures.y >= key.y + key.height], `${width}: under it, the key first`).toEqual([true, true])
+    else expect([key.x >= chart.x + chart.width, figures.x >= chart.x + chart.width, figures.y < chart.y + chart.height], `${width}: beside it`).toEqual([true, true, true])
+    const sizes = await next(page).locator('dd').evaluateAll((all) => all.map((dd) => parseFloat(getComputedStyle(dd).fontSize)))
+    expect(Math.max(...sizes.slice(1)), `${width}: the lowest is the largest`).toBeLessThan(sizes[0]!)
+    expect(await next(page).evaluate((el) => el.scrollWidth <= el.clientWidth), `${width}: nothing sticks out`).toBe(true)
+  }
+})
+
+test('small chart: the main account has its logo and its name', async ({ page }) => {
+  const data = withMainAccount(DATA)
+  await answerWith(page, { ...data, accounts: data.accounts.map((a) => (a.id === 11 ? { ...a, bank: 'bpi' as const } : a)) }, FINE)
+  const line = page.getByTestId('next-days-account')
+  const logo = line.locator('img[data-bank="bpi"]')
+
+  // The accounts have it before the forecast does.
+  const timeline = await holdRead(page, '/forecast/timeline')
+  await page.goto('/')
+  await expect(line).toHaveText('BPI Payroll', { timeout: READY_MS })
+  await expect(logo).toBeVisible()
+  await expect(page.getByTestId('next-days-outline')).toBeVisible()
+  await timeline.release()
+  await expect(next(page).getByTestId('forecast-sentence-account')).toHaveText('This is BPI Payroll alone, before overflow.')
+})
+
+test('late replies move nothing in the next 60 days: the logo beside the name', async ({ page }) => {
+  for (const name of ['BPI Payroll', 'BPI Payroll and savings for the trip to Japan next spring, with Lia']) {
+    for (const width of [360, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      const data = withMainAccount(DATA)
+      await answerWith(page, { ...data, accounts: data.accounts.map((a) => (a.id === 11 ? { ...a, name, bank: 'bpi' as const } : a)) }, FINE)
+      const accounts = await holdRead(page, '/accounts/')
+      await openNext(page)
+      const line = page.getByTestId('next-days-account')
+      // The forecast has the name before the accounts do.
+      await expect(line).toHaveText(name)
+      await expect(line.locator('img')).toHaveCount(0)
+      const places = (): Promise<number[][]> =>
+        next(page).evaluate((section) =>
+          [section, ...section.querySelectorAll('h2, [data-testid="next-days-account"], [data-testid="next-days-account"] > span:first-child, a, [data-testid="forecast-sentence"], [data-testid="next-days-chart"]')].map((el) => {
+            const { x, y, width: w, height: h } = el.getBoundingClientRect()
+            return [x, y - section.getBoundingClientRect().y, w, h]
+          }),
+        )
+      const before = await places()
+      await accounts.release()
+      const logo = line.locator('img[data-bank="bpi"]')
+      await expect(logo).toBeVisible()
+      expect(await places(), `${name}, ${width} px`).toEqual(before)
+      const [named, mark] = [(await line.locator('> span').first().boundingBox())!, (await logo.boundingBox())!]
+      expect(mark.x, 'beside the name').toBeGreaterThan(named.x + named.width)
+    }
+  }
+})
+
+test('late replies move nothing in the next 60 days', async ({ page }) => {
+  for (const [what, data, name, estimate] of [
+    ['main account', withMainAccount(DATA), 'BPI Payroll', daily(200, { status: 'rough_guess', counts_by_default: true })],
+    ['main account in dollars', mainInDollars(both), 'Wise Dollars', dollarsSpent],
+    ['every account', DATA, 'All cash accounts', daily(200, { status: 'rough_guess', counts_by_default: true })],
+  ] as const) {
+    const main = name !== 'All cash accounts'
+    for (const width of [360, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      await answerWith(page, data, estimate)
+      const holdFile = async (file: RegExp): Promise<() => void> => {
+        let release = (): void => undefined
+        const held = new Promise<void>((resolve) => (release = resolve))
+        await page.route(file, async (route) => {
+          await held
+          await route.fallback()
+        })
+        return () => release()
+      }
+      const [timeline, accounts, snapshot] = [await holdRead(page, '/forecast/timeline'), await holdRead(page, '/accounts/'), await holdRead(page, '/dashboard/snapshot')]
+      const [figures, chart] = [await holdFile(/\/assets\/NextDaysFigures-[^/]+\.js$/), await holdFile(/\/assets\/BalanceChart-[^/]+\.js$/)]
+      await page.goto('/')
+      const outline = page.getByTestId('next-days-outline')
+      await expect(outline).toBeVisible({ timeout: READY_MS })
+      await expect(next(page).getByRole('heading', { level: 2 })).toHaveText('Next 60 days')
+      const height = async () => (await next(page).boundingBox())!.height
+      const before = await height()
+      const steps: [what: string, release: () => unknown, there: Locator][] = [
+        ['the accounts', accounts.release, page.getByTestId('next-days-account').getByText(name)],
+        ['the forecast', timeline.release, outline],
+        // One account's are in its own currency. Every account's wait for the page's, which the snapshot has.
+        ['the file of the figures', figures, main ? next(page).getByTestId('forecast-lowest') : outline],
+        ['the currency', snapshot.release, next(page).getByTestId('forecast-lowest')],
+        ['the chart', chart, next(page).locator('.chart-line path')],
+      ]
+      for (const [late, release, there] of steps) {
+        await release()
+        await expect(there).toBeAttached()
+        expect(await height(), `${late}, ${what}, ${width} px`).toBe(before)
+      }
+    }
+  }
+})
+
+test('chart file fails on Home', async ({ page }) => {
+  const files: string[] = []
+  await page.route(/\/assets\/BalanceChart-[^/]+\.js$/, (route) => {
+    files.push(route.request().url())
+    return files.length === 1 ? route.abort() : route.fallback()
+  })
+  await answerWith(page, DATA, FINE)
+  const timeline = await holdRead(page, '/forecast/timeline')
+  const figures = page.waitForResponse(/\/assets\/NextDaysFigures-[^/]+\.js$/)
+  await page.goto('/')
+  await (await figures).finished()
+  await expectShown(page, ['/dashboard/snapshot', '/forecast/timeline'])
+  await expect(page.getByTestId('next-days-outline')).toBeVisible()
+  expect(files, 'not before there are figures').toEqual([])
+  await timeline.release()
+  const failed = page.getByTestId('chart-failed')
+  await expect(failed.getByRole('alert')).toHaveText("Couldn't load the chart")
+  await expect(next(page).getByTestId('forecast-lowest')).toBeVisible()
+  await expect(next(page).getByTestId('forecast-sentence-title')).toHaveText('On track')
+  await expect(page.getByTestId('next-days-key')).toBeVisible()
+  await expect(page.getByTestId('next-days-chart')).not.toHaveRole('img')
+  const height = (await next(page).boundingBox())!.height
+  expect(files, 'it is not asked for again by itself').toHaveLength(1)
+  await failed.getByRole('button', { name: 'Try again' }).click()
+  await expect(next(page).locator('.chart-line path')).toBeAttached()
+  await expect(failed).toHaveCount(0)
+  await expect(page.getByTestId('next-days-chart')).toHaveRole('img')
+  expect(files).toHaveLength(2)
+  expect((await next(page).boundingBox())!.height, 'nothing changed place').toBe(height)
+})
+
+test('chart file fails on Home: the file of the figures too', async ({ page }) => {
+  let refused = 0
+  await page.route(/\/assets\/NextDaysFigures-[^/]+\.js$/, (route) => {
+    refused += 1
+    return refused === 1 ? route.abort() : route.fallback()
+  })
+  await answerWith(page, DATA, FINE)
+  const asked = recordTimelines(page)
+  await page.goto('/')
+  const failed = page.getByTestId('next-days-failed')
+  await expect(failed).toContainText("Couldn't load the forecast", { timeout: READY_MS })
+  await failed.getByRole('button', { name: 'Try again' }).click()
+  await expect(next(page).locator('.chart-line path')).toBeAttached()
+  expect([refused, asked.length], 'only the file is asked for again').toEqual([2, 1])
+})
+
 // ─── AC22: each part on its own ──────────────────────────────────────────────────────────────────
 
 const PARTS = {
   '/dashboard/snapshot': ['leading-figure-failed', 'due-next-failed', 'financial-snapshot-failed'],
   '/dashboard/quick-balances': ['quick-balances-error'],
   '/allocations/': ['envelopes-failed'],
-  '/forecast/timeline': ['timeline-failed'],
+  '/forecast/timeline': ['next-days-failed'],
   '/transactions/summary/period': ['totals-failed'],
   '/dashboard/comparison': [],
   '/accounts/': [],
@@ -1208,6 +1690,7 @@ const SHOWN: Partial<Record<Read, readonly string[]>> = {
   '/dashboard/snapshot': ['leading-figure-amount', 'due-next-first', 'available-cash'],
   '/dashboard/quick-balances': ['quick-balance-tile'],
   '/allocations/': ['envelope-row'],
+  '/forecast/timeline': ['next-days-chart'],
   '/transactions/summary/period': ['actual-totals'],
 }
 const isRead = (read: Read) => (url: URL): boolean => url.pathname === `/api/v1${read}`
@@ -1250,8 +1733,9 @@ for (const read of Object.keys(PARTS) as Read[]) {
   })
 
   test(`no part waits: ${read}`, async ({ page }) => {
-    await mockHousehold(page, homeDue)
-    await addRoutes(page, householdDialogRoutes(homeDue))
+    const data = withMainAccount(homeDue)
+    await mockHousehold(page, data)
+    await addRoutes(page, householdDialogRoutes(data))
     let release = (): void => undefined
     const held = new Promise<void>((resolve) => (release = resolve))
     await page.route(isRead(read), async (route) => {
@@ -1259,8 +1743,10 @@ for (const read of Object.keys(PARTS) as Read[]) {
       return route.fallback()
     })
     await page.goto('/')
-    // The budgets still wait for the snapshot (STU-997's last part ends that), and the forecast for its currency.
+    // The budgets still wait for the snapshot (STU-997's last part ends that).
     await expectShown(page, read === '/dashboard/snapshot' ? [read, '/allocations/'] : [read])
+    // The forecast and the accounts both have the name.
+    await expect(page.getByTestId('next-days-account')).toHaveText('BPI Payroll')
     for (const id of ALL_FAILED) await expect(page.getByTestId(id), id).toHaveCount(0)
     if (read === '/dashboard/snapshot') {
       // As high as five rows, so nothing below moves when they come.
@@ -1314,7 +1800,7 @@ test('same requests: opening Home asks for what it did before, once each', async
     'GET /dashboard/comparison',
     'GET /dashboard/quick-balances',
     'GET /dashboard/snapshot',
-    'GET /forecast/timeline?days=60',
+    'GET /forecast/timeline?horizon=60d&estimate=true',
     'GET /tags/',
     'GET /transactions/summary/period?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z',
   ])

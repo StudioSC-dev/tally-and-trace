@@ -22,6 +22,10 @@ interface Props {
   endsToday?: boolean
   /** The balances with usual spending, of the currencies it counts for. */
   usual?: ReadonlyMap<CurrencyCode, UsualBalance>
+  /** Set where it stands in a panel of another page, which gives it its room, as classes, and its edge. */
+  within?: { room: string; titleId: string }
+  /** What else is said, last. */
+  children?: ReactNode
 }
 
 /** ` on Mar 28`, or `, now` when nothing goes below the balance there is. */
@@ -136,31 +140,33 @@ export function OtherShortfalls({ rows, currency, usual }: Pick<Props, 'rows' | 
 export const EndsToday = () => <span data-testid="forecast-ends-today">The year ends today, so this shows one day.</span>
 
 /** The room the sentence takes on a page: enough for a shortfall with three bills, so it is as tall while it loads. */
-export function SentenceSpace({ account = false, children, ...rest }: { account?: boolean; children: ReactNode; 'data-testid'?: string; role?: 'status' }) {
+export function SentenceSpace({ account = false, room, children, ...rest }: { account?: boolean; room?: string; children: ReactNode; 'data-testid'?: string; role?: 'status' }) {
   return (
-    <div className={`card flex flex-col justify-center gap-1 p-4 ${account ? 'min-h-44 sm:min-h-32' : 'min-h-38 sm:min-h-26'}`} {...rest}>
+    <div className={`flex flex-col justify-center gap-1 ${room ?? `card p-4 ${account ? 'min-h-44 sm:min-h-32' : 'min-h-38 sm:min-h-26'}`}`} {...rest}>
       {children}
     </div>
   )
 }
 
-export function ForecastSentence({ rows, currency, account, endsToday = false, usual }: Props) {
+export function ForecastSentence({ rows, currency, account, endsToday = false, usual, within, children }: Props) {
   const row = rows.find((r) => r.currency === currency)
   const words = row && wordsOf(row, usual?.get(currency))
   if (!words) return null
   const { look, title, text } = words
+  const Title = within ? 'h3' : 'h2'
   return (
-    <SentenceSpace account={account !== undefined} role="status" data-testid="forecast-sentence">
-      <h2 className={`flex items-center gap-2 text-lg font-semibold ${LOOKS[look].colour}`}>
+    <SentenceSpace account={account !== undefined} room={within?.room} role="status" data-testid="forecast-sentence">
+      <Title id={within?.titleId} className={`flex items-center gap-2 text-lg font-semibold ${LOOKS[look].colour}`}>
         <Icon name={LOOKS[look].icon} />
         <span data-testid="forecast-sentence-title">{title}</span>
-      </h2>
+      </Title>
       <p className="text-sm text-body wrap-anywhere" data-testid="forecast-sentence-text">
         {text}
         {endsToday && <> <EndsToday /></>}
       </p>
       {account !== undefined && <p className="text-sm text-muted wrap-anywhere" data-testid="forecast-sentence-account">This is {account} alone, before overflow.</p>}
       <OtherShortfalls rows={rows} currency={currency} usual={usual} />
+      {children}
     </SentenceSpace>
   )
 }

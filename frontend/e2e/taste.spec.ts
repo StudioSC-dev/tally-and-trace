@@ -618,14 +618,14 @@ test('a scrolled stack of toasts stays in its own area', async ({ page }) => {
 for (const scheme of SCHEMES) {
   test(`shadows only where named: a shortfall, ${scheme}`, async ({ page }) => {
     const { panel } = LOOK[scheme]
-    const [banner, sentence] = [page.getByTestId('shortfall-banner'), page.getByTestId('forecast-sentence')]
+    const sentence = page.getByTestId('forecast-sentence')
     const shadow = (of: Locator): Promise<string> => of.evaluate((e) => getComputedStyle(e).boxShadow.replace(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(, )?/g, '').replace(/, $/, ''))
     await openLook(page, PAGES[6], scheme, { ...lookData, timeline: forecastOf(lookData.timeline, 500, [planned('2026-03-20', 'Rent', -900)]) })
     await expect(sentence).toContainText('Will run short on')
     expect(await shadow(sentence), 'a panel of its own on Forecast').toBe(panel)
     await openLook(page, PAGES[0], scheme, withShortfalls(lookData))
-    await expect(banner).toBeVisible()
-    expect(['', 'none'], "flat inside Home's card").toContain(await shadow(banner))
+    await expect(sentence).toContainText('Will run short on')
+    expect(['', 'none'], "flat inside Home's panel").toContain(await shadow(sentence))
   })
 }
 

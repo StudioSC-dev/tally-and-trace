@@ -1,6 +1,6 @@
 // STU-688 and STU-994: Home leads with one dark panel. Current liquidity is the largest text on the page, net worth
 // sits beside it (under it on a phone), each with how it has moved since a date, and the selected period's In, Out and
-// Net under them. The quick balances come second and the Cash-flow timeline third (docs/design-system.md, "Layout
+// Net under them. The quick balances come second and the Next 60 days third (docs/design-system.md, "Layout
 // concept"). The API is faked in the browser with the shared household fixture; there is no backend.
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -55,7 +55,7 @@ const liquidityLine = (page: Page): Locator => page.getByTestId('liquidity-chang
 const netLine = (page: Page): Locator => page.getByTestId('net-worth-change')
 const figure = (page: Page): Locator => page.getByTestId('leading-figure-amount')
 const quickBalances = (page: Page): Locator => page.getByTestId('quick-balances')
-const timeline = (page: Page): Locator => page.locator('[data-onboarding="cashflow-timeline"]')
+const timeline = (page: Page): Locator => page.getByTestId('next-days')
 /** The In, Out and Net values, in that order. */
 const totals = (page: Page): Locator[] => ['period-income', 'period-expenses', 'period-net-flow'].map((id) => leading(page).getByTestId(id))
 const totalsText = async (page: Page): Promise<string[]> => Promise.all(totals(page).map(async (t) => (await t.innerText()).trim()))
@@ -190,7 +190,7 @@ test('dashboard order is figure, due next, accounts, chart', async ({ page }) =>
     const follows = (x: Node | null, y: Node | null): boolean => !!x && !!y && (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
     return [follows(a, b), follows(b, c), follows(c, d)]
   }, handles)
-  expect(following, 'in the document: the leading figure, Due next, the quick balances, then the Cash-flow timeline').toEqual([true, true, true])
+  expect(following, 'in the document: the leading figure, Due next, the quick balances, then the next 60 days').toEqual([true, true, true])
   const ys = await Promise.all(sections.map(async (s) => (await boxOf(s)).y))
   expect(ys, 'each below the one before').toEqual([...ys].sort((a, b) => a - b))
   await shot(page, 'order')
@@ -268,7 +268,7 @@ test('totals appear once', async ({ page }) => {
   for (const old of ['Total income', 'Total expenses', 'Net flow']) {
     expect(main, `"${old}" appears nowhere on the dashboard`).not.toContain(old)
   }
-  // The projection keeps its labels and the fixture's figures, below the Cash-flow timeline.
+  // The projection keeps its labels and the fixture's figures, below the next 60 days.
   const projection = page.getByTestId('projection')
   const projected = data.snapshot.forecast_next_3_months[0].by_currency[0]
   const rows = await projection.locator(':scope > div').evaluateAll((all) =>
@@ -281,7 +281,7 @@ test('totals appear once', async ({ page }) => {
     ['Projected month-end cash', peso(projected.closing_balance)],
   ])
   const timelineBottom = await boxOf(timeline(page)).then((b) => b.y + b.height)
-  expect((await boxOf(projection)).y, 'the projection sits below the Cash-flow timeline').toBeGreaterThan(timelineBottom)
+  expect((await boxOf(projection)).y, 'the projection sits below the next 60 days').toBeGreaterThan(timelineBottom)
   await shot(page, 'totals-once')
 })
 
@@ -817,6 +817,8 @@ for (const outcome of ['held', 'failed'] as const) {
     await tag.selectOption('41')
     await expect.poll(() => served.snapshot.urls.length).toBe(2)
     await landed()
+    // A copy is kept once the page has drawn the answer, which is later than the answer was sent.
+    await expect(page.locator('[aria-busy="false"] > [data-testid="projection"]')).toBeVisible()
     await tag.selectOption('')
     await expect.poll(() => served.snapshot.urls.length).toBe(3)
     await landed()
