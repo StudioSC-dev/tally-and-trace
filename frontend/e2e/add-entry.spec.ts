@@ -14,7 +14,7 @@ import { amountBox, currencySelect, descriptionBox, entryForm, entryPanel, moreO
 import { expandDue } from './support/transactions'
 import { loadEnvelopes, mockEnvelopes, showsEnvelopes } from './support/envelopes'
 import { changeEveryPage, EVERY_PAGE, mockEveryPage } from './support/everyPage'
-import { accountDetailRoutes, acct, editorPerms, emptyHousehold, household, HOUSEHOLD_NOW, noAccountsHousehold, tripTag, viewerEmptyHousehold, withBalance, withLoan } from './support/fixtures/household'
+import { accountDetailRoutes, acct, editorPerms, emptyHousehold, household, HOUSEHOLD_NOW, housingLoan, noAccountsHousehold, tripTag, viewerEmptyHousehold, withBalance, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, loginRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
@@ -3452,6 +3452,58 @@ test('amount when posted changes: a change of an entry that is not posted', asyn
     await amountBox(form).fill('1700')
     expect(await amountsSent(page, form, sent), why).toEqual({ is_posted: true, amount: 1700, currency: 'PHP', projected_amount: planned, projected_currency: 'USD' })
   }
+})
+
+/** Edits of posted entries whose number must not be sent as another currency's. */
+test('amount when posted changes: a posted entry left without its plan in dollars', async ({ page }) => {
+  await openOverActivity(page)
+  const sent = watchWrites(page)
+  const saved = async (form: Locator): Promise<Record<string, unknown>> => {
+    const amounts = await amountsSent(page, form, sent)
+    const { exchange_rate, received_amount, transfer_fee } = sent[0].body as Record<string, unknown>
+    return { ...amounts, exchange_rate, received_amount, transfer_fee }
+  }
+  const inPesos = { is_posted: true, amount: 2900, currency: 'PHP', projected_amount: 2900, projected_currency: 'PHP', exchange_rate: 1, received_amount: undefined, transfer_fee: 0 }
+  const UNPLANNED = ownRow(7013, 'Hostel deposit', { amount: 2900, projected_amount: undefined, projected_currency: 'USD', posting_date: '2026-03-11T00:00:00+08:00' })
+
+  // Its dollars are cleared by hand.
+  let form = await openRow(page, ROWS.postedAbroad)
+  await setPosted(form, false)
+  await boxSays(form, '50', '$', false, 'what it was planned at')
+  await amountBox(form).fill('')
+  await setPosted(form, true)
+  await boxSays(form, '2900', '₱', true, 'and back')
+  expect(await saved(form), 'its dollars cleared').toEqual(inPesos)
+
+  // It never had a number in dollars: saved as it is, and after Posted went off and on.
+  form = await openRow(page, UNPLANNED)
+  await boxSays(form, '2900', '₱', true, 'a currency and no number')
+  await describe(form, 'Hostel')
+  expect(await saved(form), 'as it is').toEqual(inPesos)
+  form = await openRow(page, UNPLANNED)
+  await setPosted(form, false)
+  await boxSays(form, '', '$', false, 'nothing to show in dollars')
+  await setPosted(form, true)
+  expect(await saved(form), 'off and on').toEqual(inPesos)
+
+  // On another account the number is in that one's currency, and so is the plan.
+  form = await openRow(page, { ...UNPLANNED, id: 7014, projected_currency: 'JPY' })
+  await chooseAccount(form, 'account_id', 'Dollar savings')
+  await boxSays(form, '2900', '$', true, 'on an account in dollars')
+  expect(await saved(form), 'on another account').toEqual({ ...inPesos, currency: 'USD', projected_currency: 'USD' })
+
+  // A transfer between currencies, and a payment into a loan with its interest taken out.
+  form = await openRow(page, { ...ROWS.moved, id: 7015, projected_amount: undefined, projected_currency: 'USD' })
+  expect(await saved(form), 'a transfer').toEqual({ ...inPesos, amount: 5800, projected_amount: 5800, received_amount: 100 })
+  form = await openRow(page, { ...ROWS.moved, id: 7016, projected_amount: undefined, projected_currency: 'USD', transfer_to_account_id: housingLoan.id, received_amount: undefined, amount: 5000, transfer_fee: 800 })
+  await boxSays(form, '5800', '₱', true, 'the whole payment')
+  expect(await saved(form), 'a payment into a loan').toEqual({ ...inPesos, amount: 5000, projected_amount: 5800, transfer_fee: 800 })
+
+  // One whose dollars are there keeps them.
+  form = await openRow(page, ROWS.postedAbroad)
+  await setPosted(form, false)
+  await setPosted(form, true)
+  expect(await saved(form), 'its dollars are there').toEqual({ ...inPesos, projected_amount: 50, projected_currency: 'USD', exchange_rate: 58 })
 })
 
 // ─── Recent entries ─────────────────────────────────────────────────────────────────────────────

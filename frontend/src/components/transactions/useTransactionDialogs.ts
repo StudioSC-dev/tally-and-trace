@@ -1491,8 +1491,10 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         ? plannedAbroad(formData.projected_amount, formData.projected_currency, accountCurrency)
         : formData.projected_amount
       const formProjected = firstPayment === undefined ? planned : formData.is_posted ? undefined : firstPayment
-      const projectedCurrency =
-        newPosted && formProjected === undefined ? accountCurrency : (formData.projected_currency ?? accountCurrency)
+      // With no planned amount the posted number is sent for it too, so it is in the account's currency. The one an
+      // edited row was planned in would make 2,900 pesos read $2,900 (STU-996).
+      const noPlan = formData.is_posted && !((formProjected ?? 0) > 0)
+      const projectedCurrency = noPlan ? accountCurrency : (formData.projected_currency ?? accountCurrency)
       const destinationAccount = accounts.find((account) => account.id === formData.transfer_to_account_id)
       const crossing =
         formData.transaction_type === 'transfer' &&
