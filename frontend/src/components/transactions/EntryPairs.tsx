@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { formatCadenceLabel, formatEntryDate, transactionStatus } from '@tally-trace/shared'
 import type { TransactionStatus } from '@tally-trace/shared'
 import type { Transaction } from '../../store/api'
+import { amountClass } from '../../utils/amount'
 import { formatCurrency } from '../../utils/currency'
 import { Fact } from '../plans/Fact'
 import { TagChips } from '../TagChips'
@@ -42,7 +43,7 @@ export function EntryPairs({ transaction, dialogs }: { transaction: Transaction;
         <>
           <Fact label="From">{transfer.sourceLabel || 'Source account'}</Fact>
           <Fact label="To">{transfer.destinationLabel || 'Destination account'}</Fact>
-          {transfer.transferFeeLabel && <Fact label="Transfer fee"><span className="tnum">{transfer.transferFeeLabel}</span></Fact>}
+          {transfer.transferFeeLabel && <Fact label="Transfer fee"><span className={`tnum ${amountClass('out')}`}>{transfer.transferFeeLabel}</span></Fact>}
         </>
       )}
       {original && <Fact label="Original"><span className="tnum">{original}</span></Fact>}
