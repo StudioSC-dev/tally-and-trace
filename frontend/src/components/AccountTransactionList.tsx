@@ -4,14 +4,14 @@ import {
   postingDay,
   transactionCategoryName,
   transactionDate,
-  transactionDescription,
   transactionStatus,
 } from '@tally-trace/shared'
 import type { OutboxKind, TransactionStatus } from '@tally-trace/shared'
 import { useId } from 'react'
 import type { CurrencyCode, Transaction } from '../store/api'
 import { formatCurrency } from '../utils/currency'
-import { amountClass, amountSign } from '../utils/amount'
+import { accountAmount } from './transactions/accountAmount'
+import { entryName } from './transactions/entryFacts'
 import { TagChips } from './TagChips'
 import { Spinner } from './Loading'
 
@@ -52,7 +52,7 @@ export function AccountTransactionRow({ row, accountId, accountCurrency, account
   const leg = accountLeg(row, accountId, accountCurrency)
   const status = transactionStatus(row, today)
   const date = transactionDate(row)
-  const description = transactionDescription(row)?.trim() || 'Untitled transaction'
+  const description = entryName(row)
   const isTransfer = row.transaction_type === 'transfer'
   const counterpart =
     leg.counterpartName ?? (leg.counterpartId !== null ? accountNames.get(leg.counterpartId) : undefined) ?? 'Other account'
@@ -60,22 +60,8 @@ export function AccountTransactionRow({ row, accountId, accountCurrency, account
   const postingDate = row.view !== 'limited' ? row.posting_date : undefined
   const postedDay = postingDate ? postingDay(postingDate) : null
 
-  // Unknown effect: a transfer in shows what was sent; anything else shows its face (or a
-  // Limited row's recorded amount) as "≈", an estimate.
-  const isTransferIn = isTransfer && leg.direction === 'in'
-  const amountText = !leg.effectKnown
-    ? `${isTransferIn ? 'Sent' : '≈'} ${formatCurrency(Math.abs(leg.signed), leg.currency)}`
-    : `${amountSign(leg.signed, leg.currency)}${formatCurrency(Math.abs(leg.signed), leg.currency)}`
-  // Shown, not hovered, so keyboard, touch and screen-reader users all get it.
+  const { amountText, effectNote, amountClassName, fee } = accountAmount(row, leg)
   const effectNoteId = useId()
-  const effectNote = leg.effectKnown
-    ? null
-    : isTransferIn
-      ? `Amount sent in ${leg.currency}; the amount received isn't shown.`
-      : row.view === 'limited'
-        ? `Estimated from the amount recorded in ${leg.currency}; the effect on this account isn't known until it is posted.`
-        : `Face amount in ${leg.currency}; the effect on this account isn't known until it is posted.`
-  const amountClassName = amountClass(leg.effectKnown && leg.direction === 'in' ? 'in' : 'out')
   const locked = pending !== undefined || openDisabled
 
   return (
@@ -145,9 +131,7 @@ export function AccountTransactionRow({ row, accountId, accountCurrency, account
               {effectNote}
             </p>
           )}
-          {leg.direction === 'out' && leg.fee !== null && (
-            <p className="text-xs text-muted">incl. fee {formatCurrency(leg.fee, leg.currency)}</p>
-          )}
+          {fee && <p className="text-xs text-muted">{fee}</p>}
           {row.view !== 'limited' && row.original_amount != null && row.original_currency && (
             <p className="text-xs text-muted">
               Original {formatCurrency(row.original_amount, row.original_currency)}
