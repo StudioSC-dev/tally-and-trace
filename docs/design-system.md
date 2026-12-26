@@ -484,11 +484,16 @@ list, `NAV_TABS`, and only one shows at a time.
     editing", which has the focus, and "Discard changes". Close, Cancel, Escape, an outside press where that closes the
     window, another window in its place, Back, Forward, a link, and View or Edit in a toast all ask, once for each try.
     For reloading or closing the tab the browser asks in its own words.
-    The second press of a double one never answers it, nor lands on what it covered.
+    The second press of a double one never answers it, nor lands on what it covered. Moves in quick succession are one,
+    to the farthest page.
   - **A change** is something the person did that leaves the window holding something else than before it. Starting
     values, loading data, an opened list or section, a search and a tick that confirms don't count, and neither does a
-    change taken back by hand. A refused entry or payment opened again from its toast counts from the start.
-  - It doesn't ask about what has been sent, after a save, when the app closes the window itself, or when the session ends.
+    change taken back by hand, an amount written another way (1500.00 and 1500), or what the save would leave out, such as
+    the terms of a loan once the account is of another type. A refused entry or payment opened again from its toast
+    counts from the start.
+  - It doesn't ask about what has been sent, but it does about what is typed after that. A refusal makes it all count
+    again. It doesn't ask after a save, when the app closes the window itself, or when the session ends: a window that
+    closes once it is saved takes its question with it.
   - Whether an outside press closes it is set for each pop-up.
   - The page behind cannot be reached or scrolled, and keeps its place. Leaving the page closes the pop-up.
   - Layers: dialogs above the bar, toasts above dialogs, a question above both. A toast stays readable and
