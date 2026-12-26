@@ -3,6 +3,7 @@
 // list is on Plans (STU-993): a one-line banner (count and most urgent item, with an expand control), absent only when
 // all five of its tabs are empty. Activity has one line that leads there. The API is
 // faked in the browser with the shared household fixture; there is no backend.
+import fs from 'node:fs'
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
@@ -1260,18 +1261,21 @@ test('details of an entry: a name of many lines scrolls in its own place', async
 })
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n\xe2\xe3\xcf\xd3\r\n%%EOF\n', 'latin1')
 test('receipt upload as before: added, seen, replaced and downloaded', async ({ page }) => {
   let row = expense(9851, '2026-03-12', 'Printer ink', { permissions: only('can_edit') })
-  let stored = { contentType: 'image/png', body: PNG }
+  // What the server has is what it was sent, byte for byte.
+  let stored = { contentType: '', body: Buffer.alloc(0) }
   await mockEntries(page, [row])
   const asked: string[] = []
   await page.route(/\/api\/v1\/transactions\/9851(\/.*)?$/, async (route) => {
     const request = route.request()
     const path = new URL(request.url()).pathname.replace('/api/v1', '')
     const body = request.postDataBuffer()?.toString('latin1') ?? ''
-    const file = body.match(/name="([^"]*)"; filename="([^"]*)"\r\nContent-Type: ([^\r]*)/)
-    asked.push([request.method(), path, ...(file ? file.slice(1) : []), request.headers().authorization ? 'signed in' : ''].filter(Boolean).join(' '))
+    const file = body.match(/name="([^"]*)"; filename="([^"]*)"\r\nContent-Type: ([^\r]*)\r\n\r\n([\s\S]*)\r\n--[^\r]*--\r\n$/)
+    asked.push([request.method(), path, ...(file ? file.slice(1, 4) : []), request.headers().authorization ? 'signed in' : ''].filter(Boolean).join(' '))
     if (path.endsWith('/upload-receipt')) {
+      stored = { contentType: file?.[3] ?? 'none', body: Buffer.from(file?.[4] ?? '', 'latin1') }
       row = { ...row, receipt_url: '/api/v1/transactions/9851/receipt' } as FullTransaction
       return route.fulfill({ json: { message: 'Receipt uploaded successfully', file_url: '/api/v1/transactions/9851/receipt' } })
     }
@@ -1279,15 +1283,16 @@ test('receipt upload as before: added, seen, replaced and downloaded', async ({ 
   })
   const panel = await openDetails(page, { row, title: 'Printer ink' })
   const upload = panel.getByTestId('upload-receipt')
-  const send = async (name: string, mimeType: string): Promise<void> => {
+  const send = async (name: string, mimeType: string, buffer: Buffer): Promise<void> => {
     await expect(upload).toBeDisabled()
-    await panel.getByTestId('receipt-file').setInputFiles({ name, mimeType, buffer: PNG })
+    await panel.getByTestId('receipt-file').setInputFiles({ name, mimeType, buffer })
     await upload.click()
     await expect(panel.getByTestId('receipt-upload-done')).toHaveText('Receipt uploaded.')
+    expect(stored, `${name} was sent, whole`).toEqual({ contentType: mimeType, body: buffer })
   }
   await expect(panel.getByText('Add a receipt')).toBeVisible()
   await expect(panel.getByTestId('view-receipt')).toHaveCount(0)
-  await send('slip.png', 'image/png')
+  await send('slip.png', 'image/png', PNG)
   await expect(panel.getByText('Replace receipt')).toBeVisible()
   await expect.poll(() => asked).toEqual(['POST /transactions/9851/upload-receipt file slip.png image/png signed in', 'GET /transactions/9851 signed in'])
 
@@ -1297,12 +1302,12 @@ test('receipt upload as before: added, seen, replaced and downloaded', async ({ 
   expect(asked).toEqual(['GET /transactions/9851/receipt signed in'])
 
   asked.length = 0
-  stored = { contentType: 'application/pdf', body: Buffer.from('%PDF-1.4') }
-  await send('invoice.pdf', 'application/pdf')
+  await send('invoice.pdf', 'application/pdf', PDF)
   await expect(panel.getByTestId('receipt-preview'), 'the old one is gone').toHaveCount(0)
   await panel.getByTestId('view-receipt').click()
   const [file] = await Promise.all([page.waitForEvent('download'), panel.getByRole('link', { name: 'Download receipt' }).click()])
   expect(file.suggestedFilename()).toBe('receipt-9851.pdf')
+  expect(fs.readFileSync(await file.path()), 'what was sent comes back').toEqual(PDF)
   expect(asked).toEqual(['POST /transactions/9851/upload-receipt file invoice.pdf application/pdf signed in', 'GET /transactions/9851 signed in', 'GET /transactions/9851/receipt signed in'])
 
   // The entry form has none of it.
