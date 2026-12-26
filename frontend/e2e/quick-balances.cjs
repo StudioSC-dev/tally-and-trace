@@ -15,23 +15,23 @@
 //       "shared with BDO Platinum Mastercard"; the other tiles show their balance
 //   (c) tapping a tile opens /accounts/<id>
 //   (d) at 390px: one column of account lines, full width and ruled, in slot order, no horizontal scroll, 44px targets
-//   (e) a failed quick-balances request shows the section's Retry while the rest of the
-//       dashboard renders; Retry loads the tiles
+//   (e) a failed quick-balances request shows the section's Try again while the rest of the
+//       dashboard renders; Try again loads the tiles
 //   (f) recording a payment from Security Bank to the card updates both tiles without a
 //       reload
-//   (g) a user with no card and no e-wallet sees one tile; a user with no accounts sees
-//       no section
+//   (g) a user with no card and no e-wallet sees one tile; a user with no accounts is asked
+//       to start with one
 //   (o) an admin of one card in a shared-limit pair sees its Due but no Available and no "No limit set"
 //   (r) an owner's unshared card with no limit shows a muted "No limit set" where Available would be; the
 //       Amex (a limit) does not (the shared-limit card is (o))
 //
 // Pinning (PR 4), each with a fresh user; every scenario also checks no browser dialog fired:
-//   (h) Edit starts from the shown tiles; Move later, Move earlier, Remove and Save send the
+//   (h) Edit opens a window that starts from the shown tiles; Move later, Move earlier, Remove and Save send the
 //       full ordered list in one PUT
 //   (i) Add account lists the pinnable accounts not shown, grouped, without a tag viewer's
 //       account; it is disabled at 6
 //   (j) Reset to defaults sends [] and the default tiles return
-//   (k) Cancel sends nothing and restores the tiles
+//   (k) Close sends nothing and leaves the tiles as they were
 //   (l) pins saved in one browser context show in a second context of the same user
 //   (m) a refused save shows the server's reason inline, and a later save works
 //   (q) a tab already open shows pins another context saved once it regains focus, with no reload
@@ -183,7 +183,7 @@ async function placement(browser) {
     return !!section && !!timeline && !!(section.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING)
   })
   check('(a) the section comes before the next 60 days in the page', before, true)
-  check('(a) the heading', await text(page.locator('#quick-balances-heading')), 'Quick balances')
+  check('(a) the heading', await text(page.locator('[data-testid="quick-balances"] h2')), 'Quick balances')
   await ctx.close()
 }
 
@@ -201,7 +201,7 @@ async function figures(browser) {
   await uiLogin(page, owner)
   await openDashboard(page)
   const amexTile = tile(page, amex.id)
-  check('(b) the card tile names the account and its group', [await text(amexTile.locator('[data-testid="quick-balance-name"]')), (await text(amexTile)).startsWith('Credit')], ['BDO Amex', true])
+  check('(b) the card tile names the account and its type', [await text(amexTile.locator('[data-testid="quick-balance-name"]')), await text(amexTile.locator('[data-testid="quick-balance-type"]'))], ['BDO Amex', 'Credit card'])
   check('(b) Due shows the statement amount with its due date', await text(amexTile.locator('[data-testid="quick-balance-due"]')),
     `Due ${peso(latest.clear_through)} · ${short(latest.due_date.slice(0, 10))}`)
   check('(b) Unbilled shows the charges not yet on a statement', await text(amexTile.locator('[data-testid="quick-balance-unbilled"]')), `Unbilled ${peso(4500.25)}`)
@@ -211,7 +211,7 @@ async function figures(browser) {
     await amexTile.locator('[data-testid^="quick-balance-"][data-testid$="due"], [data-testid="quick-balance-unbilled"], [data-testid="quick-balance-available"], [data-testid="quick-balance-shared"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid'))),
     ['quick-balance-due', 'quick-balance-unbilled', 'quick-balance-available', 'quick-balance-shared'])
   check('(b) the debit tile shows its balance', await text(tile(page, bank.id).locator('[data-testid="quick-balance-balance"]')), peso(84210.55))
-  check('(b) the e-wallet tile shows its balance and its group', [await text(tile(page, gcash.id).locator('[data-testid="quick-balance-balance"]')), (await text(tile(page, gcash.id))).startsWith('E-wallet')], [peso(3402.1), true])
+  check('(b) the e-wallet tile shows its balance and its type', [await text(tile(page, gcash.id).locator('[data-testid="quick-balance-balance"]')), await text(tile(page, gcash.id).locator('[data-testid="quick-balance-type"]'))], [peso(3402.1), 'E-wallet'])
   await ctx.close()
 }
 
@@ -244,8 +244,10 @@ async function phone(browser) {
     const l = list.getBoundingClientRect()
     const lines = [...list.querySelectorAll('[data-testid="quick-balance-tile"]')].map((e) => {
       const r = e.getBoundingClientRect()
+      // The rule is the list's, between its rows.
+      const row = getComputedStyle(e.closest('li'))
       const s = getComputedStyle(e)
-      return { x: r.x, w: r.width, top: r.top, h: r.height, type: e.getAttribute('data-type'), rule: s.borderTopWidth, fill: s.backgroundColor }
+      return { x: r.x, w: r.width, top: r.top, h: r.height, type: e.getAttribute('data-type'), rules: [row.borderTopWidth, row.borderBottomWidth], fill: s.backgroundColor }
     })
     return {
       listX: l.x, listWidth: l.width, lines,
@@ -255,7 +257,7 @@ async function phone(browser) {
   check('(d) the lines read in slot order: checking, credit, e-wallet', m.lines.map((x) => x.type), ['checking', 'credit', 'e_wallet'])
   check('(d) every line spans the list', m.lines.every((x) => Math.abs(x.w - m.listWidth) < 1 && Math.abs(x.x - m.listX) < 1), true)
   check('(d) each line sits below the one before', m.lines.every((x, i) => i === 0 || x.top >= m.lines[i - 1].top + m.lines[i - 1].h - 1), true)
-  check('(d) a rule above every line but the first', m.lines.map((x) => x.rule), ['0px', '1px', '1px'])
+  check('(d) a rule between every two lines', m.lines.slice(1).map((x, i) => x.rules[0] === '1px' || m.lines[i].rules[1] === '1px'), [true, true])
   check('(d) no line has a fill', m.lines.every((x) => x.fill === 'rgba(0, 0, 0, 0)'), true)
   check('(d) no horizontal scroll', m.scrollW <= m.clientW, true)
   check('(d) every line is at least 44px tall', m.lines.every((x) => x.h >= 44), true)
@@ -264,28 +266,28 @@ async function phone(browser) {
 
 // (e) The section fails alone.
 async function failure(browser) {
-  console.log('\n=== (e) a failed quick-balances request shows Retry while the rest of the dashboard renders')
+  console.log('\n=== (e) a failed quick-balances request shows Try again while the rest of the dashboard renders')
   const { ctx, page } = await newPage(browser)
   let fail = true
   await page.route('**/dashboard/quick-balances', (route) => (fail
     ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'boom' }) })
     : route.continue()))
   await uiLogin(page, owner)
-  await page.locator('[data-testid="quick-balances-error"]').waitFor()
+  await page.locator('[data-testid="quick-balances-failed"]').waitFor()
   await settle(page)
-  check('(e) the section says it could not load', await text(page.locator('[data-testid="quick-balances-error"] p')), 'Couldn\'t load balances')
+  check('(e) the section says it could not load', (await text(page.locator('[data-testid="quick-balances-failed"]'))).includes('Couldn\'t load balances'), true)
   check('(e) no tiles', await tiles(page).count(), 0)
   check('(e) the rest of the dashboard renders', [
     await page.locator('[data-testid="next-days"]').count(),
-    await page.locator('[data-onboarding="financial-snapshot"]').count(),
-    await page.locator('[data-testid="dashboard-retry"]').count(),
+    await page.locator('[data-testid="month-end"]').count(),
+    await page.locator('[data-testid="month-end-failed"]').count(),
   ], [1, 1, 0])
   const retry = page.locator('[data-testid="quick-balances-retry"]')
-  check('(e) Retry is at least 44px tall', (await retry.boundingBox()).height >= 44, true)
+  check('(e) Try again is at least 44px tall', (await retry.boundingBox()).height >= 44, true)
   fail = false
   await retry.click()
   await openDashboard(page)
-  check('(e) Retry loads the tiles', await tileIds(page), [bank.id, amex.id, gcash.id])
+  check('(e) Try again loads the tiles', await tileIds(page), [bank.id, amex.id, gcash.id])
   await ctx.close()
 }
 
@@ -343,7 +345,7 @@ async function payment(browser) {
 
 // (g) Few accounts.
 async function fewAccounts(browser) {
-  console.log('\n=== (g) no card and no e-wallet gives one tile; no accounts gives no section')
+  console.log('\n=== (g) no card and no e-wallet gives one tile; no accounts asks for the first')
   const one = await makeUser('one')
   const only = await post(one.token, '/accounts/', { name: 'Only Checking', account_type: 'checking', balance: 100, currency: 'PHP' })
   const none = await makeUser('none')
@@ -361,7 +363,10 @@ async function fewAccounts(browser) {
   check('(g) the request succeeds', (await answered).status(), 200)
   await b.page.locator('[data-testid="next-days"]').waitFor()
   await settle(b.page)
-  check('(g) no section for a user with no accounts', await b.page.locator('[data-testid="quick-balances"]').count(), 0)
+  check('(g) a user with no accounts is asked to start with one, and has nothing to edit', [
+    (await text(b.page.locator('[data-testid="quick-balances-none"]'))).includes('Start with one account'),
+    await b.page.locator('[data-testid="quick-balances-edit"]').count(),
+  ], [true, 0])
   await b.ctx.close()
 }
 
@@ -431,7 +436,7 @@ async function editAndSave(browser) {
   check('(h) no Reset to defaults while nothing is pinned', [await tiles(page).count(), await page.locator(tidSel('quick-balances-reset')).count()], [3, 0])
   await openEditor(page)
   check('(h) the editor starts from the shown tiles, in order', await editRowIds(page), [d1, d2, d3])
-  check('(h) the tile links are gone in edit mode', await tiles(page).count(), 0)
+  check('(h) the tiles stay behind the window', await tiles(page).count(), 3)
   check('(h) the first row cannot move earlier, the last cannot move later',
     [await page.locator(tidSel(`quick-balance-move-earlier-${d1}`)).isDisabled(), await page.locator(tidSel(`quick-balance-move-later-${d3}`)).isDisabled()], [true, true])
   await page.locator(tidSel(`quick-balance-move-later-${d1}`)).click()
@@ -522,16 +527,16 @@ async function resetDefaults(browser) {
   await ctx.close()
 }
 
-// (k) Cancel.
+// (k) Close.
 async function cancelEdit(browser) {
-  console.log('\n=== (k) Cancel sends nothing and restores the tiles')
+  console.log('\n=== (k) Close sends nothing and leaves the tiles as they were')
   const u = await seedPinUser('cancel')
   const { ctx, page, seen } = await openFor(browser, u)
   await openEditor(page)
   await page.locator(tidSel(`quick-balance-remove-${u.defaults[0]}`)).click()
   await page.locator(tidSel(`quick-balance-move-later-${u.defaults[1]}`)).click()
   check('(k) the draft changed', await editRowIds(page), [u.defaults[2], u.defaults[1]])
-  await page.locator(tidSel('quick-balances-cancel')).click()
+  await page.locator(tidSel('quick-balances-close')).click()
   await page.locator(tidSel('quick-balances-editor')).waitFor({ state: 'detached' })
   await settle(page)
   check('(k) nothing was sent', seen.puts, [])
@@ -640,11 +645,11 @@ async function phoneEditor(browser) {
   const { ctx, page } = await openFor(browser, u, { viewport: { width: 390, height: 844 } })
   await openEditor(page)
   const m = await page.evaluate(() => {
-    const boxes = [...document.querySelectorAll('[data-testid="quick-balances"] button')].map((b) => {
+    const boxes = [...document.querySelectorAll('[data-testid="quick-balances-editor"] button')].map((b) => {
       const r = b.getBoundingClientRect()
       return { id: b.getAttribute('data-testid') || b.textContent, w: r.width, h: r.height }
     })
-    const section = document.querySelector('[data-testid="quick-balances"]').getBoundingClientRect()
+    const section = document.querySelector('[data-testid="quick-balances-editor"]').getBoundingClientRect()
     return { boxes, scrollW: document.documentElement.scrollWidth, clientW: document.documentElement.clientWidth, right: section.right }
   })
   check('(p) no horizontal scroll', m.scrollW <= m.clientW, true)

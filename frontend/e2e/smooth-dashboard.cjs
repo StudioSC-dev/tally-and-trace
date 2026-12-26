@@ -96,9 +96,14 @@ const settledBusy = async (container) => {
   return (r.busy !== 'true' && r.statuses === 0) || JSON.stringify(r)
 }
 const totalsGroup = (page) => page.locator(tid('actual-totals')).locator('xpath=..')
-const projectionGroup = (page) => page.locator(tid('projection')).locator('xpath=..')
 // Home's lead: net worth loads with current liquidity, whose half says so once.
 const leadGroup = (page) => page.locator(`${tid('leading-figure')} [aria-busy]`).first()
+
+// What the budgets' link says: how many have a limit.
+const budgetsCounted = (allocations) => {
+  const n = allocations.filter((a) => a.allocation_type === 'budget' && a.is_active && (a.monthly_target ?? a.target_amount ?? null) !== null).length
+  return `${n} ${n === 1 ? 'budget' : 'budgets'}`
+}
 
 const WATCHED = ['net-worth', 'available-cash', 'period-income', 'period-expenses', 'period-net-flow', 'due-next-none']
 
@@ -130,12 +135,10 @@ async function scenarioA(browser) {
     await page.locator(tid('actual-totals')).waitFor()
     await h.sleep(500)
     await h.check('a.net-worth-pending', 'S', async () => (await page.locator(tid('net-worth-pending')).count()) === 1 || 'no net-worth-pending')
-    await h.check('a.projection-rows', 'S', async () => {
-      const rows = await page.locator(`${tid('projection')} > div`).count()
-      return rows === 4 || `${rows} projection rows`
-    })
+    await h.check('a.projection-pending', 'S', async () =>
+      [await page.locator(tid('month-end-outline')).count(), await page.locator(tid('projection')).count()].join() === '1,0' || 'the month end does not wait in its outline')
     await h.check('a.net-worth-busy', 'B', () => heldBusy(leadGroup(page)))
-    await h.check('a.projection-busy', 'B', () => heldBusy(projectionGroup(page)))
+    await h.check('a.projection-busy', 'B', () => heldBusy(page.locator(tid('month-end-outline'))))
     await h.check('a.no-empty-payables', 'B', async () =>
       (await h.expectAbsentFor(page, page.locator(tid('due-next-none')), 750)) || 'empty payables text shown while held')
     g.release({ disarm: true })
@@ -154,7 +157,7 @@ async function scenarioA(browser) {
       return JSON.stringify(shown) === JSON.stringify(expected) || `shown ${JSON.stringify(shown)} api ${JSON.stringify(expected)}`
     })
     await h.check('a.net-worth-settled', 'B', () => settledBusy(leadGroup(page)))
-    await h.check('a.projection-settled', 'B', () => settledBusy(projectionGroup(page)))
+    await h.check('a.projection-settled', 'B', async () => (await page.locator(tid('month-end-outline')).count()) === 0 || 'the month end still shows its outline')
     await h.check('a.projection-complete', 'S', async () => ((await page.locator(`${tid('projection')} > div`).count()) === 4) || 'projection did not settle on 4 rows')
     void requests
   } finally {
@@ -371,18 +374,15 @@ async function scenarioC(browser) {
     await h.sleep(500)
     await h.check('c.envelopes-pending', 'S', async () => (await page.locator(tid('envelopes-pending')).count()) === 1 || 'no envelopes-pending')
     await h.check('c.no-empty-envelopes', 'B', async () =>
-      (await h.expectAbsentFor(page, page.getByText('No active budget envelopes yet.'), 750)) || 'empty envelope text shown while held')
-    await h.check('c.badge-not-zero', 'B', async () => {
-      const badge = page.locator('[data-onboarding="budget-envelopes"] .badge')
-      return (await h.expectAbsentFor(page, badge.filter({ hasText: /^0$/ }), 750)) || 'badge read 0 while held'
-    })
+      (await h.expectAbsentFor(page, page.locator(tid('envelopes-none')), 750)) || 'empty envelope text shown while held')
+    await h.check('c.no-count', 'B', async () => (await h.expectAbsentFor(page, page.locator(tid('envelopes-all')), 750)) || 'the budgets were counted while held')
     g.release({ disarm: true })
-    await page.locator('[data-onboarding="budget-envelopes"] .badge').waitFor()
+    await page.locator(tid('envelopes-all')).waitFor()
     await h.waitQuiet(page)
-    await h.check('c.final-badge', 'B', async () => {
+    await h.check('c.final-count', 'B', async () => {
       const api = await client.get(u.token, '/allocations/?limit=1000&offset=0')
-      const expected = String(api.items.filter((a) => a.allocation_type === 'budget' && a.is_active).length)
-      const shown = await textOf(page.locator('[data-onboarding="budget-envelopes"] .badge'))
+      const expected = budgetsCounted(api.items)
+      const shown = await textOf(page.locator(tid('envelopes-all')))
       return shown === expected || `shown ${shown} api ${expected}`
     })
   } finally {
@@ -495,8 +495,8 @@ async function retryRun(browser, name, failsAgain) {
       })
       await h.check(`${name}.values`, 'B', async () => {
         const api = await client.get(u.token, '/allocations/?limit=1000&offset=0')
-        const badge = String(api.items.filter((a) => a.allocation_type === 'budget' && a.is_active).length)
-        const shown = [await textOf(page.locator(tid('net-worth'))), await textOf(page.locator('[data-onboarding="budget-envelopes"] .badge'))]
+        const badge = budgetsCounted(api.items)
+        const shown = [await textOf(page.locator(tid('net-worth'))), await textOf(page.locator(tid('envelopes-all')))]
         const expected = [peso(balance.total), badge]
         return JSON.stringify(shown) === JSON.stringify(expected) || `shown ${JSON.stringify(shown)} api ${JSON.stringify(expected)}`
       })
@@ -536,11 +536,10 @@ const scenarioG2 = (browser) => (console.log('\n=== (g2) a Retry that fails agai
 // the row has no test id (the pre-STU-335 parent).
 const ENVELOPE_ROW = '[data-testid="envelope-row"], [data-onboarding="budget-envelopes"] .space-y-5 > .space-y-3'
 
-// (h) The snapshot is held while allocations land: no envelope row, no numeric badge. Once
-// it lands, FxNotice and the card charges appear with the envelopes in one render, so the
-// first envelope row does not move.
+// (h) The snapshot is held while allocations land: the envelopes show without it (STU-997), and the card
+// charges wait in their outline.
 async function scenarioH(browser) {
-  console.log('\n=== (h) snapshot held, allocations landed: envelopes wait, then do not move')
+  console.log('\n=== (h) snapshot held, allocations landed: envelopes show, card charges wait')
   const u = await seed('h')
   const visa = await client.post(u.token, '/accounts/', {
     name: 'Visa h', account_type: 'credit', balance: 0, currency: 'PHP',
@@ -555,24 +554,6 @@ async function scenarioH(browser) {
     next_occurrence: wire(addDays(today, 8)),
   })
   const { ctx, page } = await openPage(browser)
-  // The envelope row's page-top at its first appearance, and at every later frame.
-  await page.addInitScript((sel) => {
-    const seen = { first: null, tops: [] }
-    window.__stu335Env = seen
-    const top = () => {
-      const el = document.querySelector(sel)
-      return el ? Math.round((el.getBoundingClientRect().top + window.scrollY) * 10) / 10 : null
-    }
-    const tick = () => {
-      const t = top()
-      if (t !== null) {
-        if (seen.first === null) seen.first = t
-        seen.tops.push(t)
-      }
-      requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  }, ENVELOPE_ROW)
   let g
   try {
     g = await h.gate(page, isSnapshot)
@@ -582,18 +563,11 @@ async function scenarioH(browser) {
     await allocationsSeen
     await page.locator(tid('actual-totals')).waitFor()
     await h.sleep(750)
-    await h.check('h.envelopes-pending', 'S', async () => (await page.locator(tid('envelopes-pending')).count()) === 1 || 'no envelopes-pending while held')
-    await h.check('h.no-envelope-row-while-held', 'B', async () => (await page.locator(ENVELOPE_ROW).count()) === 0 || 'an envelope row showed while the snapshot was held')
-    await h.check('h.no-badge-while-held', 'B', async () => (await page.locator('[data-onboarding="budget-envelopes"] .badge').count()) === 0 || 'a numeric badge showed while the snapshot was held')
+    await h.check('h.envelopes-show-while-held', 'B', async () => (await page.locator(ENVELOPE_ROW).count()) === 1 || 'no envelope row while the snapshot was held')
+    await h.check('h.card-charges-pending', 'S', async () => (await page.locator(tid('card-charges-outline')).count()) === 1 || 'the card charges do not wait in their outline')
     g.release({ disarm: true })
-    await page.locator(ENVELOPE_ROW).first().waitFor()
-    await h.sleep(500)
+    await page.locator(tid('card-charges-name')).first().waitFor()
     await h.waitQuiet(page)
-    const env = await page.evaluate(() => window.__stu335Env)
-    await h.check('h.first-row-does-not-move', 'B', async () => {
-      const last = env.tops[env.tops.length - 1]
-      return Math.abs(last - env.first) <= 1 || `first row top ${env.first}, later ${last}, history ${JSON.stringify([...new Set(env.tops)])}`
-    })
     const snap = await snapshotOf(u)
     await h.check('h.unconverted-banner-matches-api', 'G', async () => {
       const expected = snap.fx.unconverted_count > 0 ? 1 : 0
