@@ -3052,6 +3052,7 @@ test('approved form', async ({ page }) => {
   // A change has the same order. The focus is where it was before: on the first thing in the panel.
   for (const [row, names, why] of [
     [ROWS.posted, ['Transaction type', 'Amount', 'What was it?', 'Paid with', 'Category', ...END, 'Save'], 'a posted expense'],
+    [ownRow(7017, 'Payday', { transaction_type: 'credit', amount: 41250, category_id: 21, projected_amount: undefined, projected_currency: undefined }), ['Transaction type', 'Amount', 'What was it?', 'Into', 'Category', ...END, 'Save'], 'an income'],
     [ROWS.moved, [...abroad, 'Save'], 'a transfer between currencies'],
   ] as const) {
     const change = await openRow(page, row)
