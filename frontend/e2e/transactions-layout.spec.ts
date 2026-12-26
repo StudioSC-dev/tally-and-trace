@@ -1298,7 +1298,10 @@ test('receipt upload as before: added, seen, replaced and downloaded', async ({ 
 
   asked.length = 0
   await panel.getByTestId('view-receipt').click()
-  await expect(panel.getByRole('img', { name: 'Receipt' })).toBeVisible()
+  const picture = panel.getByRole('img', { name: 'Receipt' })
+  await expect(picture).toBeVisible()
+  const shown = await picture.evaluate(async (img: HTMLImageElement) => [...new Uint8Array(await (await fetch(img.src)).arrayBuffer())])
+  expect(shown, 'what was sent comes back').toEqual([...PNG])
   expect(asked).toEqual(['GET /transactions/9851/receipt signed in'])
 
   asked.length = 0
