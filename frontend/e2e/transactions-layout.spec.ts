@@ -1265,7 +1265,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n\xe2\x
 test('receipt upload as before: added, seen, replaced and downloaded', async ({ page }) => {
   let row = expense(9851, '2026-03-12', 'Printer ink', { permissions: only('can_edit') })
   // What the server has is what it was sent, byte for byte.
-  let stored = { contentType: '', body: Buffer.alloc(0) }
+  let stored = { contentType: '', body: Buffer.from('') }
   await mockEntries(page, [row])
   const asked: string[] = []
   await page.route(/\/api\/v1\/transactions\/9851(\/.*)?$/, async (route) => {
