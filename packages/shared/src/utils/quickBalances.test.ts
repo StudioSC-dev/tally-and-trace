@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { QuickBalanceCard, QuickBalanceCredit, QuickBalanceTile } from '../types/api'
-import { canAddPin, MAX_QUICK_BALANCE_PINS, movePin, shortDate, tileGroupLabel, tileHasNoLimit, tileLines } from './quickBalances'
+import { canAddPin, MAX_QUICK_BALANCE_PINS, movePin, owedWords, shortDate, tileGroupLabel, tileHasNoLimit, tileLines } from './quickBalances'
 
 function tile(over: Partial<QuickBalanceTile> = {}): QuickBalanceTile {
   return { account_id: 1, name: 'Security Bank', account_type: 'checking', currency: 'PHP', balance: 84210.55, slot: 'debit', ...over }
@@ -130,15 +130,35 @@ describe('tileLines', () => {
     expect(texts(tile({ account_type: 'loan', balance: -250000, slot: null }))).toEqual([['owed', 'Owed', '₱250,000.00']])
   })
 
+  it('says Paid ahead for a card or loan paid past what it owed', () => {
+    expect(texts(creditTile({ balance: 1500 }))).toEqual([['owed', 'Paid ahead', '₱1,500.00']])
+    expect(texts(tile({ account_type: 'loan', balance: 0.01, slot: null }))).toEqual([['owed', 'Paid ahead', '₱0.01']])
+    // Its statement leads for whoever manages the card, as before.
+    expect(texts(creditTile({ balance: 1500, card: card({ amount_due: 0 }) }))).toEqual([['due', null, 'Nothing due']])
+  })
+
   it('writes every amount with the money formatter it is given', () => {
     const seen: [number, string][] = []
     const money = (amount: number, currency: string) => {
       seen.push([amount, currency])
       return `<${amount} ${currency}>`
     }
-    expect(tileLines(creditTile({ balance: 500, currency: 'USD' }), { money }).map((l) => l.text)).toEqual(['<-500 USD>'])
+    expect(tileLines(creditTile({ balance: 500, currency: 'USD' }), { money }).map((l) => l.text)).toEqual(['<500 USD>'])
     expect(tileLines(creditTile({ card: card({ unbilled: 10 }), credit: credit() }), { money }).map((l) => l.text)).toEqual(['<12340 PHP> · Nov 25', '<10 PHP>', '<330000 PHP>'])
-    expect(seen.map(([amount]) => amount)).toEqual([-500, 12340, 10, 330000])
+    expect(seen.map(([amount]) => amount)).toEqual([500, 0, 12340, 10, 330000])
+  })
+})
+
+describe('owedWords', () => {
+  const money = (amount: number) => `₱${amount.toFixed(2)}`
+
+  it('says what is owed, or paid ahead, without a minus sign', () => {
+    expect(owedWords(-6261.75, money)).toEqual({ label: 'Owed', text: '₱6261.75' })
+    expect(owedWords(500, money)).toEqual({ label: 'Paid ahead', text: '₱500.00' })
+  })
+
+  it('owes nothing at zero, and at an amount too small to be written', () => {
+    for (const balance of [0, -0, 0.004]) expect(owedWords(balance, money)).toEqual({ label: 'Owed', text: '₱0.00' })
   })
 })
 
