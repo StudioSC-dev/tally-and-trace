@@ -439,15 +439,18 @@ interface Payment {
   tab?: DueFilter
   plans?: string
   home?: string
+  /** A fixed bill, whose Mark paid records it at once: this opens its form (STU-1020). */
+  choice?: 'Change amount or account'
   /** What is typed in the form first. */
   fill?: (page: Page) => Promise<void>
   press?: (page: Page) => Locator
   body: Record<string, unknown>
 }
 const wire = (day: string): string => `${day}T00:00:00Z`
+const CHANGE = 'Change amount or account'
 const upcoming = { tab: 'upcoming', plans: 'upcoming-mark-paid' } as const
 const PAYMENTS: Payment[] = [
-  { name: 'Mark paid', books: () => books([rent()]), row: 'Rent', body: { occurrence_date: wire(DAY), confirmed_due_date: DAY, confirmed_amount: 1500 } },
+  { name: 'Mark paid', books: () => books([rent()]), row: 'Rent', choice: CHANGE, body: { occurrence_date: wire(DAY), confirmed_due_date: DAY, confirmed_amount: 1500 } },
   { name: 'Mark paid with a moved date', books: () => books([due(entryOf('Gym', 800, '2026-03-20'), '2026-03-20', { days: [{ day: '2026-03-20', due: '2026-03-25' }] })]), row: 'Gym', ...upcoming, body: { occurrence_date: wire('2026-03-20'), confirmed_due_date: '2026-03-25', confirmed_amount: 800 } },
   { name: 'Mark paid in dollars', books: () => books([due(entryOf('Domain', 25, '2026-03-20', { currency: 'USD' }), '2026-03-20')]), row: 'Domain', ...upcoming, fill: (page) => page.getByTestId('mark-paid-amount').fill('1450'), body: { amount: 1450, confirmed_amount: 25 } },
   { name: 'Mark paid of missed dates', books: () => books([{ ...rent(), days: [{ day: '2026-02-10' }, { day: DAY }], missed: true }]), row: 'Rent', body: { occurrence_date: wire('2026-02-10'), confirmed_due_date: '2026-02-10', confirmed_amount: 1500 } },
@@ -473,7 +476,8 @@ async function openPayment(page: Page, where: (typeof PLACES)[number], c: Paymen
   } else await page.goto('/')
   await page.waitForLoadState('networkidle')
   const list = where === PLANS ? page.getByTestId(`due-panel-${c.tab ?? 'due'}`) : panel(page)
-  await pressRowAction(list.getByTestId('due-row').filter({ has: page.getByTestId('due-name').getByText(c.row, { exact: true }) }), (where === PLANS ? c.plans : c.home) ?? 'due-mark-paid')
+  const pressed = list.getByTestId('due-row').filter({ has: page.getByTestId('due-name').getByText(c.row, { exact: true }) })
+  await (c.choice ? chooseFromRow(pressed, c.choice) : pressRowAction(pressed, (where === PLANS ? c.plans : c.home) ?? 'due-mark-paid'))
   await expect((c.press ?? submit)(page)).toBeEnabled()
   await page.waitForLoadState('networkidle')
   return server
@@ -596,11 +600,11 @@ for (const { of, says } of SAID)
   test(`paid pulse on Home: ${of.name} says ${says}`, async ({ page }) => {
     const server = await openToPay(page, books([...of.books().entries, due(entryOf('Water', 700, '2026-03-18'), '2026-03-18')], of.books().debts))
     const button = mainOf(page, of.row)
-    await pressRowAction(row(page, of.row), of.home ?? 'due-mark-paid')
+    await (of.choice ? chooseFromRow(row(page, of.row), of.choice) : pressRowAction(row(page, of.row), of.home ?? 'due-mark-paid'))
     const answer = await pressHeld(page, server, (of.press ?? submit)(page))
     await expect(button).toHaveAccessibleName('Saving…')
-    // From the details it is the name that was pressed, which takes no press now.
-    if (says !== 'Posted') await expect(button).toBeFocused()
+    // From the details it is the name that was pressed, which takes no press now, and from the menu it is More.
+    if (says !== 'Posted' && of.choice === undefined) await expect(button).toBeFocused()
     await page.clock.runFor(5_000)
     expect(await pulses(page), 'nothing before the reply').toEqual([])
     await expect(page.locator('body')).not.toContainText(new RegExp(`\\b(${says}|Saved)\\b`))
@@ -625,7 +629,9 @@ for (const { of, says } of SAID)
   })
 
 /** Seven bills, so that the last two stand under "more". */
-const seven = (): Books => books(Array.from({ length: 7 }, (_, i) => due(entryOf(`Bill ${i + 1}`, 100 + i, `2026-03-${13 + i}`), `2026-03-${13 + i}`)))
+const seven = (over: Partial<FullBudgetEntry> = {}): Books => books(Array.from({ length: 7 }, (_, i) => due(entryOf(`Bill ${i + 1}`, 100 + i, `2026-03-${13 + i}`, over), `2026-03-${13 + i}`)))
+/** The same, but for their amounts, which vary: Mark paid opens the form (STU-1020). */
+const sevenVarying = (): Books => seven({ billing_kind: 'bill' })
 
 /** What takes the row off the screen while its payment is on its way. */
 const AWAY: { name: string; leave: (page: Page) => Promise<void> }[] = [
@@ -636,7 +642,7 @@ for (const c of AWAY)
   test(`paid pulse on Home: ${c.name}`, async ({ page }) => {
     const server = await openToPay(page, seven())
     await more(page).click()
-    await pressRowAction(row(page, 'Bill 7'), 'due-mark-paid')
+    await chooseFromRow(row(page, 'Bill 7'), CHANGE)
     const answer = await pressHeld(page, server, submit(page))
     await expect(mainOf(page, 'Bill 7')).toHaveAccessibleName('Saving…')
     await c.leave(page)
@@ -650,7 +656,7 @@ for (const c of AWAY)
 
 test('paid pulse on Home: the word stays, and nothing else is paid, until the list has been read again', async ({ page }) => {
   const server = await openToPay(page, seven())
-  await pressRowAction(row(page, 'Bill 2'), 'due-mark-paid')
+  await chooseFromRow(row(page, 'Bill 2'), CHANGE)
   const answer = await pressHeld(page, server, submit(page))
   let [asked, release] = [0, (): void => undefined]
   const held = new Promise<void>((resolve) => (release = resolve))
@@ -689,7 +695,7 @@ test('paid pulse on Home: another date than the row stands for is said on the me
 for (const [how, reply, state] of [['a refusal', 'refused', 'Not saved'], ['no answer', 'dropped', 'Not confirmed']] as const)
   test(`paid pulse on Home: ${how} has none`, async ({ page }) => {
     const server = await openToPay(page, books([rent()]))
-    await pressRowAction(row(page, 'Rent'), 'due-mark-paid')
+    await chooseFromRow(row(page, 'Rent'), CHANGE)
     const answer = await pressHeld(page, server, submit(page), reply)
     await answer()
     await expect(toastState(page)).toHaveText(state)
@@ -701,7 +707,7 @@ for (const [how, reply, state] of [['a refusal', 'refused', 'Not saved'], ['no a
 
 test('paid pulse on Home: Already paid is said in the same place for as long, without one', async ({ page }) => {
   const server = await openToPay(page, books([rent()]))
-  await pressRowAction(row(page, 'Rent'), 'due-mark-paid')
+  await chooseFromRow(row(page, 'Rent'), CHANGE)
   await expect(submit(page)).toBeEnabled()
   await page.waitForLoadState('networkidle')
   server.books.entries[0].days[0].paid = true
@@ -721,7 +727,7 @@ test('paid pulse on Home: Already paid is said in the same place for as long, wi
 test('paid pulse on Home: animations off keep the words and move nothing', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('studiosc-animations', 'off'))
   const server = await openToPay(page, books([rent()]))
-  await pressRowAction(row(page, 'Rent'), 'due-mark-paid')
+  await chooseFromRow(row(page, 'Rent'), CHANGE)
   const answer = await pressHeld(page, server, submit(page))
   const reads = server.snapshotReads()
   await answer()
@@ -732,7 +738,7 @@ test('paid pulse on Home: animations off keep the words and move nothing', async
 })
 
 test('paid pulse on Home: a press waits for the forms, says so once, and a file that fails says that', async ({ page }) => {
-  await homeServer(page, seven())
+  await homeServer(page, sevenVarying())
   await page.goto('/')
   await expect(rows(page)).toHaveCount(5)
   await page.waitForLoadState('networkidle')
@@ -753,7 +759,7 @@ test('paid pulse on Home: a press waits for the forms, says so once, and a file 
   await expect(button).toHaveAccessibleName(said(page, 'Mark paid', 'Bill 2'))
   fails = false
   await button.click()
-  await expect(button).toHaveAccessibleName('Opening…')
+  await expect(button).toHaveAccessibleName('Saving…')
   const once = asked
   await button.click({ force: true })
   expect(asked).toBe(once)
@@ -795,7 +801,7 @@ test('pays from Home: nothing is paid from a list that is being read again', asy
 
 /** Presses on a row that wait for the forms and for the list, which has changed by the time that both are there. */
 const WAITING: { name: string; made?: () => Books; row?: string; choice?: 'Change amount or account' | 'Change date'; change: (server: HomeServer) => void; opens?: string; offers: string | null }[] = [
-  { name: 'opens when both are there', change: (server) => paidElsewhere(server, 3), opens: 'Mark Bill 2 as paid', offers: 'Mark paid' },
+  { name: 'opens when both are there', made: sevenVarying, change: (server) => paidElsewhere(server, 3), opens: 'Mark Bill 2 as paid', offers: 'Mark paid' },
   { name: 'opens nothing once its row has gone', change: (server) => paidElsewhere(server, 2), offers: null },
   { name: 'opens nothing once its row may not be paid', change: ({ books: b }) => void (b.entries[1].readOnly = true), offers: null },
   { name: 'opens nothing once its row is for another date', made: missedTwice, row: 'Rent', change: (server) => paidElsewhere(server, 1), offers: 'Mark paid' },
@@ -829,18 +835,20 @@ for (const c of WAITING)
       await expect(button).toBeEnabled()
     }
     await (c.choice ? chooseFromRow(pressed, c.choice) : button.click())
-    await expect(button).toHaveAccessibleName('Opening…')
+    // Mark paid may record the payment without a form.
+    const waits = c.choice === undefined && c.row !== STATEMENT ? 'Saving…' : 'Opening…'
+    await expect(button).toHaveAccessibleName(waits)
     const answer = await holdSnapshot(page)
     const reads = server.snapshotReads()
     await tag.selectOption('41')
-    if (c.made === undefined) await expect(mainOf(page, 'Bill 3')).toBeDisabled()
+    if (c.row === undefined) await expect(mainOf(page, 'Bill 3')).toBeDisabled()
     // The form is there now, and the list is not.
     release()
     await page.evaluate(async (from) => {
       await import(from)
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     }, url)
-    await expect(button).toHaveAccessibleName('Opening…')
+    await expect(button).toHaveAccessibleName(waits)
     await expect(page.getByRole('dialog')).toHaveCount(0)
     c.change(server)
     answer()
@@ -849,6 +857,7 @@ for (const c of WAITING)
     if (c.offers === null) await expect(button).toHaveCount(0)
     else if (c.opens === undefined) await expect(button).toBeEnabled()
     await expect(panel(page)).toBeVisible()
+    expect(server.tries, 'nothing is recorded').toEqual([])
     if (c.opens === undefined) return expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.getByRole('dialog', { name: c.opens })).toBeVisible()
     await expect(button).toHaveAccessibleName(said(page, c.offers!, c.row ?? 'Bill 2'))

@@ -44,6 +44,10 @@
 // and the press that opens it for a change were recorded again. Its saves send what they sent.
 // The details of an entry ('transaction-actions') are named after it and have their buttons in a place of their own under the
 // pairs, so they were recorded again with what a press leaves open. What each button sends is as it was.
+//
+// STU-1020 pays a fixed bill in one press, so what Mark paid does on Home, Plans and in the details was recorded again: where
+// everything is certain it reads the bill and sends what the form sent. The form has a field for the amount now, so its
+// entries were too.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

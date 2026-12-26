@@ -228,6 +228,12 @@ const fills = (field: (panel: Locator) => Locator, value: string) => (panel: Loc
 /** Chooses a receipt, which is not sent before Upload. */
 export const chooseReceipt = (panel: Locator): Promise<void> => panel.getByTestId('receipt-file').setInputFiles({ name: 'slip.png', mimeType: 'image/png', buffer: Buffer.from('made up') })
 
+/** The menu of the first bill that is due, or on a phone, which has none, its details. */
+const billMenu = (page: Page): Locator => {
+  const row = page.getByTestId('due-row').filter({ has: page.getByTestId('due-mark-paid') }).first()
+  return onPhone(page) ? row.locator('button[data-row-title]') : row.getByTestId('due-more')
+}
+
 /** Every pop-up that uses the shared dialog, as in the ticket's table. */
 export const DIALOGS: readonly DialogCase[] = [
   {
@@ -376,7 +382,9 @@ export const DIALOGS: readonly DialogCase[] = [
     outside: true,
     change: fills((panel) => panel.getByTestId('mark-paid-date'), '2026-03-07'),
     ready: (page) => duePage(page),
-    opener: (page) => page.getByTestId('due-mark-paid').first(),
+    // The form of a fixed bill, which Mark paid records at once (STU-1020).
+    menu: billMenu,
+    opener: (page) => (onPhone(page) ? page.getByRole('button', { name: 'Change amount or account', exact: true }) : page.getByRole('menuitem', { name: 'Change amount or account' })),
     starts: close,
   },
   {
@@ -400,11 +408,7 @@ export const DIALOGS: readonly DialogCase[] = [
     outside: true,
     change: fills((panel) => panel.getByTestId('force-date-input'), '2026-03-27'),
     ready: (page) => duePage(page),
-    // In the row's menu, or on a phone, which has none, in its details.
-    menu: (page) => {
-      const row = page.getByTestId('due-row').filter({ has: page.getByTestId('due-mark-paid') }).first()
-      return onPhone(page) ? row.locator('button[data-row-title]') : row.getByTestId('due-more')
-    },
+    menu: billMenu,
     opener: (page) => (onPhone(page) ? page.getByTestId('due-details-change-date') : page.getByRole('menuitem', { name: 'Change date' })),
     starts: (panel) => panel.locator('input[type="date"]'),
   },

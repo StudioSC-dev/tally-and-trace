@@ -6,7 +6,9 @@ import { formatAmount } from '../../utils/amount'
 import type { AmountKind } from '../../utils/amount'
 import type { CurrencyCode } from '../../utils/currency'
 import { estimateText } from '../../utils/fx'
+import type { EstimateLabels } from '../../utils/fx'
 import type { DueItem, DueLookups } from './dueItem'
+import type { RowShows } from './onePress'
 
 interface FactsOf {
   amount: string
@@ -34,6 +36,16 @@ export function entryFacts({ amount, due, what, type, kind, entry, accountText }
     ['Tags', full && full.tags.length > 0 ? full.tags.map((tag) => (tag.archived ? `${tag.name} (archived)` : tag.name)).join(', ') : null],
   ]
   return facts.filter((fact): fact is [string, string] => typeof fact[1] === 'string' && fact[1] !== '')
+}
+
+/** What a row shows for one payment, unless it is an estimate or has no amount. */
+export const rowShows = (day: string, { amount, currency, estimate }: { amount: number | null; currency: CurrencyCode | null; estimate: EstimateLabels }): RowShows | undefined =>
+  amount === null || currency === null || estimate.estimated || estimate.unconverted ? undefined : { day, amount, currency }
+
+/** The same for a row of missed dates, which shows the amount of one alone. */
+export function missedShows({ dates }: DueMissedRow): RowShows | undefined {
+  const [date, ...others] = dates ?? []
+  return date === undefined || others.length > 0 ? undefined : rowShows(date.effectiveDate, date)
 }
 
 /** The entry's own amount for its next date, for a row that has none. */

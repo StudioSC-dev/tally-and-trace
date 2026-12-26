@@ -25,9 +25,10 @@ export function paysItem(entry: OutboxEntry, item: DueItem): boolean {
 /**
  * The row that speaks for a payment on its way, and what it says once it is recorded. For a recurring entry that is the
  * row of the date it pays, or else the row of missed dates that is known to have it. Without one, as for a later date
- * picked in the form, the toast speaks for it: a row that may still be owed never says "Paid".
+ * picked in the form, the toast speaks for it: a row that may still be owed never says "Paid". Undo has its toast alone.
  */
 export function rowOfSave(entry: OutboxEntry, items: readonly DueItem[]): RowSaving | null {
+  if (entry.kind === 'delete') return null
   const own = items.filter((item) => paysItem(entry, item))
   if (entry.form === DUE_ENTRY_FORM) {
     const draft = entry.draft as MarkPaidDraft | null

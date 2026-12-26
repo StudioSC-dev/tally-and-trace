@@ -11,7 +11,7 @@ import { addButton, endMoves } from './support/add'
 import { openAvatarMenu } from './support/avatarMenu'
 import { dialogRoutes, openPage } from './support/dialogs'
 import { amountBox, currencySelect, descriptionBox, entryForm, entryPanel, moreOptions, openEdit, openMore, postedSwitch, saveButton, setPosted } from './support/entryForm'
-import { expandDue } from './support/transactions'
+import { chooseFromRow, expandDue } from './support/transactions'
 import { loadEnvelopes, mockEnvelopes, showsEnvelopes } from './support/envelopes'
 import { changeEveryPage, EVERY_PAGE, mockEveryPage } from './support/everyPage'
 import { accountDetailRoutes, acct, editorPerms, emptyHousehold, household, HOUSEHOLD_NOW, housingLoan, noAccountsHousehold, tripTag, viewerEmptyHousehold, withBalance, withLoan } from './support/fixtures/household'
@@ -2892,7 +2892,7 @@ test('several saves: one that later ones push behind', async ({ page }) => {
 })
 
 for (const [what, open, submit, first, last] of [
-  ['Mark paid', (page: Page) => page.getByTestId('due-mark-paid').first().click(), (page: Page) => page.getByTestId('mark-paid-submit').click(), 'Saving…', 'Saved'],
+  ['Mark paid', (page: Page) => chooseFromRow(page.getByTestId('due-row').filter({ has: page.getByTestId('due-mark-paid') }).first(), 'Change amount or account'), (page: Page) => page.getByTestId('mark-paid-submit').click(), 'Saving…', 'Saved'],
   [
     'Pay card',
     async (page: Page) => {

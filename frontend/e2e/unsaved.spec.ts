@@ -21,7 +21,7 @@ import { SAVE_ACTIONS } from './support/saveActions'
 import { entryOf, heldInto, payServer } from './support/payments'
 import type { PayServer } from './support/payments'
 import { pressCategory, saveButton as saveUsual, usualServer, usualWindow } from './support/usualWindow'
-import { detailsWindow, DUE_URL, expandDue, filterDue, pressRowAction } from './support/transactions'
+import { chooseFromRow, detailsWindow, DUE_URL, expandDue, filterDue } from './support/transactions'
 import { ASKS, asked, discard, keepEditing, question, recordQuestions, watchWrites } from './support/unsaved'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
@@ -917,7 +917,7 @@ const PAYMENTS = [
     books: () => ({ held: [], debts: [], entries: [{ entry: entryOf(BILL.name, BILL.amount, BILL.day), days: [{ day: BILL.day }, { day: '2026-04-10' }] }] }),
     open: async (page: Page) => {
       await filterDue(page, 'due')
-      await pressRowAction(page.getByTestId('due-panel-due').getByTestId('due-row').filter({ hasText: BILL.name }), 'due-mark-paid')
+      await chooseFromRow(page.getByTestId('due-panel-due').getByTestId('due-row').filter({ hasText: BILL.name }), 'Change amount or account')
       await expect(page.getByTestId('mark-paid-date')).toBeVisible()
     },
     window: (page: Page) => page.getByTestId('mark-paid-dialog'),

@@ -39,7 +39,8 @@ import type { CurrencyCode } from '../../utils/currency'
 import { estimateText, estimateTitle } from '../../utils/fx'
 import type { IconName } from '../Icon'
 import type { StatusTone } from '../StatusText'
-import { entryAmount, entryFacts, missedAmount } from './dueItemFacts'
+import { entryAmount, entryFacts, missedAmount, missedShows, rowShows } from './dueItemFacts'
+import type { RowShows } from './onePress'
 import { ENTRY_TEST_IDS, daysBetween, dueWhen, earlierNote, kindOf, mayBeLow, missedRowItem, movedNote, ofEntry, overdueNote, payAction, recordAction, reviewAction } from './dueItemParts'
 
 /**
@@ -73,6 +74,8 @@ export interface DueItem {
   tags: readonly TagRef[]
   /** Null when the server sent none. */
   amount: { text: string; tip?: string | undefined; className: string } | null
+  /** The date and the amount its row shows for one payment (STU-1020). Without one, or with an estimate, Mark paid asks. */
+  shows?: RowShows | undefined
   /** Its states and warnings, which stand under its name. */
   notes: DueNote[]
   credit?: CreditCheck | undefined
@@ -125,6 +128,8 @@ export type DueAction = {
   | { does: 'open'; transactionId: number; view?: 'scheduled' | undefined }
 )
 
+export type RecordAction = Extract<DueAction, { does: 'record' }>
+
 /** What the rows are read with. */
 export interface DueLookups {
   /** The Manila day the lists are for. */
@@ -158,6 +163,7 @@ export function entryItem(row: DueEntryRow, look: DueLookups, plan?: string): Du
     when: days >= 0 || row.overdue ? dueWhen(row.effectiveDate, look.today) : null,
     accountText: row.accountName,
     amount: text === null ? null : { text: income && !text.startsWith('≈') ? `+${text}` : text, tip: estimateTitle(row.estimate), className: amountClass(income ? 'in' : 'out') },
+    shows: rowShows(row.effectiveDate, row),
     notes: [...overdueNote(row.overdue), ...movedNote(row.occurrenceDate, row.effectiveDate, look.today)],
     credit: plan === 'subscription' ? look.creditFor(row.entryId, row.occurrenceDate) : undefined,
     actions: row.actions.map((action) => recordAction(action, row.entryId, row.occurrenceDate, ENTRY_TEST_IDS)),
@@ -175,6 +181,7 @@ export function missedItem(row: DueMissedRow, look: DueLookups, plan?: string): 
   const what = kindOf({ type: row.entry_type, kind: row.recurring_kind, planKind: plan === 'subscription' ? 'subscription' : null, entry: item.entry }, look.accountOf)
   return {
     ...item,
+    shows: missedShows(row),
     facts: entryFacts({ amount: missedAmount(row, item.entry, look.today), due: item.dateInFull, what: what.text, type: row.entry_type, kind: row.recurring_kind, entry: item.entry, accountText: row.accountName }, look),
   }
 }
@@ -370,6 +377,7 @@ export function occurrenceItem(occ: UpcomingOccurrence, key: string, scheduled: 
     when: dueWhen(day, look.today),
     accountText,
     amount: { text, className: amountClass(!occ.is_transfer && occ.entry_type === 'income' ? 'in' : 'out') },
+    shows: rowShows(day, { amount: occ.amount, currency: occ.currency as CurrencyCode, estimate: {} }),
     notes: [
       { id: 'not-recorded', text: NOT_RECORDED, tone: 'warn', testId: 'upcoming-not-recorded' },
       ...(autoPost ? [{ id: 'auto-post', text: autoPost, tone: 'muted' as const, testId: 'upcoming-occurrence-note' }] : []),

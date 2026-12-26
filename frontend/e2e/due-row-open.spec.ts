@@ -484,6 +484,14 @@ const expectRecord = (title: string, day: string, primary: 'Mark paid' | 'Charge
   await expect(actionModal(page)).toHaveCount(0)
 }
 
+/** One payment of the entry for `day`, sent at once, and no dialog. */
+const expectPaid = (name: string, day: string) => async (page: Page, api: ApiMock): Promise<void> => {
+  const path = `/budget-entries/${household.entries.find((entry) => 'name' in entry && entry.name === name)!.id}/materialize`
+  await expect.poll(() => api.bodies('POST', path), { message: 'one payment' }).toMatchObject([{ occurrence_date: `${day}T00:00:00Z`, confirmed_due_date: day }])
+  await expect(recordDialog(page)).toHaveCount(0)
+  expect(api.count('POST', path), 'exactly one payment').toBe(1)
+}
+
 const ACTION_CASES: readonly ActionCase[] = [
   {
     name: 'Mark posted: the posting form, for a caller who can edit',
@@ -628,12 +636,13 @@ const ACTION_CASES: readonly ActionCase[] = [
     },
   },
   {
+    // It records the payment at once (STU-1020).
     name: 'record Mark paid on an occurrence',
     parts: ['occurrence'],
     tab: 'upcoming',
     title: 'Palengke run',
     control: 'upcoming-mark-paid',
-    expectEffect: expectRecord('Mark Palengke run as paid', '2026-03-14', 'Mark paid'),
+    expectEffect: expectPaid('Palengke run', '2026-03-14'),
   },
   {
     name: 'record Mark received on an occurrence',

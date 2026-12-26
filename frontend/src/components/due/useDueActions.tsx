@@ -16,8 +16,10 @@ import type { DueSaveState } from './DueButton'
 import { DueDetails } from './DueDetails'
 import { DueEntryRead } from './DueEntryRead'
 import { DUE_CHOICES, offered, offersDate } from './dueItemParts'
-import type { DueAction, DueItem } from './dueItem'
+import type { DueAction, DueItem, RecordAction } from './dueItem'
 import { paysItem } from './dueSaves'
+import { useOnePress } from './useOnePress'
+import type { DuePress } from './useOnePress'
 
 /** What a page lets a person do to the recurring entry behind an item. A page that leaves one out doesn't offer it. */
 export interface DueEntryActions {
@@ -42,6 +44,8 @@ export interface DueHost {
    * open until the payment is recorded. Its own `entryDueOf` is not asked.
    */
   paysInForm?: boolean
+  /** Told the rows whose bill is being read for a press on Mark paid, by a page that draws its rows without `stateOf` below. */
+  onPresses?: (presses: readonly DuePress[]) => void
   cardDueOf: (cardId: number) => CardDue
   /** What to call after a record changed. */
   onChanged: () => void
@@ -98,7 +102,7 @@ const fullEntry = (item: DueItem): OwnEntry | undefined => (item.entry !== undef
  * what the rows were read with and what to call afterwards; it reads no address, filter or list.
  */
 export function useDueActions(host: DueHost): DueActions {
-  const { waits, stateOf, itemOf, entryDueOf, paysInForm = false, cardDueOf, onChanged, onPost, openTransaction, transactionOpens, postDue, entryActions, answersEdit = true } = host
+  const { waits, stateOf: saveStateOf, itemOf, entryDueOf, paysInForm = false, onPresses, cardDueOf, onChanged, onPost, openTransaction, transactionOpens, postDue, entryActions, answersEdit = true } = host
   const dispatch = useDispatch<AppDispatch>()
   const navigate = useNavigate()
   const entries = useSelector((state: RootState) => state.outbox.entries)
@@ -124,8 +128,12 @@ export function useDueActions(host: DueHost): DueActions {
     setPay({ cardId: draft.cardId, restore: { draft, error, changed: readDueChanged(editEntry.error?.raw) }, of: editEntry.clientId })
   }, [paysInForm, answersEdit, editEntry, dispatch])
 
+  // The rows whose bill is being read for a press on Mark paid.
+  const [presses, setPresses] = useState<readonly DuePress[]>([])
+  const stateOf = (item: DueItem): DueSaveState => (presses.some(({ key }) => key === item.key) ? { phase: 'saving' } : saveStateOf(item))
   // A form that reads what is owed as it opens can open beside a payment that is on its way.
-  const paying = (item: DueItem) => stateOf(item).phase !== 'ready' || (!paysInForm && entries.some((entry) => paysItem(entry, item)))
+  const paying = (item: DueItem) =>
+    stateOf(item).phase !== 'ready' || (!paysInForm && (presses.some(({ entryId }) => entryId === item.entryId) || entries.some((entry) => paysItem(entry, item))))
   const offOf = (item: DueItem, action?: DueAction): boolean => {
     if (action?.does === 'review') return action.waits && waits(item)
     if (action?.does === 'open') return paying(item)
@@ -156,13 +164,21 @@ export function useDueActions(host: DueHost): DueActions {
     })
   }
 
+  const openForm = (item: DueItem, action: RecordAction, focusAmount = false) =>
+    openRecord(action.entryId, item.name, action.occurrenceDate, action.action, paysInForm ? 'read' : entryDueOf(action.entryId), { focusAmount, ...(paysInForm ? { entry: fullEntry(item) } : {}) })
+  const payAtOnce = useOnePress((next) => {
+    setPresses(next)
+    onPresses?.(next)
+  }, openForm)
+
   const act = (item: DueItem, action: DueAction, focusAmount = false) => {
     if (action.does === 'post_due') return staysFor(item, postDue.run())
     setDetails(null)
     setReviewed(null)
     switch (action.does) {
       case 'record':
-        return openRecord(action.entryId, item.name, action.occurrenceDate, action.action, paysInForm ? 'read' : entryDueOf(action.entryId), { focusAmount, ...(paysInForm ? { entry: fullEntry(item) } : {}) })
+        // A list that isn't about what is due asks every time, and so does the choice to change something.
+        return paysInForm || focusAmount || action.action !== 'mark_paid' ? openForm(item, action, focusAmount) : void payAtOnce(item, action)
       case 'review':
         return review(action.entryId, item.name, item)
       case 'post':
@@ -199,8 +215,8 @@ export function useDueActions(host: DueHost): DueActions {
   const moreOf = (item: DueItem, now: DueItem | null = item): DueChoice[] => {
     const record = item.actions.find((action) => action.does === 'record')
     const others = [...changeDateOf(item, now), ...editOf(item)]
-    // The first alone is what the main button does.
-    if (others.length === 0) return []
+    // Where the main button opens the form, the first alone is what that does. Mark paid in one press doesn't.
+    if (others.length === 0 && (paysInForm || record?.action !== 'mark_paid')) return []
     return record === undefined ? others : [{ ...DUE_CHOICES.amount, run: () => act(item, record, true), off: offOf(item, record) || !offered(now, record) }, ...others]
   }
 

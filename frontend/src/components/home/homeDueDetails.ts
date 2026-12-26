@@ -3,7 +3,7 @@
 import { settlementLabel } from '@tally-trace/shared'
 import type { BudgetEntry } from '@tally-trace/shared'
 import type { DueItem, DueLookups } from '../due/dueItem'
-import { entryFacts, missedAmount } from '../due/dueItemFacts'
+import { entryFacts, missedAmount, missedShows, rowShows } from '../due/dueItemFacts'
 import type { HomeDueItem } from './homeDueItem'
 
 type Names = Pick<DueLookups, 'categoryOf'>
@@ -29,9 +29,11 @@ function factsOf({ row, amount, dateInFull: due, accountText, what, type }: Home
 
 /** A row of Home's "Due next" with what its details say, and how they say the rest once they have read its recurring entry. */
 export function withDetails(item: HomeDueItem, today: string): DueItem {
+  const { row } = item
+  const shows = row.kind === 'missed' ? missedShows(row.missed) : row.kind === 'limited' ? undefined : rowShows(row.day, row)
   const withEntry: DueItem['withEntry'] = (entry, categoryOf) => {
     const read = item.withRead(entry)
-    return { ...read, facts: factsOf(read, today, entry, { categoryOf }) }
+    return { ...read, shows, facts: factsOf(read, today, entry, { categoryOf }) }
   }
-  return { ...item, facts: factsOf(item, today, undefined, { categoryOf: () => undefined }), ...(item.entryId === null ? {} : { withEntry }) }
+  return { ...item, shows, facts: factsOf(item, today, undefined, { categoryOf: () => undefined }), ...(item.entryId === null ? {} : { withEntry }) }
 }
