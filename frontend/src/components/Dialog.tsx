@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 import { Dialog as AriaDialog } from 'react-aria-components/Dialog'
 import { Modal, ModalOverlay } from 'react-aria-components/Modal'
 import { focusablesIn } from './accountOverlay'
+import { fitToView } from './entryPlace'
 import { addOpenDialog, topDialog } from './openDialogs'
 import { OverlayHostContext, useOverlayHostSurface } from './OverlayHost'
 
@@ -32,6 +33,8 @@ type DialogProps = Named & {
   question?: boolean
   /** How it comes and goes, for one that moves (entryFormMoves.ts): called with what holds the panel as it opens, and what it returns as it closes. */
   moves?: (middle: HTMLElement) => () => void
+  /** The entry form's (STU-996): at the right edge on desktop and at the bottom on a phone, as high as `.entry-overlay` says. */
+  atEdge?: boolean
   /** The panel's widest, such as `max-w-md`. */
   width?: string
   /** The panel's padding and the space between its parts. `dialog-pad` is `p-6` less the border, for the forms that need the room. */
@@ -101,7 +104,7 @@ function OnLeave({ onLeave }: { onLeave: RefObject<(() => void) | null> }) {
  * (the library's skips the parts of a date field), and Escape while focus is on a toast or nowhere.
  */
 export function Dialog({
-  onClose, closesOutside = false, busy = false, values, unseen = false, initialFocus, returnFocus, role = 'dialog', question = false, moves,
+  onClose, closesOutside = false, busy = false, values, unseen = false, initialFocus, returnFocus, role = 'dialog', question = false, moves, atEdge = false,
   width = 'max-w-md', className = 'space-y-4 p-5 sm:p-6', overlayTestId, 'aria-busy': ariaBusy, children, ...panelProps
 }: DialogProps) {
   const panel = useRef<HTMLElement>(null)
@@ -119,6 +122,11 @@ export function Dialog({
   const returnTo = useRef(returnFocus)
   returnTo.current = returnFocus
   const onLeave = useRef<(() => void) | null>(null)
+
+  useLayoutEffect(() => {
+    if (atEdge && middle.current) return fitToView(middle.current)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
+  }, [])
 
   // Out here, not in the panel, so that it runs once the library knows of the panel. Before that, a dialog underneath
   // takes the focus back.
@@ -200,17 +208,17 @@ export function Dialog({
     <ModalOverlay
       isOpen
       onOpenChange={onEscape}
-      className={`modal-backdrop fixed inset-0 ${question ? 'z-[100]' : 'z-[60]'} overflow-y-auto bg-scrim/60 ${unseen ? 'invisible' : ''}`}
+      className={`modal-backdrop fixed inset-0 ${question ? 'z-[100]' : 'z-[60]'} overflow-y-auto bg-scrim/60 ${unseen ? 'invisible' : ''} ${atEdge ? 'entry-overlay' : ''}`}
       onClick={onOutside}
       data-testid={overlayTestId}
     >
       <div ref={middle} className="flex min-h-full items-center justify-center" onKeyDown={onKeyDown}>
-        <Modal className={`w-full ${width}`}>
+        <Modal className={atEdge ? undefined : `w-full ${width}`}>
           <AriaDialog
             {...panelProps}
             ref={panel}
             role={role}
-            className={`rounded border border-line bg-surface outline-hidden ${className}`}
+            className={atEdge ? 'flex h-full flex-col border-line bg-surface outline-hidden max-md:rounded-t max-md:border-t md:border-l' : `rounded border border-line bg-surface outline-hidden ${className}`}
             render={(props) => <section {...props} aria-busy={ariaBusy} />}
           >
             <OverlayHostContext.Provider value={host.value}>{children}</OverlayHostContext.Provider>

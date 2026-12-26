@@ -1240,7 +1240,7 @@ a:active > .nav-press {
   centre, above the stack, so its buttons are never under a toast. The confirm dialog (z-100) sits
   above the stack, so it needs no room. Outside @layer so it wins over the py-6 utility.
 */
-.fixed.inset-0.overflow-y-auto.bg-scrim\/60:not(.z-\[100\]) {
+.fixed.inset-0.overflow-y-auto.bg-scrim\/60:not(.z-\[100\], .entry-overlay) {
   padding-bottom: max(1.5rem, env(safe-area-inset-bottom, 0px), var(--toast-room, 0px));
 }
 
@@ -1252,6 +1252,81 @@ a:active > .nav-press {
 .fixed.inset-0.overflow-y-auto.bg-scrim\/60 > .min-h-full > * {
   border-radius: var(--radius);
   box-shadow: var(--shadow-overlay);
+}
+
+/*
+  The entry form's panel (STU-996) is held by an edge of the window: the right one from 768px, at its full height, and
+  the bottom one on a phone, at 92% of it. What holds it is as high as what is seen of the window (entryPlace.ts), so a
+  phone's keyboard never covers its buttons. Nothing here scrolls but the form's own fields.
+*/
+.modal-backdrop.entry-overlay {
+  padding: 0;
+  overflow: clip;
+}
+
+.entry-overlay > .min-h-full {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100%;
+  min-height: 0;
+  align-items: flex-end;
+}
+
+.fixed.inset-0.overflow-y-auto.bg-scrim\/60.entry-overlay > .min-h-full > * {
+  width: 100%;
+  height: 92%;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+/* The toasts leave its buttons free: over them on a phone, and beside the panel on desktop. */
+:root:has(.entry-overlay) .toast-stack {
+  bottom: calc(var(--entry-below, 0px) + var(--entry-buttons, 0px) + 0.5rem);
+  justify-content: flex-end;
+}
+
+@media (max-width: 767.98px) {
+  /* Room for the toasts that stand over the last fields, so that each can be scrolled out from under them. */
+  .entry-overlay [data-entry-fields] {
+    padding-bottom: max(1.25rem, var(--toast-room, 0px) - var(--entry-below, 0px) - var(--entry-buttons, 0px));
+  }
+}
+
+@media (min-width: 768px) {
+  .entry-overlay > .min-h-full {
+    justify-content: flex-end;
+  }
+
+  .fixed.inset-0.overflow-y-auto.bg-scrim\/60.entry-overlay > .min-h-full > * {
+    width: 480px;
+    height: 100%;
+    border-radius: 0;
+  }
+
+  :root:has(.entry-overlay) .toast-stack {
+    right: calc(480px + 1.5rem);
+    bottom: calc(var(--entry-below, 0px) + 1.5rem);
+    width: min(24rem, 100% - 480px - 3rem);
+  }
+}
+
+/* The entry form's amount: 72px high, with the currency's sign before 32px digits. The line is under both. */
+.amount-box {
+  @apply flex h-18 items-center gap-2 border-b border-line transition-colors focus-within:border-ink;
+}
+
+/* As specific as the touch rule that holds inputs at 16px, so the digits are as large there. */
+.amount-box input.input-field[type] {
+  height: 100%;
+  border: 0;
+  padding: 0;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.25;
+  appearance: textfield;
+}
+
+.amount-box input::-webkit-inner-spin-button {
+  appearance: none;
 }
 
 /*

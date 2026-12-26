@@ -31,7 +31,7 @@ export const MOTION = {
    * or is gone, and the balance changes colour in one step.
    */
   account: { ms: 520, easing: STANDARD, opening: { rest: 0.3, colour: 0.65 }, closing: { rest: 0.6, colour: 0.3 } },
-  /** The entry form opening or closing: `rise` and a fade. */
+  /** The entry form opening or closing: `rise`, up on a phone and from the right on desktop, and a fade. */
   form: { ms: 400, easing: IN_AND_OUT, rise: 40 },
   /** The dim behind the entry form. */
   formDim: { ms: 300, easing: IN_AND_OUT },

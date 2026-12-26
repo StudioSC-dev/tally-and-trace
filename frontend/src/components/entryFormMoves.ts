@@ -2,8 +2,9 @@
 // so nothing here holds up a press, the typing or the focus.
 import { MOTION, hasPressed, mayMove, move } from '../utils/motion'
 
-/** What moves: the panel rises, what holds it fades, and the overlay behind is the dim. */
+/** What moves: the panel comes from its edge, what holds it fades, and the overlay behind is the dim. */
 interface Parts {
+  /** At the right edge, or at the bottom (index.css, `.entry-overlay`). */
   panel: HTMLElement
   fade: HTMLElement
   dim: HTMLElement
@@ -57,6 +58,11 @@ function takePicture({ panel, fade, dim }: Parts): Picture {
   Object.assign(shade.style, { position: 'fixed', inset: '0', backgroundColor: getComputedStyle(dim).backgroundColor })
   shade.append(card)
   dim.after(shade)
+  // A copy starts at its top. What was scrolled is as it was, and that needs its place on the page.
+  const copies = card.querySelectorAll('*')
+  panel.querySelectorAll('*:not([data-overlay-host], [data-overlay-host] *)').forEach((from, at) => {
+    if (from.scrollTop > 0) copies[at].scrollTop = from.scrollTop
+  })
   return { dim: shade, card }
 }
 
@@ -65,8 +71,18 @@ function dropPicture(): void {
   picture = null
 }
 
-/** How far down the panel is drawn from its place. */
-const sunk = (panel: HTMLElement): number => parseFloat(getComputedStyle(panel).translate.split(' ')[1]) || 0
+/** How far the panel is drawn from its place, to the right and down. */
+const awayBy = (panel: HTMLElement): [number, number] => {
+  const [right, down] = getComputedStyle(panel).translate.split(' ')
+  return [parseFloat(right) || 0, parseFloat(down) || 0]
+}
+const at = ([right, down]: readonly [number, number]): Keyframe => ({ translate: `${right}px ${down}px` })
+
+/** Where the panel comes from and goes to: the edge it stands at. */
+const fromEdge = (panel: HTMLElement): [number, number] => {
+  const sideways = panel.offsetWidth < document.documentElement.clientWidth
+  return sideways ? [MOTION.form.rise, 0] : [0, MOTION.form.rise]
+}
 
 /** For when the reader leaves the page, by any way: what a form left there goes, and one that closes now leaves nothing. */
 export function leaveEntryForms(): void {
@@ -75,9 +91,10 @@ export function leaveEntryForms(): void {
 }
 
 /**
- * Shows an entry form, whose panel is in `middle`: it rises into its place as it fades in, or from where the picture of
- * the last one is. One that the page loaded with is just there, and so is one that takes another's place, which goes on
- * with that one's moves. Returns what to call as it closes, while it is still there: a picture of it sinks and fades.
+ * Shows an entry form, whose panel is in `middle`: it comes into its place as it fades in, from the right on desktop and
+ * from below on a phone, or from where the picture of the last one is. One that the page loaded with is just there, and
+ * so is one that takes another's place, which goes on with that one's moves. Returns what to call as it closes, while it
+ * is still there: a picture of it goes the same way.
  */
 export function showEntryForm(middle: HTMLElement): () => void {
   const parts: Parts = { panel: middle.firstElementChild as HTMLElement, fade: middle, dim: middle.parentElement as HTMLElement }
@@ -88,13 +105,15 @@ export function showEntryForm(middle: HTMLElement): () => void {
     passedOn = null
     for (const { part, animation } of moves) (animation.effect as KeyframeEffect).target = parts[part]
   } else if (mayMove() && hasPressed()) {
-    const from = picture && {
-      rise: picture.card.getBoundingClientRect().top - parts.panel.getBoundingClientRect().top,
+    const place = parts.panel.getBoundingClientRect()
+    const last = picture?.card.getBoundingClientRect()
+    const from = picture && last && {
+      away: [last.left - place.left, last.top - place.top] as const,
       opacity: getComputedStyle(picture.card).opacity,
       dim: getComputedStyle(picture.dim).backgroundColor,
     }
     moves = [
-      { part: 'panel', animation: move(parts.panel, [{ translate: `0 ${from?.rise ?? MOTION.form.rise}px` }, { translate: '0 0' }], MOTION.form) },
+      { part: 'panel', animation: move(parts.panel, [at(from?.away ?? fromEdge(parts.panel)), at([0, 0])], MOTION.form) },
       { part: 'fade', animation: move(parts.fade, [{ opacity: from?.opacity ?? 0 }, { opacity: 1 }], MOTION.form) },
       { part: 'dim', animation: move(parts.dim, [{ backgroundColor: from?.dim ?? 'transparent' }, { backgroundColor: getComputedStyle(parts.dim).backgroundColor }], MOTION.formDim) },
     ]
@@ -112,7 +131,7 @@ export function showEntryForm(middle: HTMLElement): () => void {
     const running = moves.filter(({ animation }) => animation.playState !== 'finished')
     passedOn = running
     const left = mayMove() ? takePicture(parts) : null
-    const sinks = MOTION.form.rise - sunk(parts.panel)
+    const [edge, now] = [fromEdge(parts.panel), awayBy(parts.panel)]
     // Once the screen is about to be drawn: by then another form may have taken this one's place, or the page has changed.
     queueMicrotask(() => {
       const replaced = passedOn !== running
@@ -127,7 +146,7 @@ export function showEntryForm(middle: HTMLElement): () => void {
         if (picture === left) dropPicture()
       }
       move(left.dim, [{ backgroundColor: left.dim.style.backgroundColor }, { backgroundColor: 'transparent' }], MOTION.formDim, 'forwards')
-      move(left.card, [{ translate: '0 0', opacity: left.card.style.opacity }, { translate: `0 ${sinks}px`, opacity: 0 }], MOTION.form, 'forwards').finished.then(gone, gone)
+      move(left.card, [{ ...at([0, 0]), opacity: left.card.style.opacity }, { ...at([edge[0] - now[0], edge[1] - now[1]]), opacity: 0 }], MOTION.form, 'forwards').finished.then(gone, gone)
     })
   }
 }
