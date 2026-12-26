@@ -145,13 +145,15 @@ export function listBounds(
   return { main, upcoming }
 }
 
-/** "Today", "Yesterday" or "Tomorrow" for a wire date, else its calendar day. */
+/** How far a wire date is from `today`: "Today", "Yesterday", "3 days ago", "Tomorrow", "In 3 days". */
 export function relativeEntryDay(wire: string, today: string): string {
   const day = wallDay(wire)
-  if (day === today) return 'Today'
-  if (day !== '' && day === addDays(today, -1)) return 'Yesterday'
-  if (day !== '' && day === addDays(today, 1)) return 'Tomorrow'
-  return formatEntryDate(wire)
+  if (day === '') return formatEntryDate(wire)
+  const ahead = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
+  if (ahead === 0) return 'Today'
+  if (ahead === -1) return 'Yesterday'
+  if (ahead === 1) return 'Tomorrow'
+  return ahead < 0 ? `${-ahead} days ago` : `In ${ahead} days`
 }
 
 /** The rows a page covers, with the page clamped to the pages that exist. */

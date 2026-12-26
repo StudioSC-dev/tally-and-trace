@@ -221,8 +221,12 @@ describe('relativeEntryDay', () => {
     expect(relativeEntryDay('2026-10-17T23:00:00Z', today)).toBe('Tomorrow')
   })
 
-  it('falls back to the calendar day', () => {
-    expect(relativeEntryDay('2026-10-30T00:00:00Z', today)).toBe('Oct 30th, 2026')
+  it('counts the days to any other day, over the end of a month or a year', () => {
+    expect(relativeEntryDay('2026-10-13T00:00:00Z', today)).toBe('3 days ago')
+    expect(relativeEntryDay('2026-10-14T23:59:00Z', today)).toBe('2 days ago')
+    expect(relativeEntryDay('2026-10-18T00:00:00Z', today)).toBe('In 2 days')
+    expect(relativeEntryDay('2026-11-01T00:00:00Z', today)).toBe('In 16 days')
+    expect(relativeEntryDay('2025-10-16T00:00:00Z', today)).toBe('365 days ago')
   })
 })
 
@@ -267,7 +271,7 @@ describe('zone independence', () => {
       upcoming: { start: '2026-10-17T00:00:00Z', end: '2026-10-31T23:59:59.999999Z' },
     })
     expect(relativeEntryDay('2026-10-15T00:00:00Z', '2026-10-16')).toBe('Yesterday')
-    expect(relativeEntryDay('2026-10-30T00:00:00Z', '2026-10-16')).toBe('Oct 30th, 2026')
+    expect(relativeEntryDay('2026-10-30T00:00:00Z', '2026-10-16')).toBe('In 14 days')
     // 2026-10-17T05:00Z is still the 16th in Los Angeles.
     expect(localToday(new Date('2026-10-17T05:00:00Z'))).toBe('2026-10-16')
   })
