@@ -18,6 +18,7 @@ import { moved, recordMotion } from './support/pageRules'
 import { smallTargets } from './support/pageStates'
 import { DUE_CHANGED, entryOf, payServer, TODAY } from './support/payments'
 import type { Debt, Entry, PayServer } from './support/payments'
+import { endDoublePress } from './support/press'
 import { recordWords, saveToast, stopClock, words } from './support/saves'
 import { labelOf } from './support/switch'
 import { actionInside, chooseFromRow, DUE_URL, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './support/transactions'
@@ -930,6 +931,7 @@ for (const c of WHILE_OPEN)
     expect((await factsIn(page)).Due).toBe(c.due)
     if (c.due === 'Feb 20th, 2026') {
       await actionInside(page, 'due-mark-paid').click()
+      await endDoublePress(page)
       await submit(page).click()
       await expect.poll(() => server.tries.map((t) => t.body)).toMatchObject([{ occurrence_date: wire('2026-02-20'), confirmed_due_date: '2026-02-20' }])
       return
