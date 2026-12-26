@@ -4,9 +4,9 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { AccountShortfall, CardCharges, CashflowTimeline, CurrencyCode, EstimateSettings, FullBudgetEntry, FullCharge } from '@tally-trace/shared'
-import { HOUSEHOLD_NOW, household, householdDialogRoutes, housingLoan, installmentReviewRoutes, mockHousehold, noAccountsHousehold, ofAccount, reviewPlanEntry, withDollars, withMainAccount } from './support/fixtures/household'
+import { acct, HOUSEHOLD_NOW, household, householdDialogRoutes, housingLoan, installmentReviewRoutes, mockHousehold, noAccountsHousehold, ofAccount, reviewPlanEntry, withDollars, withMainAccount } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { estimateOf, planned, spends, timelineRoute } from './support/forecast'
+import { balanceWith, estimateOf, planned, spends, timelineRoute } from './support/forecast'
 import { drawn, READY_MS } from './support/forecastChart'
 import { addRoutes, apiRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
@@ -1248,7 +1248,13 @@ const uncounted = (data: HouseholdData, currency: CurrencyCode = 'PHP'): Househo
 const BARE = uncounted(withItems(0, []))
 const LATE_BILLS = withItems(16_000, [planned(day(9), 'Rent', -15_000), planned(day(9), 'Salary', 42_500)])
 
-const FORECASTS: { what: string; data: HouseholdData; estimate?: Estimate; tag?: number; counts: boolean; rough?: string }[] = [
+/** The main account holds dollars, while Home reads in pesos. */
+const WISE = acct({ id: 19, name: 'Wise Dollars', account_type: 'savings', balance: 100, currency: 'USD' })
+const mainInDollars = (data: HouseholdData): HouseholdData => ({ ...data, accounts: [...data.accounts, WISE], user: { ...data.user, main_account_id: WISE.id } })
+/** $2 is spent of it every day: it is −$20.50 at the end. */
+const dollarsSpent: Estimate = (t) => estimateOf([spends('USD')], [balanceWith(t, 'USD', (i) => 2 * (i + 1) + 0.5, () => 5)])
+
+const FORECASTS: { what: string; data: HouseholdData; estimate?: Estimate; tag?: number; counts: boolean; rough?: string; dollars?: string }[] = [
   ...SENTENCES.map(({ what, data, estimate }) => ({ what, data, estimate, counts: true })),
   { what: 'a dip within a day', data: LATE_BILLS, estimate: daily(20), counts: true },
   { what: 'one that only rises', data: withItems(9_000, [planned(day(0), 'Refund', 4_000), planned(day(5), 'Salary', 42_500)]), estimate: daily(100), counts: true },
@@ -1262,10 +1268,13 @@ const FORECASTS: { what: string; data: HouseholdData; estimate?: Estimate; tag?:
   { what: 'figures without days', data: DATA, estimate: () => estimateOf([spends('PHP')], []), counts: false },
   { what: 'with a tag', data: DATA, estimate: (t, q) => (q.has('tag') ? estimateOf([{ currency: 'PHP', status: 'not_available', reason: 'tag', counts_by_default: false }], []) : FINE(t, q)), tag: 41, counts: false },
   { what: 'dollars that could run short', data: both, estimate: pair(), counts: true },
+  { what: 'a main account in dollars that could run short', data: mainInDollars(both), estimate: dollarsSpent, counts: true, dollars: 'Could run short' },
+  { what: 'a main account in dollars that will run short', data: mainInDollars(dollarsBeside(DATA, 10, [inDollars])), estimate: dollarsSpent, counts: true, dollars: 'Will run short' },
+  { what: 'a main account in dollars with nothing scheduled', data: mainInDollars(dollarsBeside(DATA, 1_250, [])), counts: false, dollars: 'On track' },
   { what: 'dollars that will run short', data: dollarsBeside(DATA, 10, [inDollars]), estimate: pair(), counts: true },
 ]
 
-for (const { what, data, estimate, tag, counts, rough } of FORECASTS) {
+for (const { what, data, estimate, tag, counts, rough, dollars } of FORECASTS) {
   test(`small forecast matches Forecast: ${what}`, async ({ page }) => {
     await answerWith(page, data, estimate)
     const query = tag === undefined ? '' : `?tag=${tag}`
@@ -1273,6 +1282,8 @@ for (const { what, data, estimate, tag, counts, rough } of FORECASTS) {
     // Three, whatever they are.
     await expect(next(page).getByTestId('chart-amount')).toHaveCount(3)
     const home = await saidIn(next(page))
+    const steps = await next(page).getByTestId('chart-amount').allTextContents()
+    if (dollars !== undefined) await expect(page.getByTestId('leading-figure-amount')).toContainText('₱')
     await page.goto(`/forecast${query}`)
     await drawn(page)
     const forecast = await saidIn(page.locator('main'))
@@ -1289,6 +1300,11 @@ for (const { what, data, estimate, tag, counts, rough } of FORECASTS) {
     // Forecast says so while it doesn't count too, beside its switch.
     expect(home.rough).toBe(counts ? forecast.rough : null)
     expect(home.rough).toBe(rough ?? null)
+    const inOthers = [...steps, ...home.figures.map(([, amount]) => amount ?? '')].filter((amount) => !amount.includes(dollars === undefined ? '₱' : '$'))
+    expect(inOthers, 'every amount is in the currency of what it is of').toEqual([])
+    if (dollars === undefined) return
+    expect(home.sentence.title).toContain(dollars)
+    expect(home.sentence.account).toBe('This is Wise Dollars alone, before overflow.')
   })
 }
 
@@ -1525,10 +1541,15 @@ test('small chart: the main account has its logo and its name', async ({ page })
 })
 
 test('late replies move nothing in the next 60 days', async ({ page }) => {
-  for (const main of [true, false]) {
+  for (const [what, data, name, estimate] of [
+    ['main account', withMainAccount(DATA), 'BPI Payroll', daily(200, { status: 'rough_guess', counts_by_default: true })],
+    ['main account in dollars', mainInDollars(both), 'Wise Dollars', dollarsSpent],
+    ['every account', DATA, 'All cash accounts', daily(200, { status: 'rough_guess', counts_by_default: true })],
+  ] as const) {
+    const main = name !== 'All cash accounts'
     for (const width of [360, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 })
-      await answerWith(page, main ? withMainAccount(DATA) : DATA, daily(200, { status: 'rough_guess', counts_by_default: true }))
+      await answerWith(page, data, estimate)
       const holdFile = async (file: RegExp): Promise<() => void> => {
         let release = (): void => undefined
         const held = new Promise<void>((resolve) => (release = resolve))
@@ -1547,16 +1568,17 @@ test('late replies move nothing in the next 60 days', async ({ page }) => {
       const height = async () => (await next(page).boundingBox())!.height
       const before = await height()
       const steps: [what: string, release: () => unknown, there: Locator][] = [
-        ['the accounts', accounts.release, page.getByTestId('next-days-account').getByText(main ? 'BPI Payroll' : 'All cash accounts')],
+        ['the accounts', accounts.release, page.getByTestId('next-days-account').getByText(name)],
         ['the forecast', timeline.release, outline],
-        ['the file of the figures', figures, outline],
+        // One account's are in its own currency. Every account's wait for the page's, which the snapshot has.
+        ['the file of the figures', figures, main ? next(page).getByTestId('forecast-lowest') : outline],
         ['the currency', snapshot.release, next(page).getByTestId('forecast-lowest')],
         ['the chart', chart, next(page).locator('.chart-line path')],
       ]
-      for (const [what, release, there] of steps) {
+      for (const [late, release, there] of steps) {
         await release()
         await expect(there).toBeAttached()
-        expect(await height(), `${what}, ${main ? 'main account' : 'every account'}, ${width} px`).toBe(before)
+        expect(await height(), `${late}, ${what}, ${width} px`).toBe(before)
       }
     }
   }

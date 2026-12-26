@@ -4,7 +4,9 @@ import { useGetAccountsQuery } from '../../store/api'
 import { pageCode } from '../../store/pageCode'
 import { viewKey } from '../../store/visitCache'
 import { ACTIVE_ACCOUNTS, useForecastTimeline } from '../../hooks/useForecastTimeline'
+import { useCurrency } from '../../hooks/useCurrency'
 import { useKept } from '../../hooks/useKept'
+import { currencyIn } from '../../hooks/useSelectedCurrency'
 import type { CurrencyCode } from '../../utils/currency'
 import { AccountMark } from '../bankLogo/BankMark'
 import { buttonClass } from '../Button'
@@ -56,12 +58,14 @@ const NextDaysOutline = ({ main }: { main: boolean }) => (
 
 /**
  * What Forecast shows when it opens, smaller (STU-997): the same request, kept under the same key. Its sentence, figures
- * and chart are Forecast's own and come in a file of their own. `currency` is null until the page knows which one it
- * reads in.
+ * and chart are Forecast's own and come in a file of their own. `currency` is the page's, and null until the page knows
+ * it. One account's forecast is in the account's own, as on Forecast, whichever one the page reads in.
  */
 export function NextDays({ tag, currency }: { tag: number | undefined; currency: CurrencyCode | null }) {
   const titleId = useId()
   const { view, data, accountName, accountId, refused } = useForecastTimeline({ days: 60, tag, scope: 'main' })
+  const { currencyCode } = useCurrency()
+  const readIn = data?.account ? currencyIn(null, data.currencies, currencyCode) : currency
   // Quick balances reads them and decides when they are read again.
   const accounts = useKept(viewKey('accounts', ACTIVE_ACCOUNTS), useGetAccountsQuery(ACTIVE_ACCOUNTS))
   const account = accountId === undefined ? undefined : accounts.data?.items.find(({ id }) => id === accountId)
@@ -120,7 +124,7 @@ export function NextDays({ tag, currency }: { tag: number | undefined; currency:
       ) : (
         <div className="space-y-4 p-3 md:p-4">
           <RefreshNotice of={[{ ...view, data }]} />
-          {data && Figures && currency !== null ? <Figures data={data} currency={currency} account={accountName} tag={tag} room={ROOM} /> : <NextDaysOutline main={accountId !== undefined} />}
+          {data && Figures && readIn !== null ? <Figures data={data} currency={readIn} account={accountName} tag={tag} room={ROOM} /> : <NextDaysOutline main={accountId !== undefined} />}
         </div>
       )}
     </section>

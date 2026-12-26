@@ -1444,12 +1444,17 @@ export const wishlistRoutes = (data: HouseholdData = household): ApiRoute[] => [
 /** A variant whose user has pinned the payroll account as their main account (the Forecast's "Main" scope). */
 export const withMainAccount = (data: HouseholdData): HouseholdData => ({ ...data, user: { ...data.user, main_account_id: payroll.id } })
 
-/** The timeline of the account asked for alone, as the server names it. The figures stay the same. */
+/** The timeline of the account asked for alone, as the server names it: in the account's own currency and no other. The figures stay the same. */
 export function ofAccount({ timeline, accounts }: HouseholdData, id: string | null): CashflowTimeline {
   if (id === null) return timeline
   const account = accounts.find((a) => a.id === Number(id))
   if (!account) throw new Error(`no such account: ${id}`)
-  return { ...timeline, account: { account_id: account.id, account_name: account.name, currency: account.currency } }
+  const { currency } = account
+  const row = timeline.by_currency.find((r) => r.currency === currency)
+  if (!row) throw new Error(`the timeline has no figures in ${currency}`)
+  const { opening_balance, lowest_balance, trough_date, closing_balance, shortfall, shortfalls, by_account, events, account_shortfalls, overflow_moves } = row
+  const figures = { opening_balance, lowest_balance, trough_date, closing_balance, shortfall, shortfalls, by_account, events, account_shortfalls, overflow_moves }
+  return { ...timeline, ...figures, by_currency: [row], currencies: [currency], account: { account_id: account.id, account_name: account.name, currency } }
 }
 
 /** A variant where account `accountId` holds `balance`, in the accounts list and its quick-balance tile. */
