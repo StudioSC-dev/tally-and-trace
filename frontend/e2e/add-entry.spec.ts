@@ -10,10 +10,11 @@ import { chooseAccount, openAccountList } from './support/accountSelect'
 import { addButton, endMoves } from './support/add'
 import { openAvatarMenu } from './support/avatarMenu'
 import { dialogRoutes, openPage } from './support/dialogs'
+import { amountBox, currencySelect, openEdit, setPosted } from './support/entryForm'
 import { expandDue } from './support/transactions'
 import { loadEnvelopes, mockEnvelopes, showsEnvelopes } from './support/envelopes'
 import { changeEveryPage, EVERY_PAGE, mockEveryPage } from './support/everyPage'
-import { accountDetailRoutes, acct, editorPerms, emptyHousehold, household, HOUSEHOLD_NOW, noAccountsHousehold, tripTag, viewerEmptyHousehold, withBalance } from './support/fixtures/household'
+import { accountDetailRoutes, acct, editorPerms, emptyHousehold, household, HOUSEHOLD_NOW, noAccountsHousehold, tripTag, viewerEmptyHousehold, withBalance, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, loginRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
@@ -211,6 +212,12 @@ const baseline: Record<string, Recorded> = fs.existsSync(BASELINE)
   ? (JSON.parse(fs.readFileSync(BASELINE, 'utf8')) as Record<string, Recorded>)
   : {}
 
+/** One save of each of `ONE_SAVES`. */
+const ONE_BASELINE = fileURLToPath(new URL('./add-entry-one.baseline.json', import.meta.url))
+const one: Record<string, Omit<Sent, 'key'>> = fs.existsSync(ONE_BASELINE)
+  ? (JSON.parse(fs.readFileSync(ONE_BASELINE, 'utf8')) as Record<string, Omit<Sent, 'key'>>)
+  : {}
+
 for (const kind of KINDS) {
   test(`sends the same as before: ${kind.name}`, async ({ page }) => {
     await openPage(page, '/transactions', 'Activity')
@@ -242,6 +249,209 @@ for (const kind of KINDS) {
       return
     }
     expect({ first, second }).toEqual({ first: baseline[kind.name].first, second: baseline[kind.name].second })
+  })
+}
+
+// Currencies, plans, loans and changes, one save of each, as at eee18d36, before the form had one box for the amount.
+
+const DOLLARS = acct({ id: 31, name: 'Dollar savings', account_type: 'savings', balance: 1250, currency: 'USD' })
+/** A row the reader may change in full, on GCash. */
+const ownRow = (id: number, description: string, extra: Partial<FullTransaction>): FullTransaction => ({
+  ...(household.transactions.find((t) => t.description === 'Grab to Makati') as FullTransaction),
+  id,
+  description,
+  permissions: { can_post: true, can_edit: true, can_delete: true, can_revert: false, can_tag: true },
+  ...extra,
+})
+const ROWS = {
+  posted: ownRow(7001, 'Water refill', { amount: 180, projected_amount: 150, projected_currency: 'PHP', posting_date: '2026-03-11T00:00:00+08:00' }),
+  postedAbroad: ownRow(7002, 'Hotel deposit', { amount: 2900, projected_amount: 50, projected_currency: 'USD', posting_date: '2026-03-11T00:00:00+08:00' }),
+  planned: ownRow(7003, 'Aircon cleaning', { amount: 900, projected_amount: 900, projected_currency: 'PHP', is_posted: false }),
+  plannedAbroad: ownRow(7004, 'Ferry tickets', { amount: 1740, projected_amount: 30, projected_currency: 'USD', is_posted: false }),
+  moved: ownRow(7005, 'Dollars set aside', {
+    account_id: 11, amount: 5800, transaction_type: 'transfer', category_id: 29, transfer_from_account_id: 11, transfer_to_account_id: DOLLARS.id, received_amount: 100, projected_amount: 5800, projected_currency: 'PHP',
+  }),
+  dollars: ownRow(7006, 'Domain renewal', { account_id: DOLLARS.id, currency: 'USD', amount: 12, projected_amount: 12, projected_currency: 'USD' }),
+} as const
+const ABROAD: HouseholdData = (() => {
+  const data = withLoan(household)
+  return { ...data, accounts: [...data.accounts, DOLLARS], transactions: [...Object.values(ROWS), ...data.transactions] }
+})()
+
+interface OneSave {
+  name: string
+  /** The row it changes. A new entry has none. */
+  row?: FullTransaction
+  fill: (form: Locator) => Promise<void>
+}
+
+const ONE_SAVES: readonly OneSave[] = [
+  {
+    name: 'a planned expense',
+    fill: async (form) => {
+      await describe(form, 'Birthday cake')
+      await chooseAccount(form, 'account_id', 'GCash')
+      await setPosted(form, false)
+      await amountBox(form).fill('950')
+    },
+  },
+  {
+    name: 'a planned expense in another currency',
+    fill: async (form) => {
+      await describe(form, 'Museum tickets')
+      await chooseAccount(form, 'account_id', 'GCash')
+      await setPosted(form, false)
+      await currencySelect(form).selectOption('USD')
+      await amountBox(form).fill('25')
+    },
+  },
+  {
+    name: 'an expense planned in another currency, then posted',
+    fill: async (form) => {
+      await describe(form, 'Train passes')
+      await chooseAccount(form, 'account_id', 'GCash')
+      await setPosted(form, false)
+      await currencySelect(form).selectOption('USD')
+      await amountBox(form).fill('25')
+      await setPosted(form, true)
+      await amountBox(form).fill('1460')
+    },
+  },
+  {
+    name: 'an expense from an account in dollars',
+    fill: async (form) => {
+      await describe(form, 'Hosting')
+      await chooseAccount(form, 'account_id', 'Dollar savings')
+      await amountBox(form).fill('12.5')
+    },
+  },
+  {
+    name: 'a planned expense from an account in dollars',
+    fill: async (form) => {
+      await describe(form, 'Hosting next year')
+      await chooseAccount(form, 'account_id', 'Dollar savings')
+      await setPosted(form, false)
+      await currencySelect(form).selectOption('USD')
+      await amountBox(form).fill('12.5')
+    },
+  },
+  {
+    name: 'a planned income',
+    fill: async (form) => {
+      await form.getByRole('button', { name: 'Income', exact: true }).click()
+      await describe(form, 'Second-hand books')
+      await chooseAccount(form, 'account_id', 'BPI Payroll')
+      await setPosted(form, false)
+      await amountBox(form).fill('700')
+    },
+  },
+  {
+    name: 'a transfer between currencies',
+    fill: async (form) => {
+      await form.getByRole('button', { name: 'Transfer', exact: true }).click()
+      await describe(form, 'Buy dollars')
+      await chooseAccount(form, 'account_id', 'BPI Payroll')
+      await chooseAccount(form, 'transfer_to_account_id', 'Dollar savings')
+      await form.locator('[data-field="transfer_fee"]').fill('25')
+      await amountBox(form).fill('5800')
+      await form.locator('#transfer-received').fill('100')
+    },
+  },
+  {
+    name: 'a planned transfer between currencies',
+    fill: async (form) => {
+      await form.getByRole('button', { name: 'Transfer', exact: true }).click()
+      await describe(form, 'Buy more dollars')
+      await chooseAccount(form, 'account_id', 'BPI Payroll')
+      await chooseAccount(form, 'transfer_to_account_id', 'Dollar savings')
+      await setPosted(form, false)
+      await amountBox(form).fill('5800')
+    },
+  },
+  {
+    name: 'a payment into a loan',
+    fill: async (form) => {
+      await form.getByRole('button', { name: 'Transfer', exact: true }).click()
+      await describe(form, 'Loan for March')
+      await chooseAccount(form, 'account_id', 'BPI Payroll')
+      await chooseAccount(form, 'transfer_to_account_id', 'Pag-IBIG housing loan')
+      await amountBox(form).fill('9850')
+    },
+  },
+  {
+    name: 'a payment into a loan with its interest',
+    fill: async (form) => {
+      await form.getByRole('button', { name: 'Transfer', exact: true }).click()
+      await describe(form, 'Loan for March')
+      await chooseAccount(form, 'account_id', 'BPI Payroll')
+      await chooseAccount(form, 'transfer_to_account_id', 'Pag-IBIG housing loan')
+      await form.locator('[data-field="transfer_fee"]').fill('6390')
+      await amountBox(form).fill('9850')
+    },
+  },
+  {
+    name: 'a repeating entry planned in another currency',
+    fill: async (form) => {
+      await describe(form, 'Music abroad')
+      await chooseAccount(form, 'account_id', 'GCash')
+      await setPosted(form, false)
+      await currencySelect(form).selectOption('USD')
+      await amountBox(form).fill('5.99')
+      await form.getByTestId('repeat-toggle').check()
+    },
+  },
+  {
+    name: 'an installment plan in another currency',
+    fill: async (form) => {
+      await describe(form, 'Camera')
+      await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+      await setPosted(form, false)
+      await currencySelect(form).selectOption('USD')
+      await form.getByTestId('installment-toggle').check()
+      await total(form).fill('600')
+      await form.getByTestId('installment-months-3').click()
+    },
+  },
+  { name: 'a change of a posted entry', row: ROWS.posted, fill: (form) => amountBox(form).fill('195') },
+  { name: 'a change of an entry posted from another currency', row: ROWS.postedAbroad, fill: (form) => amountBox(form).fill('2950') },
+  { name: 'a change of a planned entry', row: ROWS.planned, fill: (form) => amountBox(form).fill('950') },
+  { name: 'a change of an entry planned in another currency', row: ROWS.plannedAbroad, fill: (form) => amountBox(form).fill('32') },
+  {
+    name: 'a planned entry, posted for its own amount',
+    row: ROWS.planned,
+    fill: (form) => setPosted(form, true),
+  },
+  {
+    name: 'an entry planned in another currency, posted',
+    row: ROWS.plannedAbroad,
+    fill: async (form) => {
+      await setPosted(form, true)
+      await amountBox(form).fill('1765')
+    },
+  },
+  { name: 'a change of a transfer between currencies', row: ROWS.moved, fill: (form) => form.locator('#transfer-received').fill('101') },
+  { name: 'a change on an account in dollars', row: ROWS.dollars, fill: (form) => amountBox(form).fill('13') },
+]
+
+for (const { name, row, fill } of ONE_SAVES) {
+  test(`sends the same as before: ${name}`, async ({ page }) => {
+    await openPage(page, '/transactions', 'Activity', ABROAD)
+    if (row) await addRoutes(page, [apiRoute<FullTransaction>('GET', `/transactions/${row.id}`, row)])
+    const form = row ? await openEdit(page, row.id) : await openForm(page)
+    const sent = watchWrites(page)
+    await fill(form)
+    await form.locator(':scope > :last-child > [data-variant="primary"]').click()
+    await expect(form).toHaveCount(0)
+    await expect.poll(() => sent.length).toBe(1)
+    await page.waitForLoadState('networkidle')
+    expect(sent, 'nothing else is written').toHaveLength(1)
+    const [{ method, address, body }] = sent
+    if (RECORD) {
+      one[name] = { method, address, body }
+      fs.writeFileSync(ONE_BASELINE, `${JSON.stringify(one, null, 2)}\n`)
+      return
+    }
+    expect({ method, address, body }).toEqual(one[name])
   })
 }
 
