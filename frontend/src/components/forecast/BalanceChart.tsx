@@ -10,7 +10,7 @@ import { dayText } from '../../utils/calendarDay'
 import type { CurrencyCode } from '../../utils/currency'
 import type { UsualBalance } from '../../utils/estimate'
 import { tokenColor } from '../../utils/palette'
-import { dateMarks, dayAt, placeLabel, roundScale, shortAmount } from './chartScale'
+import { dateMarks, dayAt, placeLabel, roundScale, shortAmount, threeStepScale } from './chartScale'
 import type { DateMark, Point } from './chartScale'
 
 /** How a day was chosen: a mouse only passes over, a touch and a key mean it. */
@@ -29,6 +29,8 @@ export interface BalanceChartProps {
   usual?: UsualBalance
   /** The height of the balance, as classes. */
   height: string
+  /** The low point has no label, and there are three amounts at the side. */
+  small?: boolean
   /** Money in and out, drawn under the balance. */
   bars?: { groups: readonly CashflowGroup[]; by: NonNullable<CashflowTimeline['grouping']> }
   /** Lets days be read: by pointing, touching and the arrow keys. Without it the chart is a picture. */
@@ -137,7 +139,7 @@ const dateTick = (marks: readonly DateMark[]) =>
     )
   }
 
-export function BalanceChart({ currency, opening, days, lowest: scheduledLowest, lowestOn: scheduledLowestOn, usual, height, bars, reading, onDrawn }: BalanceChartProps) {
+export function BalanceChart({ currency, opening, days, lowest: scheduledLowest, lowestOn: scheduledLowestOn, usual, height, small = false, bars, reading, onDrawn }: BalanceChartProps) {
   const frameRef = useRef<HTMLDivElement>(null)
   const drawingRef = useRef<HTMLDivElement>(null)
   const balanceRef = useRef<HTMLDivElement>(null)
@@ -159,8 +161,11 @@ export function BalanceChart({ currency, opening, days, lowest: scheduledLowest,
   const lowAt = lowestOn === null ? -1 : days.findIndex(({ date }) => date.slice(0, 10) === lowestOn.slice(0, 10))
 
   const balance = useMemo(
-    () => roundScale([opening, lowest, ...days.map((d) => d.balance), ...(usual?.days.flatMap((d) => [d.estimated, d.low, d.high]) ?? [])], Math.max(2, Math.floor((size.height - TOP - under) / 52))),
-    [opening, lowest, days, usual, size.height, under],
+    () => {
+      const values = [opening, lowest, ...days.map((d) => d.balance), ...(usual?.days.flatMap((d) => [d.estimated, d.low, d.high]) ?? [])]
+      return small ? threeStepScale(values) : roundScale(values, Math.max(2, Math.floor((size.height - TOP - under) / 52)))
+    },
+    [opening, lowest, days, usual, size.height, under, small],
   )
   const moved = useMemo(
     () => (bars ? roundScale(bars.groups.flatMap((g) => [g.money_in, -g.money_out]), 3) : null),
@@ -200,7 +205,7 @@ export function BalanceChart({ currency, opening, days, lowest: scheduledLowest,
   const cornersOf = (points: readonly { at: number; amount: number }[]): Point[] =>
     points.flatMap(({ at, amount }, i) => [...(i === 0 ? [] : [{ x: toX(at), y: toY(points[i - 1].amount) }]), { x: toX(at), y: toY(amount) }])
   const label =
-    plot > 0
+    plot > 0 && !small
       ? placeLabel({
           dot,
           radius: DOT + 1,
