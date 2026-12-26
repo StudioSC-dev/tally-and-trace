@@ -90,9 +90,10 @@ export interface OutboxEntry {
   onlyAdvances?: boolean
   /**
    * A bill paid in one press (STU-1020), and the account that was to pay it: its row says that it is on its way, so it has
-   * no toast before the answer, and the toast then says what the answer holds.
+   * no toast before the answer, and the toast then says what the answer holds. Its Undo is kept with it from the press on,
+   * a reload included, so that nothing that fails later can cost a recorded payment its Undo.
    */
-  onePress?: { id: number; name: string }
+  onePress?: { id: number; name: string; undo: NewOutboxEntry }
   /** What its toast says once it is recorded, in place of `description`. */
   said?: string
 }

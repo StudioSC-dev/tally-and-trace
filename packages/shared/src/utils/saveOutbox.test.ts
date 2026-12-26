@@ -97,9 +97,9 @@ describe("what a save's answer adds to its toast (STU-1020)", () => {
   })
 
   it('or what the save itself said it would, which a reload keeps', () => {
-    const s = enqueueEntry(emptyOutbox, entry('a', { said: 'a is due again.', onePress: { id: 7, name: 'Joint account' } }))
+    const s = enqueueEntry(emptyOutbox, entry('a', { said: 'a is due again.', onePress: { id: 7, name: 'Joint account', undo } }))
     const [restored] = restoreOutbox(persistOutbox(s))
-    expect(restored).toMatchObject({ said: 'a is due again.', onePress: { id: 7, name: 'Joint account' }, idempotencyKey: 'key-a' })
+    expect(restored).toMatchObject({ said: 'a is due again.', onePress: { id: 7, name: 'Joint account', undo }, idempotencyKey: 'key-a' })
     expect(succeedEntry(s, 'a').completions[0].description).toBe('a is due again.')
   })
 })

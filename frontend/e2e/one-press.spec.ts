@@ -556,6 +556,31 @@ for (const place of DUE_PLACES)
         expect(server.recorded).toEqual([])
       })
 
+    await test.step('when no more code and not the name of its account can be read after the press', async () => {
+      const server = await open(page, place, waterBooks(water(), { movedTo: 11 }))
+      const row = waterRow(page, place)
+      const reply = server.hold()
+      await main(row).click()
+      await expect.poll(() => server.tries.length).toBe(1)
+      const failed: string[] = []
+      const fails = (route: Route): Promise<void> => {
+        failed.push(new URL(route.request().url()).pathname)
+        return route.abort()
+      }
+      await page.route(/\.js$/, fails)
+      await page.route(ACCOUNT_READ, fails)
+      await reply()
+      await expect(toastState(page)).toHaveText('Saved')
+      await expect(toastSays(page)).toHaveText('Water, ₱1,000.00, Mar 12')
+      expect(failed).toEqual(['/api/v1/accounts/11'])
+      await page.unroute(/\.js$/, fails)
+      await page.unroute(ACCOUNT_READ, fails)
+      await pressUndo(page)
+      await expect(toastState(page)).toHaveText('Deleted')
+      expect(server.recorded).toEqual([])
+      await expect(row).toHaveCount(1)
+    })
+
     if (place !== 'Home') return
     await test.step('one that is still to come is dated today', async () => {
       const server = await serverIn(page, 'Home', waterBooks(soon, { days: [{ day: '2026-03-15' }, { day: '2026-04-15' }] }))
@@ -641,6 +666,30 @@ for (const place of DUE_PLACES)
         repeated(undos(server))
         stands(server, { recorded: [], next: `${WATER.day}T00:00:00` })
       })
+
+    await test.step('Retry after a reload, when the file with its words fails, has Undo', async () => {
+      const server = await open(page, place, waterBooks())
+      await lose(server, place, 'dropped')
+      server.reply = 'saved'
+      const WORDS = /\/assets\/onePressWords-[^/]*\.js/
+      let failed = 0
+      await page.route(WORDS, (route) => {
+        failed += 1
+        return route.abort()
+      })
+      await page.goto('/accounts')
+      await unconfirmed(['Retry', 'Discard'])
+      await saves(page, 'retry')
+      await expect(toastState(page)).toHaveText('Saved')
+      await expect(toastSays(page)).toHaveText(WATER.name)
+      expect(failed).toBeGreaterThan(0)
+      repeated(payments(server))
+      await pressUndo(page)
+      await expect(toastState(page)).toHaveText('Deleted')
+      expect(undos(server).map((t) => t.body)).toEqual([{ payment_key: payments(server)[0].key }])
+      stands(server, { recorded: [], next: `${WATER.day}T00:00:00` })
+      await page.unroute(WORDS)
+    })
 
     await test.step('Discard lets the date be pressed again', async () => {
       const server = await open(page, place, waterBooks())

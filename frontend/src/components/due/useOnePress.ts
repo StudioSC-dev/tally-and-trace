@@ -5,6 +5,7 @@ import { useOnGone } from '../../hooks/useOnLeave'
 import { useToast } from '../../hooks/useToast'
 import type { AppDispatch, RootState } from '../../store'
 import { readBillNow } from '../../store/onePressRead'
+import { undoOf } from '../../store/onePressWords'
 import { outboxActions } from '../../store/outbox'
 import { DUE_ENTRY_FORM, dueAction } from '../../store/outboxForms'
 import type { MarkPaidDraft } from '../../store/outboxForms'
@@ -97,12 +98,8 @@ export function useOnePress(onPresses: (presses: readonly DuePress[]) => void, o
       entryId, name: item.name, occurrenceDate, action: action.action, day: null, amount: null, received: '', chargeCurrency: currency,
       payFrom: { shown: false, pick: null, makeEntryAccount: false, entryAccountId: id }, checked: true,
     })
-    dispatch(
-      outboxActions.enqueued({
-        ...dueAction(DUE_ENTRY_FORM, entryId, `Recording "${item.name}"…`, item.name, `budget-entries/${entryId}/materialize`, draft, payment),
-        onePress: { id, name },
-      }),
-    )
+    const save = dueAction(DUE_ENTRY_FORM, entryId, `Recording "${item.name}"…`, item.name, `budget-entries/${entryId}/materialize`, draft, payment)
+    dispatch(outboxActions.enqueued({ ...save, onePress: { id, name, undo: undoOf(entryId, item.name, save.clientId) } }))
     done()
   }
 }

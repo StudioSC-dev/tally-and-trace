@@ -1,5 +1,6 @@
 // What the toast of a bill paid in one press says (STU-1020), read from the server's answer. The outbox asks for it once
-// the answer is there, so nothing of it is in what every page loads.
+// the answer is there. The code that sends such a payment takes its Undo from here and so brings the file with it: nothing of
+// it is in what every page loads.
 import type { ThunkDispatch, UnknownAction } from '@reduxjs/toolkit'
 import { formatCurrency, manilaToday, shortDay, transactionDate, wallDay } from '@tally-trace/shared'
 import type { NewOutboxEntry, OutboxAnswerWords, OutboxEntry, Transaction } from '@tally-trace/shared'
@@ -24,32 +25,30 @@ async function accountOf(transaction: Transaction, known: NonNullable<OutboxEntr
   return Promise.race([read.then(({ data }) => data?.name ?? null), late])
 }
 
-/** Undo of a payment: sent with a key of its own, which every Retry repeats. */
-function undoOf({ targetId, description, idempotencyKey }: OutboxEntry): NewOutboxEntry | undefined {
-  if (targetId === undefined || idempotencyKey === undefined) return undefined
+/** Undo of the payment that was sent with the key: it has a key of its own, which every Retry repeats. */
+export function undoOf(entryId: number, name: string, paymentKey: string): NewOutboxEntry {
   const clientId = newOutboxId()
   return {
     clientId,
     kind: 'delete',
-    targetId,
+    targetId: entryId,
     form: DUE_ENTRY_FORM,
     draft: null,
-    label: `Deleting "${description}"…`,
-    description,
-    said: `${description} is due again.`,
-    request: { method: 'POST', url: `budget-entries/${targetId}/materialize/undo`, body: { payment_key: idempotencyKey } },
+    label: `Deleting "${name}"…`,
+    description: name,
+    said: `${name} is due again.`,
+    request: { method: 'POST', url: `budget-entries/${entryId}/materialize/undo`, body: { payment_key: paymentKey } },
     idempotencyKey: clientId,
     tags: DUE_TAGS,
   }
 }
 
-/** "Water, ₱1,000.00 from Joint account, Dec 20", and Undo for a payment that this save recorded, not one that was there. */
-export async function onePressWords(entry: OutboxEntry, { data, outcome }: OutboxAnswer, dispatch: Dispatch): Promise<OutboxAnswerWords> {
+/** "Water, ₱1,000.00 from Joint account, Dec 20". A date that was already paid has its bill's name alone. */
+export async function onePressWords(entry: OutboxEntry, { data, outcome }: OutboxAnswer, dispatch: Dispatch): Promise<Pick<OutboxAnswerWords, 'said'>> {
   if (entry.onePress === undefined || outcome === null || outcome === 'already_posted') return {}
   const transaction = data as Transaction
-  const account = await accountOf(transaction, entry.onePress, dispatch)
   const amount = formatCurrency(transaction.amount, transaction.currency)
   const day = shortDay(wallDay(transactionDate(transaction)), manilaToday())
-  const undo = outcome === 'created' ? undoOf(entry) : undefined
-  return { said: `${entry.description}, ${amount}${account === null ? '' : ` from ${account}`}, ${day}`, ...(undo ? { undo } : {}) }
+  const account = await accountOf(transaction, entry.onePress, dispatch)
+  return { said: `${entry.description}, ${amount}${account === null ? '' : ` from ${account}`}, ${day}` }
 }

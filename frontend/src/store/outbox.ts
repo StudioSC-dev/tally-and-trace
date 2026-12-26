@@ -95,7 +95,7 @@ const outboxSlice = createSlice({
     sending(state, action: PayloadAction<string>) {
       return applyRule(state, (s) => markSending(s, action.payload))
     },
-    succeeded(state, action: PayloadAction<{ clientId: string; serverId?: number; alreadyRecorded?: boolean; words?: OutboxAnswerWords }>) {
+    succeeded(state, action: PayloadAction<{ clientId: string; serverId?: number | undefined; alreadyRecorded?: boolean; words?: OutboxAnswerWords | undefined }>) {
       const { clientId, serverId, alreadyRecorded, words } = action.payload
       const next = applyRule(state, (s) => succeedEntry(s, clientId, serverId, alreadyRecorded, words))
       const already = next.completions.some((c) => c.clientId === clientId && c.alreadyPaid)
@@ -250,14 +250,18 @@ outboxListener.startListening({
     }
     const answer = 'data' in result ? result.data : undefined
     const serverId = serverIdOf(answer?.data)
-    // Read by a file of its own, which came with the press. Without it, as after a reload with no connection, it is just "Saved".
-    const words = entry.onePress && answer ? await import('./onePressWords').then((file) => file.onePressWords(entry, answer, api.dispatch)).catch(() => undefined) : undefined
+    // Undo is only for a payment that this save recorded. What is said is read by a file of its own, which came with the
+    // press: without it, as after a reload with no connection, it is just "Saved".
+    const words = entry.onePress && answer && {
+      ...(answer.outcome === 'created' && { undo: entry.onePress.undo }),
+      ...(await import('./onePressWords').then((file) => file.onePressWords(entry, answer, api.dispatch)).catch(() => undefined)),
+    }
     api.dispatch(
       outboxActions.succeeded({
         clientId: entry.clientId,
-        ...(serverId !== undefined ? { serverId } : {}),
-        ...(answer?.outcome === 'already_posted' ? { alreadyRecorded: true } : {}),
-        ...(words ? { words } : {}),
+        serverId,
+        alreadyRecorded: answer?.outcome === 'already_posted',
+        words,
       }),
     )
   },
