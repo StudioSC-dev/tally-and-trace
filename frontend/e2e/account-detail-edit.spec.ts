@@ -10,7 +10,7 @@ import type { Account, FullTransaction, LimitedTransaction, PaginatedResponse, R
 import { HOUSEHOLD_TODAY, accountSharesRoute, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { detailsWindow, expandDue, filterDue } from './support/transactions'
+import { detailsWindow, expandDue, filterDue, pressAtOnce } from './support/transactions'
 import { slowReplies } from './support/saves'
 
 const PAYROLL = 11
@@ -506,7 +506,7 @@ test('post and delete from actions update list and balance', async ({ page }) =>
   await opener(page, 'Expressway toll').click()
   await expect(actionModal(page)).toHaveCount(1)
   // The caller may post but not edit: the status alone is sent, with no posting form.
-  await actionModal(page).getByRole('button', { name: 'Mark as posted' }).click()
+  await pressAtOnce(actionModal(page).getByRole('button', { name: 'Mark as posted' }))
   await expect(actionModal(page)).toHaveCount(0)
   await expect.poll(() => ledger.puts.map((p) => p.path)).toEqual([`/transactions/${toll.id}`])
   expect(ledger.puts[0].body.is_posted).toBe(true)
