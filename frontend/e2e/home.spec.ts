@@ -4,16 +4,18 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { AccountShortfall, CardCharges, CashflowTimeline, CurrencyCode, EstimateSettings, FullBudgetEntry, FullCharge } from '@tally-trace/shared'
-import { acct, HOUSEHOLD_NOW, household, householdDialogRoutes, housingLoan, installmentReviewRoutes, mockHousehold, noAccountsHousehold, ofAccount, reviewPlanEntry, withDollars, withMainAccount } from './support/fixtures/household'
+import { acct, HOUSEHOLD_NOW, household, householdDialogRoutes, housingLoan, installmentReviewRoutes, loanScheduleRoute, mockHousehold, noAccountsHousehold, ofAccount, reviewPlanEntry, withDollars, withMainAccount, withOnboarding } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { balanceWith, estimateOf, planned, spends, timelineRoute } from './support/forecast'
 import { drawn, READY_MS } from './support/forecastChart'
-import { addRoutes, apiRoute } from './support/mockApi'
+import { FIRST_FIVE, MONTH_ENDS, otherBudgets, sevenBudgets, wholeHome, withBudgets, withMonthEnd, withOtherTiles, withRates, withSevenBudgets, withSixTiles, withTiles } from './support/homeParts'
+import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { dueOnHome, HOME_ROWS, homeDue, homeParts, homeServer, limitedOf, missedOf, payableOf, snapshotRoute, upcomingOf } from './support/homeDue'
 import type { DueParts, HomeServer } from './support/homeDue'
 import { endMoves, movesOf, seekMoves, stopMoves } from './support/moves'
 import { moved, recordMotion } from './support/pageRules'
+import { smallTargets } from './support/pageStates'
 import { DUE_CHANGED, entryOf, payServer, TODAY } from './support/payments'
 import type { Debt, Entry, PayServer } from './support/payments'
 import { recordWords, saveToast, stopClock, words } from './support/saves'
@@ -35,10 +37,10 @@ const details = (page: Page): Locator => page.getByTestId('due-details')
 const said = (page: Page, label: string, name: string): string => (onPhone(page) ? `${label}: ${name}` : label)
 
 /** Opens Home on `data` with every read in. */
-async function openHome(page: Page, data: HouseholdData = homeDue): Promise<ApiMock> {
+async function openHome(page: Page, data: HouseholdData = homeDue, path = '/'): Promise<ApiMock> {
   const api = await mockHousehold(page, data)
   await addRoutes(page, householdDialogRoutes(data))
-  await page.goto('/')
+  await page.goto(path)
   await expect(rows(page).or(page.getByTestId('due-next-none')).first()).toBeVisible({ timeout: 15_000 })
   await page.waitForLoadState('networkidle')
   return api
@@ -1196,6 +1198,12 @@ test('card charges: every card, fact and warning, and where a card without a cyc
   expect(await names(page)).toEqual(['Converge'])
 })
 
+test('card charges: none yet', async ({ page }) => {
+  await openHome(page, noAccountsHousehold)
+  await expect(page.getByTestId('card-charges').getByRole('heading')).toHaveText('Card charges')
+  await expect(page.getByTestId('card-charges-none')).toHaveText('No card charges yetInstallments and subscriptions on a card show here.')
+})
+
 // ─── AC13 to AC16: the next 60 days ──────────────────────────────────────────────────────────────
 
 const next = (page: Page): Locator => page.getByTestId('next-days')
@@ -1675,8 +1683,8 @@ test('chart file fails on Home: the file of the figures too', async ({ page }) =
 // ─── AC22: each part on its own ──────────────────────────────────────────────────────────────────
 
 const PARTS = {
-  '/dashboard/snapshot': ['leading-figure-failed', 'due-next-failed', 'financial-snapshot-failed'],
-  '/dashboard/quick-balances': ['quick-balances-error'],
+  '/dashboard/snapshot': ['leading-figure-failed', 'due-next-failed', 'month-end-failed', 'card-charges-failed'],
+  '/dashboard/quick-balances': ['quick-balances-failed'],
   '/allocations/': ['envelopes-failed'],
   '/forecast/timeline': ['next-days-failed'],
   '/transactions/summary/period': ['totals-failed'],
@@ -1685,9 +1693,19 @@ const PARTS = {
 } as const
 type Read = keyof typeof PARTS
 const ALL_FAILED = Object.values(PARTS).flat()
+/** What the parts below the lead say. */
+const CHECK = 'Check your connection and try again. Nothing you entered is lost.'
+const SAYS: Partial<Record<(typeof ALL_FAILED)[number], string>> = {
+  'due-next-failed': "Couldn't load what's due",
+  'month-end-failed': "Couldn't load the month-end figures",
+  'card-charges-failed': "Couldn't load card charges",
+  'quick-balances-failed': "Couldn't load balances",
+  'envelopes-failed': "Couldn't load budgets",
+  'next-days-failed': "Couldn't load the forecast",
+}
 /** What each read shows once it is there. */
 const SHOWN: Partial<Record<Read, readonly string[]>> = {
-  '/dashboard/snapshot': ['leading-figure-amount', 'due-next-first', 'available-cash'],
+  '/dashboard/snapshot': ['leading-figure-amount', 'due-next-first', 'available-cash', 'card-charges-none'],
   '/dashboard/quick-balances': ['quick-balance-tile'],
   '/allocations/': ['envelope-row'],
   '/forecast/timeline': ['next-days-chart'],
@@ -1699,7 +1717,9 @@ const expectShown = async (page: Page, but: readonly Read[]): Promise<void> => {
 }
 
 for (const read of Object.keys(PARTS) as Read[]) {
-  test(`one section fails: ${read}`, async ({ page }) => {
+  // The snapshot's are several buttons for one read.
+  const own = PARTS[read].filter((id) => id !== 'leading-figure-failed')
+  for (const part of own.length > 0 ? own : [undefined]) test(`one section fails: ${read}${own.length > 1 ? `, tried again from ${part}` : ''}`, async ({ page }) => {
     const api = await mockHousehold(page, homeDue)
     await addRoutes(page, householdDialogRoutes(homeDue))
     let [fails, reads] = [true, 0]
@@ -1712,6 +1732,7 @@ for (const read of Object.keys(PARTS) as Read[]) {
     await page.waitForLoadState('networkidle')
     const said = PARTS[read]
     for (const id of ALL_FAILED) await expect(page.getByTestId(id), id).toHaveCount(said.some((own) => own === id) ? 1 : 0)
+    for (const id of said) if (SAYS[id] !== undefined) await expect(page.getByTestId(id)).toContainText(`${SAYS[id]}${CHECK}`)
     // The others work.
     if (read !== '/dashboard/snapshot') {
       await openDetails(row(page, 'Rent'))
@@ -1720,11 +1741,10 @@ for (const read of Object.keys(PARTS) as Read[]) {
       await expect(page.getByTestId('due-details-rest-loading')).toHaveCount(0)
       await page.keyboard.press('Escape')
     }
-    if (said.length === 0) return
+    if (part === undefined) return
     fails = false
     const [before, others] = [reads, api.requests().length]
-    // The snapshot's are three buttons for one read.
-    await page.getByTestId(said[read === '/dashboard/snapshot' ? 1 : 0]!).getByRole('button', { name: /^(Try again|Retry)$/ }).click()
+    await page.getByTestId(part).getByRole('button', { name: /^(Try again|Retry)$/ }).click()
     for (const id of ALL_FAILED) await expect(page.getByTestId(id), id).toHaveCount(0)
     await expectShown(page, [])
     await page.waitForLoadState('networkidle')
@@ -1743,8 +1763,7 @@ for (const read of Object.keys(PARTS) as Read[]) {
       return route.fallback()
     })
     await page.goto('/')
-    // The budgets still wait for the snapshot (STU-997's last part ends that).
-    await expectShown(page, read === '/dashboard/snapshot' ? [read, '/allocations/'] : [read])
+    await expectShown(page, [read])
     // The forecast and the accounts both have the name.
     await expect(page.getByTestId('next-days-account')).toHaveText('BPI Payroll')
     for (const id of ALL_FAILED) await expect(page.getByTestId(id), id).toHaveCount(0)
@@ -1782,26 +1801,591 @@ test('one section fails: a refresh that fails leaves the rows and says so once',
   await expect(page.getByTestId('due-next-failed')).toHaveCount(0)
 })
 
+// ─── AC17: quick balances ────────────────────────────────────────────────────────────────────────
+
+const quick = (page: Page): Locator => page.getByTestId('quick-balances')
+const tiles = (page: Page): Locator => page.getByTestId('quick-balance-tile')
+/** What stands on one place's right or left edge, and how high: for what a late reply must not move. */
+const boxesIn = (within: Locator, of: string): Promise<number[][]> =>
+  within.evaluate((el, selector) => {
+    const from = el.getBoundingClientRect()
+    return [el, ...el.querySelectorAll(selector)].map((part) => {
+      const { x, y, width, height } = part.getBoundingClientRect()
+      return [x, y - from.y, width, height]
+    })
+  }, of)
+
+type Shown = [id: number, icon: string, name: string, type: string, currency: string | null, ...lines: string[]]
+const shownTiles = (page: Page): Promise<Shown[]> =>
+  tiles(page).evaluateAll((all) =>
+    all.map((el) => {
+      const text = (id: string): string | null => el.querySelector(`[data-testid="${id}"]`)?.textContent ?? null
+      return [
+        Number((el as HTMLElement).dataset.accountId), el.querySelector('[data-icon]')?.getAttribute('data-icon'), text('quick-balance-name'), text('quick-balance-type'), text('quick-balance-currency'),
+        ...[...el.querySelectorAll('[data-testid="quick-balance-figures"] p')].map((p) => (p.textContent ?? '').trim()).filter(Boolean),
+      ] as never
+    }),
+  )
+const TILE_CASES: { what: string; data: HouseholdData; shown: Shown[]; opens: number }[] = [
+  {
+    what: 'savings in dollars, three cards, a loan and cash',
+    data: withSixTiles(household),
+    shown: [
+      [24, 'savings', 'Wise Dollars', 'Savings', 'USD', '−$1,250.50'],
+      [21, 'card', 'BDO Amex Platinum for family trips and everything we buy together', 'Credit card', null, 'Overdue', '₱1,012,340.50 · Mar 2 (may be low)', 'Unbilled ₱5,678.90', 'Available at most ₱330,000.00', 'shared with BDO Mastercard and BDO ShopMore'],
+      [22, 'card', 'Security Bank Visa', 'Credit card', null, 'Nothing due (may be low)', 'No limit set'],
+      [23, 'card', "Jun's JCB", 'Credit card', null, 'Paid ahead', '₱1,500.25'],
+      [17, 'loan', 'Pag-IBIG housing loan', 'Loan', null, 'Owed', '₱1,180,000.00'],
+      [14, 'cash', 'Cash on hand', 'Cash', null, '₱1,860.00'],
+    ],
+    opens: 21,
+  },
+  {
+    what: 'checking, an e-wallet, a due card, one without a statement, and nothing owed',
+    data: withOtherTiles(household),
+    shown: [
+      [11, 'accounts', 'BPI Payroll', 'Checking', null, '₱84,250.40'],
+      [13, 'e-wallet', 'GCash', 'E-wallet', null, '₱0.00'],
+      [25, 'card', 'BDO Mastercard', 'Credit card', null, 'Due', '₱900.10 · Mar 28', 'Available ₱330,000.05'],
+      [15, 'card', 'HSBC Red Mastercard', 'Credit card', null, 'No statement yet', 'Unbilled ₱18,742.30'],
+      [27, 'loan', 'Car loan', 'Loan', null, 'Paid ahead', '₱1,200.50'],
+      [28, 'card', 'New card', 'Credit card', null, 'Owed', '₱0.00'],
+    ],
+    opens: 27,
+  },
+]
+for (const c of TILE_CASES)
+  test(`quick balances: every line of ${c.what}`, async ({ page }) => {
+    await openHome(page, c.data)
+    expect(await shownTiles(page)).toEqual(c.shown)
+    // Red says overdue, and nothing else does.
+    const red = await page.evaluate(() => {
+      const probe = document.body.appendChild(Object.assign(document.createElement('i'), { className: 'text-danger' }))
+      const colour = getComputedStyle(probe).color
+      probe.remove()
+      return [...document.querySelectorAll<HTMLElement>('[data-testid="quick-balance-figures"] *')].filter((el) => el.childElementCount === 0 && el.textContent?.trim() && getComputedStyle(el).color === colour).map((el) => el.closest<HTMLElement>('[data-account-id]')?.dataset.accountId)
+    })
+    expect([...new Set(red)]).toEqual(c.opens === 21 ? ['21'] : [])
+    await tiles(page).filter({ has: page.locator(`[data-account-id="${c.opens}"]`) }).or(page.locator(`[data-testid="quick-balance-tile"][data-account-id="${c.opens}"]`)).click()
+    await expect(page).toHaveURL(new RegExp(`/accounts/${c.opens}$`))
+  })
+
+test('quick balances: nothing moves as the logos come, and an amount never wraps', async ({ page }) => {
+  for (const width of [360, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    const data = withSixTiles(household)
+    await mockHousehold(page, data)
+    const accounts = await holdRead(page, '/accounts/')
+    await page.goto('/')
+    await expect(tiles(page)).toHaveCount(6)
+    await page.evaluate(() => document.fonts.ready)
+    const logos = quick(page).locator('img[data-bank], [data-card-network]')
+    await expect(logos).toHaveCount(0)
+    const parts = '[data-testid="quick-balance-tile"], [data-testid="quick-balance-name"], [data-testid="quick-balance-type"], [data-testid="quick-balance-figures"], [data-testid="quick-balance-figures"] > *'
+    // The accounts say that the Visa has no limit, which is a line of its own.
+    const visa = '[data-account-id="22"]'
+    const before = await boxesIn(quick(page), parts)
+    await accounts.release()
+    await expect(quick(page).locator('img[data-bank]')).toHaveCount(2)
+    await expect(tiles(page).and(page.locator(visa))).toContainText('No limit set')
+    const after = await boxesIn(quick(page), parts)
+    expect(after.slice(0, 1 + 5 + 7), `${width} px, down to the Visa`).toEqual(before.slice(0, 1 + 5 + 7).map((box, i) => (i === 0 ? after[0] : box)))
+    // Each run with a digit is one line high.
+    const wrapped = await quick(page).evaluate((el) => [...el.querySelectorAll<HTMLElement>('[data-testid="quick-balance-figures"] span.whitespace-nowrap')].filter((s) => s.getClientRects().length !== 1 || s.getBoundingClientRect().right > el.getBoundingClientRect().right).map((s) => s.textContent))
+    expect(wrapped, `${width} px`).toEqual([])
+  }
+})
+
+// ─── AC18: the window that chooses them ──────────────────────────────────────────────────────────
+
+const PINS = '/dashboard/quick-balances'
+const editor = (page: Page): Locator => page.getByTestId('quick-balances-editor')
+const inEditor = (page: Page, id: string): Locator => editor(page).getByTestId(`quick-balances-${id}`)
+const draft = (page: Page): Promise<number[]> => editor(page).getByTestId('quick-balance-edit-row').evaluateAll((all) => all.map((el) => Number((el as HTMLElement).dataset.accountId)))
+const openEditor = async (page: Page): Promise<void> => {
+  await page.getByTestId('quick-balances-edit').click()
+  await expect(editor(page)).toBeVisible()
+}
+interface Pins {
+  sent: number[][]
+  /** What the server says to the next save: it keeps it, or refuses it with these words. */
+  refuse: string | null
+  hold: () => () => void
+}
+/** Keeps what is sent and answers with it from then on. */
+async function pinServer(page: Page, data: HouseholdData): Promise<Pins> {
+  let now = data.quickBalances
+  let gate = Promise.resolve()
+  const pins: Pins = {
+    sent: [],
+    refuse: null,
+    hold: () => {
+      let open = (): void => undefined
+      gate = new Promise<void>((resolve) => (open = resolve))
+      return () => open()
+    },
+  }
+  await page.route((url) => url.pathname === `/api/v1${PINS}`, async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: now })
+    const { account_ids } = route.request().postDataJSON() as { account_ids: number[] }
+    pins.sent.push(account_ids)
+    await gate
+    if (pins.refuse !== null) return route.fulfill({ status: 422, json: { detail: pins.refuse } })
+    const tileOf = (id: number) => {
+      const account = data.accounts.find((a) => a.id === id)!
+      return data.quickBalances.tiles.find((t) => t.account_id === id) ?? { account_id: id, name: account.name, account_type: account.account_type, currency: account.currency, balance: account.balance, slot: null }
+    }
+    now = { ...now, pinned: account_ids.length > 0, tiles: (account_ids.length > 0 ? account_ids : [11, 13]).map(tileOf) }
+    return route.fulfill({ json: now })
+  })
+  return pins
+}
+
+test('edit quick balances: order, remove, add and save, which is sent once', async ({ page }) => {
+  const data = withSixTiles(household)
+  await openHome(page, data)
+  const pins = await pinServer(page, data)
+  await openEditor(page)
+  await expect(editor(page).getByRole('heading', { level: 2 })).toHaveText('Quick balances')
+  await expect(editor(page)).toContainText('Choose up to 6 accounts and put them in order.')
+  expect(await draft(page)).toEqual([24, 21, 22, 23, 17, 14])
+  // Six is the most.
+  await expect(inEditor(page, 'count')).toHaveText('6 of 6 (the most you can pin)')
+  await expect(inEditor(page, 'add')).toBeDisabled()
+  await expect(editor(page).getByRole('button', { name: 'Move Wise Dollars earlier' })).toBeDisabled()
+  await expect(editor(page).getByRole('button', { name: 'Move Cash on hand later' })).toBeDisabled()
+  const later = editor(page).getByRole('button', { name: 'Move Wise Dollars later' })
+  await later.click()
+  await expect(later).toBeFocused()
+  await editor(page).getByRole('button', { name: 'Move Cash on hand earlier' }).click()
+  expect(await draft(page)).toEqual([21, 24, 22, 23, 14, 17])
+  await editor(page).getByRole('button', { name: 'Remove Security Bank Visa' }).click()
+  await expect(inEditor(page, 'count')).toHaveText('5 of 6')
+  await inEditor(page, 'add').click()
+  // Those it doesn't have, in their groups.
+  const groups = editor(page).getByTestId('quick-balance-add-group')
+  await expect(groups.first()).toHaveAccessibleName('Debit')
+  expect(await editor(page).getByTestId('quick-balance-add-option').evaluateAll((all) => all.map((el) => Number((el as HTMLElement).dataset.accountId)).sort())).toEqual([11, 12, 13, 15, 16, 22])
+  await editor(page).getByTestId('quick-balance-add-option').and(page.locator('[data-account-id="12"]')).click()
+  const chosen = [21, 24, 23, 14, 17, 12]
+  expect(await draft(page)).toEqual(chosen)
+  if (onPhone(page)) expect(await smallTargets(page)).toEqual([])
+
+  const release = pins.hold()
+  const save = inEditor(page, 'save')
+  await save.evaluate((button) => {
+    (button as HTMLElement).click()
+    ;(button as HTMLElement).click()
+  })
+  await expect(save).toHaveText(/Saving…/)
+  await expect(inEditor(page, 'reset')).toBeDisabled()
+  await expect(inEditor(page, 'close')).toBeDisabled()
+  await save.click({ force: true })
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Enter')
+  await expect(editor(page)).toBeVisible()
+  release()
+  await expect(editor(page)).toHaveCount(0)
+  await expect.poll(async () => (await shownTiles(page)).map(([id]) => id)).toEqual(chosen)
+  expect(pins.sent).toEqual([chosen])
+  await expect(page.getByTestId('quick-balances-edit')).toBeFocused()
+})
+
+test('edit quick balances: a refusal is said in the window and keeps the changes, closing drops them', async ({ page }) => {
+  const data = withSixTiles(household)
+  await openHome(page, data)
+  const pins = await pinServer(page, data)
+  await openEditor(page)
+  await editor(page).getByRole('button', { name: 'Remove Cash on hand' }).click()
+  pins.refuse = 'Made-up refusal'
+  await inEditor(page, 'save').click()
+  await expect(inEditor(page, 'save-error')).toHaveText('Made-up refusal')
+  expect(await draft(page)).toEqual([24, 21, 22, 23, 17])
+  await inEditor(page, 'close').click()
+  await expect(editor(page)).toHaveCount(0)
+  expect((await shownTiles(page)).map(([id]) => id)).toEqual([24, 21, 22, 23, 17, 14])
+  await openEditor(page)
+  expect(await draft(page), 'from the start').toEqual([24, 21, 22, 23, 17, 14])
+  await expect(inEditor(page, 'save-error')).toHaveCount(0)
+
+  // Reset sends an empty list, and has nothing to reset after it.
+  pins.refuse = null
+  await inEditor(page, 'reset').click()
+  await expect(editor(page)).toHaveCount(0)
+  await expect.poll(async () => (await shownTiles(page)).map(([id]) => id)).toEqual([11, 13])
+  expect(pins.sent).toEqual([[24, 21, 22, 23, 17], []])
+  await openEditor(page)
+  await expect(inEditor(page, 'reset')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(editor(page)).toHaveCount(0)
+})
+
+test('edit quick balances: the window says when the accounts are still to come or failed', async ({ page }) => {
+  const data = withTiles([], household)
+  await mockHousehold(page, { ...data, quickBalances: { ...data.quickBalances, tiles: withSixTiles(household).quickBalances.tiles.slice(5) } })
+  let fails = true
+  const accounts = await holdRead(page, '/accounts/')
+  await page.goto('/')
+  await expect(tiles(page)).toHaveCount(1)
+  await openEditor(page)
+  await inEditor(page, 'add').click()
+  await expect(inEditor(page, 'accounts-pending')).toBeVisible()
+  await page.route((url) => url.pathname === '/api/v1/accounts/', (route) => (fails ? route.fulfill({ status: 500, json: { detail: 'Made-up failure' } }) : route.fallback()))
+  await accounts.release()
+  await page.reload()
+  await openEditor(page)
+  await inEditor(page, 'add').click()
+  await expect(inEditor(page, 'accounts-failed')).toContainText("Couldn't load accounts")
+  await expect(inEditor(page, 'accounts-failed')).toContainText(CHECK)
+  expect(await draft(page)).toEqual([14])
+  fails = false
+  await inEditor(page, 'accounts-failed').getByRole('button', { name: 'Try again' }).click()
+  await expect(editor(page).getByTestId('quick-balance-add-option').first()).toBeVisible()
+})
+
+test('edit quick balances: a press waits for the file of the window, and one that fails says that', async ({ page }) => {
+  let release = (): void => undefined
+  let [held, asked] = [new Promise<void>((resolve) => (release = resolve)), 0]
+  let fails = true
+  await page.route(/\/assets\/QuickBalancesEditor-[^/]+\.js$/, async (route) => {
+    asked += 1
+    await held
+    return fails ? route.abort() : route.fallback()
+  })
+  await openHome(page, withSixTiles(household))
+  expect(asked, 'not before it is needed').toBe(0)
+  const edit = page.getByTestId('quick-balances-edit')
+  await edit.click()
+  await expect(edit).toHaveText(/Opening…/)
+  release()
+  await expect(saveToast(page).or(page.getByRole('status').filter({ hasText: 'The form could not be loaded' })).or(page.getByText('The form could not be loaded.', { exact: false })).first()).toBeVisible()
+  await expect(edit).toHaveText('Edit')
+  await expect(editor(page)).toHaveCount(0)
+  fails = false
+  held = new Promise<void>((resolve) => (release = resolve))
+  await edit.click()
+  await expect(edit).toHaveText(/Opening…/)
+  // Whoever leaves meanwhile doesn't meet it later.
+  await go(page, 'Forecast')
+  release()
+  await expect(page.getByRole('heading', { level: 1, name: 'Forecast' })).toBeVisible()
+  await go(page, 'Home')
+  await expect(edit).toHaveText('Edit')
+  await expect(editor(page)).toHaveCount(0)
+  await openEditor(page)
+})
+
+for (const c of [
+  { what: 'and no account', data: noAccountsHousehold, start: true },
+  { what: 'with accounts', data: withTiles([], household, false), start: false },
+  { what: 'and accounts that fail', data: noAccountsHousehold, fails: true, start: false },
+])
+  test(`no tiles ${c.what}`, async ({ page }) => {
+    await mockHousehold(page, c.data)
+    if (c.fails) await addRoutes(page, [errorRoute('GET', '/accounts/', 500, 'Made-up failure')])
+    const accounts = await holdRead(page, '/accounts/')
+    const answered = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/v1/accounts/')
+    await page.goto('/')
+    const none = page.getByTestId('quick-balances-none')
+    // Nobody knows yet whether there is one.
+    await expect(none).toHaveText('No accounts chosen')
+    await expect(page.getByTestId('quick-balances-edit')).toBeVisible()
+    const before = await boxesIn(quick(page), 'h2, [data-icon="accounts"]')
+    await accounts.release()
+    await answered
+    if (c.start) {
+      await expect(none).toContainText('Start with one account')
+      await expect(none).toContainText('Add the account you use most and its balance shows here.')
+      await expect(page.getByTestId('quick-balances-edit')).toHaveCount(0)
+      expect(await boxesIn(quick(page), 'h2, [data-icon="accounts"]'), 'nothing moved').toEqual(before)
+      await none.getByRole('button', { name: 'Add an account' }).click()
+      return expect(page).toHaveURL(/\/accounts$/)
+    }
+    await page.waitForLoadState('networkidle')
+    await expect(none).toHaveText('No accounts chosen')
+    await openEditor(page)
+    await expect(inEditor(page, 'count')).toHaveText('0 of 6')
+  })
+
+// ─── AC19: budgets ───────────────────────────────────────────────────────────────────────────────
+
+const budgets = (page: Page): Locator => page.getByTestId('envelope-row')
+
+test('budgets link: five of seven, those that are over first', async ({ page }) => {
+  await openHome(page, withSevenBudgets(household))
+  await expect(page.getByTestId('envelopes').getByRole('heading')).toHaveText('Budgets')
+  expect(await budgets(page).getByTestId('envelope-name').allTextContents()).toEqual(FIRST_FIVE)
+  expect(await budgets(page).getByTestId('envelope-left').allTextContents()).toEqual(['Over by ₱300.00', 'Over by ₱300.50', '₱2,200.00 left', '₱900.00 left', '₱0.00 left'])
+  await expect(page.getByTestId('envelopes')).not.toContainText('Weekly market')
+  await page.getByRole('link', { name: '7 budgets' }).click()
+  await expect(page).toHaveURL(/\/allocations\?tab=budgets$/)
+})
+
+test('budgets link: one is "1 budget", and none leads to Plans', async ({ page }) => {
+  await openHome(page, withBudgets(sevenBudgets.slice(0, 1), household))
+  await expect(page.getByTestId('envelopes-all')).toHaveText('1 budget')
+  await mockHousehold(page, withBudgets([], household))
+  await page.reload()
+  const none = page.getByTestId('envelopes-none')
+  await expect(none).toContainText('No budgets yet')
+  await expect(none).toContainText("Set one for groceries or eating out to see what's left.")
+  await expect(page.getByTestId('envelopes-all')).toHaveCount(0)
+  await none.getByRole('button', { name: 'Set a budget' }).click()
+  await expect(page).toHaveURL(/\/allocations\?tab=budgets$/)
+})
+
+/** What a budget says and draws, on either page. */
+const budgetsOn = (page: Page, card: string): Promise<Record<string, unknown>> =>
+  page.getByTestId(card).evaluateAll((all) =>
+    Object.fromEntries(
+      all.map((el) => {
+        const text = (...ids: string[]): string | null => ids.map((id) => el.querySelector(id)?.textContent ?? null).find((t) => t !== null) ?? null
+        const fill = el.querySelector<HTMLElement>('[data-testid="budget-usage-fill"]')
+        const left = text('[data-testid="envelope-left"]', '[data-part="left"]')
+        return [
+          (el as HTMLElement).dataset.allocationId,
+          {
+            state: (el as HTMLElement).dataset.state,
+            name: text('[data-testid="envelope-name"]', '[data-part="name"]'),
+            // With nothing to spend Plans says "0 left" and Home "₱0.00 left", which the ticket gives it.
+            left: el.querySelector('[data-testid="card-zero"]') ? 'zero' : left,
+            colour: getComputedStyle(el.querySelector('[data-testid^="card-"]')!).color,
+            spent: text('[data-testid="envelope-spent"]', '[data-part="spent"]'),
+            estimate: text('[data-testid="envelope-estimate"]', '[data-testid="card-estimate"]'),
+            bar: fill && [fill.style.width, getComputedStyle(fill).backgroundColor],
+          },
+        ]
+      }),
+    ),
+  )
+
+test('budgets match Plans', async ({ page }) => {
+  let compared = 0
+  for (const list of [sevenBudgets, [...sevenBudgets.slice(5), ...otherBudgets]]) {
+    await openHome(page, withBudgets(list, household))
+    await expect(budgets(page)).toHaveCount(Math.min(list.length, 5))
+    const home = await budgetsOn(page, 'envelope-row')
+    await page.goto('/allocations?tab=budgets')
+    await expect(page.getByTestId('budget-card')).toHaveCount(list.length)
+    const plans = await budgetsOn(page, 'budget-card')
+    for (const [id, said] of Object.entries(home)) expect(said, `budget ${id}`).toEqual(plans[id])
+    compared += Object.keys(home).length
+  }
+  expect(compared, 'each of the nine').toBe(9)
+})
+
+// ─── AC20: the month end ─────────────────────────────────────────────────────────────────────────
+
+const monthEnd = (page: Page): Locator => page.getByTestId('month-end')
+const factsOf = (page: Page): Promise<string[][]> => monthEnd(page).evaluate((el) => [...el.querySelectorAll('dl > div')].map((line) => [...line.children].map((part) => (part.textContent ?? '').trim())))
+const END_NOTE = "Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows."
+const TAG_NOTE = 'With a tag filter, only tagged events move the projection; balances stay whole.'
+const PESOS = [
+  ['Bank and shared accounts now', '₱343,230.90'], ['Expected income', '₱82,500.55'], ['Net flow to month end', '₱66,131.02'], ['Cash at month end', '₱409,361.92'],
+  ['BPI Payroll', '₱150,381.42'], ['Metrobank Savings', '₱212,600.00'], ['BDO Joint household', '₱46,380.50'], ['Unassigned', '−₱1,500.25'],
+]
+const DOLLARS = [['Bank and shared accounts now', '$1,250.00'], ['Expected income', '$0.00'], ['Net flow to month end', '−$1,312.40'], ['Cash at month end', '−$62.40'], ['Wise Dollars', '−$62.40']]
+
+test('month end: the four figures, the closings, the notes and the rates, in two currencies and with a tag', async ({ page }) => {
+  await openHome(page, withRates(withMonthEnd(withSixTiles(household))))
+  await expect(monthEnd(page).getByRole('heading', { level: 2 })).toHaveText('Month end')
+  await expect(monthEnd(page)).toContainText('Projected to Mar 31')
+  expect(await factsOf(page)).toEqual(PESOS)
+  await expect(page.getByTestId('month-end-note')).toHaveText(END_NOTE)
+  const sizes = await monthEnd(page).locator('dd').evaluateAll((all) => all.map((el) => parseFloat(getComputedStyle(el).fontSize)))
+  expect(sizes.filter((size) => size >= Math.max(...sizes)), 'one is the largest').toHaveLength(1)
+  await expect(page.getByTestId('projected-balance')).toHaveCSS('font-size', `${Math.max(...sizes)}px`)
+  // The rates are its last part, once on the page.
+  await expect(page.getByTestId('fx-notice')).toHaveCount(1)
+  expect(await monthEnd(page).evaluate((el) => el.lastElementChild?.getAttribute('data-testid'))).toBe('fx-notice')
+  await expect(page.getByTestId('fx-notice')).toContainText('2 items could not be converted')
+  await expect(page.getByTestId('fx-notice')).toContainText('2026-03-11')
+
+  await page.getByRole('group', { name: 'Currency' }).getByRole('button', { name: /USD/ }).click()
+  expect(await factsOf(page)).toEqual(DOLLARS)
+  await page.getByTestId('tag-filter').selectOption('41')
+  await expect(page.getByTestId('month-end-note')).toHaveText(`${END_NOTE} ${TAG_NOTE}`)
+  expect(await factsOf(page)).toEqual(DOLLARS)
+
+  const link = monthEnd(page).getByRole('link', { name: 'Wise Dollars' })
+  if (onPhone(page)) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await link.click()
+  await expect(page).toHaveURL(/\/accounts\/24$/)
+})
+
+test('month end: no projection for the currency, no account, and a late logo', async ({ page }) => {
+  const { PHP } = MONTH_ENDS
+  const data = withMonthEnd(withSixTiles(household), { PHP: { ...PHP, closings: [[21, 'BDO Amex Platinum for family trips and everything we buy together', 5], [11, 'BPI Payroll', 7]] } })
+  const { forecast_next_3_months: months } = data.snapshot
+  await mockHousehold(page, data)
+  const accounts = await holdRead(page, '/accounts/')
+  await page.goto('/')
+  await expect(page.getByTestId('closing-21')).toHaveText('₱5.00')
+  await page.evaluate(() => document.fonts.ready)
+  const before = await boxesIn(monthEnd(page), 'dt, dd, [data-testid^="closing-link"] > span:first-child')
+  await accounts.release()
+  await expect(monthEnd(page).locator('img[data-bank="bdo"]')).toBeVisible()
+  expect(await boxesIn(monthEnd(page), 'dt, dd, [data-testid^="closing-link"] > span:first-child'), 'nothing moved').toEqual(before)
+
+  await mockHousehold(page, { ...data, snapshot: { ...data.snapshot, forecast_next_3_months: months.map((m) => ({ ...m, by_currency: [] })), account_closings: [] } })
+  await page.reload()
+  await expect(page.getByTestId('available-cash')).toBeVisible()
+  expect(await factsOf(page)).toEqual([PESOS[0]])
+
+  await mockHousehold(page, noAccountsHousehold)
+  await page.reload()
+  await expect(page.getByTestId('month-end-none')).toHaveText('Nothing to project yetFigures show once you have an account.')
+  expect(await factsOf(page)).toEqual([])
+})
+
+// ─── AC23: the order ─────────────────────────────────────────────────────────────────────────────
+
+const ORDER = ['leading-figure', 'due-next', 'quick-balances', 'envelopes', 'next-days', 'month-end', 'card-charges'] as const
+const PAIRS: readonly string[][] = [['quick-balances', 'envelopes'], ['month-end', 'card-charges']]
+for (const [what, data] of [['full', wholeHome(homeWith({ card_charges: CHARGES }))], ['with nothing in it', noAccountsHousehold]] as const)
+  test(`order and columns: Home ${what}`, async ({ page }) => {
+    await openHome(page, data)
+    for (const width of [360, 768, 1023, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      // The chart draws itself again for the new width.
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), `${width} px`).toBeLessThanOrEqual(width)
+      const at = await page.evaluate((ids) => {
+        const all = [...document.querySelectorAll<HTMLElement>('[data-testid]')].map((el) => el.dataset.testid!).filter((id) => ids.includes(id))
+        return { all, boxes: Object.fromEntries(ids.map((id) => { const { left, right, top, bottom } = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect(); return [id, { left, right, top, bottom }] })) }
+      }, ORDER as readonly string[])
+      expect(at.all, 'each once, and read in this order').toEqual(ORDER)
+      const { left, right } = at.boxes['due-next']
+      for (const [i, id] of ORDER.entries()) {
+        const box = at.boxes[id]
+        const pair = width >= 1024 ? PAIRS.find((two) => two.includes(id)) : undefined
+        const what = `${id}, ${width} px`
+        if (pair?.[1] === id) {
+          const beside = at.boxes[pair[0]]
+          expect([box.top, box.bottom, box.right], what).toEqual([beside.top, beside.bottom, right])
+          expect(box.left, what).toBeGreaterThan(beside.right)
+          expect(box.right - box.left, what).toBeCloseTo(beside.right - beside.left, 1)
+          continue
+        }
+        expect(box.left, what).toBe(left)
+        if (pair === undefined) expect(box.right, what).toBe(right)
+        if (i > 0) expect(box.top, what).toBeGreaterThan(Math.max(...ORDER.slice(0, i).map((above) => at.boxes[above].bottom)))
+      }
+    }
+  })
+
+// ─── AC24: the tour ──────────────────────────────────────────────────────────────────────────────
+
+const tour = (page: Page): Locator => page.locator('[data-onboarding-overlay]')
+const ENDED = '/auth/complete-onboarding'
+const step = (page: Page, n: number): Promise<void> => expect(tour(page).getByText(`Step ${n} of 8`, { exact: true })).toBeVisible()
+const nextStep = (page: Page): Promise<void> => tour(page).getByRole('button', { name: 'Next', exact: true }).click()
+
+for (const c of [
+  { what: 'load', data: homeDue, hold: true },
+  { what: 'are empty', data: noAccountsHousehold },
+  { what: 'have failed', data: homeDue, fails: true },
+])
+  test(`tour on Home: steps 6 and 7 find their parts while they ${c.what}`, async ({ page }) => {
+    await mockHousehold(page, withOnboarding(c.data))
+    await addRoutes(page, [loanScheduleRoute()])
+    if (c.fails) await addRoutes(page, [errorRoute('GET', '/allocations/', 500, 'Made-up failure'), errorRoute('GET', '/dashboard/snapshot', 500, 'Made-up failure')])
+    if (c.hold) for (const path of ['/allocations/', '/dashboard/snapshot']) await holdRead(page, path)
+    await page.goto('/')
+    for (const [n, title, part, says] of [
+      [6, 'Budgets', 'envelopes', 'Monitor your spending against budget limits to stay on track with your financial goals.'],
+      [7, 'Due next', 'due-next', 'See the bills and income of the next 30 days, and mark them paid.'],
+    ] as const) {
+      for (let at = n === 6 ? 1 : 6; at < n; at += 1) {
+        await step(page, at)
+        await nextStep(page)
+      }
+      await step(page, n)
+      await expect(tour(page).getByRole('heading')).toHaveText(title)
+      await expect(tour(page)).toContainText(says)
+      await expect(page.getByTestId(part).getByTestId(c.hold ? /-(pending|outline)$/ : c.fails ? /-failed$/ : /-none$/)).toBeVisible()
+      // 12px round the part, on every side the window has room for.
+      await expect
+        .poll(async () => {
+          const [light, box] = [await page.locator('[data-onboarding-highlight]').boundingBox(), await page.getByTestId(part).boundingBox()]
+          return light && box && Math.round(box.y - light.y)
+        })
+        .toBe(12)
+    }
+  })
+
+for (const fails of [false, true])
+  for (const [how, first, name] of [['Skip', 1, 'Skip'], ['Escape', 1, 'Skip'], ['Get started', 8, 'Get started']] as const)
+    test(`tour on Home: ${how} answers the press and is sent once${fails ? ', and the tour closes when it fails' : ''}`, async ({ page }) => {
+      const api = await mockHousehold(page, withOnboarding(homeDue))
+      await addRoutes(page, [loanScheduleRoute(), fails ? errorRoute('PATCH', ENDED, 500, 'Made-up failure') : apiRoute('PATCH', ENDED, homeDue.user)])
+      let release = (): void => undefined
+      const held = new Promise<void>((resolve) => (release = resolve))
+      await page.route((url) => url.pathname === `/api/v1${ENDED}`, async (route) => {
+        sent += 1
+        await held
+        return route.fallback()
+      })
+      let sent = 0
+      await page.goto('/')
+      for (let at = 1; at < first; at += 1) {
+        await step(page, at)
+        await nextStep(page)
+      }
+      await step(page, first)
+      const button = (label: string | RegExp): Locator => tour(page).getByRole('button', { name: label, exact: true })
+      const pressed = button(name)
+      if (onPhone(page))
+        for (const label of ['Skip', 'Previous', first === 8 ? 'Get started' : 'Next']) {
+          const { width, height } = (await button(label).boundingBox())!
+          expect([width >= 44, height >= 44], `${label}, ${width} by ${height}`).toEqual([true, true])
+        }
+      if (how === 'Escape') {
+        await page.keyboard.press('Escape')
+        await page.keyboard.press('Escape')
+      } else
+        await pressed.evaluate((el) => {
+          (el as HTMLElement).click()
+          ;(el as HTMLElement).click()
+        })
+      const saving = tour(page).getByRole('button', { name: 'Saving…' })
+      await expect(saving).toHaveCount(1)
+      await expect(saving).toBeFocused()
+      // The other one, and Previous, are off.
+      for (const other of ['Skip', 'Previous', 'Next', 'Get started']) if (await button(other).count()) await expect(button(other), other).toBeDisabled()
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Enter')
+      await saving.click({ force: true })
+      await expect(tour(page)).toBeVisible()
+      await expect.poll(() => sent).toBe(1)
+      release()
+      await expect(tour(page)).toHaveCount(0)
+      await page.waitForLoadState('networkidle')
+      expect([sent, api.count('PATCH', ENDED)]).toEqual([1, 1])
+    })
+
 // ─── AC27: what Home asks for ────────────────────────────────────────────────────────────────────
 
-test('same requests: opening Home asks for what it did before, once each', async ({ page }) => {
-  const asked: string[] = []
-  page.on('request', (request) => {
-    const url = new URL(request.url())
-    if (url.pathname.startsWith('/api/v1/')) asked.push(`${request.method()} ${url.pathname.replace('/api/v1', '')}${url.search}`)
+const MONTH = 'start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z'
+for (const [what, main, tag] of [['nothing chosen', false, false], ['a main account', true, false], ['a tag', false, true], ['a main account and a tag', true, true]] as const) {
+  test(`same requests: opening Home asks for what it did before, once each, with ${what}`, async ({ page }) => {
+    const asked: string[] = []
+    page.on('request', (request) => {
+      const url = new URL(request.url())
+      if (url.pathname.startsWith('/api/v1/')) asked.push(`${request.method()} ${url.pathname.replace('/api/v1', '')}${url.search}`)
+    })
+    await openHome(page, main ? withMainAccount(homeDue) : homeDue, tag ? '/?tag=41' : '/')
+    await more(page).click()
+    await page.waitForLoadState('networkidle')
+    expect(asked.sort()).toEqual([
+      'GET /accounts/?is_active=true&limit=1000',
+      'GET /allocations/?limit=1000&offset=0',
+      'GET /auth/me',
+      'GET /dashboard/comparison',
+      'GET /dashboard/quick-balances',
+      `GET /dashboard/snapshot${tag ? '?tag=41' : ''}`,
+      `GET /forecast/timeline?horizon=60d&estimate=true${tag ? '&tag=41' : ''}${main ? '&account_id=11' : ''}`,
+      'GET /tags/',
+      `GET /transactions/summary/period?${MONTH}${tag ? '&tag=41' : ''}`,
+    ])
   })
-  await openHome(page)
-  await more(page).click()
-  await page.waitForLoadState('networkidle')
-  expect(asked.sort()).toEqual([
-    'GET /accounts/?is_active=true&limit=1000',
-    'GET /allocations/?limit=1000&offset=0',
-    'GET /auth/me',
-    'GET /dashboard/comparison',
-    'GET /dashboard/quick-balances',
-    'GET /dashboard/snapshot',
-    'GET /forecast/timeline?horizon=60d&estimate=true',
-    'GET /tags/',
-    'GET /transactions/summary/period?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z',
-  ])
-})
+}
