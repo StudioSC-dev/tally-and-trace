@@ -10,7 +10,6 @@ import { PageHeader } from '../components/PageHeader'
 import { useSelectedCurrency } from '../hooks/useSelectedCurrency'
 import { useManilaDay } from '../hooks/useManilaDay'
 import { FxNotice } from '../components/FxNotice'
-import { CashflowTimelineCard } from '../components/CashflowTimelineCard'
 import { QuickBalances } from '../components/QuickBalances'
 import { TagFilter } from '../components/TagFilter'
 import { CardChargesPanel } from '../components/payables/CardChargesPanel'
@@ -23,6 +22,7 @@ import { BudgetEnvelopes } from '../components/home/BudgetEnvelopes'
 import { DueNext } from '../components/home/DueNext'
 import { FinancialSnapshot } from '../components/home/FinancialSnapshot'
 import { LeadPanel } from '../components/home/LeadPanel'
+import { NextDays } from '../components/home/NextDays'
 import { PeriodTotals } from '../components/home/PeriodTotals'
 import { SnapshotFailed } from '../components/home/SnapshotFailed'
 import { useHomeComparison } from '../hooks/useHomeComparison'
@@ -143,8 +143,7 @@ export function Dashboard() {
       {/* Under the accounts, so a notice that arrives with the snapshot never moves the figure or the accounts. */}
       <FxNotice fx={snapshot?.fx} />
 
-      {/* Cash-Flow Timeline (pre-due-date solvency) */}
-      <CashflowTimelineCard tag={selectedTag} currency={currencyReady || snapshotFailed ? currency : null} />
+      <NextDays tag={selectedTag} currency={currencyReady || snapshotFailed ? currency : null} />
 
       {/* Financial Snapshot */}
       <FinancialSnapshot snapshot={snapshot} currency={currency} pending={snapshotPhase === 'pending'} failed={snapshotFailed} view={snapshotView} tagged={selectedTag !== undefined} />

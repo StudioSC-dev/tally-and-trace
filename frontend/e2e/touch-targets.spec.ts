@@ -162,7 +162,7 @@ const NAMED: readonly { key: string; page: PageKey; find: (page: Page) => Locato
   })),
   { key: 'Transactions month arrow previous', page: 'transactions', find: (p) => p.getByRole('button', { name: 'View previous month' }) },
   { key: 'Transactions month arrow next', page: 'transactions', find: (p) => p.getByRole('button', { name: 'View next month' }) },
-  { key: 'Cash-flow card Details link', page: 'dashboard', find: (p) => p.locator('[data-onboarding="cashflow-timeline"]').getByRole('link', { name: 'Details' }) },
+  { key: 'next 60 days Forecast link', page: 'dashboard', find: (p) => p.getByTestId('next-days-forecast') },
 ]
 
 /** The bar's own controls, the same on every page: recorded at STU-990, which drew the bar again. */
@@ -193,7 +193,8 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     ['a#quick-balance-tile', 1182, 60],
     ['a#quick-balance-tile (2)', 1182, 61],
     ['a#quick-balance-tile (3)', 1182, 61],
-    ['a "Details"', 46, 20],
+    // STU-997: the link of the next 60 days, in place of the cash-flow card's.
+    ['a#next-days-forecast', 117, 44],
   ],
   transactions: [
     ...DESKTOP_BAR,

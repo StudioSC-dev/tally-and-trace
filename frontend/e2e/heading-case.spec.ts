@@ -537,7 +537,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Month to date',
       'Due next',
       'Quick balances',
-      'Cash-flow timeline',
+      'Next 60 days',
+      'On track',
       'Financial snapshot',
       'Projected',
       'Budget envelope status',
@@ -560,6 +561,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'More for Rent',
       '3 more in the next 30 days',
       'Edit',
+      'Forecast',
     ],
     phone: {
       buttons: [
@@ -577,6 +579,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Mark paid: Rent',
         '3 more in the next 30 days',
         'Edit',
+        'Forecast',
         'Add entry',
       ],
     },
@@ -1096,15 +1099,16 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Month to date',
       'Due next',
       'Quick balances',
-      'Cash-flow timeline',
+      'Next 60 days',
+      'On track',
       'Financial snapshot',
       'Projected',
       'Budget envelope status',
     ],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Week', 'Month', 'Year', 'All due', 'Edit'],
+    buttons: ['Add', 'MS Mara Santos', 'Week', 'Month', 'Year', 'All due', 'Edit', 'Forecast'],
     phone: {
-      buttons: ['MS', 'Week', 'Month', 'Year', 'All due', 'Edit', 'Add entry'],
+      buttons: ['MS', 'Week', 'Month', 'Year', 'All due', 'Edit', 'Forecast', 'Add entry'],
     },
   },
   'transactions, empty': {
@@ -1198,15 +1202,15 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Month to date',
       'Due next',
       'Quick balances',
-      'Cash-flow timeline',
+      'Next 60 days',
       'Financial snapshot',
       'Projected',
       'Budget envelope status',
     ],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Week', 'Month', 'Year', 'All due', 'Edit'],
+    buttons: ['Add', 'MS Mara Santos', 'Week', 'Month', 'Year', 'All due', 'Edit', 'Forecast'],
     phone: {
-      buttons: ['MS', 'Week', 'Month', 'Year', 'All due', 'Edit', 'Add entry'],
+      buttons: ['MS', 'Week', 'Month', 'Year', 'All due', 'Edit', 'Forecast', 'Add entry'],
     },
   },
   // STU-970: the header and controls stay while the list loads.
@@ -1228,11 +1232,11 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   },
   // STU-970: only the section whose request failed says so, and the rest of the page shows.
   'dashboard, error': {
-    headings: ['Home', 'Current liquidity', 'Net worth', 'Month to date', 'Due next', 'Quick balances', 'Cash-flow timeline', 'Financial snapshot', 'Budget envelope status'],
+    headings: ['Home', 'Current liquidity', 'Net worth', 'Month to date', 'Due next', 'Quick balances', 'Next 60 days', 'On track', 'Financial snapshot', 'Budget envelope status'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Week', 'Month', 'Year', 'Try again', 'All due', 'Edit'],
+    buttons: ['Add', 'MS Mara Santos', 'Week', 'Month', 'Year', 'Try again', 'All due', 'Edit', 'Forecast'],
     phone: {
-      buttons: ['MS', 'Week', 'Month', 'Year', 'Try again', 'All due', 'Edit', 'Add entry'],
+      buttons: ['MS', 'Week', 'Month', 'Year', 'Try again', 'All due', 'Edit', 'Forecast', 'Add entry'],
     },
   },
   'transactions, error': {
@@ -1275,7 +1279,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Month to date',
       'Due next',
       'Quick balances',
-      'Cash-flow timeline',
+      'Next 60 days',
+      'On track',
       'Financial snapshot',
       'Projected',
       'Budget envelope status',
@@ -1309,6 +1314,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Move GCash later',
       'Remove GCash',
       '+ Add account',
+    'Forecast',
     ],
     phone: {
       buttons: [
@@ -1337,6 +1343,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Move GCash later',
         'Remove GCash',
         '+ Add account',
+        'Forecast',
         'Add entry',
       ],
     },

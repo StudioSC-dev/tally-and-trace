@@ -281,9 +281,8 @@ test.describe('tokens-only sweep (STU-691)', () => {
   const PX_ALLOW: { file: string; token: string; reason: string }[] = []
   const ARBITRARY_PX = /-\[\d+px\]/g
   const SCOPED = ['w-[59px]', 'h-[38px]', 'h-[150px]', 'min-h-[126px]', 'pl-[18px]']
-  /** Each scoped class, where it was, and what replaces it. The other three went with the card's credit panel (STU-995). */
+  /** Each scoped class, where it was, and what replaces it. Three went with the card's credit panel (STU-995), and one with Home's old forecast (STU-997). */
   const REPLACED = [
-    { was: 'h-[150px]', file: 'src/components/CashflowTimelineCard.tsx', now: 'h-36' },
     { was: 'pl-[18px]', file: 'src/components/SpendingBreakdownDialog.tsx', now: 'pl-5' },
   ]
 
@@ -298,31 +297,18 @@ test.describe('tokens-only sweep (STU-691)', () => {
     await shot(page, 'no-arbitrary-px')
   })
 
-  /** Leaves requests to `pattern` unanswered, so the page stays on its loading skeleton. It wins over the mock. */
-  const hold = async (page: Page, pattern: RegExp): Promise<void> => {
-    await page.route(pattern, () => undefined)
-  }
-
-  /** The real element for each scoped class: the skeleton on its page, or the line in the open dialog. */
-  const measured = async (page: Page, now: string): Promise<{ box: { width: number; height: number }; px: Record<string, number> }> => {
-    let el: Locator
-    if (now === 'h-36') {
-      await mockHousehold(page)
-      await hold(page, /\/api\/v1\/forecast\/timeline/)
-      await page.goto('/')
-      el = page.locator('[data-testid="timeline-pending"] .h-36')
-    } else {
-      // A computed row ("Transfer fees") has no category to filter by, so its line carries the padding.
-      await mockHousehold(page)
-      await mockApi(page, [], {
-        allow: [
-          apiRoute<TransactionSummary>('GET', '/transactions/summary/period', withTransferFees(household, 120)),
-        ],
-      })
-      await page.goto('/transactions')
-      await page.getByRole('button', { name: 'Spending breakdown' }).click()
-      el = page.getByText("Can't filter the list by this.").first()
-    }
+  /** The real element for the scoped class: the line in the open dialog. */
+  const measured = async (page: Page): Promise<{ box: { width: number; height: number }; px: Record<string, number> }> => {
+    // A computed row ("Transfer fees") has no category to filter by, so its line carries the padding.
+    await mockHousehold(page)
+    await mockApi(page, [], {
+      allow: [
+        apiRoute<TransactionSummary>('GET', '/transactions/summary/period', withTransferFees(household, 120)),
+      ],
+    })
+    await page.goto('/transactions')
+    await page.getByRole('button', { name: 'Spending breakdown' }).click()
+    const el = page.getByText("Can't filter the list by this.").first()
     await expect(el).toBeVisible()
     // The page fades in under a translateY; a box read mid-animation carries float rounding (144.00006). Wait for the
     // finite animations to end (the skeletons' pulse is infinite and never does).
@@ -338,7 +324,6 @@ test.describe('tokens-only sweep (STU-691)', () => {
   }
 
   const EXPECT: Record<string, { measure: (m: Awaited<ReturnType<typeof measured>>) => number; px: number }> = {
-    'h-36': { measure: (m) => m.box.height, px: 144 },
     'pl-5': { measure: (m) => m.px['padding-left'] ?? NaN, px: 20 },
   }
 
@@ -346,7 +331,7 @@ test.describe('tokens-only sweep (STU-691)', () => {
     test(`no arbitrary pixel sizes: ${r.was} becomes ${r.now}`, async ({ page }) => {
       expect(read(r.file)).not.toContain(r.was)
       expect(read(r.file)).toContain(r.now)
-      const m = await measured(page, r.now)
+      const m = await measured(page)
       const want = EXPECT[r.now]
       expect(want?.measure(m)).toBe(want?.px)
       expect((want?.px ?? 1) % 4).toBe(0)

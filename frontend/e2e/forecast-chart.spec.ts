@@ -898,7 +898,7 @@ test('chart file fails', async ({ page }) => {
 
 /**
  * A made-up answer of its own for each period, account and tag: other names, accounts and amounts, and only items inside
- * the period. `days=60` and `horizon=60d` ask for the same one.
+ * the period.
  */
 function answerTo(q: URLSearchParams): CashflowTimeline {
   const count = withHorizon(household.timeline, q.get('horizon') ?? '60d').by_currency[0].daily_balances!.length
@@ -924,15 +924,16 @@ test('same request', async ({ page }) => {
   await mockHousehold(page, data)
   await addRoutes(page, [timelineRoute(answerTo)])
   await page.goto('/')
-  await expect(page.getByRole('img', { name: /^Projected running balance from/ })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByTestId('next-days').locator('.chart-line path')).toBeAttached({ timeout: READY_MS })
   await page.waitForLoadState('networkidle')
-  expect(timelines(), "Home's card").toEqual(['GET /forecast/timeline?days=60'])
+  const own = 'GET /forecast/timeline?horizon=60d&estimate=true&account_id=11'
+  expect(timelines(), "Home's small forecast").toEqual([own])
 
   asked.length = 0
   await page.locator('nav').getByRole('link', { name: 'Forecast', exact: true }).filter({ visible: true }).first().click()
   await drawn(page)
   await page.waitForLoadState('networkidle')
-  expect(asked, 'the page asks for the forecast once, and nothing else: Home has read the accounts').toEqual(['GET /forecast/timeline?horizon=60d&estimate=true&account_id=11'])
+  expect(asked, 'the page asks for the forecast once, and nothing else: Home has read the accounts').toEqual([own])
 
   /** The four figures and every field of every item, as the page writes them, against the answer to what was asked. */
   const same = async (request: string): Promise<void> => {
@@ -1005,14 +1006,14 @@ test('same request', async ({ page }) => {
   await period(page, 90).click()
   await expect(page).toHaveURL(/\/forecast\?.*days=90/)
 
-  // Home's own answer is kept apart from Forecast's.
+  // Home asks for what Forecast opens with, whatever was last chosen there.
   asked.length = 0
   await page.locator('nav').getByRole('link', { name: 'Home', exact: true }).filter({ visible: true }).first().click()
-  await expect(page.getByRole('img', { name: /^Projected running balance from/ })).toBeVisible()
+  await expect(page.getByTestId('next-days').locator('.chart-line path')).toBeAttached()
   await page.waitForLoadState('networkidle')
-  expect(timelines()).toEqual(['GET /forecast/timeline?days=60'])
-  const home = answerTo(new URLSearchParams('days=60')).by_currency[0]
-  await expect(page.locator('[data-onboarding="cashflow-timeline"] dl dd')).toHaveText([home.opening_balance, home.lowest_balance, home.closing_balance].map(peso))
+  expect(timelines()).toEqual([own])
+  const home = answerTo(new URLSearchParams(own.split('?')[1])).by_currency[0]
+  await expect(page.getByTestId('next-days').getByTestId('forecast-figures').locator('dd:first-of-type')).toHaveText([home.lowest_balance, home.opening_balance, home.closing_balance].map(peso))
 })
 
 // ─── The page around the chart ──────────────────────────────────────────────────────────────────

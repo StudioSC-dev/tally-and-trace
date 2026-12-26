@@ -129,9 +129,10 @@ const DASHBOARD: Surface = {
     'In',
     'Out',
     'Net',
-    'Opening',
-    'Trough',
-    'Close (60d)',
+    'On track',
+    'Lowest point',
+    'Now',
+    'On May 10',
     'Projected',
     'Available cash',
   ],
@@ -332,7 +333,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
   const chrome = /•|→| — /
   const chromeSurfaces: { name: string; text: (page: Page) => Promise<string>; anchor: string }[] = [
-    { name: 'dashboard', anchor: 'Cash-flow timeline', text: async (p) => (await open(p, '/'), p.locator('main').innerText()) },
+    { name: 'dashboard', anchor: 'Next 60 days', text: async (p) => (await open(p, '/'), p.locator('main').innerText()) },
     // STU-687: the Date range line lives only inside the open Filters disclosure.
     { name: 'transactions', anchor: 'Date range:', text: async (p) => (await open(p, '/transactions'), await openTransactionFilters(p), p.locator('main').innerText()) },
     { name: 'allocations', anchor: 'All recurring entries', text: async (p) => (await open(p, '/allocations?tab=recurring'), p.locator('main').innerText()) },
@@ -381,9 +382,9 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     await shot(page, 'date-facts')
 
     await open(page, '/')
-    const details = page.getByRole('link', { name: 'Details', exact: true })
-    await expect.soft(details, 'the Cash-flow card has one Details link').toHaveCount(1)
-    expect.soft((await details.innerText()).trim(), 'the link reads Details').toBe('Details')
+    const details = page.getByTestId('next-days-forecast')
+    await expect.soft(details, 'the next 60 days have one Forecast link').toHaveCount(1)
+    expect.soft((await details.innerText()).trim(), 'the link reads Forecast').toBe('Forecast')
     expect.soft(await details.getAttribute('href'), 'the link goes to the forecast').toBe('/forecast')
     await shot(page, 'details-link')
   })
@@ -495,10 +496,10 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     }
     await viewportShot(page, 'facts-recurring')
 
-    // The Cash-flow card's Details link goes to the forecast page.
+    // The link in the next 60 days goes to the forecast page.
     await open(page, '/')
-    await page.getByRole('link', { name: 'Details', exact: true }).click()
-    await expect.soft(page, 'Details opens the forecast').toHaveURL(/\/forecast$/)
+    await page.getByTestId('next-days-forecast').click()
+    await expect.soft(page, 'its link opens the forecast').toHaveURL(/\/forecast$/)
     await expect.soft(page.getByRole('heading', { level: 1, name: 'Forecast' }), 'the forecast page shows').toBeVisible()
     await shot(page, 'facts-details')
   })
@@ -506,7 +507,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
   test('chrome cleanup preserves facts and actions: dashboard', async ({ page }) => {
     // Every dashboard meta line, with the fixture-backed facts it showed at the PR base (c1910fd).
     await open(page, '/')
-    const cashflow = page.locator('[data-onboarding="cashflow-timeline"]')
+    const cashflow = page.getByTestId('next-days')
     const snapshot = page.locator('[data-onboarding="financial-snapshot"]')
     const leading = page.getByTestId('leading-figure')
     const tile = (name: string): Locator => page.getByTestId('quick-balance-tile').filter({ has: page.getByTestId('quick-balance-name').getByText(name, { exact: true }) })
@@ -516,8 +517,8 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     const due = (name: string, nth = 0): Locator => page.getByTestId('due-row').filter({ has: page.getByTestId('due-name').getByText(name, { exact: true }) }).nth(nth)
     const soon = (text: string): string[] => (wide ? [text] : [])
     const lines: [string, Locator, string[]][] = [
-      ['the Cash-flow subtitle', cashflow, ['next 60 days', 'before payday', 'month-end']],
-      ['the Cash-flow figures', cashflow, ['Opening', '₱84,250.40', 'Trough', '₱71,769.85', 'Close (60d)', '₱106,040.10', 'Mar 13, 2026']],
+      ['the forecast it is of', cashflow, ['Next 60 days', 'All cash accounts', 'On track', "Everyday spending isn't included.", 'Scheduled']],
+      ['its figures', cashflow, ['Lowest point', '₱71,769.85', 'Mar 13', 'Now', '₱84,250.40', 'On May 10', '₱106,040.10']],
       ['the BPI Payroll quick balance', tile('BPI Payroll'), ['Debit', 'BPI Payroll', '₱84,250.40']],
       ['the HSBC quick balance', tile('HSBC Red Mastercard'), ['Credit', 'HSBC Red Mastercard', 'Owed', '₱18,742.30']],
       ['the GCash quick balance', tile('GCash'), ['E-wallet', 'GCash', '₱3,415.75']],

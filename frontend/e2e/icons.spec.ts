@@ -61,7 +61,7 @@ const GLYPHS = ['⚠', '✕', '✓', '○', '→'] as const
 /** Every character the change removed: AC1's glyphs plus the other glyph icons it replaced, and emoji. */
 const REMOVED = /[\p{Extended_Pictographic}\u{FE0F}⚠✕✓○→×‹›▾▴↗]/gu
 /** The charts draw their own SVG and are exempt (Forecast's comes from Recharts, `.recharts-surface`). */
-const CHART = 'svg.recharts-surface, svg[role="img"][aria-label^="Projected running balance"], svg[role="img"][aria-label="Spending by category"]'
+const CHART = 'svg.recharts-surface, svg[role="img"][aria-label="Spending by category"]'
 /** Every open dialog; the last one in the document is on top. */
 const DIALOG = '.fixed.inset-0.overflow-y-auto, [role="dialog"], [role="alertdialog"]'
 
@@ -200,7 +200,7 @@ const SURFACES: Surface[] = [
     key: 'dashboard shortfall',
     page: false,
     open: (p) => openPage(p, '/', 'Home', withShortfalls(household)),
-    target: (p) => p.getByTestId('shortfall-banner').locator('svg').or(p.getByText(/funding shortfall/).locator('xpath=..').locator('svg[data-icon="warning"]')),
+    target: (p) => p.getByTestId('forecast-sentence').locator('svg'),
   },
   { key: 'dashboard fx notice', page: false, open: (p) => openPage(p, '/', 'Home', withFxNotice(household)), target: (p) => p.getByTestId('unconverted-banner').locator('svg') },
   {
@@ -370,7 +370,15 @@ const SURFACES: Surface[] = [
 ]
 
 /** `innerText` of the body: the text a reader sees, without hidden elements. */
-const bodyText = (page: Page): Promise<string> => page.locator('body').evaluate((b) => (b as HTMLElement).innerText)
+const bodyText = (page: Page): Promise<string> =>
+  page.locator('body').evaluate((b) => {
+    // The chart package measures text in a hidden element, which no one sees.
+    const ruler = b.querySelector<HTMLElement>('#recharts_measurement_span')
+    if (ruler) ruler.style.display = 'none'
+    const text = (b as HTMLElement).innerText
+    if (ruler) ruler.style.display = ''
+    return text
+  })
 
 /** Every visible button and link, by accessible name, in document order. */
 const controlNames = (page: Page): Promise<string[]> =>
@@ -537,7 +545,7 @@ test.describe('AC5: source has one icon path', () => {
     })
   const read = (rel: string): string => fs.readFileSync(path.join(FRONTEND, rel), 'utf8')
   const ICON = 'src/components/Icon.tsx'
-  const CHARTS = ['src/components/RunningBalanceChart.tsx', 'src/components/SpendingBreakdownDialog.tsx']
+  const CHARTS = ['src/components/SpendingBreakdownDialog.tsx']
 
   test('source has one icon path: no svg literal outside Icon and the charts', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
@@ -547,7 +555,7 @@ test.describe('AC5: source has one icon path', () => {
     await page.setContent(`<pre style="font: 13px/1.4 monospace; padding: 16px">${['svg literals:', ...withSvg].join('\n')}</pre>`)
     await shot(page, 'source-svg')
     expect(withSvg.filter((f) => f !== ICON && !CHARTS.includes(f) && f !== CARD_LOGO_SOURCE), 'files with an svg literal outside Icon.tsx, the charts and the card logos').toEqual([])
-    // The donut is the dialog's one svg; the running-balance chart is its component's.
+    // The donut is the dialog's one svg. Forecast's chart is drawn by the chart package.
     expect(CHARTS.map((f) => `${f}: ${read(f).match(/<svg\b/g)?.length ?? 0}`), 'each chart draws one svg').toEqual(CHARTS.map((f) => `${f}: 1`))
   })
 

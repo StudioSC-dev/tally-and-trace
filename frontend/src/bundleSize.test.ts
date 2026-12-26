@@ -17,6 +17,10 @@ const DUE_PARTS = [DUE_WINDOWS, 'src/components/home/homeDueDetails.ts', ...['du
 /** The forecast chart (STU-991), the only file that may hold Recharts and what it brings. */
 const CHART = 'src/components/forecast/BalanceChart.tsx'
 const FORECAST = 'src/pages/Forecast.tsx'
+/** What asks for the chart's file, for every page that shows one. */
+const CHART_FILE = 'src/components/forecast/chartFile.ts'
+/** What Home says of the next 60 days (STU-997), with the chart asked for only once it is here. */
+const NEXT_DAYS = 'src/components/home/NextDaysFigures.tsx'
 const CHART_PACKAGES = ['recharts', 'es-toolkit', 'd3-array', 'd3-scale', 'd3-shape', 'decimal.js-light', 'eventemitter3', 'react-is']
 /** Every page, as the manifest names it. */
 const PAGES = Object.keys(import.meta.glob('./pages/*.tsx')).map((path) => path.replace('./', 'src/'))
@@ -117,8 +121,15 @@ describe('what Home loads (STU-985)', () => {
       if (file !== chart.file) expect(packagesIn(file).filter((name) => only.includes(name)), `${file}: ${packagesIn(file).join(', ')}`).toEqual([])
     }
     expect(filesFor('index.html', ...PAGES)).not.toContain(chart.file)
-    expect(manifest[FORECAST].dynamicImports).toContain(CHART)
-    const askers = Object.keys(manifest).filter((key) => manifest[key].dynamicImports?.includes(CHART))
-    expect(askers, 'only Forecast asks for it').toEqual([FORECAST])
+    // One module asks for it, for Forecast and for Home's figures, which are a file of their own that Home asks for.
+    const askers = Object.values(manifest).filter(({ dynamicImports }) => dynamicImports?.includes(CHART))
+    expect(askers).toHaveLength(1)
+    const modulesOf = (...keys: string[]) => filesFor(...keys).flatMap((file) => chunks.get(file)!.moduleIds.map((id) => id.slice(ROOT.length)))
+    expect(chunks.get(askers[0].file)!.moduleIds.map((id) => id.slice(ROOT.length))).toContain(CHART_FILE)
+    for (const key of [FORECAST, NEXT_DAYS]) expect(modulesOf(key), key).toContain(CHART_FILE)
+    expect(modulesOf('index.html', HOME)).not.toContain(CHART_FILE)
+    expect(PAGES.filter((page) => modulesOf(page).includes(CHART_FILE))).toEqual([FORECAST])
+    expect(manifest[NEXT_DAYS].isDynamicEntry).toBe(true)
+    expect(PAGES.filter((page) => filesFor(page).some((file) => Object.values(manifest).find((entry) => entry.file === file)?.dynamicImports?.includes(NEXT_DAYS)))).toEqual([HOME])
   })
 })

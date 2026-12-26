@@ -909,9 +909,9 @@ export const accountingApi = createApi({
     }),
 
     // ── Forecast ──────────────────────────────────────────────────────────────
-    getForecastTimeline: builder.query<CashflowTimeline, { days?: number; horizon?: ForecastHorizon; estimate?: true; tag?: number; account_id?: number } | void>({
+    getForecastTimeline: builder.query<CashflowTimeline, { horizon?: ForecastHorizon; estimate?: true; tag?: number; account_id?: number } | void>({
       query: (params) => ({ url: 'forecast/timeline', params: params ?? {} }),
-      // `UsualSpending` is what the window's choices change. Home's read has no estimate, so they leave it alone.
+      // `UsualSpending` is what the window's choices change, in every read with an estimate.
       providesTags: (_result, _error, params) => ['Account', 'BudgetEntry', 'Transaction', ...(params?.estimate ? (['UsualSpending'] as const) : [])],
     }),
     // Read each time its window opens, never from before.
