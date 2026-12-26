@@ -105,6 +105,27 @@ for (const screen of SCREENS) {
   })
 }
 
+test('details on a short screen: back to a longer one, the line being read and the focus stay', async ({ page }) => {
+  const [, screen] = SCREENS
+  const showing = await open(page, screen, UNPOSTED)
+  await expect.poll(() => scrolls(page)).toBe('all of it')
+  const button = named(page, 'Edit transaction')
+  await button.focus()
+  const line = detailsWindow(page).getByText('Verify the received amount', { exact: false })
+  const placeOf = async (): Promise<number> => (await line.boundingBox())!.y
+  // As a reader scrolls, with the focus on the button.
+  await line.evaluate((el) => el.closest('[data-window-scrolls]')!.scrollBy(0, el.getBoundingClientRect().top - 250))
+  await endMoves(page)
+  await expect(line).toBeInViewport({ ratio: 1 })
+  const before = await placeOf()
+  await showing({ height: screen.height, offsetTop: 0 })
+  await expect.poll(() => scrolls(page)).toBe('the part between')
+  await endMoves(page)
+  expect(Math.abs((await placeOf()) - before), 'the line is where it was').toBeLessThanOrEqual(2)
+  await expect(line).toBeInViewport({ ratio: 1 })
+  await expect(button).toBeFocused()
+})
+
 test('details on a short screen: with room, only the part between scrolls and the buttons are in view', async ({ page }) => {
   const [, screen] = SCREENS
   const showing = await open(page, { ...screen, seen: screen.height }, UNPOSTED)
