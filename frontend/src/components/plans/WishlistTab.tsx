@@ -402,6 +402,7 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
         <WishlistDetails
           key={opened.id}
           item={opened}
+          list={wishlistView}
           account={accountOf(opened)}
           planned={plannedOf(opened)}
           flow={flowOf(opened)}

@@ -622,6 +622,24 @@ for (const s of ACCOUNT_GATED) {
   })
 }
 
+test('empty states invite the next step: Savings waits for its other goals', async ({ page }) => {
+  await mockHousehold(page, noEnvelopesHousehold)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route((url) => url.pathname.endsWith('/api/v1/allocations/'), async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.goto('/allocations?tab=savings')
+  await expect(page.getByRole('heading', { level: 2, name: 'Savings goals' })).toBeVisible({ timeout: 15_000 })
+  // The number's outline goes as the goals in order come in: there are none.
+  await expect(page.getByTestId('plan-figure-pending')).toHaveCount(0)
+  await expect(page.locator('main').getByText('Loading savings goals', { exact: true })).toHaveCount(1)
+  await expect(page.getByTestId('ranked-goals-empty'), 'nothing is said of the goals yet').toHaveCount(0)
+  release()
+  await expect(page.getByTestId('ranked-goals-empty')).toContainText('No savings goals yet')
+})
+
 // ─── AC6 and AC7 ────────────────────────────────────────────────────────────────────────────────
 
 const STATES = [

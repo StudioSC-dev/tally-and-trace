@@ -1089,8 +1089,9 @@ export const accountingApi = createApi({
       providesTags: ['Allocation', 'FreeFlow', 'Account', 'Transaction', 'Wishlist'],
     }),
     // The outlook reads the recurring entries, the forecast and the card's credit, so those writes refresh it.
-    getWishlistOutlook: builder.query<WishlistOutlook, number>({
-      query: (id) => `wishlist/${id}/outlook`,
+    // `updatedAt` isn't sent: each edit changes it, so an edited item is asked about anew and never shows its earlier outlook.
+    getWishlistOutlook: builder.query<WishlistOutlook, { id: number; updatedAt: string | null }>({
+      query: ({ id }) => `wishlist/${id}/outlook`,
       providesTags: ['Wishlist', 'BudgetEntry', 'Account', 'Allocation', 'Transaction', 'FreeFlow'],
     }),
     createWishlistItem: builder.mutation<WishlistItem, Partial<WishlistItem>>({

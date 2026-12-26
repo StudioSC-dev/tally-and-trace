@@ -46,6 +46,8 @@ export function SavingsTab({ goals: others, list, accountsSettled, onCreate, onT
   const shown = opened && (others.find((goal) => goal.id === opened.id) ?? goals?.find((goal) => goal.id === opened.id) ?? opened)
   const listFailed = list.loadError && others.length === 0
   const noneAtAll = goals?.length === 0 && others.length === 0 && list.hasLoaded && !list.hasMore && !list.loadError
+  // Without an active goal, what the page says depends on whether there are others.
+  const undecided = goals?.length === 0 && !list.hasLoaded && !list.loadError
 
   return (
     <>
@@ -66,7 +68,7 @@ export function SavingsTab({ goals: others, list, accountsSettled, onCreate, onT
             testId="ranked-goals-error"
           />
         </div>
-      ) : !goals ? (
+      ) : !goals || undecided ? (
         <div className="card"><Outline label="Loading savings goals" className="p-4" /></div>
       ) : noneAtAll ? (
         accountsSettled && (
