@@ -223,7 +223,7 @@ def _installment_infos(ctx: RequestContext) -> Dict[int, InstallmentInfo]:
     today = ctx.today
     reviewed = [e for e in entries if e.installment_reviewed_at is not None]
     held = held_occurrences(db, reviewed, today) if reviewed else Counter()
-    planned = _planned_payments(ctx, reviewed)
+    planned = posting_svc.planned_payments(db, reviewed, redactor, today)
     out: Dict[int, InstallmentInfo] = {}
     for entry in entries:
         plan = post_plan(db, entry, user, today, held, access,
@@ -422,22 +422,6 @@ def _autopay_due_loans(ctx: RequestContext) -> List[dict]:
     return out
 
 
-def _planned_payments(ctx: RequestContext, entries: Iterable[BudgetEntry]
-                      ) -> Dict[int, Dict[date, List[Transaction]]]:
-    """``{entry id: {due day: payments}}`` that the caller holds on another account
-    (``posting.held_payments``), of the ``entries`` they made: nobody else is told of one."""
-    own = [e for e in entries if e.user_id == ctx.uid]
-    if not own:
-        return {}
-    due = fc.unrecorded_occurrences(ctx.db, own, ctx.today)
-    wanted = {(entry_id, occ.date()) for entry_id, days in due.items() for occ in days}
-    out: Dict[int, Dict[date, List[Transaction]]] = defaultdict(dict)
-    for (entry_id, day), txns in posting_svc.held_payments(
-            ctx.db, own, ctx.redactor, wanted).items():
-        out[entry_id][day] = txns
-    return out
-
-
 def autopay_due(ctx: RequestContext) -> List[dict]:
     """The snapshot's ``autopay_due`` key: one row per autopay cash entry the
     caller can edit, in a view not Limited, with an occurrence due through
@@ -448,7 +432,7 @@ def autopay_due(ctx: RequestContext) -> List[dict]:
     ``installment_state`` and ``block_reason`` ``posting.blocker_reason``
     (``insufficient_funds``, ``possible_duplicate`` and the rest), ``account_name``
     the account a notice names. ``planned_payment`` is told only to the entry's creator, who
-    holds that payment (``_planned_payments``), and only then has a bill's row
+    holds that payment (``posting.planned_payments``), and only then has a bill's row
     ``blocking_payment``: the first of those for that date, by id. A held row stays until it
     posts. Card installments stay in ``installment_auto_post``. Not filtered by tag, as that
     list is not.
@@ -462,7 +446,7 @@ def autopay_due(ctx: RequestContext) -> List[dict]:
                and auto_posts(e, access.account(e.account_id))
                and access.permissions(e)["can_edit"]]
     held = held_occurrences(db, entries, today) if entries else Counter()
-    planned = _planned_payments(ctx, entries)
+    planned = posting_svc.planned_payments(db, entries, redactor, today)
     access.load(_payment_source(t) for days in planned.values() for txns in days.values()
                 for t in txns)
     forced = load_entry_overrides(db, [e.id for e in entries])

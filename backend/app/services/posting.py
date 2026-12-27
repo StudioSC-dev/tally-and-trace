@@ -1203,6 +1203,23 @@ def held_payments(db: Session, entries: Iterable, redactor: Redactor,
     return dict(found)
 
 
+def planned_payments(db: Session, entries: Iterable, redactor: Redactor, today: date
+                     ) -> Dict[int, Dict[date, List[Transaction]]]:
+    """``{entry id: {due day: payments}}`` that the caller holds on another account
+    (``held_payments``), of the ``entries`` they made: nobody else is told of one."""
+    from app.services.forecast import unrecorded_occurrences
+
+    own = [e for e in entries if e.user_id == redactor.access.uid]
+    if not own:
+        return {}
+    due = unrecorded_occurrences(db, own, today)
+    wanted = {(entry_id, occ.date()) for entry_id, days in due.items() for occ in days}
+    found: Dict[int, Dict[date, List[Transaction]]] = defaultdict(dict)
+    for (entry_id, day), txns in held_payments(db, own, redactor, wanted).items():
+        found[entry_id][day] = txns
+    return found
+
+
 def held_elsewhere(db: Session, entry, actor: User, days: Collection[date]) -> Set[date]:
     """The ``days`` of ``entry`` for which ``actor`` has ``held_payments``."""
     wanted = {(entry.id, day) for day in days}
