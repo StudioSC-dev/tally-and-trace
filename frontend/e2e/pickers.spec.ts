@@ -309,6 +309,8 @@ const placed = (field: Locator): Promise<Placed> =>
 async function expectWell(page: Page, field: Locator): Promise<void> {
   const list = openLists(page)
   await expect(list).toBeVisible()
+  // The library scrolls to the chosen row in the next frame, before it is drawn.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
   const at = await placed(field)
   const says = JSON.stringify(at)
   const [below, above] = [at.seen.bottom - at.field.bottom, at.field.top - at.seen.top]
