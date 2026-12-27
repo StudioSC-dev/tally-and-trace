@@ -914,18 +914,29 @@ for (const list of LISTS)
     await isNamed()
   })
 
+/** Counts, from now on, the picks the fields report: each says `change` once for a pick. */
+async function countPicks(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    const seen = window as unknown as { picks: number }
+    seen.picks = 0
+    document.addEventListener('change', (event) => void ((event.target as Element).matches('[data-select]') && (seen.picks += 1)), true)
+  })
+  return () => page.evaluate(() => (window as unknown as { picks: number }).picks)
+}
+
 for (const list of AT_ONCE)
-  test(`lists that act at once: ${list.name}`, async ({ page }) => {
+  test(`lists that act at once: ${list.name}`, async ({ page }, info) => {
     const field = await show(page, list)
     await page.waitForLoadState('networkidle')
     const [first, visits] = [await valueOf(field), await page.evaluate(() => window.history.length)]
     const asks = askedOf(page)
+    const picks = await countPicks(page)
     await field.scrollIntoViewIfNeeded()
     await openList(field)
     await pressOn(page, await rowOf(field, first))
     await expectClosed(field)
-    await page.waitForLoadState('networkidle')
-    expect(asks, 'the chosen row does nothing').toEqual([])
+    expect(await picks(), 'the chosen row is no pick').toBe(0)
+    expect(asks, 'and asks for nothing').toEqual([])
     expect(await page.evaluate(() => window.history.length)).toBe(visits)
     await endDoublePress(page)
     await openList(field)
@@ -933,9 +944,15 @@ for (const list of AT_ONCE)
     await expectClosed(field)
     await isFocused(field)
     await expect.poll(() => valueOf(field)).not.toBe(first)
-    await page.waitForLoadState('networkidle')
-    expect(asks.filter((ask, at) => asks.indexOf(ask) !== at), 'nothing is asked for twice').toEqual([])
-    expect(await page.evaluate(() => window.history.length), 'one page more at most').toBeLessThanOrEqual(visits + 1)
+    expect(await picks(), 'one pick').toBe(1)
+    const visitsNow = await page.evaluate(() => window.history.length)
+    if (list.in === 'filters') await closeTagFilter(page)
+    // The page has shown what the pick asks for before the requests are looked at.
+    const expected = readBaseline().pages[list.name][info.project.name]
+    await expect.poll(() => wordsOn(page)).toEqual(expected.words)
+    await expect.poll(() => [...asks].sort(), 'each thing asked for as often as it was').toEqual(expected.asks)
+    expect(visitsNow, 'one page more at most').toBeLessThanOrEqual(visits + 1)
+    expect(await picks(), 'still one pick').toBe(1)
   })
 
 // ─── The lists of the forms ─────────────────────────────────────────────────────────────────────
@@ -956,8 +973,10 @@ test('lists that act at once: the role of a person', async ({ page }) => {
   })
   const question = page.getByTestId('confirm-dialog-confirm')
   const cancel = page.getByTestId('confirm-dialog-cancel')
+  const picks = await countPicks(page)
   await chooseIn(field, 'viewer')
   await expect(question).toBeVisible()
+  expect(await picks(), 'one pick').toBe(1)
   await expectValue(field, 'editor', 'while the question is open')
   await endDoublePress(page)
   await cancel.click()
@@ -981,6 +1000,7 @@ test('lists that act at once: the role of a person', async ({ page }) => {
   await expectValue(field, 'viewer', 'after the yes')
   await expectWords(field, 'Viewer')
   expect(sent).toEqual([{ role: 'viewer' }, { role: 'viewer' }])
+  expect(await picks(), 'one pick each time').toBe(3)
 })
 
 /** A field has its message, says so, and has the focus. */
@@ -1302,7 +1322,13 @@ async function openHome(page: Page): Promise<void> {
   await expect(headingOf(page)).toHaveText('Home', { timeout: 15_000 })
 }
 /** Holds or refuses the file of the list. */
-async function listFile(page: Page): Promise<{ asked: () => number; answer: (fails?: boolean) => void }> {
+async function listFile(page: Page): Promise<{ asked: () => number; answer: (fails?: boolean) => void; failed: (times: number) => Promise<void> }> {
+  // The build says when a file of its own did not load. A turn of the page's loop later the app has heard it too.
+  await page.addInitScript(() => {
+    const seen = window as unknown as { refused: number }
+    seen.refused = 0
+    window.addEventListener('vite:preloadError', () => void setTimeout(() => (seen.refused += 1)))
+  })
   let [asked, fails] = [0, false]
   let release = (): void => undefined
   let held = new Promise<void>((resolve) => (release = resolve))
@@ -1313,6 +1339,9 @@ async function listFile(page: Page): Promise<{ asked: () => number; answer: (fai
   })
   return {
     asked: () => asked,
+    failed: async (times) => {
+      await page.waitForFunction((times) => (window as unknown as { refused: number }).refused >= times, times)
+    },
     answer: (failing = false) => {
       fails = failing
       release()
@@ -1397,17 +1426,18 @@ test('home before the list is there: the file does not load', async ({ page }) =
   const field = page.getByTestId('currency-select')
   await expect.poll(file.asked).toBe(1)
   file.answer(true)
+  await file.failed(1)
   for (const times of [2, 3]) {
     const fails = times === 2
-    await expect
-      .poll(async () => {
-        await endDoublePress(page)
-        if (file.asked() < times) await pressOn(page, field)
-        return file.asked()
-      }, 'the next press asks again')
-      .toBe(times)
+    await endDoublePress(page)
+    // One press, and only the number of requests is waited for.
+    await pressOn(page, field)
+    await expect.poll(file.asked, 'that press asks again').toBe(times)
     file.answer(fails)
-    if (fails) await expect(page.getByText(/could not be loaded/).first()).toBeVisible()
+    if (!fails) continue
+    await file.failed(2)
+    await expect(page.getByText(/could not be loaded/).first()).toBeVisible()
+    await expect(field).toHaveAttribute('aria-busy', 'false')
   }
   await expect(openLists(page)).toBeVisible()
   await closeList(field)
