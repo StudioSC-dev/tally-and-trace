@@ -124,6 +124,9 @@ changed since the list was read.
     holds the payment. Anyone else who starts the run gets the number of payments posted, and the reason that their own
     list gives. The review that waits, sent again as it was, is a 409 "This installment changed since you opened the
     review", since dates are still due: nothing is recorded, and the app reads the review again.
+  - An installment's lists give the same person `planned_payment` as its `block_reason`, and its review says why it
+    doesn't record a month (`not_recorded`): `paid_elsewhere`, `planned_payment`, or `stays_due` for one after such a
+    held payment. For anyone else both are null, and the review is as without the payment.
 - **The same key again**, for Mark paid and Post all due, is a 404 once the caller can no longer read a payment in the
   answer, however little of it the answer showed.
 - **The web app** (STU-993) sends what the person was looking at when the form opened, and never a newer marker than the
