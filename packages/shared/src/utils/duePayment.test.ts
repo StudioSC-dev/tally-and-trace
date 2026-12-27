@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import type { CardStatementDue, DashboardDue, DueChanged, EntryOccurrence, FullTransaction, Payable, RecurringMissed, UpcomingOccurrence } from '../types/api'
-import { amountsOwedOn, cardDueMarker, confirmationFields, confirmedOccurrence, confirmLine, entryAmountOn, entryDue, heldDueMarker, occurrenceForAmount, readDueChanged, shortDay } from './duePayment'
+import { amountsOwedOn, cardDueMarker, confirmationFields, confirmedOccurrence, confirmLine, entryAmountOn, entryDue, heldDueMarker, occurrenceForAmount } from './duePayment'
+import { readDueChanged } from './dueChanged'
+import { shortDay } from './shortDay'
 
 const NO_OCCURRENCES = { items: [], total: 0, auto_post_scheduled: false }
 const due = (over: Partial<DashboardDue> = {}): DashboardDue => ({
