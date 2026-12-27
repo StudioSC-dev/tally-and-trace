@@ -10,7 +10,7 @@ import { PageHeader } from '../components/PageHeader'
 import { useSelectedCurrency } from '../hooks/useSelectedCurrency'
 import { useManilaDay } from '../hooks/useManilaDay'
 import { QuickBalances } from '../components/QuickBalances'
-import { TagFilter } from '../components/TagFilter'
+import { useTagFilter } from '../components/tagFilterParts'
 import { CardChargesPanel } from '../components/payables/CardChargesPanel'
 import { periodWindow } from '@tally-trace/shared'
 import { RefreshNotice } from '../components/Kept'
@@ -48,7 +48,7 @@ export function Dashboard() {
   const selectedPeriod: HomePeriod = choices.period ?? 'month'
   const selectedTag = choices.tag
   const setSelectedPeriod = (period: HomePeriod) => choose({ period: period === 'month' ? undefined : period })
-  const setSelectedTag = (tag: number | undefined) => choose({ tag })
+  const tagFilter = useTagFilter(selectedTag, (tag) => choose({ tag }))
   const tagParam = useMemo(() => (selectedTag !== undefined ? { tag: selectedTag } : {}), [selectedTag])
 
   const manilaDay = useManilaDay()
@@ -105,7 +105,7 @@ export function Dashboard() {
     <div className="page">
       {/* The title, then its filters grouped on the right; on a phone the filters take the next row. */}
       <PageHeader title="Home" stackOnPhone>
-        <TagFilter value={selectedTag} onChange={setSelectedTag} className="min-w-0 flex-1 sm:flex-none" compact />
+        {tagFilter.button}
         <CurrencyControl currencies={currencies} value={currency} onChange={setCurrency} segmentClassName="px-1.5 py-1.5 text-sm sm:px-4" compactOnPhone />
         <SegmentedControl
           strip
@@ -117,6 +117,8 @@ export function Dashboard() {
           segmentClassName="px-1.5 py-1.5 text-sm capitalize sm:px-4"
         />
       </PageHeader>
+
+      {tagFilter.chip}
 
       <RefreshNotice of={[snapshotView, summaryView, allocationsView]} />
 

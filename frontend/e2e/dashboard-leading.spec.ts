@@ -16,6 +16,7 @@ import { contrast as contrastOf } from './support/contrast'
 import { shot } from './support/shot'
 import { descriptionBox } from './support/entryForm'
 import { dueOnHome, payableOf } from './support/homeDue'
+import { pickTag } from './support/tagFilter'
 
 /** How long a page may take to first render: the dev server compiles each route on its first visit. */
 const READY_MS = 15_000
@@ -730,7 +731,7 @@ test('one extra read per refresh', async ({ page }) => {
   await chooseCurrency(page, 'USD')
   await settle(page)
   expect(asked(), 'a period or currency change sends neither').toEqual([2, 2])
-  await page.getByTestId('tag-filter').selectOption('41')
+  await pickTag(page, 'Household')
   await expect.poll(asked, { message: 'a tag reads its own snapshot' }).toEqual([3, 2])
   await settle(page)
   expect(asked(), 'a tag reads its own snapshot and no comparison').toEqual([3, 2])
@@ -806,7 +807,6 @@ for (const outcome of ['held', 'failed'] as const) {
     await mockHousehold(page, household)
     await mockApi(page, [...householdCreateRoutes(household), ...householdDialogRoutes(household), ...householdSaveRoutes(household)])
     const served = { snapshot: await serve(page, 'snapshot', [household.snapshot]), comparison: await serve(page, 'comparison', [reply(household)]) }
-    const tag = page.getByTestId('tag-filter')
     const landed = (): Promise<void> => expect.poll(() => served.snapshot.answered()).toBe(served.snapshot.urls.length)
     const newest = async (): Promise<void> => {
       await expect(figure(page)).toHaveText(peso(BALANCES.liquidity + 100))
@@ -815,12 +815,12 @@ for (const outcome of ['held', 'failed'] as const) {
     await page.goto('/')
     await expect(liquidityLine(page)).toBeVisible({ timeout: READY_MS })
     // The tag is viewed once, then cleared, so the visit keeps a copy of it from before the save.
-    await tag.selectOption('41')
+    await pickTag(page, 'Household')
     await expect.poll(() => served.snapshot.urls.length).toBe(2)
     await landed()
     // A copy is kept once the page has drawn the answer, which is later than the answer was sent.
     await expect(page.getByTestId('projection')).toBeVisible()
-    await tag.selectOption('')
+    await pickTag(page, null)
     await expect.poll(() => served.snapshot.urls.length).toBe(3)
     await landed()
 
@@ -839,7 +839,7 @@ for (const outcome of ['held', 'failed'] as const) {
     let release = (): void => undefined
     if (outcome === 'held') release = served.snapshot.hold()
     else served.snapshot.set({ detail: 'boom' }, 500)
-    await tag.selectOption('41')
+    await pickTag(page, 'Household')
     await expect.poll(() => served.snapshot.urls.length).toBe(before[0] + 1)
     if (outcome === 'failed') await landed()
     await page.clock.runFor(1_000)
@@ -864,23 +864,22 @@ test('a kept copy never replaces newer balances: a cached tag picked again', asy
   await page.clock.install({ time: HOUSEHOLD_NOW })
   await mockHousehold(page, household)
   const served = { snapshot: await serve(page, 'snapshot', [household.snapshot]), comparison: await serve(page, 'comparison', [reply(household)]) }
-  const tag = page.getByTestId('tag-filter')
   const landed = (): Promise<void> => expect.poll(() => served.snapshot.answered()).toBe(served.snapshot.urls.length)
   await page.goto('/')
   await expect(liquidityLine(page)).toBeVisible({ timeout: READY_MS })
-  await tag.selectOption('41')
+  await pickTag(page, 'Household')
   await expect.poll(() => served.snapshot.urls.length).toBe(2)
   await landed()
   // Newer balances land under all tags, while the tag's older reply is still cached.
   served.snapshot.set(MOVED.snapshot)
   served.comparison.set(reply(MOVED))
-  await tag.selectOption('')
+  await pickTag(page, null)
   // The read of all tags, and the one extra it causes against the older comparison.
   await expect.poll(() => served.snapshot.urls.length).toBe(4)
   await landed()
   await expect(figure(page)).toHaveText(peso(BALANCES.liquidity + 100))
   const release = served.snapshot.hold()
-  await tag.selectOption('41')
+  await pickTag(page, 'Household')
   await expect.poll(() => served.snapshot.urls.length).toBe(5)
   await page.clock.runFor(1_000)
   await expect(figure(page)).toHaveText(peso(BALANCES.liquidity + 100))
@@ -936,7 +935,7 @@ test('comparison is asked for once', async ({ page }) => {
   expect(new URL(served.comparison.urls[0]).search, 'no parameter').toBe('')
   await page.getByRole('group', { name: 'Period for actual totals' }).getByRole('button', { name: 'week' }).click()
   await chooseCurrency(page, 'USD')
-  await page.getByTestId('tag-filter').selectOption('41')
+  await pickTag(page, 'Household')
   await settle(page)
   expect(served.comparison.urls.length, 'period, currency and tag ask nothing').toBe(1)
   await leaveAndReturn(page)
@@ -962,7 +961,7 @@ test('tag filter leaves the lead', async ({ page }) => {
   const lead = async (): Promise<string[]> => Promise.all([figure(page), netWorth(page), liquidityLine(page), netLine(page)].map((l) => l.innerText()))
   const before = await lead()
   const release = served.snapshot.hold()
-  await page.getByTestId('tag-filter').selectOption('41')
+  await pickTag(page, 'Household')
   await expect(page.getByTestId('month-end-outline')).toBeVisible()
   expect(await lead(), 'the lead stays while the tagged snapshot loads').toEqual(before)
   await expect(leading(page)).toContainText(note)
@@ -1063,7 +1062,7 @@ test.describe('lead states', () => {
       return release
     }
     served.snapshot.set({ detail: 'no' }, 500)
-    await page.getByTestId('tag-filter').selectOption('41')
+    await pickTag(page, 'Household')
     await message()
     ;(await retry())()
     await expect(button).toBeEnabled()
@@ -1129,7 +1128,7 @@ for (const theme of ['light', 'dark'] as const) {
     const rows = (row: Balances[number]) => ({ liquidity: compared(row.liquidity - 5, row.liquidity + 100), net_worth: compared(row.total, 0, ['currency_changed']) })
     const served = await openServed(page, below, [reply(below, { rows })])
     await expect(netLine(page)).toBeVisible()
-    await page.getByTestId('tag-filter').selectOption('41')
+    await pickTag(page, 'Household')
     await expect(leading(page)).toContainText('follow the tag')
     const check = async (at: string): Promise<void> => {
       const all = await contrasts(page)

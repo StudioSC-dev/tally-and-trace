@@ -577,6 +577,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: [
       'Add',
       'MS Mara Santos',
+      'Filters',
       'Week',
       'Month',
       'Year',
@@ -597,6 +598,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     phone: {
       buttons: [
         'MS',
+        'Filters',
         'Week',
         'Month',
         'Year',
@@ -656,6 +658,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Savings',
       'Wishlist',
       ...DUE_LIST,
+      'Filters',
       'All accounts',
       'Payroll',
       'Mark received',
@@ -695,6 +698,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'Savings',
         'Wishlist',
         ...DUE_LIST_ON_A_PHONE,
+        'Filters',
         'All accounts',
         'Payroll',
         'Mark received: Payroll',
@@ -785,6 +789,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'MS Mara Santos',
       'Mine',
       'Household',
+      'Filters',
       'Add account',
     ],
     phone: {
@@ -792,6 +797,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'MS',
         'Mine',
         'Household',
+        'Filters',
         'Add account',
         'Add entry',
       ],
@@ -886,10 +892,10 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'forecast': {
     headings: ['Forecast', 'On track', 'Scheduled items 11'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', '30 days', '60 days', '90 days', '6 months', 'End of 2026', 'Mar 13, 2026', 'Mar 15, 2026', 'Mar 18, 2026', 'Mar 20, 2026', 'Mar 27, 2026', 'Mar 30, 2026', 'Apr 1, 2026', 'Apr 6, 2026', 'Show 3 more'],
+    buttons: ['Add', 'MS Mara Santos', 'Filters', '30 days', '60 days', '90 days', '6 months', 'End of 2026', 'Mar 13, 2026', 'Mar 15, 2026', 'Mar 18, 2026', 'Mar 20, 2026', 'Mar 27, 2026', 'Mar 30, 2026', 'Apr 1, 2026', 'Apr 6, 2026', 'Show 3 more'],
     phone: {
       // Each period has its short name, then the full one for a screen reader.
-      buttons: ['MS', '30d 30 days', '60d 60 days', '90d 90 days', '6 mo 6 months', 'End 2026 End of 2026', 'Mar 13, 2026', 'Mar 15, 2026', 'Mar 18, 2026', 'Mar 20, 2026', 'Mar 27, 2026', 'Mar 30, 2026', 'Apr 1, 2026', 'Apr 6, 2026', 'Show 3 more', 'Add entry'],
+      buttons: ['MS', 'Filters', '30d 30 days', '60d 60 days', '90d 90 days', '6 mo 6 months', 'End 2026 End of 2026', 'Mar 13, 2026', 'Mar 15, 2026', 'Mar 18, 2026', 'Mar 20, 2026', 'Mar 27, 2026', 'Mar 30, 2026', 'Apr 1, 2026', 'Apr 6, 2026', 'Show 3 more', 'Add entry'],
     },
   },
   'settings': {
@@ -952,9 +958,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Card charges',
     ],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Week', 'Month', 'Year', 'All due', 'Edit', '5 budgets', 'Forecast'],
+    buttons: ['Add', 'MS Mara Santos', 'Filters', 'Week', 'Month', 'Year', 'All due', 'Edit', '5 budgets', 'Forecast'],
     phone: {
-      buttons: ['MS', 'Week', 'Month', 'Year', 'All due', 'Edit', '5 budgets', 'Forecast', 'Add entry'],
+      buttons: ['MS', 'Filters', 'Week', 'Month', 'Year', 'All due', 'Edit', '5 budgets', 'Forecast', 'Add entry'],
     },
   },
   'transactions, empty': {
@@ -982,11 +988,12 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Upcoming 0',
       'Subscriptions 0',
       'Installments 0',
+      'Filters',
       'All accounts',
       'Add a recurring entry',
     ],
     phone: {
-      buttons: ['MS', 'Add recurring entry', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'All accounts', 'Add a recurring entry', 'Add entry'],
+      buttons: ['MS', 'Add recurring entry', 'Recurring', 'Budgets', 'Savings', 'Wishlist', 'Filters', 'All accounts', 'Add a recurring entry', 'Add entry'],
     },
   },
   'allocations, budgets, empty': {
@@ -1011,9 +1018,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     // STU-692: the empty list's own next step, a primary button under its sentence.
     headings: ['Accounts', 'Net worth'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Mine', 'Household', 'Add account', 'Add your first account'],
+    buttons: ['Add', 'MS Mara Santos', 'Mine', 'Household', 'Filters', 'Add account', 'Add your first account'],
     phone: {
-      buttons: ['MS', 'Mine', 'Household', 'Add account', 'Add your first account', 'Add entry'],
+      buttons: ['MS', 'Mine', 'Household', 'Filters', 'Add account', 'Add your first account', 'Add entry'],
     },
   },
   'dashboard, loading': {
@@ -1030,9 +1037,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Card charges',
     ],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Week', 'Month', 'Year', 'All due', 'Edit', '5 budgets', 'Forecast'],
+    buttons: ['Add', 'MS Mara Santos', 'Filters', 'Week', 'Month', 'Year', 'All due', 'Edit', '5 budgets', 'Forecast'],
     phone: {
-      buttons: ['MS', 'Week', 'Month', 'Year', 'All due', 'Edit', '5 budgets', 'Forecast', 'Add entry'],
+      buttons: ['MS', 'Filters', 'Week', 'Month', 'Year', 'All due', 'Edit', '5 budgets', 'Forecast', 'Add entry'],
     },
   },
   // STU-970: the header and controls stay while the list loads.
@@ -1056,9 +1063,9 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'dashboard, error': {
     headings: ['Home', 'Current liquidity', 'Net worth', 'Month to date', 'Due next', 'Quick balances', 'Budgets', 'Next 60 days', 'On track', 'Month end', 'Card charges'],
     titles: [],
-    buttons: ['Add', 'MS Mara Santos', 'Week', 'Month', 'Year', 'Try again', 'All due', 'Edit', '5 budgets', 'Forecast'],
+    buttons: ['Add', 'MS Mara Santos', 'Filters', 'Week', 'Month', 'Year', 'Try again', 'All due', 'Edit', '5 budgets', 'Forecast'],
     phone: {
-      buttons: ['MS', 'Week', 'Month', 'Year', 'Try again', 'All due', 'Edit', '5 budgets', 'Forecast', 'Add entry'],
+      buttons: ['MS', 'Filters', 'Week', 'Month', 'Year', 'Try again', 'All due', 'Edit', '5 budgets', 'Forecast', 'Add entry'],
     },
   },
   'transactions, error': {

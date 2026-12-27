@@ -507,7 +507,7 @@ test.describe('dialogs and the phone tab bar', () => {
 // STU-996 did so for the whole of that form, which has a new order in a panel at the edge. It sends what it sent.
 // And for "transaction actions", the details of an entry, whose buttons have a fixed place under its pairs.
 // The due list's details and a wishlist item's view were recorded as STU-993 made them, and so was an allocation's,
-// which is only a savings goal's now. STU-992 added its window.
+// which is only a savings goal's now. STU-992 added its window, and STU-1019 the one with the tag filter.
 const MOVED = fileURLToPath(new URL('./dialog-moved.baseline.json', import.meta.url))
 const RECORD = process.env.DIALOG_RECORD === '1'
 /** How far a control may be from where it was, in px. The envelope history gains the 1px border every other pop-up has. */

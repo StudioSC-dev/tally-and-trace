@@ -10,6 +10,7 @@ import { IDS, ITEMS, PLAN_TWO_CURRENCIES, outlookOf } from './fixtures/wishlistP
 import { addRoutes, apiRoute, errorRoute } from './mockApi'
 import type { ActionRule, DialogRule, RuleCase } from './pageRules'
 import type { PageCase, PageState } from './pageStates'
+import { tagFilterRule } from './tagFilter'
 import { chooseFromRow, DUE_URL, entryRow, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './transactions'
 import { openWish, purchase, wishRow } from './wishlist'
 
@@ -87,6 +88,7 @@ const RECURRING: RuleCase = {
   name: 'plans, recurring',
   open: openPlans,
   dialogs: [
+    tagFilterRule(openPlans),
     listed('due details'),
     listed('mark paid', { last: (page) => page.getByTestId('mark-paid-date'), main: (page) => page.getByTestId('mark-paid-submit') }),
     listed('card payment', { last: (page) => page.getByTestId('card-pay-date'), main: (page) => page.getByTestId('card-pay-submit') }),

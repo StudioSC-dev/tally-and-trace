@@ -13,6 +13,7 @@ import { addRoutes, apiRoute } from './support/mockApi'
 import { colouredTexts, contrast, fadedOver } from './support/contrast'
 import { chooseFromRow, dueCount, expandDue, filterDue, onPhone, openDetails } from './support/transactions'
 import { purchase } from './support/wishlist'
+import { hasTag, pickTag } from './support/tagFilter'
 
 test.use({ locale: 'en-US' })
 
@@ -720,9 +721,9 @@ test.describe('Recurring sections', () => {
       hook: async (_n, query) => (query.get('tag') === '41' ? held.wait.then(() => undefined) : undefined),
     })
     await expect(count(page, 'bills')).toHaveText('4')
-    await page.getByTestId('tag-filter').selectOption('41')
+    await pickTag(page, HOUSEHOLD_TAG.name)
     await expect.poll(() => fake.gets.filter((q) => q.get('tag') === '41').length).toBe(1)
-    await page.getByTestId('tag-filter').selectOption('42')
+    await pickTag(page, TRIP_TAG.name)
     await expect.poll(async () => (await titles(page, 'bills')).sort()).toEqual(['Trip one', 'Trip two'])
     held.open()
     await settle(page)
@@ -895,7 +896,7 @@ test.describe('Recurring sections', () => {
       ['status', () => pickStatus(page, 'Active')],
       ['account', () => pickAccount(page, 'BPI Payroll')],
       ['search', () => searchBox(page).fill('Bill')],
-      ['tag', () => page.getByTestId('tag-filter').selectOption('41')],
+      ['tag', () => pickTag(page, HOUSEHOLD_TAG.name)],
     ]
     for (const [what, change] of changes) {
       await bothOnPageTwo()
@@ -946,7 +947,7 @@ test.describe('Recurring sections', () => {
     expect(await titles(page, 'subscriptions')).toContain('Card sub')
     await expect(lines).toContainText('Available credit on HSBC Red Mastercard')
     // A tag that excludes the card entry removes the summary on every page.
-    await page.getByTestId('tag-filter').selectOption('41')
+    await pickTag(page, HOUSEHOLD_TAG.name)
     await expect(pager(page, 'subscriptions')).toContainText('1–10 of 11')
     await expect(section(page, 'subscriptions').getByTestId('kind-credit-lines')).toHaveCount(0)
   })
@@ -1111,7 +1112,7 @@ test.describe('Recurring sections', () => {
       ...subscriptions(3),
     ])
     const empty = page.getByTestId('recurring-no-match')
-    await page.getByTestId('tag-filter').selectOption('42')
+    await pickTag(page, TRIP_TAG.name)
     await expect.poll(() => groupsShown(page)).toEqual([{ group: 'Bills', count: '2', rows: ['Alpha active', 'Beta active'] }])
     await pickSort(page, 'Largest first')
     await pickAccount(page, 'BPI Payroll')
@@ -1129,20 +1130,20 @@ test.describe('Recurring sections', () => {
     await expect(page.getByTestId('recurring-status')).toHaveValue('all')
     await expect(accountFilter(page)).toHaveAccessibleName(/ All accounts$/)
     await expect(searchBox(page)).toHaveValue('')
-    await expect(page.getByTestId('tag-filter')).toHaveValue('42')
+    await hasTag(page, TRIP_TAG.name)
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ tab: 'recurring', tag: '42' })
   })
 
   test('says so when a tag alone leaves nothing, with nothing to clear', async ({ page }) => {
     await open(page, [entry('Plain rent', { next_occurrence: day(10) })])
-    await page.getByTestId('tag-filter').selectOption('42')
+    await pickTag(page, TRIP_TAG.name)
     const empty = page.getByTestId('recurring-no-match')
     await expect(empty).toContainText('No recurring entry has this tag.')
     await expect(empty.getByRole('button')).toHaveCount(0)
     await searchBox(page).fill('rent')
     await empty.getByRole('button', { name: 'Clear filters', exact: true }).click()
     await expect(empty).toContainText('No recurring entry has this tag.')
-    await page.getByTestId('tag-filter').selectOption('')
+    await pickTag(page, null)
     await expect.poll(() => titles(page, 'bills')).toEqual(['Plain rent'])
   })
 

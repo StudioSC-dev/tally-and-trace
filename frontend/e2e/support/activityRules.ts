@@ -12,6 +12,7 @@ import { addRoutes, apiRoute, errorRoute } from './mockApi'
 import type { ActionRule, RuleCase } from './pageRules'
 import type { PageCase, PageState } from './pageStates'
 import { closeTransactionFilters, detailsWindow, openTransactionFilters } from './transactions'
+import { chooseTag, tagField } from './tagFilter'
 
 const DATA = withBills(withRows(FACTS.map((fact) => fact.row)), [bill('Water', '2026-03-13'), bill('Internet', '2026-03-02', true)])
 /** Someone with an account and nothing entered yet. */
@@ -79,7 +80,7 @@ export const ACTIVITY_RULES: readonly RuleCase[] = [
     name: 'activity',
     open,
     dialogs: [
-      { name: 'Filters', open, show: openTransactionFilters, panel: (page) => page.getByTestId('transactions-filters'), close: closeTransactionFilters, form: { last: (page) => page.getByTestId('tag-filter'), main: (page) => page.getByTestId('show-results') } },
+      { name: 'Filters', open, show: openTransactionFilters, panel: (page) => page.getByTestId('transactions-filters'), close: closeTransactionFilters, form: { last: tagField, main: (page) => page.getByTestId('show-results') } },
       { name: 'Breakdown', open, show: (page) => page.getByRole('button', { name: 'Breakdown', exact: true }).click(), panel: (page) => page.getByRole('dialog', { name: 'Spending breakdown' }), close: (page) => page.keyboard.press('Escape') },
       // The form with everything in it, for a new entry and for a change.
       { name: 'add an entry, More options open', open, show: async (page) => { await addButton(page).click(); await openMore(entryForm(page)); await endMoves(page) }, ...FORM },
@@ -102,8 +103,8 @@ export const ACTIVITY_RULES: readonly RuleCase[] = [
       act('Scheduled', /\/transactions\/scheduled$/, async (page) => page.getByTestId('view-scheduled')),
       act('a filter', LIST, async (page) => {
         await openTransactionFilters(page)
-        return page.getByTestId('tag-filter')
-      }, { press: async (page) => void (await page.getByTestId('tag-filter').selectOption('41')) }),
+        return tagField(page)
+      }, { press: (page) => chooseTag(page, 'Household') }),
       // On a phone the second press meets the window's "Mark as not posted".
       act('open a row', ANY, async (page) => rowById(page, FACTS[0].row.id).getByTestId('row-open'), { sends: 0 }),
       {

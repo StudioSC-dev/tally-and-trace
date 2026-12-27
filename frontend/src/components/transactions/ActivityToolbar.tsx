@@ -1,9 +1,12 @@
+import { useRef } from 'react'
+import type { RefObject } from 'react'
 import { useTopBar } from '../../hooks/useTopBar'
 import { Button } from '../Button'
 import { Icon } from '../Icon'
 import { SlowReload } from '../Loading'
 import { PageHeader } from '../PageHeader'
 import { SegmentedControl } from '../SegmentedControl'
+import { TagChip } from '../tagFilterParts'
 import type { ActivityFilterState } from './useActivityFilters'
 
 interface HeaderProps {
@@ -79,10 +82,10 @@ function PeriodStepper({ filters: { period, currentPeriodLabel, isAtLatestPeriod
 }
 
 /** The filters in force that the toolbar doesn't show by itself, each with the way to drop it. */
-function ActiveFilters({ filters }: { filters: ActivityFilterState }) {
+function ActiveFilters({ filters, toggle }: { filters: ActivityFilterState; toggle: RefObject<HTMLButtonElement | null> }) {
   const {
     choices, selectedCategoryNames, setSelectedCategoryNames, toggleCategoryFilter, filterUncategorized, setFilterUncategorized,
-    isDrilledUncategorized, enteredBy, setEnteredBy, hasPanelFilters, resetFilters,
+    isDrilledUncategorized, enteredBy, setEnteredBy, selectedTag, tagName, setSelectedTag, hasPanelFilters, resetFilters,
   } = filters
   // An account or tag of the address that turns out not to exist is no filter. Its row stays, empty: the reply that
   // tells must not move the list.
@@ -110,6 +113,15 @@ function ActiveFilters({ filters }: { filters: ActivityFilterState }) {
           <Icon name="close" />
         </Button>
       ))}
+      {selectedTag !== undefined && (
+        <TagChip
+          name={tagName}
+          onRemove={() => {
+            setSelectedTag(undefined)
+            toggle.current?.focus()
+          }}
+        />
+      )}
       {hasPanelFilters && (
         <Button variant="secondary" onClick={resetFilters}>
           Reset filters
@@ -136,6 +148,7 @@ interface Props {
 export function ActivityToolbar({ filters, isUpdating, isRefreshing, filtersOpen, onOpenFilters }: Props) {
   const { isScheduled, searchTerm, setSearchTerm } = filters
   const wide = useTopBar()
+  const toggle = useRef<HTMLButtonElement>(null)
   return (
     <div className="relative space-y-2" data-testid="transactions-list-card">
       {/* In the gap above the toolbar, so that it takes no room and showing it moves nothing. */}
@@ -167,12 +180,12 @@ export function ActivityToolbar({ filters, isUpdating, isRefreshing, filtersOpen
         </div>
         {!isScheduled && wide && <PeriodSwitch filters={filters} className="shrink-0" />}
         {!isScheduled && <PeriodStepper filters={filters} />}
-        <Button variant="secondary" onClick={onOpenFilters} aria-haspopup="dialog" aria-expanded={filtersOpen} className="shrink-0" data-testid="transactions-filters-toggle">
+        <Button ref={toggle} variant="secondary" onClick={onOpenFilters} aria-haspopup="dialog" aria-expanded={filtersOpen} className="shrink-0" data-testid="transactions-filters-toggle">
           <Icon name="filter" />
           Filters
         </Button>
       </div>
-      <ActiveFilters filters={filters} />
+      <ActiveFilters filters={filters} toggle={toggle} />
     </div>
   )
 }
