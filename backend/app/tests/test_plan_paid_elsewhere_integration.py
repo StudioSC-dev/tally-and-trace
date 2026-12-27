@@ -70,14 +70,23 @@ def _occurrence_date(home, txn_id):
                                    "WHERE id = :t"), {"t": txn_id}).scalar_one()
 
 
+def _opened(home, plan, who) -> dict:
+    """The review ``who`` opens."""
+    r = home["client"].get(f"{API}/budget-entries/{plan}/auto-post-review",
+                           headers=home[who]["headers"])
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _binding(review) -> dict:
+    return {key: review[key] for key in ("entry_version", "review_token")}
+
+
 def _review(home, plan, who, sent=None):
     """Accept the installment's review as it is, or the one ``sent`` before."""
-    path = f"{plan}/auto-post-review"
     if sent is None:
-        r = home["client"].get(f"{API}/budget-entries/{path}", headers=home[who]["headers"])
-        assert r.status_code == 200, r.text
-        sent = {key: r.json()[key] for key in ("entry_version", "review_token")}
-    return _press(home, who, path, sent), sent
+        sent = _binding(_opened(home, plan, who))
+    return _press(home, who, f"{plan}/auto-post-review", sent), sent
 
 
 def _reviewed(home, plan, who) -> dict:
@@ -186,9 +195,7 @@ def test_a_review_sent_again(home, payment, who):
         assert (again.status_code, again.json()["replayed"]) == (200, True), again.text
         assert _stored(home) == after
         return
-    r = home["client"].get(f"{API}/budget-entries/{plan}/auto-post-review",
-                           headers=home[who]["headers"])
-    now = {key: r.json()[key] for key in ("entry_version", "review_token")}
+    now = _binding(_opened(home, plan, who))
     for by, body in ((who, sent), (who, {**now, "entry_version": sent["entry_version"]}),
                      (who, {**now, "review_token": sent["review_token"]}), (other, now)):
         again, _ = _review(home, plan, by, body)
@@ -611,6 +618,83 @@ def test_an_installment_says_why_it_waits(home, who):
     _delete(home, charge)
     _put_payment(home, payment, {"is_posted": True})
     assert said() == ("on", None)
+
+
+REVIEWS = {  # what September's payment is: each month's reason, the number left, what is accepted
+    "posted": ([None, "paid_elsewhere", None], 3, [AUG, SEP, OCT], (3, 3, NOV, True)),
+    "held": ([None, "planned_payment", "stays_due"], 5, [AUG], (5, 1, SEP, True))}
+
+
+@pytest.mark.parametrize("who", ["a", "b"], ids=["maker", "editor"])
+@pytest.mark.parametrize("payment", REVIEWS)
+def test_the_review_of_a_month_paid_elsewhere(home, payment, who):
+    """August, September and October are due, with a charge on the card near each. The maker is
+    asked and told only about what the review records, and an editor sees any other plan's."""
+    reasons, left, recorded, after = REVIEWS[payment]
+    plan, card = _plan(home, "card", AUG)
+    before = _opened(home, plan, who)
+    for day in (AUG, SEP, OCT):
+        _debit(home["client"], home["a"], card, day, "Water", posted=True)
+    plain = _opened(home, plan, who)
+    assert [row["occurrence_date"] for row in plain["candidates"]] == [AUG, SEP, OCT]
+    _hold(home, plan, SEP, posted=payment == "posted")
+
+    review = _opened(home, plan, who)
+
+    if who == "b":
+        assert review == plain
+        assert before["remaining_after"] == plain["remaining_after"] == 3
+        assert {row["not_recorded"] for row in review["missed"]} == {None}
+    else:
+        assert [(row["occurrence_date"], row["not_recorded"]) for row in review["missed"]] == list(
+            zip((AUG, SEP, OCT), reasons))
+        assert review["remaining_after"] == left
+        assert [row["occurrence_date"] for row in review["candidates"]] == [
+            day for day, reason in zip((AUG, SEP, OCT), reasons) if reason is None]
+    assert review["past_cycles"] is True
+    accepted, _ = _review(home, plan, who, _binding(review))
+    assert (accepted.status_code, [row["occurrence_date"] for row in accepted.json()["outcomes"]],
+            _state(home, plan)) == (200, recorded, after), accepted.text
+
+
+def test_the_review_when_the_first_month_waits(home):
+    """Nothing is recorded, so nothing is asked, no closed statement changes and 6 are left. A
+    month paid after it is said to be paid."""
+    plan, card = _plan(home, "card", AUG)
+    _debit(home["client"], home["a"], card, AUG, "Water", posted=True)
+    _hold(home, plan, AUG)
+    _hold(home, plan, SEP, posted=True)
+    review = _opened(home, plan, "a")
+    assert [row["not_recorded"] for row in review["missed"]] == [
+        "planned_payment", "paid_elsewhere", "stays_due"]
+    assert (review["remaining_after"], review["candidates"], review["past_cycles"]) == (
+        6, [], False)
+    accepted, _ = _review(home, plan, "a", _binding(review))
+    assert (accepted.status_code, accepted.json()["outcomes"]) == (200, []), accepted.text
+    assert _state(home, plan) == (6, 0, AUG, True)
+
+
+@pytest.mark.parametrize("who", ["a", "b"], ids=["maker", "editor"])
+@pytest.mark.parametrize("change", ["tied", "tied_posted", "posted", "untied", "deleted"])
+def test_a_payment_that_changes_while_the_review_is_open(home, change, who):
+    """The maker's review is refused, as changed. An editor's isn't: they are told of none."""
+    plan, _ = _plan(home, "card", AUG)
+    payment = None if change.startswith("tied") else _hold(home, plan, SEP)
+    review = _opened(home, plan, who)
+    if payment is None:
+        _hold(home, plan, SEP, posted=change == "tied_posted")
+    elif change == "deleted":
+        _delete(home, payment)
+    else:
+        _put_payment(home, payment, {"is_posted": True} if change == "posted"
+                     else {"budget_entry_id": None})
+    before = _stored(home)
+    r, _ = _review(home, plan, who, _binding(review))
+    if who == "b":
+        assert r.status_code == 200, r.text
+        return
+    assert (r.status_code, r.json()["detail"]) == (409, REVIEW_CHANGED)
+    assert _stored(home) == before
 
 
 def _unposted(home, card, who) -> list:

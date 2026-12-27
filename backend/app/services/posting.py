@@ -2266,6 +2266,22 @@ def review_token(payload: dict) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def _not_recorded(db: Session, entry, caller: User, walk: List[datetime],
+                  missed: Collection[date]) -> Dict[date, str]:
+    """``{day: reason}``: the ``missed`` days of the ``walk`` that a review leaves as they are,
+    as its ``caller`` may be told: ``paid_elsewhere`` with a payment they can read,
+    ``planned_payment`` for one they hold there (``held_elsewhere``), and ``stays_due`` after
+    the first of those. Empty for anyone but the entry's creator."""
+    if caller.id != entry.user_id or not missed:
+        return {}
+    paid = {day for day, txn in paid_elsewhere(db, entry, caller, missed).items()
+            if txn is not None}
+    held = held_elsewhere(db, entry, caller, {occ.date() for occ in walk})
+    return {day: "paid_elsewhere" if day in paid else
+            "planned_payment" if day in held else "stays_due"
+            for day in missed if day in paid or (held and day >= min(held))}
+
+
 def review_state(db: Session, entry, caller: User, today: date) -> ReviewState:
     """What the installment review shows ``caller`` for ``entry`` on Manila's ``today``.
 
@@ -2274,23 +2290,27 @@ def review_state(db: Session, entry, caller: User, today: date) -> ReviewState:
 
     - ``missed``: the due months no posted row stands for
       (``unrecorded_occurrences`` through ``today``), each with ``linked``
-      "pending" when a pending row is linked to it.
+      "pending" when a pending row is linked to it, and with ``not_recorded``
+      (``_not_recorded``) when the review won't record it. Only the entry's creator is told,
+      and only for them do the three below follow it: anyone else's review doesn't differ
+      from that of an entry without such a payment.
     - ``candidates``: for each missed month with no linked row, its possible
       duplicates (``installment_duplicates.duplicate_candidates``: the
       creator's own unlinked debits of the amount on the card within three
-      days), kept only when ``caller`` reads the row (each is checked). No
-      row's entry, category or allocation is returned.
+      days), kept only when ``caller`` reads the row (each is checked), and
+      only for a month that is recorded. No row's entry, category or allocation is
+      returned.
     - ``remaining_after``: ``max_occurrences`` less the whole walk through
       ``today`` (``due_walk``, posted-linked months included, since the review
-      advances past them); None for an open-ended entry.
+      advances past them), up to the first month that waits; None for an open-ended entry.
     - ``envelope``: the entry's allocation name for its creator only
       (allocations are creator-private), else None.
-    - ``past_cycles``: some missed month's statement cycle, read on its effective
+    - ``past_cycles``: some recorded month's statement cycle, read on its effective
       date, closed before ``today``.
     - ``review_token``: ``review_token`` over ``today``, the caller, the
       entry's stored state and version, its forced dates, each missed month with
-      its linked rows and each candidate with its version, so a change to any of
-      them, another caller or another Manila day gives another token.
+      its linked rows and why it isn't recorded, and each candidate with its version, so
+      a change to any of them, another caller or another Manila day gives another token.
     """
     from app.models.allocation import Allocation
     from app.services.forecast import unrecorded_occurrences
@@ -2309,15 +2329,20 @@ def review_state(db: Session, entry, caller: User, today: date) -> ReviewState:
         if day in missed_days:
             linked[day].append(db.get(Transaction, txn_id))
     linked = dict(linked)
+    walk = due_walk(db, entry, today)
+    left = _not_recorded(db, entry, caller, walk, missed_days)
     access = RecordAccess(db, caller)
     candidates = {}
     for day, rows in duplicate_candidates(
-            db, entry, [occ for occ in missed if occ.date() not in linked], moved).items():
+            db, entry, [occ for occ in missed
+                        if occ.date() not in linked and occ.date() not in left], moved).items():
         readable = [txn for txn in rows if access.readable(txn)]
         if readable:
             candidates[day] = readable
 
-    walk = due_walk(db, entry, today)
+    waits = [day for day, reason in left.items() if reason != "paid_elsewhere"]
+    if waits:
+        walk = [occ for occ in walk if occ.date() < min(waits)]
     remaining_after = (entry.max_occurrences - len(walk)
                        if is_capped(entry) and entry.max_occurrences is not None else None)
     envelope = None
@@ -2329,6 +2354,8 @@ def review_state(db: Session, entry, caller: User, today: date) -> ReviewState:
     if card is not None:
         closes = _closes_of(db, card)
         for occ in missed:
+            if occ.date() in left:
+                continue
             close = statement_close(card, effective(moved, occ.date()), closes=closes)
             if close is not None and close < today:
                 past_cycles = True
@@ -2360,6 +2387,7 @@ def review_state(db: Session, entry, caller: User, today: date) -> ReviewState:
                         _naive(txn.transaction_date).isoformat(), bool(txn.is_posted),
                         txn.budget_entry_id]
                        for day in sorted(candidates) for txn in candidates[day]],
+        "not_recorded": [[day.isoformat(), left[day]] for day in sorted(left)],
     }
     token = review_token(binding)
     body = {
@@ -2374,7 +2402,8 @@ def review_state(db: Session, entry, caller: User, today: date) -> ReviewState:
         "missed": [{"occurrence_date": occ.date(),
                     "linked": "pending" if any(not txn.is_posted
                                                for txn in linked.get(occ.date(), []))
-                    else None}
+                    else None,
+                    "not_recorded": left.get(occ.date())}
                    for occ in missed],
         "candidates": [{"occurrence_date": day,
                         "transactions": [{"id": txn.id, "date": _naive(txn.transaction_date).date(),

@@ -217,7 +217,8 @@ def test_an_installment_ignores_a_refund(home, how, posted):
         else:
             r = home["client"].get(f"{API}/budget-entries/{plan}/auto-post-review",
                                    headers=home["a"]["headers"])
-            assert r.json()["missed"] == [{"occurrence_date": OCT, "linked": None}]
+            assert r.json()["missed"] == [
+                {"occurrence_date": OCT, "linked": None, "not_recorded": None}]
             r = _press(home, "a", f"{plan}/auto-post-review", {
                 k: r.json()[k] for k in ("entry_version", "review_token")})
             assert r.status_code == 200, r.text

@@ -532,9 +532,15 @@ AutoPostBlock = Literal["foreign_currency", "no_statement_cycle", "inactive", "n
 
 class ReviewMissedMonth(BaseModel):
     """A due month no posted row stands for; ``pending`` when a pending row is
-    linked to it (the review posts that row, keeping its date)."""
+    linked to it (the review posts that row, keeping its date).
+
+    ``not_recorded`` is why the review doesn't record the month, told only to the
+    entry's creator: they paid it from another account (``paid_elsewhere``) or hold a
+    payment for it there (``planned_payment``), or it is after such a held one
+    (``stays_due``). Null when the review records it, and for anyone else."""
     occurrence_date: date
     linked: Optional[Literal["pending"]] = None
+    not_recorded: Optional[Literal["paid_elsewhere", "planned_payment", "stays_due"]] = None
 
 
 class ReviewCandidateRow(BaseModel):
@@ -561,7 +567,9 @@ class AutoPostReview(BaseModel):
     ``envelope`` is the entry's allocation, for its creator only.
     ``entry_version`` (the stored ``updated_at``) and ``review_token`` are sent
     back unchanged with the POST. ``remaining_after`` is null for an
-    open-ended entry.
+    open-ended entry. For the entry's creator it takes off only the months the
+    review passes, and ``candidates`` and ``past_cycles`` are about the months it
+    records (``ReviewMissedMonth.not_recorded``).
     """
     entry_id: int
     name: str

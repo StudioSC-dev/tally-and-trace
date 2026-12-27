@@ -1993,7 +1993,8 @@ def get_auto_post_review(
     """What turning on auto-post for a card installment would record
     (services/posting.py ``review_state``): its missed months, possible
     duplicates for each one with no linked row, the remaining count after, and
-    the binding the POST sends back. Anyone who can edit the entry (owner,
+    the binding the POST sends back. The entry's creator is told which of those
+    months it leaves as they are, and why (``not_recorded``). Anyone who can edit the entry (owner,
     admin or editor on the card, its creator keeping an edit role too);
     anyone else gets 404. ``envelope`` is shown to the creator only."""
     entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
