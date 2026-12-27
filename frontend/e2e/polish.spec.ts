@@ -21,6 +21,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { endDoublePress } from './support/press'
 import { shot } from './support/shot'
 import { expandDue, entryRow, entryRows, onPhone, openDetails } from './support/transactions'
 
@@ -868,6 +869,7 @@ for (const a of ACTIONS) {
     const dialog = page.getByTestId('mark-paid-dialog')
     await expect(dialog).toBeVisible()
     await viewportShot(page, `status-action-${slug(a.label)}-dialog`)
+    await endDoublePress(page)
     await dialog.locator('[data-variant="primary"]').first().click()
     await expect.poll(() => api.count('POST', `/budget-entries/${entry.id}/materialize`), { message: `${a.label} records one occurrence` }).toBe(1)
     await expect(dialog).toBeHidden()
