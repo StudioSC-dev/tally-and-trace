@@ -396,6 +396,33 @@ test('the first focus is not on the Close, nor when what has the focus goes', as
   await expect(first).toBeFocused()
 })
 
+// An envelope's history has no control there, and the first one of Usual spending is a slider, whose ring is on its knob.
+for (const d of SHEETS.filter(({ name }) => name !== 'envelope history' && name !== 'usual spending'))
+  test(`the ring of the first control under the head is seen whole: ${d.name}`, async ({ page }) => {
+    await onPhone(page)
+    await d.ready(page)
+    const panel = await openCase(page, d)
+    await attached(panel)
+    await scrollAll(panel, 'top')
+    // A key was the last thing pressed, so whatever gets the focus shows its ring.
+    await page.keyboard.press('Shift')
+    const { covered, ring } = await panel.evaluate((el) => {
+      const head = el.querySelector('.dialog-head')!
+      const controls = [...el.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex="0"]')]
+      const first = controls.find((one) => !head.contains(one) && one.checkVisibility({ visibilityProperty: true }) && one.tabIndex >= 0 && !one.matches(':disabled'))
+      if (!first) throw new Error('no control under the head')
+      first.focus({ preventScroll: true })
+      const its = getComputedStyle(first)
+      const edge = getComputedStyle(head)
+      // The head's colour goes on under it, over what scrolls there.
+      const under = edge.borderImageSource === 'none' ? 0 : parseFloat(edge.borderImageOutset.split(' ').at(2) ?? edge.borderImageOutset)
+      const clips = [head.getBoundingClientRect().bottom + under]
+      for (let up = first.parentElement; up && up !== el; up = up.parentElement) if (getComputedStyle(up).overflowY !== 'visible') clips.push(up.getBoundingClientRect().top + up.clientTop)
+      return { covered: Math.max(...clips), ring: first.getBoundingClientRect().top - (its.outlineStyle === 'none' ? 0 : parseFloat(its.outlineWidth) + parseFloat(its.outlineOffset)) }
+    })
+    expect(ring).toBeGreaterThanOrEqual(covered - TOL)
+  })
+
 test('turning the phone: before the browser says what is seen', async ({ page }) => {
   // The stand-in says nothing by itself, and what it said last was for a keyboard.
   const turn = (width: number): Promise<void> => page.setViewportSize({ width, height: HEIGHT })

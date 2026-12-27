@@ -1358,9 +1358,9 @@ a:active > .nav-press {
     scroll-padding-top: var(--head, 7rem);
   }
 
-  /* In these only what is between the head and the buttons scrolls. */
+  /* In these only what is between the head and the buttons scrolls. The build empties a whole `border-image-source: none`. */
   :is(.entry-panel, .dialog-fit) .dialog-head {
-    border-image: none;
+    border-image-source: none;
   }
 
   .sheet-handle {
