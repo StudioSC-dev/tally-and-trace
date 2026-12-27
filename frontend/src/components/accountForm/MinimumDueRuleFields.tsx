@@ -1,6 +1,7 @@
 import type { MinimumDuePreset, MinimumDueRule } from '@tally-trace/shared'
 import type { CurrencyCode } from '../../utils/currency'
 import { copyRule } from './formRules'
+import { Select } from '../Select'
 
 /**
  * The "Minimum due rule" part of the card form: None or a bank preset, with the floor in
@@ -10,11 +11,14 @@ import { copyRule } from './formRules'
 export function MinimumDueRuleFields({
   rule,
   presets,
+  loading,
   currency,
   onChange,
 }: {
   rule: MinimumDueRule | null
   presets: readonly MinimumDuePreset[]
+  /** The presets are on their way. */
+  loading: boolean
   currency: CurrencyCode
   onChange: (rule: MinimumDueRule | null) => void
 }) {
@@ -31,20 +35,21 @@ export function MinimumDueRuleFields({
   return (
     <div className="space-y-3 pt-2 border-t border-line" data-testid="minimum-due-rule">
       <div>
-        <label className="label" htmlFor="minimum-due-preset">Minimum due rule</label>
-        <select
+        <Select
+          label="Minimum due rule"
+          labelClassName="label"
           id="minimum-due-preset"
           value={rule?.preset ?? ''}
-          onChange={(e) => pick(e.target.value)}
+          choices={[
+            { value: '', label: 'None' },
+            ...(rule?.preset === 'custom' ? [{ value: 'custom', label: 'Custom (kept as it is)' }] : []),
+            ...presets.map((p) => ({ value: p.key, label: p.label })),
+          ]}
+          loading={loading}
+          onChange={pick}
           className="select-field focus-ring"
           data-testid="minimum-due-preset"
-        >
-          <option value="">None</option>
-          {rule?.preset === 'custom' && <option value="custom">Custom (kept as it is)</option>}
-          {presets.map((p) => (
-            <option key={p.key} value={p.key}>{p.label}</option>
-          ))}
-        </select>
+        />
         <p className="mt-1 text-xs text-muted">
           How this card's minimum amount due is estimated at each statement.
           {preset && (preset.effective_from

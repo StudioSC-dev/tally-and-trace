@@ -20,11 +20,32 @@ import { CloseDayDialog } from '../CloseDayDialog'
 import { Dialog } from '../Dialog'
 import { DialogHead } from '../DialogHead'
 import { Icon } from '../Icon'
+import { Select } from '../Select'
 import { TagPicker } from '../TagPicker'
 import { anyOrder, useUnsaved } from '../unsaved'
 import { blankForm, defaultAmortization, LOAN_FIELDS, ruleFigures, sameRule, todayInput } from './formRules'
 import type { LoanAmortization, LoanKind } from './formRules'
 import { MinimumDueRuleFields } from './MinimumDueRuleFields'
+
+const ACCOUNT_TYPES = [
+  { value: 'checking', label: 'Checking' },
+  { value: 'savings', label: 'Savings' },
+  { value: 'credit', label: 'Credit Card' },
+  { value: 'cash', label: 'Cash' },
+  { value: 'e_wallet', label: 'E-Wallet' },
+  { value: 'loan', label: 'Loan' },
+]
+/** The days a card's statement can close or fall due on, and none yet. */
+const MONTH_DAYS = [{ value: '', label: 'Select day' }, ...Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))]
+const LOAN_KINDS = [
+  { value: 'personal', label: 'Personal' },
+  { value: 'auto', label: 'Auto' },
+  { value: 'home', label: 'Home' },
+]
+const AMORTIZATIONS = [
+  { value: 'fixed', label: "Fixed (the bank's schedule)" },
+  { value: 'reduce_term', label: 'Reduce term (extra principal shortens the loan)' },
+]
 
 /** What the form starts with for an account that is being edited. */
 const formOf = (account: Account, defaultCurrency: CurrencyCode): ReturnType<typeof blankForm> => ({
@@ -84,7 +105,7 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
   const formSave = useSaving()
   // The card whose closing day is being changed, and the day it is being changed to (STU-747).
   const [closeDayStep, setCloseDayStep] = useState<{ account: Account; day: number } | null>(null)
-  const { data: presets } = useGetMinimumDuePresetsQuery(undefined, { skip: !isAuthenticated || formData.account_type !== 'credit' })
+  const { data: presets, isFetching: presetsLoading } = useGetMinimumDuePresetsQuery(undefined, { skip: !isAuthenticated || formData.account_type !== 'credit' })
   const [createAccount] = useCreateAccountMutation()
   const [updateAccount] = useUpdateAccountMutation()
   const formCurrencySymbol = getCurrencySymbol(formData.currency as CurrencyCode)
@@ -321,12 +342,14 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
             </div>
             
             <div>
-              <label className="label" htmlFor="account-form-type">Account type</label>
-              <select
+              <Select
+                label="Account type"
+                labelClassName="label"
                 id="account-form-type"
                 value={formData.account_type}
-                onChange={(e) => {
-                  const nextType = e.target.value as Account['account_type']
+                choices={ACCOUNT_TYPES}
+                onChange={(picked) => {
+                  const nextType = picked as Account['account_type']
                   // New cash / e-wallet accounts start as spending wallets; a card never is one.
                   const isSpendingWallet =
                     nextType === 'credit' || nextType === 'loan'
@@ -349,14 +372,7 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
                 }}
                 className="select-field focus-ring"
                 disabled={editingAccount?.account_type === 'loan'}
-              >
-                <option value="checking">Checking</option>
-                <option value="savings">Savings</option>
-                <option value="credit">Credit Card</option>
-                <option value="cash">Cash</option>
-                <option value="e_wallet">E-Wallet</option>
-                <option value="loan">Loan</option>
-              </select>
+              />
               {editingAccount?.account_type === 'loan' && (
                 <p className="mt-1 text-xs text-muted">A loan account keeps its type.</p>
               )}
@@ -365,18 +381,15 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
             {/* Any account but cash may name its bank or e-wallet (STU-815); its logo shows beside the name. */}
             {formData.account_type !== 'cash' && (
               <div>
-                <label className="label" htmlFor="account-form-bank">Bank</label>
-                <select
+                <Select
+                  label="Bank"
+                  labelClassName="label"
                   id="account-form-bank"
                   value={formData.bank ?? ''}
-                  onChange={(e) => setFormData({ ...formData, bank: BANKS.find((b) => b.key === e.target.value)?.key ?? null })}
+                  choices={[{ value: '', label: 'None' }, ...BANKS.map((b) => ({ value: b.key, label: b.name }))]}
+                  onChange={(picked) => setFormData({ ...formData, bank: BANKS.find((b) => b.key === picked)?.key ?? null })}
                   className="select-field focus-ring"
-                >
-                  <option value="">None</option>
-                  {BANKS.map((b) => (
-                    <option key={b.key} value={b.key}>{b.name}</option>
-                  ))}
-                </select>
+                />
               </div>
             )}
             
@@ -399,12 +412,14 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
             )}
 
             <div>
-              <label className="label" htmlFor="account-form-currency">Account currency</label>
-              <select
+              <Select
+                label="Account currency"
+                labelClassName="label"
                 id="account-form-currency"
                 value={formData.currency}
-                onChange={(e) => {
-                  const currency = e.target.value as CurrencyCode
+                choices={currencyOptions.map((currency) => ({ value: currency, label: `${currency} (${getCurrencySymbol(currency)})` }))}
+                onChange={(picked) => {
+                  const currency = picked as CurrencyCode
                   const payer = accounts.find((a) => a.id === formData.payment_account_id)
                   // A loan's paying account must be in the loan's currency.
                   const clearPayer = formData.account_type === 'loan' && !!payer && payer.currency !== currency
@@ -415,13 +430,7 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
                   })
                 }}
                 className="select-field focus-ring"
-              >
-                {currencyOptions.map((currency) => (
-                  <option key={currency} value={currency}>
-                    {currency} ({getCurrencySymbol(currency)})
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             
             <div>
@@ -487,18 +496,15 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
                 {showCreditSettings && (
                   <div className="space-y-4">
                     <div>
-                      <label className="label" htmlFor="account-card-network">Card network</label>
-                      <select
+                      <Select
+                        label="Card network"
+                        labelClassName="label"
                         id="account-card-network"
                         value={formData.card_network ?? ''}
-                        onChange={(e) => setFormData({ ...formData, card_network: CARD_NETWORKS.find((network) => network === e.target.value) ?? null })}
+                        choices={[{ value: '', label: 'None' }, ...CARD_NETWORKS.map((network) => ({ value: network, label: CARD_NETWORK_NAMES[network] }))]}
+                        onChange={(picked) => setFormData({ ...formData, card_network: CARD_NETWORKS.find((network) => network === picked) ?? null })}
                         className="select-field focus-ring"
-                      >
-                        <option value="">None</option>
-                        {CARD_NETWORKS.map((network) => (
-                          <option key={network} value={network}>{CARD_NETWORK_NAMES[network]}</option>
-                        ))}
-                      </select>
+                      />
                     </div>
 
                     {sharedTarget ? (
@@ -548,33 +554,27 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
                     </div>
 
                     <div>
-                      <label className="label" htmlFor="account-form-due-day">Due date (day of month)</label>
-                      <select
+                      <Select
+                        label="Due date (day of month)"
+                        labelClassName="label"
                         id="account-form-due-day"
-                        value={formData.due_date || ''}
-                        onChange={(e) => setFormData({ ...formData, due_date: parseInt(e.target.value) || undefined })}
+                        value={String(formData.due_date || '')}
+                        choices={MONTH_DAYS}
+                        onChange={(picked) => setFormData({ ...formData, due_date: parseInt(picked) || undefined })}
                         className="select-field focus-ring"
-                      >
-                        <option value="">Select day</option>
-                        {Array.from({ length: 31 }, (_, i) => (
-                          <option key={i + 1} value={i + 1}>{i + 1}</option>
-                        ))}
-                      </select>
+                      />
                     </div>
 
                     <div>
-                      <label className="label" htmlFor="account-form-close-day">Statement closes (day of month)</label>
-                      <select
+                      <Select
+                        label="Statement closes (day of month)"
+                        labelClassName="label"
                         id="account-form-close-day"
-                        value={formData.billing_cycle_start || ''}
-                        onChange={(e) => setFormData({ ...formData, billing_cycle_start: parseInt(e.target.value) || undefined })}
+                        value={String(formData.billing_cycle_start || '')}
+                        choices={MONTH_DAYS}
+                        onChange={(picked) => setFormData({ ...formData, billing_cycle_start: parseInt(picked) || undefined })}
                         className="select-field focus-ring"
-                      >
-                        <option value="">Select day</option>
-                        {Array.from({ length: 31 }, (_, i) => (
-                          <option key={i + 1} value={i + 1}>{i + 1}</option>
-                        ))}
-                      </select>
+                      />
                       <p className="mt-1 text-xs text-muted">
                         Charges up to this day form that month's statement.
                       </p>
@@ -647,6 +647,7 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
                       <MinimumDueRuleFields
                         rule={ruleDraft}
                         presets={presets ?? []}
+                        loading={presetsLoading}
                         currency={formData.currency as CurrencyCode}
                         onChange={setRuleDraft}
                       />
@@ -661,11 +662,13 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
                 <legend className="px-1 text-sm font-medium text-ink">Loan terms</legend>
 
                 <div>
-                  <label className="label">Kind</label>
-                  <select
+                  <Select
+                    label="Kind"
+                    labelClassName="label"
                     value={formData.loan_kind ?? 'personal'}
-                    onChange={(e) => {
-                      const kind = e.target.value as LoanKind
+                    choices={LOAN_KINDS}
+                    onChange={(picked) => {
+                      const kind = picked as LoanKind
                       setFormData({
                         ...formData,
                         loan_kind: kind,
@@ -675,11 +678,7 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
                       })
                     }}
                     className="select-field focus-ring"
-                  >
-                    <option value="personal">Personal</option>
-                    <option value="auto">Auto</option>
-                    <option value="home">Home</option>
-                  </select>
+                  />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -739,18 +738,17 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
                 </div>
 
                 <div>
-                  <label className="label">Amortization</label>
-                  <select
+                  <Select
+                    label="Amortization"
+                    labelClassName="label"
                     value={formData.loan_amortization ?? defaultAmortization(formData.loan_kind ?? 'personal')}
-                    onChange={(e) => {
+                    choices={AMORTIZATIONS}
+                    onChange={(picked) => {
                       setAmortizationTouched(true)
-                      setFormData({ ...formData, loan_amortization: e.target.value as LoanAmortization })
+                      setFormData({ ...formData, loan_amortization: picked as LoanAmortization })
                     }}
                     className="select-field focus-ring"
-                  >
-                    <option value="fixed">Fixed (the bank's schedule)</option>
-                    <option value="reduce_term">Reduce term (extra principal shortens the loan)</option>
-                  </select>
+                  />
                 </div>
 
                 <div>
