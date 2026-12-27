@@ -8,6 +8,7 @@ import { CARD_ID, openPage } from './dialogs'
 import { household } from './fixtures/household'
 import type { HouseholdData } from './fixtures/household'
 import { apiRoute, mockApi } from './mockApi'
+import { endDoublePress } from './press'
 import { temporaryTag } from './tagsFake'
 import { editEntry } from './transactions'
 import { wishRows } from './wishlist'
@@ -167,6 +168,8 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
       await openPage(page, '/allocations?tab=savings', 'Plans', { ...household, allocations: household.allocations.map((a) => (a.id === 61 ? { ...a, account_id: household.accounts[0].id } : a)) })
       const open = async () => {
         await named(await openGoal(page, 'Emergency fund'), 'Edit allocation').click()
+        // On a phone the form's button comes to where that one was.
+        await endDoublePress(page)
       }
       await open()
       const button = () => named(dialog(page), 'Update allocation')
