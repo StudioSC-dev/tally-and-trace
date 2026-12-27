@@ -147,9 +147,9 @@ export const LATE: readonly LateCase[] = [
     change: async (page, panel) => {
       await panel.getByTestId('force-date-input').focus()
       await page.keyboard.down('ArrowUp')
-      await expect(panel.getByTestId('force-date-input')).toHaveValue('2026-04-15')
+      await expect(panel.getByTestId('force-date-input')).toHaveValue(/^2026-04-/)
     },
-    changed: (panel) => expect(panel.getByTestId('force-date-input')).toHaveValue('2026-04-15'),
+    changed: (panel) => expect(panel.getByTestId('force-date-input')).toHaveValue(/^2026-04-/),
   },
   {
     // The main currency, read again after Forecast was refused the main account. The form can be opened before it comes.

@@ -1066,6 +1066,36 @@ for (const form of LATE) {
     await page.keyboard.press('Escape')
     await asked(page)
   })
+  // The store tells the page of a reply only with the next frame, unless a form is open: a press in between had what the
+  // reply brought drawn after it, as if it were its own.
+  test(`not a change: a reply right before a press, ${form.name}`, async ({ page }) => {
+    const frames = await ownFrames(page)
+    const questions = await recordQuestions(page)
+    const { panel, letGo, shows } = await form.open(page)
+    await stopClock(page)
+    await frames.hold()
+    letGo()
+    await shows()
+    await page.keyboard.press('Shift')
+    await frames.go()
+    await clockGoesOn(page)
+    await page.keyboard.press('Escape')
+    await expect(panel.or(question(page)).getByRole('heading', { level: 2 }), 'it closes and asks nothing').toHaveText([])
+    expect(await questions.titles()).toEqual([])
+  })
+  test(`asks before losing changes: a reply right before a change, ${form.name}`, async ({ page }) => {
+    const frames = await ownFrames(page)
+    const { panel, letGo, shows } = await form.open(page)
+    await stopClock(page)
+    await frames.hold()
+    letGo()
+    await shows()
+    await form.change(page, panel)
+    await frames.go()
+    await clockGoesOn(page)
+    await page.keyboard.press('Escape')
+    await asked(page)
+  })
 }
 
 test('asks before losing changes: another reply right after a change', async ({ page }) => {

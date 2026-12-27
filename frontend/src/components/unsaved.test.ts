@@ -34,6 +34,7 @@ describe('asFigure', () => {
 
 /** Everything that is done before the browser goes on to its next task. */
 const taskEnds = (): Promise<void> => new Promise((done) => setImmediate(done))
+const frameComes = (): void => at.frames.splice(0).forEach((one) => one())
 /** A reply to a read, as RTK Query tells the store of it. It changes nothing by itself. */
 const reply = (end: 'fulfilled' | 'rejected' = 'fulfilled', { api = accountingApi.reducerPath as string, kind = 'executeQuery', condition = false } = {}): void =>
   void store.dispatch({
@@ -112,12 +113,12 @@ function openForm(): Form {
 
 beforeEach(() => {
   event = 'named'
-  at.frames.length = 0
   // The later comparison comes when a test says so.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 })
 afterEach(() => {
   for (const one of [...opened]) one.close()
+  frameComes()
   vi.useRealTimers()
 })
 
@@ -199,5 +200,49 @@ describe('no form open', () => {
     const before = form.reads()
     reply()
     expect(form.reads()).toBe(before)
+  })
+})
+
+describe('when the page hears of a reply', () => {
+  let heard: number
+  let leave: () => void
+  beforeEach(() => {
+    heard = 0
+    leave = store.subscribe(() => (heard += 1))
+  })
+  afterEach(() => leave())
+
+  it('is the next frame with no form open, once for all that came before it', async () => {
+    reply()
+    reply()
+    await taskEnds()
+    expect([heard, at.frames.length]).toEqual([0, 1])
+    frameComes()
+    expect(heard).toBe(1)
+  })
+  it('is at once while a form is open, for each that comes', async () => {
+    const [form, other] = [openForm(), openForm()]
+    for (const count of [1, 2, 3]) {
+      reply()
+      await taskEnds()
+      expect(heard).toBe(count)
+      if (count === 2) other.close()
+    }
+    expect(at.frames).toHaveLength(0)
+    form.close()
+    reply()
+    await taskEnds()
+    expect([heard, at.frames.length], 'and with the next frame once it has closed').toEqual([3, 1])
+  })
+  it('is at once for one that waited for the frame as a form opened, and for those after it', async () => {
+    reply()
+    openForm()
+    await taskEnds()
+    expect(heard).toBe(1)
+    reply()
+    await taskEnds()
+    expect(heard).toBe(2)
+    frameComes()
+    expect(heard, 'the frame has nothing left to tell').toBe(2)
   })
 })
