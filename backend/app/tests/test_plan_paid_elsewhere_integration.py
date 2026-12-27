@@ -572,6 +572,47 @@ def test_the_card_of_a_month_paid_elsewhere(home, shared, paid_from):
     assert (charges(), _state(home, plan)) == ([1_500], (5, 1, OCT, True))
 
 
+def _installment_rows(home, plan, who) -> list:
+    """The installment's row on each page that says how its auto-post stands: Home's
+    ``installment_auto_post``, its missed list, what is coming up and the plans."""
+    def read(path):
+        r = home["client"].get(f"{API}/{path}", headers=home[who]["headers"])
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    snapshot = read("dashboard/snapshot")
+    row, = [row for row in snapshot["installment_auto_post"] if row["entry_id"] == plan]
+    rows = [{**row, "auto_post": row["state"]}]
+    for listed in (snapshot["missed"], read("budget-entries/upcoming-occurrences")["items"],
+                   read("budget-entries/installment-plans")["items"]):
+        rows += [row for row in listed if row["entry_id"] == plan][:1]
+    return rows
+
+
+@pytest.mark.parametrize("who", ["a", "b"], ids=["maker", "editor"])
+def test_an_installment_says_why_it_waits(home, who):
+    plan, card = _plan(home, "card", SEP)
+    _autopay(home, plan, "card")
+
+    def said() -> list:
+        rows = _installment_rows(home, plan, who)
+        assert len(rows) == 4
+        found, = {(row["auto_post"], row["block_reason"]) for row in rows}
+        return found
+
+    assert said() == ("on", None)
+    payment = _hold(home, plan, SEP)
+    assert said() == (("held", "planned_payment") if who == "a" else ("on", None))
+    # A possible duplicate in the month before is what it waits for first, and has no reason.
+    _put_payment(home, payment, {"transaction_date": f"{OCT}T00:00:00"})
+    assert said() == (("held", "planned_payment") if who == "a" else ("on", None))
+    charge = _debit(home["client"], home["a"], card, SEP, "Water", posted=True)
+    assert said() == ("held", None)
+    _delete(home, charge)
+    _put_payment(home, payment, {"is_posted": True})
+    assert said() == ("on", None)
+
+
 def _unposted(home, card, who) -> list:
     """The months ``(left out of the statements, of those that Post now records)``: the card's
     total, each statement's and Home's."""

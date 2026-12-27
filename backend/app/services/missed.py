@@ -173,10 +173,14 @@ def blocker_state(blocker: Optional[str]) -> str:
 
 
 def _block_reason(plan: PostPlan) -> Optional[str]:
-    """Why a ``blocked`` installment cannot auto-post: ``foreign_currency``,
-    ``no_statement_cycle``, ``ambiguous`` or ``creator_no_access``."""
+    """Why an installment can't auto-post. A ``blocked`` one: ``foreign_currency``,
+    ``no_statement_cycle``, ``ambiguous`` or ``creator_no_access``. A ``held`` one:
+    ``planned_payment`` when it waits for a payment that the caller holds on another account
+    (only its creator can, and nobody else is told), and None for a possible duplicate."""
     blocker = plan.blocker or ""
-    return blocker.split(":", 1)[1] if blocker.startswith("blocked:") else blocker
+    if blocker.startswith("blocked:"):
+        return blocker.split(":", 1)[1]
+    return blocker if blocker in ("creator_no_access", "planned_payment") else None
 
 
 @dataclass(frozen=True)
@@ -231,7 +235,7 @@ def _installment_infos(ctx: RequestContext) -> Dict[int, InstallmentInfo]:
         state = installment_state(entry, plan)
         out[entry.id] = InstallmentInfo(
             entry=entry, plan=plan, state=state,
-            block_reason=_block_reason(plan) if state == "blocked" else None,
+            block_reason=_block_reason(plan),
             can_edit=bool(access.permissions(entry)["can_edit"]), today=today)
     return out
 
@@ -264,7 +268,7 @@ def installment_snapshot(ctx: RequestContext) -> dict:
       reads in full or shared_full with at least one month due, with the
       caller's ``postable_count``, ``due_today_count`` (the due months that
       fall on the Manila today the plan was computed through), the ``state``
-      and ``block_reason``;
+      and ``block_reason`` (``_block_reason``);
       ``can_post`` and ``can_review`` are both the caller's ``can_edit``. A
       viewer's or tag viewer's view is Limited, so they get no row.
     """

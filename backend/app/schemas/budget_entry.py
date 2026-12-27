@@ -655,8 +655,9 @@ class ReviewInstallmentsResult(BaseModel):
 
 
 InstallmentAutoPostState = Literal["unreviewed", "on", "held", "off", "blocked"]
+# ``planned_payment``: it waits for a payment on another account, told only to its creator.
 InstallmentBlockReason = Literal["foreign_currency", "no_statement_cycle", "ambiguous",
-                                 "creator_no_access"]
+                                 "creator_no_access", "planned_payment"]
 
 
 class UpcomingOccurrence(BaseModel):
