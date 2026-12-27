@@ -394,15 +394,13 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   // An income that nothing is held for is asked what it was charged in another currency, as it always was.
   const isReceived = isIncome && (isHeld || !needsCharged)
   const amountInput = typedAmount !== null && typedAmount.currency === chargedCurrency ? typedAmount.value : null
-  // A pick that falls away (the entry is capped now, or the account left the list) is dropped with its checkbox, and a
-  // figure typed in its currency is cleared when the entry's account charges another.
+  // A pick that falls away (the entry is capped now, or the account left the list) is dropped with its checkbox.
   const pickFellBack = pickInput !== null && pick === null && selected !== null && detailed !== undefined && source !== undefined
   useEffect(() => {
     if (!pickFellBack) return
     setPickInput(null)
     setMakeEntryInput(false)
-    setTypedAmount((typed) => (typed !== null && typed.currency !== chargedCurrency ? null : typed))
-  }, [pickFellBack, chargedCurrency])
+  }, [pickFellBack])
   const needsReceived = destination !== undefined && destination.currency !== chargedCurrency
   const receivedCurrency: CurrencyCode = destination?.currency ?? chargedCurrency
 
@@ -578,6 +576,13 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
 
   const toFocus = useRef(focusAmount)
   const fieldsShown = !loading && !loadError && selected !== null
+  // A figure is for the currency it was typed in. Once another one is asked for it is gone, and doesn't come back when that
+  // changes back. It waits while the currency isn't known: during a read, after a failed one, and until the person has said
+  // which date they are paying.
+  const currencyKnown = fieldsShown && !askWhich && charge !== undefined
+  useEffect(() => {
+    if (currencyKnown && typedAmount !== null && typedAmount.currency !== chargedCurrency) setTypedAmount(null)
+  }, [currencyKnown, typedAmount, chargedCurrency])
   useEffect(() => {
     if (!toFocus.current || !fieldsShown) return
     toFocus.current = false

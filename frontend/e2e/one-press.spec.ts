@@ -1365,7 +1365,7 @@ for (const place of ['Home', 'All recurring entries'] as const)
 const IN_DOLLARS = 'This payment is in USD. Enter the amount in USD.'
 
 test('a held payment in another currency is refused', async ({ page }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(300_000)
   const entry = (): FullBudgetEntry => water({ billing_kind: 'bill', account_id: 11 })
   const holds = (server: PayServer, currency: HeldIn): void => {
     const [bill] = server.books.entries
@@ -1428,6 +1428,108 @@ test('a held payment in another currency is refused', async ({ page }) => {
     await pay(page, 'All recurring entries', WATER.name)
     return server
   }
+
+  await test.step('a typed number is gone once another currency was asked for, also when the first one is back', async () => {
+    const server = await held({}, {})
+    const moves = (currency: HeldIn): void => void (server.books.held[0] = heldFor(9632, WATER.day, server.books.entries[0].entry, currency))
+    await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
+    await amount(page).fill('26')
+    // Whatever is refused in the open form, it reads the same date again.
+    server.reply = 'refused'
+    moves('PHP')
+    await pressSubmit(page)
+    await expect(amountLabel(page)).toHaveText('Amount (PHP)')
+    await expect(amount(page)).toHaveValue('')
+    moves('USD')
+    await pressSubmit(page)
+    await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
+    await expect(amount(page)).toHaveValue('')
+    server.reply = 'saved'
+    await pressSubmit(page)
+    await expect(formError(page)).toHaveText('Enter the amount charged in USD')
+    const kept = { occurrence_date: PAID.occurrence_date, transaction_date: PAID.transaction_date }
+    expect(server.tries).toHaveLength(2)
+    expect(bodies(server)[0]).toMatchObject({ ...kept, amount: 26, amount_currency: 'USD' })
+    expect(bodies(server)[1]).not.toHaveProperty('amount')
+    await amount(page).fill('27')
+    await pressSubmit(page)
+    await expect(form(page)).toHaveCount(0)
+    expect(bodies(server)[2]).toMatchObject({ ...kept, amount: 27, amount_currency: 'USD' })
+    expect(server.recorded).toEqual([{ what: WATER.name, amount: 27 }])
+  })
+
+  await test.step('a typed number stays while the same date is read again, and when that read fails', async () => {
+    const server = await held({}, {})
+    await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
+    await amount(page).fill('26')
+    let answer: 'held' | 'down' = 'held'
+    let release = (): void => undefined
+    const released = new Promise<void>((resolve) => (release = resolve))
+    let reads = 0
+    const DATES = /\/budget-entries\/\d+\/occurrences/
+    await page.route(DATES, async (route) => {
+      reads += 1
+      if (answer === 'down') return route.fulfill({ status: 500, json: { detail: 'The database is resting' } })
+      await released
+      return route.fallback()
+    })
+    server.reply = 'refused'
+    await pressSubmit(page)
+    await expect.poll(() => reads).toBe(1)
+    await expect(amount(page)).toHaveValue('26')
+    release()
+    await expect(submit(page)).toBeEnabled()
+    await expect(amount(page)).toHaveValue('26')
+
+    answer = 'down'
+    await pressSubmit(page)
+    const notice = page.getByTestId('mark-paid-load-error')
+    await expect(notice).toContainText('The database is resting')
+    answer = 'held'
+    server.reply = 'saved'
+    await notice.getByRole('button').click()
+    await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
+    await expect(amount(page)).toHaveValue('26')
+    await pressSubmit(page)
+    await expect(form(page)).toHaveCount(0)
+    expect(server.recorded).toEqual([{ what: WATER.name, amount: 26 }])
+    await page.unroute(DATES)
+  })
+
+  await test.step('a typed number stays in the form from Edit', async () => {
+    const own = entry()
+    const server = await open(page, 'Home', { accounts: [DOLLARS], entries: [{ entry: { ...own, next_occurrence: `${SOON}T00:00:00` }, days: [{ day: SOON, held: 9632 }, { day: AFTER }] }], held: [heldFor(9632, SOON, own, 'USD')] })
+    await main(waterRow(page, 'Home').first()).click()
+    await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
+    await amount(page).fill('26')
+    server.reply = 'refused'
+    await pressSubmit(page)
+    await expect(toastState(page)).toHaveText('Not saved')
+    server.reply = 'saved'
+    await saves(page, 'edit')
+    await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
+    await expect(amount(page)).toHaveValue('26')
+    await pressSubmit(page)
+    await expect(toastState(page)).toHaveText('Saved')
+    expect(server.recorded).toEqual([{ what: WATER.name, amount: 26 }])
+  })
+
+  await test.step('a typed number waits for the date it is for, when the first one is paid meanwhile', async () => {
+    const LAST = '2026-05-15'
+    for (const [next, label, shows] of [[LAST, 'Amount charged (USD)', '26'], [AFTER, 'Amount (PHP)', String(WATER.amount)]] as const) {
+      const server = await held({}, {})
+      await amount(page).fill('26')
+      server.books.entries[0].days = [{ day: AFTER }, { day: LAST, held: 9632 }]
+      server.books.held[0] = heldFor(9632, LAST, server.books.entries[0].entry, 'USD')
+      server.reply = 'refused'
+      await pressSubmit(page)
+      await expect(page.getByTestId('mark-paid-which')).toBeVisible()
+      await dateOf(page).selectOption(next)
+      await expect(amountLabel(page)).toHaveText(label)
+      await expect(amount(page)).toHaveValue(shows)
+    }
+  })
+
   const REFUND = { transaction_type: 'credit' } as const
   for (const [what, books, payment] of [['an older server', { older: true }, {}], ["a payment that isn't one of the bill", {}, REFUND]] as const) {
     await test.step(`${what}: a bill that varies`, async () => {
