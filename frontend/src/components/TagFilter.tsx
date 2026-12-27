@@ -33,7 +33,7 @@ export function TagFilter({
         className="select-field focus-ring min-w-0"
       />
       {/* The field has room for the longest name where the window does, so it keeps its width whichever is chosen. */}
-      <span aria-hidden="true" className="invisible col-start-2 h-0 overflow-hidden pr-11 whitespace-nowrap pointer-coarse:text-[16px]">
+      <span aria-hidden="true" className="invisible col-start-2 h-0 overflow-hidden pr-11 whitespace-nowrap select-room">
         {[everyTag, ...tags.map(choiceOf)].map(({ value, label }) => (
           <span key={value} data-name={label} className="block before:content-[attr(data-name)]" />
         ))}

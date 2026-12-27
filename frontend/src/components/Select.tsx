@@ -217,7 +217,7 @@ export function Select({
           // It is a list, not a window.
           render={(props) => <div {...props} role={undefined} aria-labelledby={undefined} />}
         >
-          <ListBox data-select-list="" className="max-h-[318px] min-h-0 overflow-y-auto overscroll-contain py-1 outline-hidden">
+          <ListBox data-select-list="" className="max-h-79.5 min-h-0 overflow-y-auto overscroll-contain py-1 outline-hidden">
             {groups.map((group) =>
               group.heading === undefined ? (
                 group.rows.map(rowOf)
