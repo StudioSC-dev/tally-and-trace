@@ -320,11 +320,6 @@ class AutopayDueFields(BaseModel):
     due_marker: str = row_marker()
 
 
-class AutopayDueEntry(AutopayDueFields):
-    """A cash entry on autopay."""
-    source: Literal["budget_entry"]
-
-
 class BlockingPayment(BaseModel):
     """The planned payment holding a loan's autopay back."""
     id: int
@@ -334,6 +329,18 @@ class BlockingPayment(BaseModel):
     date: Day
     source_account_name: str
     others: int
+
+
+class BillBlockingPayment(BlockingPayment):
+    """The payment on another account that this person holds for the first date a bill's
+    autopay waits at."""
+
+
+class AutopayDueEntry(AutopayDueFields):
+    """A cash entry on autopay. ``blocking_payment`` is there only when ``block_reason`` is
+    ``planned_payment``."""
+    source: Literal["budget_entry"]
+    blocking_payment: BillBlockingPayment = absent()
 
 
 class AutopayDueLoan(AutopayDueFields):

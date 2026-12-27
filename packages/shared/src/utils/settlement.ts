@@ -44,16 +44,16 @@ export function catchUpText(count: number): string {
     : `This will post ${count} missed payments, each dated on its own day.`
 }
 
-/** The planned payment a held loan names: only for `planned_payment`, and only when the server named one. */
+/** The planned payment a held row names: only for `planned_payment`, and only when the server named one. */
 function blockingPayment(row: AutopayDueRow): AutopayBlockingPayment | null {
   if (row.state === 'on' || row.block_reason !== 'planned_payment') return null
   return row.blocking_payment ?? null
 }
 
 /**
- * A held payment on the dashboard: "Rent could not post: not enough in X". A loan held by a planned payment the
- * server names says which one: "Car Insurance (₱36,803.29 on Dec 19, from All Access) is planned as a payment into
- * this loan." Null when nothing holds the row.
+ * A held payment on the dashboard: "Rent could not post: not enough in X". A row held by a planned payment the server
+ * names says which one: "Car Insurance (₱36,803.29 on Dec 19, from All Access) is planned as a payment into this loan."
+ * For a bill it is "planned as its payment" (STU-1025). Null when nothing holds the row.
  */
 export function heldPaymentNotice(row: AutopayDueRow): string | null {
   if (row.state === 'on' || row.block_reason == null) return null
@@ -63,7 +63,7 @@ export function heldPaymentNotice(row: AutopayDueRow): string | null {
     const more = payment.others > 0 ? ` (and ${payment.others} more)` : ''
     return (
       `${row.name} could not post: ${payment.description} (${amount} on ${formatShortDate(`${payment.date}T00:00:00`)}, ` +
-      `from ${payment.source_account_name})${more} is planned as a payment into this loan. ` +
+      `from ${payment.source_account_name})${more} is planned as ${row.source === 'loan' ? 'a payment into this loan' : 'its payment'}. ` +
       "Record it, or delete it if it isn't one."
     )
   }

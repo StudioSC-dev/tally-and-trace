@@ -2364,15 +2364,16 @@ export interface AutopayDueRow {
   /** Why the payment did not post (`insufficient_funds`, `possible_duplicate`, ...); null when nothing holds it. */
   block_reason: string | null
   /**
-   * Loan rows only (absent on a cash row): the planned payment that holds the loan back, when `block_reason` is
-   * `planned_payment` and the caller can see that row; null otherwise.
+   * The planned payment that holds the row back, when `block_reason` is `planned_payment`. A loan's row always has the
+   * key, null for any other reason or when the caller cannot see the payment. A bill's row has it only for its maker,
+   * who holds that payment on another account (STU-1025).
    */
   blocking_payment?: AutopayBlockingPayment | null
   /** What the card or loan it pays owed when the list was read, sent back unchanged with the payment. */
   due_marker?: string
 }
 
-/** The pending transfer into a loan that holds its autopay back (`AutopayDueRow.blocking_payment`). */
+/** The planned payment that holds the autopay of a loan or a bill back (`AutopayDueRow.blocking_payment`). */
 export interface AutopayBlockingPayment {
   /** The transaction's id, which Transactions opens with `?edit=<id>`. */
   id: number
