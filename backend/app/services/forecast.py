@@ -2040,6 +2040,9 @@ def linked_transactions(db: Session, entry_ids, *, occurrence_match: bool = Fals
     entry is a stale reference (left by the entity era; the same-owner rule
     allows no new one) and stands for nothing.
 
+    A refund tied to an expense (``is_refund``), posted or not, pays none of its
+    occurrences, so it stands for none, on any account (STU-1027). It keeps its tie.
+
     For an entry touching no shared account the creator's row counts on
     whichever account it was recorded (as before shared accounts, so a user
     with no shares gets exactly the same result as then). For an entry touching
@@ -2111,13 +2114,21 @@ def latest_linked_days(db: Session, entries) -> Dict[int, Optional[date]]:
     return latest
 
 
+def is_refund(entry_type, transaction_type) -> bool:
+    """Money coming in that is tied to an expense, a recurring transfer included. It pays
+    nothing. Income keeps whatever is tied to it. The one rule for the schedule
+    (``_linked_rows``) and for what may pay a date (``posting.can_stand_for``)."""
+    return (entry_type == BudgetEntryType.EXPENSE
+            and transaction_type == TransactionType.CREDIT)
+
+
 def _linked_rows(db: Session, entry_ids, occurrence_match: bool = False,
                  only=None, any_account: bool = False) -> List[tuple]:
     """``[(entry id, day, transaction id, is_posted)]``: ``linked_transactions``
     with each row's id and whether it is posted, under the same rule. ``only``, a
     condition on ``Transaction``, reads just the rows it allows, outside the
     request's shared read. ``any_account`` takes every row naming the entry, whatever
-    account it is on: only for what is told to the rows' own creator."""
+    account it is on, a refund too: only for what is told to the rows' own creator."""
     entry_ids = list(entry_ids)
     if not entry_ids:
         return []
@@ -2153,6 +2164,8 @@ def _linked_rows(db: Session, entry_ids, occurrence_match: bool = False,
         return kind != TransactionType.TRANSFER and account == entry_account
 
     def counts(row) -> bool:
+        if is_refund(row[12], row[2]):
+            return False
         if occurrence_match and row[9]:  # materialised: only on the entry's account(s)
             return row[6] is None or on_entry_accounts(row)
         return not shared.intersection(row[6:9]) or on_entry_accounts(row)
@@ -2169,7 +2182,7 @@ def _linked_query(db: Session, entry_ids, only=None) -> list:
                  Transaction.transfer_from_account_id, Transaction.transfer_to_account_id,
                  BudgetEntry.account_id, BudgetEntry.transfer_to_account_id,
                  BudgetEntry.overflow_account_id, Transaction.occurrence_date.isnot(None),
-                 Transaction.id, Transaction.is_posted)
+                 Transaction.id, Transaction.is_posted, BudgetEntry.entry_type)
         .join(BudgetEntry, BudgetEntry.id == Transaction.budget_entry_id)
         .filter(Transaction.budget_entry_id.in_(entry_ids),
                 Transaction.user_id == BudgetEntry.user_id,

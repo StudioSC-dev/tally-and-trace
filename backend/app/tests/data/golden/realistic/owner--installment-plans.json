@@ -35,7 +35,7 @@
     "name": "Installment 2",
     "next_charge": "2026-11-15",
     "payments_left": 12,
-    "payments_total": 28,
+    "payments_total": 24,
     "recordable": false,
     "remaining_total": 39600.0,
     "view": "full"
