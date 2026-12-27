@@ -80,6 +80,7 @@ import { DialogHead } from './DialogHead'
 import { LoadFailed } from './Kept'
 import { OwedAmountPick, OwedNow } from './OwedNow'
 import { AccountSelect } from './AccountSelect'
+import { Select } from './Select'
 import { buildMarkPaidDraft } from './markPaidDraft'
 import { isLeftOverPress } from './doublePress'
 import { asFigure, useUnsaved } from './unsaved'
@@ -734,22 +735,31 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
             <p className="text-sm text-muted" data-testid="mark-paid-none">{noOccurrenceReason(detailed)}</p>
           ) : (
             <div>
-              <label className="label" htmlFor={`${titleId}-occurrence`}>Occurrence</label>
-              <select
+              <Select
+                label="Occurrence"
+                labelClassName="label"
                 id={`${titleId}-occurrence`}
                 value={askWhich ? '' : selected?.occurrence_date ?? ''}
-                onChange={(e) => {
-                  setSelectedInput(e.target.value)
+                choices={[
+                  ...(askWhich ? [{ value: '', label: 'Choose the one you are paying', disabled: true }] : []),
+                  ...items.map((item) =>
+                    item.type === 'gap'
+                      ? { value: '', label: `… ${item.count} more …`, disabled: true }
+                      : { value: item.occurrence.occurrence_date, label: occurrenceLabel(item.occurrence, today) },
+                  ),
+                ]}
+                onChange={(picked) => {
+                  setSelectedInput(picked)
                   setChoseOccurrence(true)
                   setAskWhich(false)
                   setGoneDay(null)
                   // A linked occurrence hides Pay from: the pick and the checkbox are dropped, not just unsent.
-                  if (occurrences.find((o) => o.occurrence_date === e.target.value)?.linked !== null) {
+                  if (occurrences.find((o) => o.occurrence_date === picked)?.linked !== null) {
                     setPickInput(null)
                     setMakeEntryInput(false)
                   }
                   // The answer to which one is being paid: what was typed is for that one.
-                  if (gone || (askWhich && isOnDate(e.target.value))) {
+                  if (gone || (askWhich && isOnDate(picked))) {
                     if (gone) setPickedOwed(null)
                     setError(null)
                     return
@@ -764,20 +774,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                 disabled={listing.capped && occurrences.length === 1 && !askWhich}
                 className="select-field focus-ring"
                 data-testid="mark-paid-occurrence"
-              >
-                {askWhich && <option value="" disabled>Choose the one you are paying</option>}
-                {items.map((item) =>
-                  item.type === 'gap' ? (
-                    <option key={item.key} value="" disabled>
-                      … {item.count} more …
-                    </option>
-                  ) : (
-                    <option key={item.occurrence.occurrence_date} value={item.occurrence.occurrence_date}>
-                      {occurrenceLabel(item.occurrence, today)}
-                    </option>
-                  ),
-                )}
-              </select>
+              />
               {askWhich && (gone || shownOccurrence) && (
                 <p className="mt-1 text-sm text-ink" role="status" data-testid="mark-paid-which">
                   {olderFirst
