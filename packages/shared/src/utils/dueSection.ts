@@ -270,6 +270,8 @@ function cardMissed(snapshot: Pick<DueLists, 'card_charges'>): MissedSource[] {
       oldest_effective: m.oldest_effective ?? null,
       unlinked_count: m.unlinked_count,
       oldest_unlinked: m.oldest_unlinked,
+      amount: null,
+      currency: null,
       can_mark_paid: m.can_mark_paid,
       auto_post: null,
       block_reason: null,

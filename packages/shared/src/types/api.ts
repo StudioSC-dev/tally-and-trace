@@ -2444,6 +2444,13 @@ export interface RecurringMissed {
    * holds a payment for on another account. Absent from an older API.
    */
   to_pay_count?: number
+  /**
+   * What the one date of a cash bill costs, in `currency`, never converted. Null unless one date has no payment tied to
+   * it and that date is left to pay. Absent from an older API.
+   */
+  amount?: number | null
+  /** The bill's own currency; null when `amount` is. Absent from an older API. */
+  currency?: CurrencyCode | null
   can_mark_paid: boolean
   /** Card installments: the auto-post state; null for any other entry. */
   auto_post: InstallmentAutoPostState | null

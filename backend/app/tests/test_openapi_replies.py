@@ -590,6 +590,16 @@ def test_to_pay_count_is_a_required_integer():
         assert "to_pay_count" in models[name]["required"], name
 
 
+def test_the_missed_amount_is_described():
+    """A missed row's amount and currency (STU-1024): always there, both may be null."""
+    models = _openapi()["components"]["schemas"]
+    for name in ("MissedEntry", "SharedFullMissedEntry"):
+        properties, required = models[name]["properties"], models[name]["required"]
+        assert properties["amount"]["type"] == ["number", "null"], name
+        assert properties["currency"]["type"] == ["string", "null"], name
+        assert {"amount", "currency"} <= set(required), name
+
+
 # --- AC2: real replies fit, a shape per view -----------------------------------------------------
 
 def _closed(node):
