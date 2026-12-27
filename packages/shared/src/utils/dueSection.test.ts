@@ -496,6 +496,26 @@ describe('dueRecurringRows: a missed row carries what Change date needs', () => 
     expect([two.count, one.count, one.oldest, one.text]).toEqual([2, 1, '2026-10-20', '1 missed since Oct 20th, 2026'])
     expect(missedRows(dueRecurringRows(snap({ missed: [] }), TODAY))).toEqual([])
   })
+  it('one missed date has the amount the server sent', () => {
+    const sent = missed({ entry_id: 30, name: 'Rent', count: 1, unlinked_count: 1, oldest: '2026-10-05', oldest_unlinked: '2026-10-05', amount: 9000, currency: 'PHP' })
+    const rowOf = (m: RecurringMissed, payables: Payable[] = []) => missedRows(dueRecurringRows(snap({ payables, missed: [m] }), TODAY))[0]
+    const date = (occurrenceDate: string, effectiveDate: string, amount: number, currency = 'PHP') => [{ occurrenceDate, effectiveDate, amount, currency, estimate: {} }]
+    expect(rowOf(sent)?.dates).toEqual(date('2026-10-05', '2026-10-05', 9000))
+    expect(rowOf({ ...sent, oldest_effective: '2026-10-07' })?.dates).toEqual(date('2026-10-05', '2026-10-07', 9000))
+    // A moved day that is the earlier date's says nothing of this one.
+    const later = { ...sent, count: 2, oldest: '2026-09-05', oldest_effective: '2026-09-07' }
+    expect(rowOf(later)?.dates).toEqual(date('2026-10-05', '2026-10-05', 9000))
+    // The date among the payables stands.
+    const listed = payable({ name: 'Rent', source_id: 30, amount: 8000, currency: 'PHP', due_date: TODAY, original_date: '2026-10-05', occurrence_date: '2026-10-05', overdue: true })
+    expect(rowOf(sent, [listed])?.dates).toEqual(date('2026-10-05', '2026-10-05', 8000))
+    // The row of before: two dates, null fields, and an API without them.
+    const { amount: _amount, currency: _currency, ...older } = sent
+    const before = rowOf(older)
+    expect(before?.dates).toBeNull()
+    expect(rowOf({ ...sent, amount: null, currency: null })).toEqual(before)
+    const two = { ...sent, count: 2, unlinked_count: 2 }
+    expect(rowOf(two)?.dates).toBeNull()
+  })
 })
 
 describe('dueRecurringRows: missed rows and the pending split', () => {
@@ -1689,6 +1709,16 @@ describe('to pay by', () => {
     expect(toPayBy(snap({ payables: rows, missed: [missedRow] }), course, accountOf, TODAY, 'PHP').totals).toEqual(php(980))
     // One of the rows is not there: the entry's own amount for each date takes the place of the other.
     expect(toPayBy(snap({ payables: rows.slice(0, 1), missed: [missedRow] }), course, accountOf, TODAY, 'PHP').totals).toEqual(php(1000))
+  })
+
+  it('to pay by does not read the missed amount', () => {
+    const rent = missed({ entry_id: 22, name: 'Rent', count: 1, unlinked_count: 1, oldest: '2026-10-05', oldest_unlinked: '2026-10-05', to_pay_count: 1 })
+    // Known to the caller, and then not.
+    for (const list of [[entry(22, 9000)], []]) {
+      const without = toPayBy(snap({ missed: [rent] }), list, accountOf, TODAY, 'PHP')
+      expect(toPayBy(snap({ missed: [{ ...rent, amount: 1234, currency: 'USD' }] }), list, accountOf, TODAY, 'PHP')).toEqual(without)
+      expect([without.totals, without.withoutAmount]).toEqual(list.length > 0 ? [php(9000), 0] : [php(0), 1])
+    }
   })
 
   it('has what each missed date costs where all of them are payables', () => {
