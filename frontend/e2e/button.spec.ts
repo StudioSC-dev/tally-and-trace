@@ -69,6 +69,7 @@ import { addButton, endMoves } from './support/add'
 import { addRoutes, apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { endDoublePress } from './support/press'
 import { chooseFromRow, entryRow, expandDue, filterDue, onPhone, openDetails } from './support/transactions'
 import { openWish, purchase, wishRows } from './support/wishlist'
 import {
@@ -950,6 +951,7 @@ async function effectOf(page: Page, target: Locator, row?: Locator, asks = false
     seen.push(`${r.method()} ${url.pathname.slice('/api/v1'.length)}${url.search} ${r.postData() ?? ''}`.trim())
   }
   page.on('request', onRequest)
+  await endDoublePress(page)
   await target.click()
   if (asks) await discard(page)
   // A save refetches what it invalidates after it lands, and a dialog fills in after its lookups: read the effect

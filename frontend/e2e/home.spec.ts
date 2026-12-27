@@ -13,6 +13,7 @@ import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { dueOnHome, HOME_ROWS, homeDue, homeParts, homeServer, limitedOf, missedOf, payableOf, snapshotRoute, upcomingOf } from './support/homeDue'
 import type { DueParts, HomeServer } from './support/homeDue'
+import { endMoves as finishMoves } from './support/add'
 import { endMoves, movesOf, seekMoves, stopMoves } from './support/moves'
 import { moved, recordMotion } from './support/pageRules'
 import { smallTargets } from './support/pageStates'
@@ -1146,6 +1147,7 @@ test('roles on Home: auto-post off and Archive say so once, and the details go w
   for (const [entry, press, busy] of [[plan, 'Turn off auto-post', 'Saving…'], [over, 'Archive', 'Archiving…']] as const) {
     const before = sent.length
     await openDetails(row(page, entry.name))
+    await finishMoves(page)
     // Twice at once, before the button can say anything.
     await details(page).getByRole('button', { name: press }).evaluate((button: HTMLElement) => [button.click(), button.click()])
     const working = details(page).getByRole('button', { name: busy })

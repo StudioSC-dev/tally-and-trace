@@ -14,7 +14,7 @@ import { bringIntoView, mockEntries, only, scrolls } from './support/entryDetail
 import { mockEveryPage } from './support/everyPage'
 import { household, HOUSEHOLD_NOW, housingLoan, installmentReviewRoutes, minimumDuePreset, withLoan, withUnpostedRide } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
-import { pressAt } from './support/press'
+import { endDoublePress, pressAt } from './support/press'
 import { REFUSED, saveServer, saveToast, stopClock } from './support/saves'
 import type { SaveServer, Try } from './support/saves'
 import { SAVE_ACTIONS } from './support/saveActions'
@@ -109,6 +109,7 @@ for (const d of WINDOWS) {
     for (const way of [...names.keys(), 'Escape'] as const) {
       if ((await panel.count()) === 0) panel = await openCase(page, d)
       await d.change?.(panel)
+      await endDoublePress(page)
       if (way === 'Escape') await page.keyboard.press('Escape')
       else await closers(panel).nth(way).click()
       if (d.change) {
@@ -663,6 +664,7 @@ async function neverAsks(page: Page, d: DialogCase, touch: (panel: Locator) => P
   for (const way of ['its button', 'Escape']) {
     const panel = await openCase(page, d)
     await touch(panel)
+    await endDoublePress(page)
     if (way === 'Escape') await page.keyboard.press('Escape')
     else await closers(panel).first().click()
     await expect(panel).toHaveCount(0)

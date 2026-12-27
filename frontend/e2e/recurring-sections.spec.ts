@@ -6,11 +6,13 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import type { Account, Allocation, BudgetEntry, CardCredit, EntryOccurrences, FullBudgetEntry, LimitedBudgetEntry, PaginatedResponse, Payable, RecordPermissions, RecurringMissed, WishlistItem } from '@tally-trace/shared'
+import { endMoves } from './support/add'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlist, householdWishlistRoutes, housingLoan, limitedRecurring, mockHousehold, rankedGoals, savedAllocation, withDueRows, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { colouredTexts, contrast, fadedOver } from './support/contrast'
+import { endDoublePress } from './support/press'
 import { chooseFromRow, dueCount, expandDue, filterDue, onPhone, openDetails } from './support/transactions'
 import { purchase } from './support/wishlist'
 import { hasTag, pickTag } from './support/tagFilter'
@@ -582,6 +584,7 @@ test('form heading: "Edit recurring entry" when editing, "Add recurring entry" f
   const says = async (what: 'Add recurring entry' | 'Edit recurring entry'): Promise<void> => {
     await expect(heading).toHaveText(what)
     await expect(page.getByRole('dialog', { name: what, exact: true })).toHaveCount(1)
+    await endDoublePress(page)
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
   }
@@ -993,6 +996,7 @@ test.describe('Recurring sections', () => {
     await expect(row.getByTestId('installment-auto-post-state')).toHaveText('Auto-post on')
 
     await openDetails(row)
+    await endMoves(page)
     await expect(button).toHaveText('Turn off auto-post', { useInnerText: true })
     // Twice in the same instant, before anything is drawn, and again once it is.
     await button.evaluate((el: HTMLButtonElement) => {

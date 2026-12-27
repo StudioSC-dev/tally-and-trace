@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import type { Allocation, DashboardComparison, DashboardSnapshot, WishlistFreeFlow, WishlistItem, WishlistOutlook, WishlistPlan } from '@tally-trace/shared'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import {
   createAccountRoute,
   createdAccount,
@@ -575,6 +575,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
         new MutationObserver(note).observe(el, { subtree: true, childList: true, characterData: true, attributes: true })
         Object.assign(window, { said })
       })
+      await endMoves(page)
       // Twice in the same instant, before anything is drawn, and again once it is.
       await button.evaluate((el: HTMLButtonElement) => {
         el.click()
