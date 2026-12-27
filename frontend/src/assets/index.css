@@ -559,7 +559,8 @@ body {
   its auto height (it is sized by `rows`).
 */
 input.input-field,
-select.select-field {
+select.select-field,
+button.select-field {
   height: 2.5rem;
   line-height: 1.5;
 }
@@ -567,6 +568,11 @@ select.select-field {
 /* Room for the native chevron so long option labels do not run under it. */
 .select-field {
   @apply pr-6;
+}
+
+/* The closed field of a `Select` (components/Select.tsx): its words on one line, and the caret in the room above. */
+.select-button {
+  @apply flex min-w-0 items-center gap-1 pr-0 text-left transition-none;
 }
 
 /*
@@ -1028,6 +1034,7 @@ select.select-field {
 @media (pointer: coarse) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']),
   select,
+  .select-button,
   textarea {
     font-size: 16px;
   }

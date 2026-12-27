@@ -12,8 +12,9 @@ import type { OverlayHostValue } from './OverlayHost'
 
 /** A phone: a coarse pointer at a narrow width. The list opens as a bottom sheet there. */
 export const PHONE = '(pointer: coarse) and (max-width: 639.98px)'
+/** A list's hidden select (`Select`) can't be reached. */
 const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled], [tabindex="-1"]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 /** Body children that are never made inert. */
 const NEVER_INERT = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'LINK'])
 /** The open list's tallest height on desktop, and its gap from the trigger and the viewport's edges (px). */

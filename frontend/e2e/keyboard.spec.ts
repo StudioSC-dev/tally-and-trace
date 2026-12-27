@@ -661,18 +661,18 @@ test('migrated dialogs use the shared dialog', () => {
   const read = (file: string): string => fs.readFileSync(`${SRC}${file}`, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
   const using = (pattern: RegExp): string[] => sourceFiles().filter((f) => pattern.test(read(f))).map((f) => f.replace('components/', '')).sort()
   // A question only names its role, and the page moves look for what is open.
-  // The account lists, category picker, suggestions, forecast chart and its table, and tour keep their own, and dragging a goal is cancelled by Escape.
+  // The account lists, the short lists (STU-999), category picker, suggestions, forecast chart and its table, and tour keep their own, and dragging a goal is cancelled by Escape.
   // `TransactionFormModal.tsx` names it, and Tab, only to let them through to the dialog while a save is under way (STU-1004).
   const lists = ['AccountMultiSelect.tsx', 'AccountSelect.tsx']
-  expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'accountOverlay.ts', 'forecast/BalanceChart.tsx', 'forecast/ScheduledItems.tsx', 'hooks/useDragOrder.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx', 'transactions/TransactionFormModal.tsx'])
+  expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'Select.tsx', 'accountOverlay.ts', 'forecast/BalanceChart.tsx', 'forecast/ScheduledItems.tsx', 'hooks/useDragOrder.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx', 'transactions/TransactionFormModal.tsx'])
   // `windowMoves.ts` switches off only the picture that a closed entry form or sheet leaves (STU-1004, STU-998), and `accountMove.ts`
   // the picture of an account that opens or closes (STU-995). `UsualWindow.tsx` switches off its own choices while they
   // are saved (STU-992), as the quick balances' editor does (STU-997), and `BudgetCard.tsx` and `DueNext.tsx` what is inside a card or a list that is closing (STU-993, STU-997).
-  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'QuickBalancesEditor.tsx', 'account/accountMove.ts', 'accountOverlay.ts', 'forecast/UsualWindow.tsx', 'home/DueNext.tsx', 'plans/BudgetCard.tsx', 'windowMoves.ts'])
+  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'QuickBalancesEditor.tsx', 'Select.tsx', 'account/accountMove.ts', 'accountOverlay.ts', 'forecast/UsualWindow.tsx', 'home/DueNext.tsx', 'plans/BudgetCard.tsx', 'windowMoves.ts'])
   expect(using(/createPortal/), 'draw outside their page').toEqual([...lists, 'Toast.tsx'])
   expect(using(/aria-modal|role="(alert)?dialog"/), 'are a dialog of their own').toEqual(['AccountListParts.tsx', 'AccountMultiSelect.tsx', 'ConfirmDialog.tsx', 'onboarding/OnboardingFlow.tsx', 'store/pageMoves.ts'].sort())
   expect(using(/modal-backdrop|fixed inset-0[^`'"]*bg-scrim/), 'draw the dark area').toEqual(['Dialog.tsx'])
-  expect(using(/['"]Tab['"]/), 'keep Tab in').toEqual([...lists, 'Dialog.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/TransactionFormModal.tsx'].sort())
+  expect(using(/['"]Tab['"]/), 'keep Tab in').toEqual([...lists, 'Dialog.tsx', 'Select.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/TransactionFormModal.tsx'].sort())
   // The rules for pop-ups drawn inside their page are gone.
   const css = fs.readFileSync(`${SRC}assets/index.css`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const overlayRules = [...css.matchAll(/([^{}]*bg-scrim[^{}]*)\{([^{}]*)\}/g)].map(([, , body]) => body)
