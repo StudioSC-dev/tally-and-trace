@@ -201,14 +201,15 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
                 >
                   <span className="text-sm text-ink">{share.display_name ?? 'Unknown user'}</span>
                   {canChange(share) ? (
-                    <span className="flex items-center gap-2">
+                    // As wide as the two were beside a browser's own list. By a finger "Remove" gives the field its room.
+                    <span className="flex w-[11.4375rem] items-center gap-2">
                       <Select
                         label={`Role for ${share.display_name ?? 'this person'}`}
                         value={share.role}
                         // Keep the current role selectable even when the caller couldn't grant it.
                         choices={rolesOf(roles.includes(share.role) ? roles : [...roles, share.role])}
                         onChange={(picked) => handleRoleChange(share, picked as ShareRole)}
-                        className="select-field focus-ring w-[5.5625rem] py-1 text-sm pointer-coarse:w-28 pointer-coarse:text-base"
+                        className="select-field focus-ring w-[5.5625rem] shrink-0 py-1 text-sm pointer-coarse:w-28 pointer-coarse:text-base"
                         data-testid="share-row-role"
                       />
                       <Button
