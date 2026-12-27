@@ -3836,6 +3836,7 @@ test('recent entries keep their place: the next forms', async ({ page }) => {
 const buttonsOf = (page: Page): Locator => anyForm(page).locator('[data-entry-buttons] button')
 /** Both buttons are whole, on the screen and uncovered. */
 async function withinReach(page: Page, why: string, seen?: Rect): Promise<void> {
+  await endMoves(page)
   const bad = await buttonsOf(page).evaluateAll((all, view) => {
     const within = view ?? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
     return all.flatMap((button) => {

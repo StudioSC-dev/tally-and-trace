@@ -25,6 +25,7 @@ import { shot } from './support/shot'
 import { signedIn } from './support/signedIn'
 import { trackOf } from './support/switch'
 import { seenLabels } from './support/select'
+import { endMoves as finishMoves } from './support/add'
 
 // STU-798 in the browser: the budget envelope form (account picker, carry-over switch, no "Amount already spent"),
 // the card, the refetch on opening it or its history, and the envelope detail (period history and the
@@ -1056,6 +1057,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     expect(await inside(), 'Shift+Tab wraps inside the dialog').toBe(true)
     // The icon-only close button is a full touch target on a phone.
     if (testInfo.project.name === 'phone') {
+      await finishMoves(page)
       const box = await close.boundingBox()
       expect(box?.width ?? 0).toBeGreaterThanOrEqual(44)
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)

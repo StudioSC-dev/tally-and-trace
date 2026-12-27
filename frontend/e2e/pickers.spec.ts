@@ -27,6 +27,7 @@ import { closeTagFilter, openTagFilter, tagChip, tagField, tagFilters, tagWindow
 import { temporaryTag } from './support/tagsFake'
 import { ASKS, asked, discard, keepEditing, recordQuestions, watchWrites } from './support/unsaved'
 import { DUE_URL, editEntry } from './support/transactions'
+import { endMoves } from './support/add'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
 
@@ -330,6 +331,7 @@ async function expectWell(page: Page, field: Locator): Promise<void> {
   expect(at.panel.height, says).toBeLessThanOrEqual(320)
   expect(at.panel.height, `as high as it can be, ${says}`).toBeGreaterThanOrEqual(Math.min(at.wants, (over ? above : below) - 12) - 1)
   expect(at.panel.width, says).toBeGreaterThanOrEqual(at.field.width - 0.5)
+  await endMoves(field.page())
   const rows = await list.getByRole('option').evaluateAll((all) =>
     all.map((row) => {
       const [box, inside] = [row.getBoundingClientRect(), row.closest('[data-select-list]')!.getBoundingClientRect()]
