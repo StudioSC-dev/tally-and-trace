@@ -10,7 +10,7 @@ import { USER_INPUT } from './places'
 const ROOT = '[data-route-root]'
 /** Every dialog, sheet and backdrop: some have no dialog role. */
 const OVERLAY = '[role="dialog"], [role="alertdialog"], .fixed.inset-0'
-const FORM = `:is(${OVERLAY}) :is(form, input:not([type="file"]), select, textarea)`
+const FORM = `:is(${OVERLAY}) :is(form, input:not([type="file"]), [data-select], textarea)`
 
 /** Whether a form is open over the page: opening another entry, or another page, would lose what is typed in it. */
 export const formIsOpen = (): boolean => document.querySelector(FORM) !== null
@@ -47,7 +47,7 @@ const nothing = (): void => undefined
 function focusWhenRendered(find: () => HTMLElement | null | undefined): () => void {
   let expected = document.activeElement
   let placed = false
-  if (expected?.matches('input, select, textarea')) return nothing
+  if (expected?.matches('input, textarea, [data-select]')) return nothing
   const stop = () => {
     observer.disconnect()
     for (const type of USER_INPUT) window.removeEventListener(type, stop, true)
