@@ -9,7 +9,7 @@ import type { Locator, Page, Request } from '@playwright/test'
 import type { FullBudgetEntry, HouseholdView } from '@tally-trace/shared'
 import { chooseAction, openFromList } from './support/accountPage'
 import { chooseAccount } from './support/accountSelect'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import { openPage } from './support/dialogs'
 import { entryPanel, openEdit, openMore, saveButton } from './support/entryForm'
 import { mockEnvelopes } from './support/envelopes'
@@ -29,7 +29,6 @@ import { closeTagFilter, openTagFilter, tagChip, tagField, tagFilters, tagWindow
 import { temporaryTag } from './support/tagsFake'
 import { ASKS, asked, discard, keepEditing, recordQuestions, watchWrites } from './support/unsaved'
 import { DUE_URL, editEntry } from './support/transactions'
-import { endMoves } from './support/add'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
 
@@ -385,27 +384,26 @@ for (const seen of [null, 360])
     await page.setViewportSize({ width: 360, height: 800 })
     await openPage(page, '/transactions', 'Activity', FULL)
     await openTagFilter(page)
-    const tags = tagField(page)
-    await tags.scrollIntoViewIfNeeded()
-    for (const chosen of ['', '135']) {
-      await chooseIn(tags, chosen)
-      await openList(tags)
-      await expectWell(page, tags)
-      await closeList(tags)
+    /** Each pick is another row than the one before, the first too, so one that is ignored is seen. */
+    const pickInTurn = async (field: Locator, values: readonly string[], toBlock: () => Promise<void>): Promise<void> => {
+      for (const value of values) {
+        await toBlock()
+        await chooseIn(field, value)
+        await expectValue(field, value, 'the pick is heard')
+        await openList(field)
+        await expectWell(page, field)
+        await expect(openLists(page).locator('[role="option"][aria-selected="true"]'), 'the row picked is the checked one').toHaveAttribute('data-value', value)
+        await closeList(field)
+      }
     }
+    const tags = tagField(page)
+    await pickInTurn(tags, ['135', ''], () => tags.scrollIntoViewIfNeeded())
     await closeTagFilter(page)
 
     const wish = await openWish(page)
     const currency = wish.locator('#wishlist-currency')
-    for (const block of ['start', 'end'] as const) {
-      await currency.evaluate((el, block) => el.scrollIntoView({ block }), block)
-      for (const chosen of ['PHP', { index: (await rowsOf(currency)).length - 1 }]) {
-        await chooseIn(currency, chosen)
-        await openList(currency)
-        await expectWell(page, currency)
-        await closeList(currency)
-      }
-    }
+    const last = (await rowsOf(currency)).at(-1)!.value
+    for (const block of ['start', 'end'] as const) await pickInTurn(currency, [last, 'PHP'], () => currency.evaluate((el, block) => el.scrollIntoView({ block }), block))
   })
 
 /** Forty entries to link to. */
