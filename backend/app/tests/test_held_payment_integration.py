@@ -11,6 +11,7 @@ they refuse until the person says that they want a second payment. Skips without
 import re
 import uuid
 from contextlib import contextmanager
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -718,6 +719,31 @@ def test_post_all_due_ignores_a_later_date(home):
     _hold(home, water, NOV)
     r = _press(home, "a", f"{water}/materialize-due")
     assert (r.status_code, _results(r.json())) == (200, [(OCT, "created")])
+
+
+def test_post_all_due_at_midnight(home, monkeypatch):
+    """October becomes due while the press is being answered: it wasn't checked, so it isn't
+    recorded. The next press is refused."""
+    from app.services import posting
+
+    water = _water(home, "2026-09-05")
+    held = _hold(home, water)
+    pin_clock(monkeypatch, datetime(2026, 10, 4, 15, 59))  # 23:59 on October 4 in Manila
+    real = posting.refuse_held_elsewhere
+
+    def then_midnight(*args):
+        real(*args)
+        pin_clock(monkeypatch, datetime(2026, 10, 4, 16, 0))
+
+    monkeypatch.setattr(posting, "refuse_held_elsewhere", then_midnight)
+    r = _press(home, "a", f"{water}/materialize-due")
+
+    assert (r.status_code, _results(r.json())) == (200, [("2026-09-05", "created")])
+    assert [(row[2], row[3]) for row in _rows(home, water) if row[0] == held] == [(OCT, False)]
+    assert len(_rows(home, water)) == 2 and _next(home, water) == OCT
+    before = _stored(home)
+    r = _press(home, "a", f"{water}/materialize-due", key=str(uuid.uuid4()))
+    _refused(home, before, r, 409, ONE_AT_A_TIME)
 
 
 @PRESSES

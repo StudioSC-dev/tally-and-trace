@@ -1314,14 +1314,15 @@ def entry_occurrences(db: Session, entry, actor: User, include: Optional[date]) 
     }
 
 
-def materialize_due(db: Session, entry, actor: User) -> List[Recorded]:
-    """Record every due occurrence of ``entry`` (Post N due), without committing.
+def materialize_due(db: Session, entry, actor: User, due: List[datetime]) -> List[Recorded]:
+    """Record every occurrence in ``due`` of ``entry`` (Post N due), without committing.
 
     The caller holds the owner's budget lock and then the entry lock, and has
     checked the entry may be posted this way (a non-capped subscription or cash
-    expense in its account's currency). The due set is the schedule from
+    expense in its account's currency). ``due`` is the schedule from
     ``next_occurrence`` whose effective date is through Manila's today
-    (``due_walk``). Every pending row linked to it
+    (``due_walk``), which the caller has walked under those locks: what it checked is
+    what is recorded, also when midnight passes meanwhile. Every pending row linked to it
     is locked first, in ascending id, before anything is created, so the lock
     order stays owner, entry, transaction rows, accounts. Then every due
     occurrence goes through ``record_occurrence`` in order, dated on its
@@ -1329,7 +1330,6 @@ def materialize_due(db: Session, entry, actor: User) -> List[Recorded]:
     recorded month, and so does one paid on another account (``paid_elsewhere``). A 409 on
     any occurrence leaves the caller to roll back.
     """
-    due = due_walk(db, entry, manila_today())
     moved = _moved(db, entry)
     # Each due occurrence is posted on its own day, so one outside the allowed
     # range refuses the whole request, before anything is written (Post N due
