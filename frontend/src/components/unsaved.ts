@@ -8,6 +8,7 @@ import type { RouterHistory } from '@tanstack/react-router'
 import type { ConfirmRequest } from '@tally-trace/shared'
 import { useConfirm } from '../hooks/useConfirm'
 import type { AskConfirm } from '../hooks/useConfirm'
+import { watchReplies } from '../store/replies'
 import { DOUBLE_PRESS_MS, PRESSES, awaitSecond, forgetPress } from './doublePress'
 import { guardWindows, topDialog } from './openDialogs'
 import { leaveWindows } from './windowMoves'
@@ -58,6 +59,8 @@ interface Holding {
   confirm: AskConfirm
   history: RouterHistory | undefined
   isUnsaved: () => boolean
+  /** A reply is about to be taken in. */
+  onReply: () => void
   discard: () => void
   leave: () => void
   /** What had the focus last. */
@@ -233,6 +236,7 @@ function hold(one: Holding): () => void {
     guardWindows((then) => void leaveFor(then), onMove)
     shown = one.history
     release = shown && guardMoves(shown)
+    watchReplies(() => holding.forEach((other) => other.onReply()))
     // Kept after the last window has closed, for the second press on "Discard changes". There is only ever one of each.
     for (const press of PRESSES) window.addEventListener(press, onPress, { capture: true })
   }
@@ -241,16 +245,21 @@ function hold(one: Holding): () => void {
     holding.splice(holding.indexOf(one), 1)
     // It was saved under its question, which goes with it.
     if ([...asking].some((these) => these.includes(one))) topDialog()?.cancel?.()
-    if (holding.length === 0) release?.()
+    if (holding.length > 0) return
+    release?.()
+    watchReplies(null)
   }
 }
 
-function createUnsaved(latest: { readonly current: Options }, context: { readonly current: Pick<Holding, 'confirm' | 'history'> }): Unsaved {
+/** `useUnsaved` without React. */
+export function createUnsaved(latest: { readonly current: Options }, context: { readonly current: Pick<Holding, 'confirm' | 'history'> }): Unsaved {
   const now = () => JSON.stringify(latest.current.values)
   /** What it held before the person's first change. Null while that is what it holds. */
   let start: string | null = null
   /** What the last thing they did found, until it has been answered. */
   let before: string | null = null
+  /** Whether what they did is drawn by the time no event is being handled. */
+  let drawnAfter = false
   /** While its own save runs, what `start` was before that: it counts again after a refusal. */
   let sending: { start: string | null } | null = null
   let discarded = false
@@ -277,6 +286,19 @@ function createUnsaved(latest: { readonly current: Options }, context: { readonl
     discarded = false
     before = now()
     setTimeout(settle)
+    // The browser sets `window.event` around each listener and the microtasks after it, in which React draws what the
+    // listener changed. Where it isn't set there, as for an event that a script made, only the timer can tell.
+    drawnAfter = false
+    queueMicrotask(() => {
+      drawnAfter = window.event !== undefined
+    })
+  }
+  /**
+   * What a reply brings is no change of the person's, so what they did is looked at before it. Not while that is still
+   * being handled or drawn: then the timer's look is the one that counts.
+   */
+  const onReply = () => {
+    if (before !== null && drawnAfter && window.event === undefined) settle()
   }
   const onFocus = (event: FocusEvent) => {
     if (event.target instanceof HTMLElement) focused = event.target
@@ -299,6 +321,7 @@ function createUnsaved(latest: { readonly current: Options }, context: { readonl
       return context.current.history
     },
     isUnsaved,
+    onReply,
     discard: () => {
       discarded = true
     },

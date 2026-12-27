@@ -13,6 +13,7 @@ import { descriptionBox, entryForm, entryPanel, moreOptions, openMore, saveAnoth
 import { bringIntoView, mockEntries, only, scrolls } from './support/entryDetails'
 import { mockEveryPage } from './support/everyPage'
 import { household, HOUSEHOLD_NOW, housingLoan, installmentReviewRoutes, minimumDuePreset, withLoan, withUnpostedRide } from './support/fixtures/household'
+import { LATE, ownFrames } from './support/lateReplies'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { endDoublePress, pressAt } from './support/press'
 import { REFUSED, saveServer, saveToast, stopClock } from './support/saves'
@@ -1029,6 +1030,67 @@ test('not a change: accounts and tags that come after it has opened', async ({ p
   await page.keyboard.press('Escape')
   await expect(overlay(page)).toHaveCount(0)
   expect(await questions.titles()).toEqual([])
+})
+
+// ─── A reply right after or before a press (STU-1028) ───────────────────────────────────────────
+
+/** Lets the comparison come that waited for the clock, and the clock go on. */
+async function clockGoesOn(page: Page): Promise<void> {
+  await page.clock.runFor(100)
+  await page.clock.resume()
+}
+
+for (const form of LATE) {
+  test(`not a change: a reply right after a press, ${form.name}`, async ({ page }) => {
+    await ownFrames(page)
+    const questions = await recordQuestions(page)
+    const { panel, letGo, shows } = await form.open(page)
+    await stopClock(page)
+    await page.keyboard.press('Shift')
+    letGo()
+    await shows()
+    await clockGoesOn(page)
+    await page.keyboard.press('Escape')
+    await expect(panel.or(question(page)).getByRole('heading', { level: 2 }), 'it closes and asks nothing').toHaveText([])
+    expect(await questions.titles()).toEqual([])
+  })
+  test(`asks before losing changes: a reply right after a change, ${form.name}`, async ({ page }) => {
+    await ownFrames(page)
+    const { panel, letGo, shows } = await form.open(page)
+    await stopClock(page)
+    await form.change(page, panel)
+    letGo()
+    await shows()
+    await form.changed(panel)
+    await clockGoesOn(page)
+    await page.keyboard.press('Escape')
+    await asked(page)
+  })
+}
+
+test('asks before losing changes: another reply right after a change', async ({ page }) => {
+  await ownFrames(page)
+  await mockEveryPage(page)
+  let letGo: () => void = () => undefined
+  const held = new Promise<void>((resolve) => (letGo = resolve))
+  await page.route(/\/api\/v1\/forecast\/timeline/, async (route) => {
+    await held
+    return route.fallback()
+  })
+  await page.goto('/forecast')
+  await expect(heading(page)).toHaveText('Forecast', { timeout: READY_MS })
+  await addButton(page).click()
+  const field = descriptionBox(entryPanel(page))
+  await field.focus()
+  await stopClock(page)
+  await page.keyboard.down('P')
+  await expect(field).toHaveValue('P')
+  await expect(page.getByTestId('forecast-outline')).toHaveCount(1)
+  letGo()
+  await expect(page.getByTestId('forecast-outline')).toHaveCount(0)
+  await clockGoesOn(page)
+  await page.keyboard.press('Escape')
+  await asked(page)
 })
 
 // ─── Keep editing ───────────────────────────────────────────────────────────────────────────────
