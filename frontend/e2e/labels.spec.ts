@@ -13,6 +13,7 @@ import { entryRow, expandDue, onPhone, openDetails, openTransactionFilters } fro
 import { allUpcomingHousehold, household, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { openMore } from './support/entryForm'
+import { openWish } from './support/lists'
 import { chooseIn, rowWords } from './support/select'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -294,6 +295,14 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     const dialog = await openRecurringEntry(page)
     expect.soft(await visibleLabels(dialog), 'the recurring entry label texts').toEqual(RECURRING_LABELS)
     await viewportShot(page, 'labels-recurring-entry')
+  })
+
+  test('the target date of a wishlist item has its label for a name', async ({ page }) => {
+    const form = await openWish(page)
+    const date = form.locator('input[type="date"]')
+    await expect(date).toHaveAccessibleName('Target date (optional)')
+    await form.getByText('Target date (optional)', { exact: true }).click()
+    await expect(date).toBeFocused()
   })
 
   test('counts read as numbers', async ({ page }) => {

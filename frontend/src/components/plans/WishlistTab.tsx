@@ -489,8 +489,8 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
                   </div>
                 </fieldset>
                 <div>
-                  <label className="label">Target date (optional)</label>
-                  <input type="date" value={form.target_date} onChange={(e) => setForm({ ...form, target_date: e.target.value })} className="input-field focus-ring" />
+                  <label className="label" htmlFor="wishlist-target-date">Target date (optional)</label>
+                  <input id="wishlist-target-date" type="date" value={form.target_date} onChange={(e) => setForm({ ...form, target_date: e.target.value })} className="input-field focus-ring" />
                 </div>
                 <fieldset className="space-y-3" disabled={paymentLocked} data-testid="wishlist-payment">
                   <div>
