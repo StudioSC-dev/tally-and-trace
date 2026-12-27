@@ -17,6 +17,8 @@ const FORM_PARTS = [ENTRY_FORM, 'src/components/transactions/TransactionFormModa
 /** What Home's due rows open (STU-997): the forms, the details and what reads for them. */
 const DUE_WINDOWS = 'src/components/home/HomeDueWindows.tsx'
 const DUE_PARTS = [DUE_WINDOWS, 'src/components/home/homeDueDetails.ts', ...['due/DueDetails', 'due/DueEntryRead', 'due/useDueActions', 'MarkPaidDialog', 'CardPayDialog', 'EntryEditForm'].map((name) => `src/components/${name}.tsx`)]
+/** What a payment from the due list sends, in the shared package. */
+const PAYMENT_PARTS = ['utils/duePayment.ts', 'utils/recurrence.ts']
 /** The window that edits Home's quick balances (STU-997). */
 const BALANCES_EDITOR = 'src/components/QuickBalancesEditor.tsx'
 /** The Filters window that four pages share for the tag (STU-1019), and its field. */
@@ -116,6 +118,15 @@ describe('what Home loads (STU-985)', () => {
     // Home asks for it on demand, and is the only page that does.
     expect(manifest[DUE_WINDOWS].isDynamicEntry).toBe(true)
     expect(PAGES.filter((page) => manifest[page].dynamicImports?.includes(DUE_WINDOWS))).toEqual([HOME])
+  })
+
+  it('Home does not load what a payment sends', () => {
+    const sharedOf = (...keys: string[]) => filesFor(...keys).flatMap((file) => chunks.get(file)!.moduleIds.flatMap((id) => id.split('/packages/shared/src/')[1] ?? []))
+    // The names are right: the form for a payment brings both. Home has the refusal, which every error is looked at for.
+    expect(sharedOf(DUE_WINDOWS, ...(manifest[DUE_WINDOWS].dynamicImports ?? []))).toEqual(expect.arrayContaining(PAYMENT_PARTS))
+    const home = sharedOf('index.html', HOME, NEXT_DAYS)
+    expect(home).toContain('utils/dueChanged.ts')
+    expect(home.filter((id) => PAYMENT_PARTS.includes(id))).toEqual([])
   })
 
   it('Home does not load the window that edits quick balances', () => {
