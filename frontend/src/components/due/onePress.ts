@@ -32,7 +32,8 @@ const sameMoney = (a: number, b: number): boolean => Math.round(a * 100) === Mat
 /**
  * What the untouched form would send for the date, or null when that isn't certain, and the form has to ask: only for a
  * fixed bill on an account of its own currency that this person may pay from, whose next date it is and the only one
- * owed, never moved, with nothing recorded or planned for it, and still at the day and the amount that the row showed.
+ * owed, never moved, with nothing recorded or planned for it on any account, and still at the day and the amount that the
+ * row showed.
  */
 export function onePressPayment(occurrenceDate: string, shown: RowShows | undefined, { entry, listing, account }: FreshBill): BudgetEntryMaterializeInput | null {
   if (shown === undefined || entry.view === 'limited' || account === null) return null
@@ -44,7 +45,7 @@ export function onePressPayment(occurrenceDate: string, shown: RowShows | undefi
   const occurrence = occurrences[0]
   if (occurrence?.occurrence_date !== occurrenceDate || firstWalkedOccurrence(entry) !== occurrenceDate) return null
   if (occurrence.skipped_before !== 0 || (occurrence.omitted_before ?? 0) !== 0 || (oldest != null && oldest !== occurrenceDate)) return null
-  if (owed !== (occurrence.due ? 1 : 0) || occurrence.linked !== null) return null
+  if (owed !== (occurrence.due ? 1 : 0) || occurrence.linked !== null || occurrence.held_elsewhere) return null
   const day = effectiveDay(occurrenceDate, occurrence.effective_date)
   if (day !== occurrenceDate) return null
 

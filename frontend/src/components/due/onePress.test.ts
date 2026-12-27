@@ -73,6 +73,7 @@ describe('one press', () => {
       'a date moved earlier': { occurrence: { effective_date: '2026-03-08' } },
       'a date moved later': { occurrence: { effective_date: '2026-03-14', due: false }, listing: { due_unposted: 0 } },
       'a held payment': { occurrence: { linked: 'pending' } },
+      'a payment held on another account': { occurrence: { held_elsewhere: true } },
       'a posted payment': { occurrence: { linked: 'posted' } },
       'more than one payment': { occurrence: { linked: 'ambiguous' } },
     }
