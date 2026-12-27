@@ -12,6 +12,7 @@ import { chooseAccount, clearAccounts } from './support/accountSelect'
 import { bill, DOLLARS, expense, FACTS, holdReads, limited, LIMITED_FACTS, linesOf, listRows, LONG_NAME, move, openActivity, rowById, withBills, withDollarAccount, withRows } from './support/activity'
 import { addButton, endMoves } from './support/add'
 import { colouredTexts, contrast, fadedOver } from './support/contrast'
+import { amountBox, descriptionBox, entryForm, saveButton } from './support/entryForm'
 import { DETAILS, detailsCase, mockEntries, only, openDetails, READ_ONLY, readDetails } from './support/entryDetails'
 import { emptyHousehold, household, HOUSEHOLD_NOW, mockHousehold, viewerEmptyHousehold, withNothingDue, withOnlyInstallments, withOnlyUpcoming } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
@@ -1105,6 +1106,48 @@ test('scheduled in the new look: its states', async ({ page }) => {
   letAll()
   await expect(page.getByTestId('scheduled-list').getByTestId('due-row')).toHaveCount(SCHEDULED_ITEMS.length)
 })
+
+// ─── Pages of another size ──────────────────────────────────────────────────────────────────────
+
+for (const view of ['transactions', 'scheduled'] as const)
+  for (const status of [403, 404, 500])
+    test(`another page size: ${view}, answered with ${status}`, async ({ page }) => {
+      await mockHousehold(page, withRows(Array.from({ length: 60 }, (_, i) => expense(9700 + i, '2026-03-11', `Fare ${i}`))))
+      await addRoutes(page, [apiRoute('GET', '/transactions/scheduled', scheduledList(SCHEDULED_ITEMS, { total: 60, next_cursor: 'made-up' }))])
+      let answer = (): void => undefined
+      const held = new Promise<void>((resolve) => (answer = resolve))
+      const read = view === 'scheduled' ? '/transactions/scheduled' : '/transactions/'
+      await page.route(
+        (url) => url.pathname.endsWith(read) && url.searchParams.get('limit') === '50',
+        async (route) => {
+          await held
+          await route.fulfill({ status, json: { detail: 'Made up' } })
+        },
+      )
+      await openActivity(page, view === 'scheduled' ? '/transactions?view=scheduled' : '/transactions')
+      const pager = page.getByTestId(`${view}-pager`)
+      await expect(pager).toContainText('of 60')
+      if (view === 'transactions') {
+        // The list with its pager stays beside the error only where it has something to show: a save that waits.
+        await page.route('**/api/v1/transactions/', (route) => (route.request().method() === 'POST' ? undefined : route.fallback()))
+        await addButton(page).click()
+        const form = entryForm(page)
+        await descriptionBox(form).fill('Still on its way')
+        await chooseAccount(form, 'account_id', 'Cash on hand')
+        await amountBox(form).fill('250')
+        await saveButton(form).click()
+        await expect(form).toHaveCount(0)
+        await expect(page.locator('[data-row-kind="pending-row"]')).toHaveCount(1)
+      }
+      await chooseIn(pager.getByLabel('Per page'), '50')
+      // The count is the same whatever the size, so the pager stays meanwhile.
+      await expect(page.getByTestId(view === 'scheduled' ? 'scheduled-list' : 'transactions-outline')).toHaveCount(view === 'scheduled' ? 0 : 1)
+      await expect(pager).toBeVisible()
+      answer()
+      await expect(page.getByTestId(view === 'scheduled' ? 'scheduled-error' : 'transactions-load-error')).toBeVisible()
+      // Refused rows are not counted either. After any other failure the reader can go back to the size before.
+      await expect(pager).toHaveCount(status === 500 ? 1 : 0)
+    })
 
 // ─── States ─────────────────────────────────────────────────────────────────────────────────────
 

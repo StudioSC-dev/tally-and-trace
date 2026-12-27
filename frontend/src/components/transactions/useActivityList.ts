@@ -187,10 +187,11 @@ export function useActivityList({ filters, partitionDay, isAuthenticated }: Sour
       } catch (error) {
         if (!isCurrent()) return
         console.error('Error loading transactions:', error)
-        // Refused rows are dropped; any other failure keeps them.
+        // Refused rows are dropped, and their count; any other failure keeps them.
         const status = apiErrorStatus(error)
         if (status === 403 || status === 404) {
           refuse(key)
+          knownTotal.current = undefined
           setLoaded(null)
         }
         setFailedKey(requestKey)
