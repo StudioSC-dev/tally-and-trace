@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useRouterState } from '@tanstack/react-router'
 import { useWindowCode } from '../hooks/useWindowCode'
 import { pageCode } from '../store/pageCode'
 import type { CurrencyCode } from '../utils/currency'
@@ -29,8 +30,20 @@ const selectCode = pageCode(() => import('./Select'))
  */
 function CurrencyList({ currencies, value, onChange }: { currencies: CurrencyCode[]; value: CurrencyCode; onChange: (currency: CurrencyCode) => void }) {
   const field = useRef<HTMLButtonElement>(null)
-  const { page, Window, opening, show } = useWindowCode(selectCode)
+  const { page, Window, opening, show, close } = useWindowCode(selectCode)
   useEffect(() => void selectCode.ask(), [])
+  // As an open list does, a press that waits for the list goes with the address and the width, which may hide the field.
+  const href = useRouterState({ select: (s) => s.location.href })
+  useEffect(close, [href, close])
+  useEffect(() => {
+    if (!opening) return
+    const width = window.innerWidth
+    const onResize = () => {
+      if (window.innerWidth !== width) close()
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [opening, close])
   const looks = { className: 'select-field focus-ring w-auto shrink-0 sm:hidden', 'data-testid': 'currency-select' }
   if (page)
     return (

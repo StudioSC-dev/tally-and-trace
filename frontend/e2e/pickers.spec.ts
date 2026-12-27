@@ -1005,6 +1005,34 @@ test('home before the list is there: not pressed', async ({ page }) => {
   await expect(openLists(page)).toHaveCount(0)
 })
 
+for (const [how, change, opens] of [
+  ['another width', (page: Page) => page.setViewportSize({ width: 640, height: 800 }), false],
+  ['another address', (page: Page) => page.evaluate(() => window.history.pushState(null, '', '/?from=a-link')), false],
+  // A keyboard that comes or goes changes only the height.
+  ['another height', (page: Page) => page.setViewportSize({ width: 639, height: 600 }), true],
+] as const)
+  test(`home before the list is there: ${how} after the press`, async ({ page }) => {
+    // From 640 there are segments in its place.
+    await page.setViewportSize({ width: 639, height: 800 })
+    const file = await listFile(page)
+    await openHome(page)
+    const field = page.getByTestId('currency-select')
+    await expect.poll(file.asked).toBe(1)
+    await pressOn(page, field)
+    await expect(field).toHaveAttribute('aria-busy', 'true')
+    await change(page)
+    await expect.soft(field).toHaveAttribute('aria-busy', String(opens))
+    file.answer()
+    await expect(page.getByTestId('hidden-select-container')).toHaveCount(1)
+    await expect(openLists(page)).toHaveCount(opens ? 1 : 0)
+    if (opens) await closeList(field)
+    await expectFree(page)
+    // The next press opens it.
+    await page.setViewportSize({ width: 639, height: 800 })
+    await openList(field)
+    await closeList(field)
+  })
+
 test('home before the list is there: the file does not load', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   const file = await listFile(page)
