@@ -1210,3 +1210,81 @@ def test_a_plan_with_a_last_payment_is_unchanged(home, bill, posted):
     assert [row for row in _due_dates(home, water) if row[0] == account] == [
         (account, day) for day in days]
     assert _payment(home, payment)[3] is posted
+
+
+def test_the_row_names_the_held_payment(home):
+    """The snapshot and the due list name it to the maker, as they do a loan's planned payment."""
+    client, a = home["client"], home["a"]
+    savings = _account(client, a, "Savings", balance=5_000)
+    water = _weekly(home)
+
+    def rows(who="a"):
+        due = client.get(f"{API}/dashboard/due", headers=home[who]["headers"])
+        assert due.status_code == 200, due.text
+        listed, = [row for row in due.json()["autopay_due"] if row["source_id"] == water]
+        assert listed == _due_row(home, water, who)
+        return listed
+
+    assert "blocking_payment" not in rows()
+    later = _hold(home, water, THIRD)
+    second, first = _hold(home, water, HELD, savings), _hold(home, water, HELD)
+    named = {"id": second, "description": "Water", "amount": 1_000, "currency": "PHP",
+             "date": HELD, "source_account_name": "Savings", "others": 1}
+    assert second < first and rows()["blocking_payment"] == named
+    _daily(home)
+    assert rows()["blocking_payment"] == named
+    assert "blocking_payment" not in rows("b")
+
+    _put_payment(home, second, {"amount": 20.5, "description": "Water from savings"})
+    _delete(home, first)
+    assert rows()["blocking_payment"] == {
+        **named, "description": "Water from savings", "amount": 20.5, "others": 0}
+    # Dated on another day, and scheduled for this one.
+    home["db"].execute(text(
+        "UPDATE transactions SET occurrence_date = transaction_date, "
+        "transaction_date = '2026-10-10' WHERE id = :t"), {"t": second})
+    home["db"].commit()
+    assert rows()["blocking_payment"]["date"] == "2026-10-10"
+    _delete(home, second)
+    assert rows()["blocking_payment"]["id"] == later
+
+    # Any other reason names none, though one is still held.
+    _look_alike(home, "2026-10-09")
+    row = rows()
+    assert row["block_reason"] == "possible_duplicate" and "blocking_payment" not in row
+
+
+def _put_payment(home, txn_id, body) -> None:
+    r = home["client"].put(f"{API}/transactions/{txn_id}", json=body,
+                           headers=home["a"]["headers"])
+    assert r.status_code == 200, r.text
+
+
+def test_waiting_bills_cost_a_fixed_number_of_reads(home):
+    """The maker's one shared bill and their ten, each waiting for a payment of its own on
+    another account."""
+    client, a = home["client"], home["a"]
+    expected = {}
+
+    def bill(number):
+        account = _account(client, a, f"Savings {number}", balance=5_000)
+        water = _weekly(home)
+        expected[water] = (_hold(home, water, HELD, account), f"Savings {number}")
+
+    def read(path):
+        with _statements() as seen:
+            r = client.get(f"{API}/dashboard/{path}", headers=a["headers"])
+        assert r.status_code == 200, r.text
+        assert {row["source_id"]: (row["blocking_payment"]["id"],
+                                   row["blocking_payment"]["source_account_name"])
+                for row in r.json()["autopay_due"]
+                if row["block_reason"] == "planned_payment"} == expected
+        return len(seen)
+
+    bill(1)
+    read("snapshot")  # the first one also stores the cards' statements
+    few = {path: read(path) for path in ("snapshot", "due")}
+    for number in range(2, 11):
+        bill(number)
+    assert len(expected) == 10
+    assert {path: read(path) for path in few} == few

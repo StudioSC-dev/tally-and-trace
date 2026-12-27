@@ -600,6 +600,24 @@ def test_the_missed_amount_is_described():
         assert {"amount", "currency"} <= set(required), name
 
 
+def test_a_bills_blocking_payment_is_described():
+    """The held payment a bill on autopay waits for (STU-1025): only on a row that has one,
+    and never null. A loan's row always has the field, null for any other reason."""
+    models = _openapi()["components"]["schemas"]
+    held, planned = models["BillBlockingPayment"], models["BlockingPayment"]
+    assert held["properties"] == planned["properties"]
+    assert set(held["properties"]) == set(held["required"]) == {
+        "id", "description", "amount", "currency", "date", "source_account_name", "others"}
+    assert (held["type"], planned["type"]) == ("object", ["object", "null"])
+    bill, loan = models["AutopayDueEntry"], models["AutopayDueLoan"]
+    assert bill["properties"]["blocking_payment"] == {
+        "$ref": "#/components/schemas/BillBlockingPayment"}
+    assert loan["properties"]["blocking_payment"] == {
+        "$ref": "#/components/schemas/BlockingPayment"}
+    assert "blocking_payment" in loan["required"]
+    assert "blocking_payment" not in bill["required"]
+
+
 # --- AC2: real replies fit, a shape per view -----------------------------------------------------
 
 def _closed(node):

@@ -339,40 +339,48 @@ def _listed_entries(ctx: RequestContext, tag_id: Optional[int],
     return [e for e in entries if access.readable(e) and redactor.view(e) != LIMITED]
 
 
+def _payment_source(txn: Transaction) -> Optional[int]:
+    """The account the money leaves."""
+    return txn.transfer_from_account_id or txn.account_id
+
+
+def _named_payment(ctx: RequestContext, txn: Transaction, others: int) -> dict:
+    """``blocking_payment``: ``txn``, which the caller can see, and how many ``others`` hold the
+    same due date. ``amount`` is the cash it moves (amount and fee) in its own ``currency``,
+    ``date`` its day."""
+    return {
+        "id": txn.id,
+        "description": txn.description or (
+            "Transfer" if txn.transaction_type == TransactionType.TRANSFER else "Payment"),
+        "amount": float(Decimal(str(txn.amount or 0)) + Decimal(str(txn.transfer_fee or 0))),
+        "currency": getattr(txn.currency, "value", txn.currency),
+        "date": txn.transaction_date.date().isoformat(),
+        "source_account_name": ctx.redactor.access.account(_payment_source(txn)).name,
+        "others": others,
+    }
+
+
 def _blocking_payment(ctx: RequestContext, loan: Account, plan: LoanPlan) -> Optional[dict]:
     """``blocking_payment`` on a loan's ``autopay_due`` row: the pending transfer
     that holds its autopay back (``posting.planned_blockers``' first), for a notice
     to name and open. Null unless the plan stops on ``planned_payment``, and null
     when the caller cannot see that row: it must be readable and its source
     account viewable. ``others`` counts the other rows that hold the same due
-    date which the caller can see. ``amount`` is the cash the row moves (amount
-    and fee) in its own ``currency``, ``date`` its day."""
+    date which the caller can see."""
     blockers = posting_svc.planned_blockers(ctx.db, loan, plan)
     if not blockers:
         return None
     redactor = ctx.redactor
     access = redactor.access
-
-    def source(txn: Transaction) -> Optional[int]:
-        return txn.transfer_from_account_id or txn.account_id
-
-    access.load(source(t) for t in blockers)
+    access.load(_payment_source(t) for t in blockers)
 
     def visible(txn: Transaction) -> bool:
-        return access.readable(txn) and redactor.can_view(source(txn))
+        return access.readable(txn) and redactor.can_view(_payment_source(txn))
 
     named = blockers[0]
     if not visible(named):
         return None
-    return {
-        "id": named.id,
-        "description": named.description or "Transfer",
-        "amount": float(Decimal(str(named.amount or 0)) + Decimal(str(named.transfer_fee or 0))),
-        "currency": getattr(named.currency, "value", named.currency),
-        "date": named.transaction_date.date().isoformat(),
-        "source_account_name": access.account(source(named)).name,
-        "others": sum(1 for t in blockers[1:] if visible(t)),
-    }
+    return _named_payment(ctx, named, sum(1 for t in blockers[1:] if visible(t)))
 
 
 def _autopay_due_loans(ctx: RequestContext) -> List[dict]:
@@ -439,8 +447,10 @@ def autopay_due(ctx: RequestContext) -> List[dict]:
     ``installment_state`` and ``block_reason`` ``posting.blocker_reason``
     (``insufficient_funds``, ``possible_duplicate`` and the rest), ``account_name``
     the account a notice names. ``planned_payment`` is told only to the entry's creator, who
-    holds that payment (``_planned_payments``). A held row stays until it posts. Card installments
-    stay in ``installment_auto_post``. Not filtered by tag, as that list is not.
+    holds that payment (``_planned_payments``), and only then has a bill's row
+    ``blocking_payment``: the first of those for that date, by id. A held row stays until it
+    posts. Card installments stay in ``installment_auto_post``. Not filtered by tag, as that
+    list is not.
     """
     db, user, redactor, today = ctx.db, ctx.user, ctx.redactor, ctx.today
     access = redactor.access
@@ -452,15 +462,17 @@ def autopay_due(ctx: RequestContext) -> List[dict]:
                and access.permissions(e)["can_edit"]]
     held = held_occurrences(db, entries, today) if entries else Counter()
     planned = _planned_payments(ctx, entries)
+    access.load(_payment_source(t) for days in planned.values() for txns in days.values()
+                for t in txns)
     forced = load_entry_overrides(db, [e.id for e in entries])
     out = _autopay_due_loans(ctx)
     for entry in entries:
-        plan = post_plan(db, entry, user, today, held, access,
-                         planned=planned.get(entry.id, ()))
+        payments = planned.get(entry.id, {})
+        plan = post_plan(db, entry, user, today, held, access, planned=payments)
         if not plan.due:
             continue
         account = access.account(entry.account_id)
-        out.append({
+        row = {
             "source": "budget_entry",
             "source_id": entry.id,
             "name": entry.name,
@@ -470,7 +482,12 @@ def autopay_due(ctx: RequestContext) -> List[dict]:
             "oldest": effective(forced.get(entry.id), plan.due[0].date()).isoformat(),
             "state": installment_state(entry, plan),
             "block_reason": posting_svc.blocker_reason(plan.blocker),
-        })
+        }
+        if plan.blocker == "planned_payment":
+            first, *others = next(payments[occ.date()] for occ in plan.due
+                                  if occ.date() in payments)
+            row["blocking_payment"] = _named_payment(ctx, first, len(others))
+        out.append(row)
     out.sort(key=lambda row: (row["oldest"], row["name"], row["source_id"]))
     return out
 
