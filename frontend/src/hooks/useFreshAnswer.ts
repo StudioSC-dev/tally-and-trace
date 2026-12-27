@@ -10,8 +10,8 @@ interface AskedQuery {
 
 /**
  * Whether a query's settled answer, good or bad, is to a request made while the component was mounted: one seen on its
- * way, or one that came after another answer to the same question (or after none). The store may tell of a request a
- * frame late, and a quick answer is then never seen on its way.
+ * way, or one that came after another answer to the same question (or after none). The store tells of a request a frame
+ * late, so a quick answer is never seen on its way.
  */
 function useAskedHere({ isFetching, requestId, originalArgs }: AskedQuery): boolean {
   const [asked, setAsked] = useState<ReadonlySet<string>>(() => new Set())

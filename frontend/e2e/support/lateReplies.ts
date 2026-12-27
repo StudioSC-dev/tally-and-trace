@@ -43,6 +43,8 @@ export interface Late {
   panel: Locator
   /** Lets the reply go. */
   letGo: () => void
+  /** What it answers. */
+  reply: RegExp
   /** What the reply changes, and it is there. */
   shows: () => Promise<void>
 }
@@ -65,6 +67,10 @@ const types = (field: (panel: Locator) => Locator, key: string): Pick<LateCase, 
   },
   changed: (panel) => expect(field(panel)).toHaveValue(key),
 })
+
+const ACCOUNTS = /\/api\/v1\/accounts\/\?.*is_active=true.*limit=1000/
+const OCCURRENCES = /\/api\/v1\/budget-entries\/\d+\/occurrences/
+const ME = /\/api\/v1\/auth\/me$/
 
 const CARD = household.accounts.find((a) => a.name === 'HSBC Red Mastercard')!
 const [PAYROLL, GCASH] = ['BPI Payroll', 'GCash'].map((name) => household.accounts.find((a) => a.name === name)!)
@@ -98,7 +104,7 @@ export const LATE: readonly LateCase[] = [
     name: 'card payment',
     open: async (page) => {
       const { saved } = await duringSave(page)
-      const accounts = await gate(page, /\/api\/v1\/accounts\/\?.*is_active=true.*limit=1000/)
+      const accounts = await gate(page, ACCOUNTS)
       const pays = (id: number): { items: Account[]; total: number } => ({ items: household.accounts.map((a) => (a.id === CARD.id ? { ...a, payment_account_id: id } : a)), total: household.accounts.length })
       accounts.hold()(pays(PAYROLL.id))
       await dueRow(page, CARD.name).getByTestId('due-pay').click()
@@ -108,7 +114,7 @@ export const LATE: readonly LateCase[] = [
       const letGo = accounts.hold()
       await saved()
       await accounts.asked()
-      return { panel, letGo: () => letGo(pays(GCASH.id)), shows: () => expect(payer).toContainText(GCASH.name) }
+      return { panel, letGo: () => letGo(pays(GCASH.id)), reply: ACCOUNTS, shows: () => expect(payer).toContainText(GCASH.name) }
     },
     ...types((panel) => panel.getByTestId('card-pay-amount'), '5'),
   },
@@ -116,7 +122,7 @@ export const LATE: readonly LateCase[] = [
     name: 'mark paid',
     open: async (page) => {
       const { server, saved } = await duringSave(page)
-      const days = await gate(page, /\/api\/v1\/budget-entries\/\d+\/occurrences/)
+      const days = await gate(page, OCCURRENCES)
       await pressRowAction(dueRow(page, GYM), 'due-mark-paid')
       const panel = page.getByTestId('mark-paid-dialog')
       const day = panel.getByTestId('mark-paid-date')
@@ -125,7 +131,7 @@ export const LATE: readonly LateCase[] = [
       server.books.entries.find((e) => e.entry.name === GYM)!.days[0].due = '2026-03-09'
       await saved()
       await days.asked()
-      return { panel, letGo: () => letGo(), shows: () => expect(day).toHaveValue('2026-03-09') }
+      return { panel, letGo: () => letGo(), reply: OCCURRENCES, shows: () => expect(day).toHaveValue('2026-03-09') }
     },
     ...types((panel) => panel.getByTestId('mark-paid-amount'), '5'),
   },
@@ -134,14 +140,14 @@ export const LATE: readonly LateCase[] = [
     name: 'change date',
     open: async (page) => {
       await payServer(page, { held: [], debts: [], entries: [{ entry: entryOf(GYM, 780, '2026-03-15'), days: [{ day: '2026-03-15', due: '2026-03-18' }] }] })
-      const days = await gate(page, /\/api\/v1\/budget-entries\/\d+\/occurrences/)
+      const days = await gate(page, OCCURRENCES)
       const letGo = days.hold()
       await page.goto(DUE_URL)
       await chooseFromRow(entryRow(page, GYM), 'Change date')
       const panel = page.getByTestId('force-date-dialog')
       await expect(panel.getByTestId('force-date-input')).toHaveValue('2026-03-15')
       await days.asked()
-      return { panel, letGo: () => letGo(), shows: () => expect(panel.getByTestId('force-date-scheduled')).toContainText('now Mar 18th, 2026') }
+      return { panel, letGo: () => letGo(), reply: OCCURRENCES, shows: () => expect(panel.getByTestId('force-date-scheduled')).toContainText('now Mar 18th, 2026') }
     },
     // It holds the one value, so what is changed is that: the reply then moves the line above it alone.
     change: async (page, panel) => {
@@ -158,7 +164,7 @@ export const LATE: readonly LateCase[] = [
       const user: User = { ...household.user, main_account_id: 9999 }
       await mockEveryPage(page, { ...household, user })
       await page.route(/\/api\/v1\/forecast\/timeline\?.*account_id=9999/, (route) => route.fulfill({ status: 404, json: { detail: 'Account not found' } }))
-      const me = await gate(page, /\/api\/v1\/auth\/me$/)
+      const me = await gate(page, ME)
       await page.goto('/accounts')
       await expect(page.locator('h1').filter({ visible: true })).toHaveText('Accounts')
       await page.waitForLoadState('networkidle')
@@ -170,31 +176,60 @@ export const LATE: readonly LateCase[] = [
       const panel = page.getByRole('dialog', { name: 'Create account' })
       const currency = panel.locator('#account-form-currency')
       await expect.poll(() => valueOf(currency)).toBe('PHP')
-      return { panel, letGo: () => letGo({ ...user, main_account_id: null, default_currency: 'USD' }), shows: () => expect(currency).toHaveAttribute('data-value', 'USD') }
+      return { panel, letGo: () => letGo({ ...user, main_account_id: null, default_currency: 'USD' }), reply: ME, shows: () => expect(currency).toHaveAttribute('data-value', 'USD') }
     },
     ...types((panel) => panel.getByPlaceholder('Enter account name'), 'P'),
   },
 ]
 
-type Framed = Window & { __frames: { held: boolean; waiting: FrameRequestCallback[]; next: (one: FrameRequestCallback) => number } }
+interface OwnFrames {
+  held: boolean
+  waiting: FrameRequestCallback[]
+  next: (one: FrameRequestCallback) => number
+  /** The replies that the page is reading, and those it has taken in since the frames are held. */
+  reading: string[]
+  taken: string[]
+}
+type Framed = Window & { __frames: OwnFrames }
 
 /**
  * Lets the page's frames come though its clock is stopped, unless they are held. Before the page loads and before its
  * clock is set, which would have them wait for it.
  */
-export async function ownFrames(page: Page): Promise<{ hold: () => Promise<void>; go: () => Promise<void> }> {
+export async function ownFrames(page: Page): Promise<{ hold: () => Promise<void>; go: () => Promise<void>; takenIn: (reply: RegExp) => Promise<void> }> {
   await page.addInitScript(() => {
-    const frames: Framed['__frames'] = { held: false, waiting: [], next: window.requestAnimationFrame.bind(window) }
+    const frames: OwnFrames = { held: false, waiting: [], next: window.requestAnimationFrame.bind(window), reading: [], taken: [] }
     ;(window as unknown as Framed).__frames = frames
-    Object.defineProperty(window, 'requestAnimationFrame', { get: () => (one: FrameRequestCallback) => (frames.held ? frames.waiting.push(one) : frames.next(one)), set: () => undefined })
+    // One asked for before they are held is held too, if it hasn't come yet.
+    const ask = (one: FrameRequestCallback): number => frames.next((time) => (frames.held ? frames.waiting.push(one) : one(time)))
+    Object.defineProperty(window, 'requestAnimationFrame', { get: () => ask, set: () => undefined })
+    const read = Response.prototype.text
+    Response.prototype.text = async function (this: Response) {
+      frames.reading.push(this.url)
+      const text = await read.call(this)
+      // A task later, when the store has it. The page reads a reply and a copy of it, so the last one counts.
+      const { port1, port2 } = new MessageChannel()
+      port1.onmessage = () => {
+        frames.reading.splice(frames.reading.indexOf(this.url), 1)
+        if (!frames.reading.includes(this.url)) frames.taken.push(this.url)
+      }
+      port2.postMessage(null)
+      return text
+    }
   })
   return {
-    hold: () => page.evaluate(() => void ((window as unknown as Framed).__frames.held = true)),
+    hold: () =>
+      page.evaluate(() => {
+        const { __frames: frames } = window as unknown as Framed
+        frames.held = true
+        frames.taken = []
+      }),
     go: () =>
       page.evaluate(() => {
         const { __frames: frames } = window as unknown as Framed
         frames.held = false
         frames.waiting.splice(0).forEach((one) => frames.next(one))
       }),
+    takenIn: (reply) => expect.poll(async () => (await page.evaluate(() => (window as unknown as Framed).__frames.taken)).some((url) => reply.test(url)), 'the page has the reply').toBe(true),
   }
 }

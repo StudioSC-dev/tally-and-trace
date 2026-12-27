@@ -8,7 +8,7 @@ import type { RouterHistory } from '@tanstack/react-router'
 import type { ConfirmRequest } from '@tally-trace/shared'
 import { useConfirm } from '../hooks/useConfirm'
 import type { AskConfirm } from '../hooks/useConfirm'
-import { watchReplies } from '../store/replies'
+import { tellPage, watchReplies } from '../store/replies'
 import { DOUBLE_PRESS_MS, PRESSES, awaitSecond, forgetPress } from './doublePress'
 import { guardWindows, topDialog } from './openDialogs'
 import { leaveWindows } from './windowMoves'
@@ -69,6 +69,12 @@ interface Holding {
 
 /** What a person does to a control. */
 const USES = ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup', 'input', 'change'] as const
+/**
+ * Where one begins. A reply that waits to be drawn is drawn then, and no later: at a `click` or an `input` the page has
+ * the new tick or text before React knows of it, and a drawing would put the old one back. At the end of a press it
+ * could take away what was pressed before that has acted.
+ */
+const BEGINS: ReadonlySet<string> = new Set<(typeof USES)[number]>(['pointerdown', 'keydown'])
 
 /** The open windows that hold something, the last opened at the end. */
 const holding: Holding[] = []
@@ -281,9 +287,11 @@ export function createUnsaved(latest: { readonly current: Options }, context: { 
     }
     if (start === now()) start = null
   }
-  const onUse = () => {
+  const onUse = ({ type }: Event) => {
     settle()
     discarded = false
+    // The store tells the page of a reply only with the next frame. One that is in already is no change of this press.
+    if (BEGINS.has(type)) flushSync(tellPage)
     before = now()
     setTimeout(settle)
     // The browser sets `window.event` around each listener and the microtasks after it, in which React draws what the

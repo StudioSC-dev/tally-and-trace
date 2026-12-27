@@ -50,10 +50,10 @@ interface Form {
   /** How often what it holds was read. */
   reads: () => number
   /**
-   * Something the person does in it, in one task: `handler` runs as the control hears of it, `after` once that has
+   * Something the person does in it, in one task, a key pressed if `by` says nothing else: `handler` runs as the control hears of it, `after` once that has
    * returned, and `draw` after both, as React draws.
    */
-  use: (parts?: { handler?: () => void; after?: () => void; draw?: () => unknown }) => Promise<void>
+  use: (parts?: { by?: string; handler?: () => void; after?: () => void; draw?: () => unknown }) => Promise<void>
   /** Whether closing it asks. */
   asks: () => boolean
   close: () => void
@@ -63,8 +63,8 @@ interface Form {
 let event: 'named' | 'unnamed' | 'scripted'
 const opened: Form[] = []
 function openForm(): Form {
-  const heard: (() => void)[] = []
-  const panel = { addEventListener: (name: string, then: () => void) => name === 'keydown' && heard.push(then), removeEventListener: () => undefined, contains: () => false }
+  const heard: Record<string, (event: { type: string }) => void> = {}
+  const panel = { addEventListener: (name: string, then: () => void) => (heard[name] = then), removeEventListener: () => undefined, contains: () => false }
   let reads = 0
   const confirm = vi.fn(() => Promise.resolve(false))
   const form = { typed: '', loaded: '' }
@@ -84,9 +84,9 @@ function openForm(): Form {
   const one: Form = {
     shown: form,
     reads: () => reads,
-    use: async ({ handler, after, draw } = {}) => {
+    use: async ({ by = 'keydown', handler, after, draw } = {}) => {
       at.page.event = event === 'named' ? {} : undefined
-      heard.forEach((hear) => hear())
+      heard[by]({ type: by })
       // A browser's own events have this after each listener. Those of a script have it once the script is done.
       if (event !== 'scripted') await taskEnds()
       handler?.()
@@ -212,37 +212,50 @@ describe('when the page hears of a reply', () => {
   })
   afterEach(() => leave())
 
-  it('is the next frame with no form open, once for all that came before it', async () => {
-    reply()
-    reply()
-    await taskEnds()
-    expect([heard, at.frames.length]).toEqual([0, 1])
-    frameComes()
-    expect(heard).toBe(1)
-  })
-  it('is at once while a form is open, for each that comes', async () => {
-    const [form, other] = [openForm(), openForm()]
+  for (const [when, open] of [['no form open', false], ['a form open', true]] as const)
+    it(`is the next frame with ${when}, once for all that came before it`, async () => {
+      if (open) openForm()
+      reply()
+      reply()
+      await taskEnds()
+      expect([heard, at.frames.length]).toEqual([0, 1])
+      frameComes()
+      expect(heard).toBe(1)
+    })
+  it('is a press in an open form, if that comes before the frame', async () => {
+    const form = openForm()
     for (const count of [1, 2, 3]) {
       reply()
       await taskEnds()
+      expect(heard).toBe(count - 1)
+      await form.use()
       expect(heard).toBe(count)
-      if (count === 2) other.close()
     }
-    expect(at.frames).toHaveLength(0)
-    form.close()
-    reply()
-    await taskEnds()
-    expect([heard, at.frames.length], 'and with the next frame once it has closed').toEqual([3, 1])
-  })
-  it('is at once for one that waited for the frame as a form opened, and for those after it', async () => {
-    reply()
-    openForm()
-    await taskEnds()
-    expect(heard).toBe(1)
-    reply()
-    await taskEnds()
-    expect(heard).toBe(2)
+    await form.use()
     frameComes()
-    expect(heard, 'the frame has nothing left to tell').toBe(2)
+    expect(heard, 'with nothing new there is nothing to hear').toBe(3)
+  })
+  it('is no later part of a press, nor a change of a field', async () => {
+    const form = openForm()
+    reply()
+    for (const by of ['pointerup', 'click', 'keyup', 'input', 'change']) await form.use({ by })
+    expect(heard).toBe(0)
+    await form.use({ by: 'pointerdown' })
+    expect(heard).toBe(1)
+  })
+  it('is a press too for one that waited for the frame as the form opened', async () => {
+    reply()
+    const form = openForm()
+    await form.use()
+    expect(heard).toBe(1)
+  })
+  it('counts what it brings for no change of that press, nor of the one before', async () => {
+    const form = openForm()
+    leave = store.subscribe(() => (form.shown.loaded = '1000'))
+    // The first press is still looked at later, as its reply came while it was handled.
+    await form.use({ handler: () => reply() })
+    await form.use()
+    vi.runAllTimers()
+    expect(form.asks(), 'closing asks').toBe(false)
   })
 })

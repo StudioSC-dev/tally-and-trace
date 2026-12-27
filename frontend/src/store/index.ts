@@ -4,7 +4,7 @@ import { accountingApi } from './api'
 import { authApi } from './authApi'
 import { outboxListener, outboxReducer } from './outbox'
 import { readAgain } from './readAgain'
-import { tellOfReplies, tellPage } from './replies'
+import { noticeNextFrame, tellOfReplies } from './replies'
 import { tagRefusalListener } from './tagRefusal'
 import { noteRequestOrder } from './visitCache'
 
@@ -16,7 +16,7 @@ export const store = configureStore({
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware().prepend(tellOfReplies, outboxListener.middleware, tagRefusalListener.middleware).concat(noteRequestOrder, readAgain, accountingApi.middleware, authApi.middleware),
-  enhancers: (getDefaultEnhancers) => getDefaultEnhancers({ autoBatch: { type: 'callback', queueNotification: tellPage } }),
+  enhancers: (getDefaultEnhancers) => getDefaultEnhancers({ autoBatch: { type: 'callback', queueNotification: noticeNextFrame } }),
 })
 
 setupListeners(store.dispatch)
