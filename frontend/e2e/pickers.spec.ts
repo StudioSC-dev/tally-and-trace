@@ -791,7 +791,7 @@ test('nothing chosen: All tags', async ({ page }) => {
   await expectValue(field, '')
   await expect(page).not.toHaveURL(/tag=/)
   // It is a choice like the others, so the library doesn't take it for none.
-  expect(await hiddenValue(field)).not.toBe('')
+  expect(await hiddenValue(field)).toBe('(nothing)')
   // By the keys of the closed field too.
   await page.keyboard.press('ArrowRight')
   await expect(page).toHaveURL(/tag=\d+/)
