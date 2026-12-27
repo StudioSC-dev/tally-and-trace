@@ -100,3 +100,45 @@ describe('the planned payment that holds a loan', () => {
     expect(heldPaymentLink(loan({ state: 'on', block_reason: null }), '2026-12-05')).toBeNull()
   })
 })
+
+// STU-1025: autopay of a shared bill waits for a payment its maker holds on another account.
+describe('the planned payment that holds a bill', () => {
+  const payment = (over: Partial<AutopayBlockingPayment> = {}): AutopayBlockingPayment => ({
+    id: 4321,
+    description: 'Water from savings',
+    amount: 1000,
+    currency: 'PHP',
+    date: '2026-10-05',
+    source_account_name: 'Private',
+    others: 0,
+    ...over,
+  })
+  const bill = (over: Partial<AutopayDueRow> = {}): AutopayDueRow =>
+    row({ name: 'Water', oldest: '2026-10-05', block_reason: 'planned_payment', blocking_payment: payment(), ...over })
+
+  it('names the one payment and links to it', () => {
+    expect(heldPaymentNotice(bill())).toBe(
+      "Water could not post: Water from savings (₱1,000.00 on Oct 5, from Private) is planned as its payment. Record it, or delete it if it isn't one.",
+    )
+    expect(heldPaymentLink(bill(), '2026-10-18')).toEqual({ label: 'Open Water from savings', edit: 4321 })
+  })
+
+  it('says how many more there are for the same date', () => {
+    expect(heldPaymentNotice(bill({ blocking_payment: payment({ others: 1 }) }))).toBe(
+      'Water could not post: Water from savings (₱1,000.00 on Oct 5, from Private) (and 1 more) is planned as its payment. ' +
+        "Record it, or delete it if it isn't one.",
+    )
+  })
+
+  it('opens one dated after today in the Scheduled view', () => {
+    const later = bill({ blocking_payment: payment({ date: '2026-10-20' }) })
+    expect(heldPaymentNotice(later)).toContain('(₱1,000.00 on Oct 20, from Private) is planned as its payment.')
+    expect(heldPaymentLink(later, '2026-10-18')).toEqual({ label: 'Open Water from savings', edit: 4321, view: 'scheduled' })
+  })
+
+  it("keeps the general words, with no link, when the payment isn't named", () => {
+    const unnamed = bill({ blocking_payment: undefined })
+    expect(heldPaymentNotice(unnamed)).toBe('Water could not post: a planned payment for it is waiting; record or remove that first')
+    expect(heldPaymentLink(unnamed, '2026-10-18')).toBeNull()
+  })
+})
