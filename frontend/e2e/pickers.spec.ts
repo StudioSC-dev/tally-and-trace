@@ -291,6 +291,23 @@ const askedOf = (page: Page): string[] => {
   return asks
 }
 
+test('closed fields: a long name of a recurring entry is cut, and whole in the title', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await openPage(page, '/transactions', 'Activity', LISTED)
+  await addButton(page).click()
+  await openMore(entryPanel(page))
+  const field = page.locator('#transaction-budget-entry')
+  await endMoves(page)
+  const before = await boxOf(field)
+  await chooseIn(field, '990')
+  const words = field.locator('[data-select-words]')
+  await expect(words).toContainText(LONG_ENTRY)
+  await expect(words).toHaveAttribute('title', (await words.textContent())!)
+  expect(await words.evaluate((el) => el.scrollWidth - el.clientWidth), 'it is cut').toBeGreaterThan(0)
+  expect(Math.abs((await boxOf(field)).width - before.width), 'the field is as wide as before').toBeLessThanOrEqual(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'the page is no wider').toBe(0)
+})
+
 interface Placed {
   field: { top: number; bottom: number; left: number; width: number }
   panel: { top: number; bottom: number; left: number; right: number; width: number; height: number }
@@ -314,23 +331,6 @@ const placed = (field: Locator): Promise<Placed> =>
     }
   })
 /** An open list is whole on the screen, on the side of its field that the rules say, and its rows can all be reached. */
-test('closed fields: a long name of a recurring entry is cut, and whole in the title', async ({ page }) => {
-  await page.setViewportSize(PHONE)
-  await openPage(page, '/transactions', 'Activity', LISTED)
-  await addButton(page).click()
-  await openMore(entryPanel(page))
-  const field = page.locator('#transaction-budget-entry')
-  await endMoves(page)
-  const before = await boxOf(field)
-  await chooseIn(field, '990')
-  const words = field.locator('[data-select-words]')
-  await expect(words).toContainText(LONG_ENTRY)
-  await expect(words).toHaveAttribute('title', (await words.textContent())!)
-  expect(await words.evaluate((el) => el.scrollWidth - el.clientWidth), 'it is cut').toBeGreaterThan(0)
-  expect(Math.abs((await boxOf(field)).width - before.width), 'the field is as wide as before').toBeLessThanOrEqual(1)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'the page is no wider').toBe(0)
-})
-
 async function expectWell(page: Page, field: Locator): Promise<void> {
   const list = openLists(page)
   await expect(list).toBeVisible()
