@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { endDoublePress } from './press'
 
 /** Where the due list is (STU-993): the top of Plans' Recurring tab. */
 export const DUE_URL = '/allocations?tab=recurring'
@@ -61,9 +62,12 @@ export const actionInside = (page: Page, testId: string): Locator => page.getByT
 export async function pressRowAction(row: Locator, testId: string): Promise<void> {
   const main = row.locator('[data-due-main]')
   await expect(main).toBeVisible()
-  if ((await main.getAttribute('data-testid')) === testId) return main.click()
-  await row.getByTestId('due-name').click()
-  await actionInside(row.page(), testId).click()
+  if ((await main.getAttribute('data-testid')) === testId) await main.click()
+  else {
+    await row.getByTestId('due-name').click()
+    await actionInside(row.page(), testId).click()
+  }
+  await endDoublePress(row.page())
 }
 
 /** Opens a row's details by its name. */
@@ -71,6 +75,7 @@ export async function openDetails(row: Locator): Promise<Locator> {
   await row.getByTestId('due-name').click()
   const details = row.page().getByTestId('due-details')
   await expect(details).toBeVisible()
+  await endDoublePress(row.page())
   return details
 }
 
@@ -94,10 +99,12 @@ export async function chooseFromRow(row: Locator, choice: MoreChoice): Promise<v
   const page = row.page()
   if (onPhone(page)) {
     await row.getByTestId('due-name').click()
-    return actionInside(page, MORE_IDS[choice]).click()
+    await actionInside(page, MORE_IDS[choice]).click()
+  } else {
+    await row.getByTestId('due-more').click()
+    await page.getByRole('menuitem', { name: choice, exact: true }).click()
   }
-  await row.getByTestId('due-more').click()
-  await page.getByRole('menuitem', { name: choice, exact: true }).click()
+  await endDoublePress(page)
 }
 
 /** A due statement's logo (STU-993) stands after its date, on the same line. The row is named after the card, so no name follows it. */

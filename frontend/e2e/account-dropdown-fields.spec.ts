@@ -25,6 +25,7 @@ import { addRoutes, apiRoute, errorRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { editEntry } from './support/transactions'
 import { editWish } from './support/wishlist'
+import { pickTag } from './support/tagFilter'
 
 const READY_MS = 15_000
 
@@ -830,7 +831,7 @@ test.describe('Loan From after a refresh', () => {
     await page.goto('/accounts')
     await page.waitForLoadState('networkidle')
     // With a tag filter on, routing reads the whole list through a live query, which a save refreshes.
-    await page.getByLabel('Filter by tag').selectOption({ label: 'Household' })
+    await pickTag(page, 'Household')
     await page.waitForLoadState('networkidle')
     await openFromList(page, 'Pag-IBIG housing loan')
     await page.getByRole('button', { name: 'Record payment' }).click()

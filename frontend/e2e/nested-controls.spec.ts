@@ -35,6 +35,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
+import { endDoublePress } from './support/press'
 import { shot } from './support/shot'
 import { actionInside, detailsWindow, entryRow, entryRows, expandDue, filterDue, onPhone, openDetails } from './support/transactions'
 
@@ -200,6 +201,7 @@ for (const a of ACTIONS) {
     expect(await editDialog(page).count(), `${a.label} opens no edit dialog`).toBe(0)
     await expect(detailsOf(page), `${a.label} leaves no details open`).toHaveCount(0)
     await expect(dialog.getByTestId('mark-paid-occurrence').first()).toBeVisible()
+    await endDoublePress(page)
     await dialog.getByTestId(a.submit).click()
     await expect(dialog).toBeHidden()
     await expect.poll(() => api.count('POST', path), { message: `${a.label}: POST ${path}` }).toBe(1)

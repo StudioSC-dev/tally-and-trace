@@ -481,7 +481,7 @@ def in_order(home, monkeypatch):
 
     def run(first, second) -> list:
         workers = [Worker(first), Worker(second)]
-        held, sessions = threading.Event(), []
+        held, started, sessions = threading.Event(), threading.Event(), []
 
         def lock(db, owner_id):
             real(db, owner_id)
@@ -490,6 +490,7 @@ def in_order(home, monkeypatch):
                 sessions.append(pid)
             if not held.is_set():  # the first; the second starts after this
                 held.set()
+                assert started.wait(30)  # a thread not started yet reads as finished
                 assert _wait_blocked(engine, pid, workers[1]), "the second did not wait"
 
         with monkeypatch.context() as patch:
@@ -497,6 +498,7 @@ def in_order(home, monkeypatch):
             workers[0].thread.start()
             assert held.wait(30), workers[0].error
             workers[1].thread.start()
+            started.set()
             for worker in workers:
                 worker.thread.join(60)
         for worker in workers:

@@ -2,6 +2,8 @@
 // say. A file of its own, so that Home loads none of what only Plans' lists need (STU-997).
 import { RECURRING_ACTION_LABELS, isForced, movedText, shortDay } from '@tally-trace/shared'
 import type { Account, BudgetEntry, DueMissedRow, PlanKind, RecurringAction } from '@tally-trace/shared'
+import { amountClass } from '../../utils/amount'
+import { estimateText, estimateTitle } from '../../utils/fx'
 import type { IconName } from '../Icon'
 import type { StatusTone } from '../StatusText'
 import type { DueAction, DueItem, DueLookups, DueNote } from './dueItem'
@@ -14,6 +16,9 @@ export const DUE_CHOICES = {
 
 /** What a recorded payment says on its row: the word for the button that recorded it. */
 export const SAVED_WORDS: Record<RecurringAction, string> = { mark_paid: 'Paid', mark_received: 'Received', charged: 'Charged', posted: 'Posted' }
+
+/** Said when a press on Mark paid led to nothing, as after leaving the page before it was sent. */
+export const notPaid = (name: string): string => `${name} wasn't marked as paid.`
 
 const DAY_MS = 86_400_000
 export const daysBetween = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS)
@@ -84,6 +89,7 @@ export function missedRowItem(row: DueMissedRow, look: DueLookups, plan?: string
   const shared = ofEntry(row.entryId, look)
   const what = kindOf({ type: row.entry_type, kind: row.recurring_kind, planKind: plan === 'subscription' ? 'subscription' : null, entry: shared.entry }, look.accountOf)
   const effectiveDate = row.oldestEffectiveKnown ? row.oldestEffective : undefined
+  const [only, ...others] = row.dates ?? []
   return {
     ...shared,
     key: row.key,
@@ -96,8 +102,8 @@ export function missedRowItem(row: DueMissedRow, look: DueLookups, plan?: string
     dateInFull: movedText(row.oldest, effectiveDate),
     when: dueWhen(row.oldestEffective, look.today),
     accountText: row.accountName,
-    // It stands for several dates, so it has no one amount: its details and form say what each is.
-    amount: null,
+    // One that stands for several dates has no one amount: its details and form say what each is.
+    amount: only && others.length === 0 && only.currency !== null ? { text: estimateText(only.amount, only.currency, only.estimate), tip: estimateTitle(only.estimate), className: amountClass('out') } : null,
     notes: [
       { id: 'missed', text: row.text, tone: 'warn', testId: 'due-missed-text' },
       ...(row.autoPostLabel ? [{ id: 'auto-post', text: row.autoPostLabel, tone: 'muted' as const, testId: 'due-auto-post', state: row.autoPost ?? undefined }] : []),

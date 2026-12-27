@@ -302,6 +302,16 @@ class BudgetEntryMaterialize(BaseModel):
     occurrence_date: Optional[datetime] = None
     transaction_date: Optional[datetime] = None  # defaults to the occurrence
     amount: Optional[float] = Field(None, gt=0)   # defaults to the entry's amount
+    # STU-1023: checked where ``amount`` is used (services/posting.py ``refuse_other_currency``).
+    amount_currency: Optional[CurrencyType] = Field(None, description=(
+        "The currency `amount` is in. It must be that of the payment the amount is recorded on: "
+        "the held payment's (`held_currency` in `/occurrences`), or for a new one its account's. "
+        "Left out, `amount` is read in the currency of the entry's account, or of `account_id`. "
+        "Not read without an `amount`"))
+    second_payment: bool = Field(False, description=(
+        "True when the person was told that they already have a held payment for the date on "
+        "another account (`held_elsewhere` in `/occurrences`) and wants to record a second one, "
+        "which is refused otherwise. Without such a payment it changes nothing"))
     advance: bool = True                          # advance next_occurrence to the following one
     # False records a card expense's occurrence as Charged: one pending debit
     # linked to it (the card balance does not move until it is posted).
@@ -355,6 +365,14 @@ class EntryOccurrence(BaseModel):
     # The row(s) already standing for it: one pending (posted by Mark paid), one
     # posted (Mark paid only moves the schedule on), or several (refused).
     linked: Optional[Literal["pending", "posted", "ambiguous"]] = None
+    held_currency: Optional[CurrencyType] = Field(description=(
+        "The currency of the one held (unposted) payment that Mark paid would post for it. Null "
+        "when there is none or more than one, when this person can't edit it, and when the date "
+        "is already paid"))
+    held_elsewhere: bool = Field(description=(
+        "This person holds an unposted payment of their own for it on another account, which "
+        "the schedule doesn't count, and nothing else pays it. Recording it adds a second one, "
+        "so Mark paid needs `second_payment`"))
     skipped_before: int  # unrecorded occurrences before it, from next_occurrence
     # Walked occurrences left out of the listing immediately before this one
     # (0 when it follows the previous listed one, or is the walk's first).

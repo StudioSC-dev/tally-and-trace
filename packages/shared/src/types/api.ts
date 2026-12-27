@@ -971,6 +971,17 @@ export interface BudgetEntryMaterializeInput {
    * differs from its account's.
    */
   amount?: number
+  /**
+   * The currency `amount` is in: the held payment's (`EntryOccurrence.held_currency`), or for a new one that of the
+   * account it goes on. The server answers 400 when it is another one. Without an `amount` it is not read.
+   */
+  amount_currency?: CurrencyCode
+  /**
+   * True when the person was told that they already hold a payment for the date on another account
+   * (`EntryOccurrence.held_elsewhere`) and wants to record a second one. The server answers 409 without it. Without such
+   * a payment it changes nothing.
+   */
+  second_payment?: boolean
   /** Advance `next_occurrence` to the following one. Defaults to true. */
   advance?: boolean
   /**
@@ -1047,6 +1058,16 @@ export interface EntryOccurrence {
   due: boolean
   /** A pending row will be posted, a posted one only moves the schedule on, an ambiguous one blocks. */
   linked: 'pending' | 'posted' | 'ambiguous' | null
+  /**
+   * The currency of the one held (unposted) payment that Mark paid would post; null when there is none or more than
+   * one, when this person can't edit it, and when the date is already paid. Absent from an older API.
+   */
+  held_currency?: CurrencyCode | null
+  /**
+   * This person holds an unposted payment of their own for it on another account, which the schedule doesn't count, and
+   * nothing else pays it: recording it adds a second payment. Absent from an older API.
+   */
+  held_elsewhere?: boolean
   /** Unrecorded occurrences before this one. */
   skipped_before: number
   /**
@@ -2423,6 +2444,13 @@ export interface RecurringMissed {
    * holds a payment for on another account. Absent from an older API.
    */
   to_pay_count?: number
+  /**
+   * What the one date of a cash bill costs, in `currency`, never converted. Null unless one date has no payment tied to
+   * it and that date is left to pay. Absent from an older API.
+   */
+  amount?: number | null
+  /** The bill's own currency; null when `amount` is. Absent from an older API. */
+  currency?: CurrencyCode | null
   can_mark_paid: boolean
   /** Card installments: the auto-post state; null for any other entry. */
   auto_post: InstallmentAutoPostState | null

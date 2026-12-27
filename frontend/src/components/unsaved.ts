@@ -8,9 +8,8 @@ import type { RouterHistory } from '@tanstack/react-router'
 import type { ConfirmRequest } from '@tally-trace/shared'
 import { useConfirm } from '../hooks/useConfirm'
 import type { AskConfirm } from '../hooks/useConfirm'
-import { PRESSES, awaitSecond, forgetPress, watchPresses } from './doublePress'
+import { DOUBLE_PRESS_MS, PRESSES, awaitSecond, forgetPress } from './doublePress'
 import { guardWindows, topDialog } from './openDialogs'
-import { DOUBLE_PRESS_MS } from './secondPress'
 import { leaveWindows } from './windowMoves'
 
 const QUESTION: ConfirmRequest = {
@@ -236,7 +235,6 @@ function hold(one: Holding): () => void {
     release = shown && guardMoves(shown)
     // Kept after the last window has closed, for the second press on "Discard changes". There is only ever one of each.
     for (const press of PRESSES) window.addEventListener(press, onPress, { capture: true })
-    watchPresses()
   }
   holding.push(one)
   return () => {

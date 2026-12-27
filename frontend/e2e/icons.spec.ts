@@ -12,6 +12,7 @@
 // STU-996 recorded the entry form again, for its new order and words, and the details of an entry, which are named after it. Then
 // the account's page and the sharing window over it, for the rows of its list.
 // STU-997 recorded the surfaces with Home behind them again: Quick balances as rows with a window to edit them, Budgets, Month end and Card charges.
+// STU-1019 recorded the surfaces with a tag filter again: its button took the place of the dropdown and the dropdown's words.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

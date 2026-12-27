@@ -185,7 +185,8 @@ const BASE_COMMIT = 'bf2f991'
 const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])[]> = {
   dashboard: [
     ...DESKTOP_BAR,
-    ['select#tag-filter', 113, 40],
+    // STU-1019: Filters, as wide as Activity's, in place of the tag dropdown.
+    ['button#tag-filters-toggle', 103, 38],
     ['button "Week"', 69, 32],
     ['button "Month"', 72, 32],
     ['button "Year"', 61, 32],
@@ -253,8 +254,9 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     ['button#due-more', 44, 44],
     ['button#due-pay', 136, 30],
     // STU-993: one list in place of three, with one search, order, status and account over its rows, which are the due list's.
-    ['input[search]#recurring-search', 512, 44],
-    ['select#tag-filter', 113, 40],
+    // STU-1019: the search has what Filters needs less than the tag dropdown and its label did.
+    ['input[search]#recurring-search', 551, 44],
+    ['button#tag-filters-toggle', 103, 38],
     ['select#recurring-sort', 144, 40],
     ['select#recurring-status', 144, 40],
     ['button#recurring-account', 208, 44],

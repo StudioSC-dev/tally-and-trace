@@ -13,3 +13,10 @@ export function useOnLeave(onLeave: () => void): void {
     latest.current()
   }, [pathname, latest])
 }
+
+/** The same, and also when what uses it goes, such as with its tab. It may run twice. */
+export function useOnGone(onGone: () => void): void {
+  const latest = useLatestRef(onGone)
+  useOnLeave(onGone)
+  useEffect(() => () => latest.current(), [latest])
+}

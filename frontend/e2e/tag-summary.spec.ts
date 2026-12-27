@@ -8,6 +8,7 @@ import { HOUSEHOLD_NOW, household, mockHousehold } from './support/fixtures/hous
 import type { HouseholdData } from './support/fixtures/household'
 import { openTransactionFilters } from './support/transactions'
 import { fakeTags, temporaryTag } from './support/tagsFake'
+import { chooseTag, offeredTags, tagField } from './support/tagFilter'
 
 test.use({ locale: 'en-US' })
 
@@ -258,16 +259,13 @@ test.describe('Tag summary', () => {
     await page.goto('/transactions')
     await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible({ timeout: READY_MS })
     await openTransactionFilters(page)
-    await expect(page.getByTestId('tag-filter')).toBeVisible()
+    await expect(tagField(page)).toBeVisible()
     await expect(viewSummary(page)).toHaveCount(0)
-    const optionGroups = await page.getByTestId('tag-filter').evaluate((el) => {
-      const groupOf = (name: string): string | null =>
-        [...el.querySelectorAll('option')].find((o) => o.textContent?.trim() === name)?.parentElement?.getAttribute('label') ?? null
-      return { archived: groupOf('Taiwan Trip'), active: groupOf('Cebu weekend') }
-    })
-    expect(optionGroups, 'Taiwan Trip is in the Archived group and Cebu weekend is not').toEqual({ archived: 'Archived', active: null })
+    const offered = await offeredTags(page)
+    expect(offered.archived, 'Taiwan Trip is in the Archived group').toContain('Taiwan Trip')
+    expect(offered.active, 'Cebu weekend is not').toContain('Cebu weekend')
     const before = world.requests.length
-    await page.getByTestId('tag-filter').selectOption({ label: 'Cebu weekend' })
+    await chooseTag(page, 'Cebu weekend')
     const hotelRow = page.locator('[data-transaction-id="7002"]')
     await expect(hotelRow, 'the tag-only list holds the hotel debit').toBeVisible({ timeout: READY_MS })
     await page.getByLabel('Custom start date').fill('2026-03-09')
@@ -286,7 +284,7 @@ test.describe('Tag summary', () => {
     // An archived tag opens from the filter's Archived group.
     await page.goto('/transactions')
     await openTransactionFilters(page)
-    await page.getByTestId('tag-filter').selectOption({ label: 'Taiwan Trip' })
+    await chooseTag(page, 'Taiwan Trip')
     await viewSummary(page).click()
     await expect(title(page)).toHaveText('Taiwan Trip', { timeout: READY_MS })
   })

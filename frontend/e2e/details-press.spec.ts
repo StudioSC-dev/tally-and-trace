@@ -22,7 +22,7 @@ const [OLD, SHORT, LONG] = [
 ]
 /** How long a toast that says it is done stays, and how long a finger's click may take (Toast.tsx, heldPress.ts). */
 const [TOAST_MS, CLICK_MS] = [6000, 500]
-/** The longest a double press takes (secondPress.ts). */
+/** The longest a double press takes (doublePress.ts). */
 const DOUBLE_MS = 500
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="500"/>'
 

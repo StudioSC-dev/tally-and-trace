@@ -21,7 +21,7 @@ import { SAVE_ACTIONS } from './support/saveActions'
 import { entryOf, heldInto, payServer } from './support/payments'
 import type { PayServer } from './support/payments'
 import { pressCategory, saveButton as saveUsual, usualServer, usualWindow } from './support/usualWindow'
-import { detailsWindow, DUE_URL, editEntry, expandDue, filterDue, pastDouble, pressRowAction } from './support/transactions'
+import { chooseFromRow, detailsWindow, DUE_URL, editEntry, expandDue, filterDue, pastDouble, pressRowAction } from './support/transactions'
 import { ASKS, asked, discard, keepEditing, question, recordQuestions, watchWrites } from './support/unsaved'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
@@ -742,18 +742,24 @@ const UNDONE: readonly [window: string, what: string, touch: (panel: Locator) =>
 for (const [name, what, touch] of UNDONE)
   test(`not a change: ${name}, ${what}`, ({ page }) => neverAsks(page, WINDOWS.find((d) => d.name === name)!, touch))
 
-test('not a change: mark paid, the amount written another way', async ({ page }) => {
-  const questions = await recordQuestions(page)
-  await payServer(page, { held: [], debts: [], entries: [{ entry: entryOf(BILL.name, BILL.amount, BILL.day, { kind: 'bill' }), days: [{ day: BILL.day }, { day: '2026-04-10' }] }] })
-  await page.goto(DUE_URL)
-  await expandDue(page)
-  await filterDue(page, 'due')
-  await pressRowAction(page.getByTestId('due-panel-due').getByTestId('due-row').filter({ hasText: BILL.name }), 'due-posted')
-  await writtenAnotherWay(page.getByTestId('mark-paid-amount'))
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('mark-paid-dialog')).toHaveCount(0)
-  expect(await questions.titles()).toEqual([])
-})
+for (const { of, over, open } of [
+  { of: 'mark paid', over: { kind: 'bill' }, open: (row: Locator) => pressRowAction(row, 'due-posted') },
+  // On a bank account (STU-1020): the amount of a fixed bill, and of one marked as varying.
+  { of: 'mark paid for a fixed bill', over: {}, open: (row: Locator) => chooseFromRow(row, 'Change amount or account') },
+  { of: 'mark paid for a varying bill', over: { billing_kind: 'bill' }, open: (row: Locator) => pressRowAction(row, 'due-mark-paid') },
+] as const)
+  test(`not a change: ${of}, the amount written another way`, async ({ page }) => {
+    const questions = await recordQuestions(page)
+    await payServer(page, { held: [], debts: [], entries: [{ entry: entryOf(BILL.name, BILL.amount, BILL.day, over), days: [{ day: BILL.day }, { day: '2026-04-10' }] }] })
+    await page.goto(DUE_URL)
+    await expandDue(page)
+    await filterDue(page, 'due')
+    await open(page.getByTestId('due-panel-due').getByTestId('due-row').filter({ hasText: BILL.name }))
+    await writtenAnotherWay(page.getByTestId('mark-paid-amount'))
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('mark-paid-dialog')).toHaveCount(0)
+    expect(await questions.titles()).toEqual([])
+  })
 
 test('not a change: recurring entry form, the last payment written another way', async ({ page }) => {
   const questions = await recordQuestions(page)
@@ -927,7 +933,7 @@ test('keep editing: one question at a time', async ({ page }) => {
 
 // ─── The question over an entry's details ───────────────────────────────────────────────────────
 
-/** The longest a double press takes (secondPress.ts). */
+/** The longest a double press takes (doublePress.ts). */
 const DOUBLE_MS = 500
 const DETAILS_ID = 9951
 const button = (at: Locator, name: string): Locator => at.getByRole('button', { name, exact: true })
@@ -1205,7 +1211,7 @@ const PAYMENTS = [
     books: () => ({ held: [], debts: [], entries: [{ entry: entryOf(BILL.name, BILL.amount, BILL.day), days: [{ day: BILL.day }, { day: '2026-04-10' }] }] }),
     open: async (page: Page) => {
       await filterDue(page, 'due')
-      await pressRowAction(page.getByTestId('due-panel-due').getByTestId('due-row').filter({ hasText: BILL.name }), 'due-mark-paid')
+      await chooseFromRow(page.getByTestId('due-panel-due').getByTestId('due-row').filter({ hasText: BILL.name }), 'Change amount or account')
       await expect(page.getByTestId('mark-paid-date')).toBeVisible()
     },
     window: (page: Page) => page.getByTestId('mark-paid-dialog'),

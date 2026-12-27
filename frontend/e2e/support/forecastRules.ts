@@ -13,6 +13,7 @@ import type { PageCase, PageState } from './pageStates'
 import { chooseCurrency } from './forecastChart'
 import { labelOf } from './switch'
 import { adjustButton, CHOSEN, FULL, openUsualWindow, saveButton, SETTINGS, settingsWith, slider, total, usualServer, usualWindow } from './usualWindow'
+import { chooseTag, openTagFilter, tagField, tagFilterRule } from './tagFilter'
 
 const day = (n: number): string => dayAfter(HOUSEHOLD_TODAY, n)
 const MONTHS = Array.from({ length: 14 }, (_, i) => planned(day(i * 2 + 1), i % 7 === 6 ? 'Salary' : `Bill ${i + 1}`, i % 7 === 6 ? 42_500 : -(1_200.5 + i * 400)))
@@ -160,12 +161,12 @@ const press = (name: string, sends: number, find: (page: Page) => Locator, how?:
   },
   press: how,
 })
-const tagPicker = (page: Page): Locator => page.getByTestId('tag-filter')
 
 export const FORECAST_RULES: RuleCase = {
   name: 'forecast',
   open: openForecast,
   dialogs: [
+    tagFilterRule(openForecast),
     {
       name: 'usual spending window',
       open: async (page) => {
@@ -182,9 +183,11 @@ export const FORECAST_RULES: RuleCase = {
   actions: [
     press('period', 1, (page) => page.getByRole('button', { name: '30 days', exact: true })),
     press('accounts', 1, (page) => page.getByRole('button', { name: 'All cash accounts', exact: true })),
-    press('tag', 1, tagPicker, async (page) => {
-      await tagPicker(page).selectOption('41')
-    }),
+    { ...press('tag', 1, tagField, (page) => chooseTag(page, 'Household')), open: async (page) => {
+      await openForecast(page)
+      await openTagFilter(page)
+      return tagField(page)
+    } },
     press('currency', 0, (page) => page.getByTestId('currency-control').getByRole('button', { name: 'USD', exact: true }).or(page.getByTestId('currency-select')).filter({ visible: true }), (page) => chooseCurrency(page, 'USD')),
     press('an item', 0, (page) => page.getByTestId('timeline-date').nth(2)),
     {

@@ -15,6 +15,7 @@ import { ALREADY_PAID } from '../utils/paymentWords'
 import { ownChangePending, readLatestToOpen, readLatestTransaction } from '../utils/latestRead'
 import { Spinner } from './Loading'
 import { Button } from './Button'
+import { DOUBLE_PRESS_MS } from './doublePress'
 import { Icon } from './Icon'
 import { focusOpenDialog, withNothingUnsaved } from './openDialogs'
 
@@ -141,7 +142,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }
   // "Saved" toasts already timed out or dismissed.
   const [hiddenSaved, setHiddenSaved] = useState<ReadonlySet<string>>(new Set())
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  const timers = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; from: number }>())
   // Outdated changes whose row is being read again, and why the last read of each did nothing (STU-973).
   const [readingLatest, setReadingLatest] = useState<ReadonlySet<string>>(new Set())
   const [latestNotes, setLatestNotes] = useState<ReadonlyMap<string, string>>(new Map())
@@ -215,7 +216,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const all = timers.current
     return () => {
-      for (const timer of all.values()) clearTimeout(timer)
+      for (const { timer } of all.values()) clearTimeout(timer)
     }
   }, [])
 
@@ -324,7 +325,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     })
   }
   for (const entry of entries) {
-    if (entry.clientId === held) continue
+    // A bill paid in one press says so on its row, until its toast is there.
+    if (entry.clientId === held || (entry.onePress && entry.status !== 'failed' && !order.current.has(entry.clientId))) continue
     const handlers = OUTBOX_FORMS[entry.form]
     const failed = entry.status === 'failed'
     const stale = failed && entry.error?.stale === true
@@ -392,12 +394,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         },
       })
     }
-    const undo = completion.undoable ? handlers?.undo?.(completion) ?? null : null
+    const undo = completion.undo ?? (completion.undoable ? handlers?.undo?.(completion) : null)
     if (undo) {
       actions.push({
         label: 'Undo',
         testId: 'save-toast-undo',
         onClick: () => {
+          // The second press of a double one on Mark paid or Retry, where Undo has just come.
+          if (completion.undo && performance.now() - (timers.current.get(completion.clientId)?.from ?? Infinity) < DOUBLE_PRESS_MS) return
           hideSaved(completion.clientId)
           dispatch(outboxActions.enqueued(undo))
         },
@@ -421,7 +425,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     for (const { variant, clientId } of visible) {
       if (variant !== 'success' || clientId === undefined || timers.current.has(clientId)) continue
-      timers.current.set(clientId, setTimeout(() => hideSaved(clientId), SAVED_TOAST_MS))
+      timers.current.set(clientId, { timer: setTimeout(() => hideSaved(clientId), SAVED_TOAST_MS), from: performance.now() })
     }
   })
 

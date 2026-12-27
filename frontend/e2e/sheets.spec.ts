@@ -169,7 +169,7 @@ for (const name of Object.keys(SAVES)) {
   })
 }
 
-for (const [name, fields] of [['recurring entry form', 10], ['mark paid', 2], ['transaction form', 3]] as const) {
+for (const [name, fields] of [['recurring entry form', 10], ['mark paid', 3], ['transaction form', 3]] as const) {
   test(`above the keyboard: ${name}`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: HEIGHT })
     const show = await standInView(page, { height: HEIGHT, offsetTop: 0 })
@@ -1360,7 +1360,8 @@ for (const name of ['recurring entry form', 'mark paid']) {
       await attached(panel)
       await endMoves(page)
       const button = panel.getByRole('button', { name: 'Cancel', exact: true })
-      await button.scrollIntoViewIfNeeded()
+      // Where the room for the toasts is, so that none is over it.
+      await scrollAll(panel, 'end')
       const before = await boxOf(button)
       await page.mouse.move(before.left + before.width - 4, before.top + before.height - 4)
       await page.mouse.down()

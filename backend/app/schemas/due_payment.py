@@ -91,10 +91,10 @@ class InvalidRequest(BaseModel):
 
 
 def payment_responses(conflicts: str, *, conflict: Any = PaymentConflict, invalid: str = "",
-                      ) -> Dict[Union[int, str], Dict[str, Any]]:
+                      refused: str = "") -> Dict[Union[int, str], Dict[str, Any]]:
     """The refusals of a request that takes ``due_marker``, for its API description."""
     return {
-        400: {"model": Refusal, "description": "Today's rules refuse the payment"},
+        400: {"model": Refusal, "description": "Today's rules refuse the payment" + refused},
         401: {"model": Refusal, "description": "Not signed in"},
         404: {"model": Refusal, "description": (
             "Not found, or this person may not pay it: nothing is said about what is owed")},

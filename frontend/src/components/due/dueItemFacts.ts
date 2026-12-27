@@ -1,15 +1,14 @@
 // What a due item's details say of it, whichever page lists it. A file of its own, so that a page can load it with the
 // details (STU-997).
-import { formatScheduleLabel, settlementLabel, shortDay } from '@tally-trace/shared'
+import { billVaries, formatScheduleLabel, settlementLabel, shortDay } from '@tally-trace/shared'
 import type { BudgetEntry, DueMissedRow } from '@tally-trace/shared'
 import { formatAmount } from '../../utils/amount'
 import type { AmountKind } from '../../utils/amount'
 import type { CurrencyCode } from '../../utils/currency'
 import { estimateText } from '../../utils/fx'
+import type { EstimateLabels } from '../../utils/fx'
 import type { DueItem, DueLookups } from './dueItem'
-
-/** Whether the entry's amount is only a guess at the next one: a bill and an income are asked for theirs each time. */
-const varies = (type: string | null, kind: string | null): boolean => type === 'income' || kind === 'bill'
+import type { RowShows } from './onePress'
 
 interface FactsOf {
   amount: string
@@ -32,10 +31,21 @@ export function entryFacts({ amount, due, what, type, kind, entry, accountText }
     ['Account', accountText],
     ['Category', category],
     ['Settled by', full && settlementLabel(full.settlement)],
-    ['Fixed or estimate', varies(type, kind) ? 'Estimate' : 'Fixed'],
+    // What varies is asked for its amount each time. Of a bill on a bank account only its entry says so.
+    ['Fixed or estimate', type === 'income' || billVaries({ kind, billing_kind: full?.billing_kind }) ? 'Estimate' : 'Fixed'],
     ['Tags', full && full.tags.length > 0 ? full.tags.map((tag) => (tag.archived ? `${tag.name} (archived)` : tag.name)).join(', ') : null],
   ]
   return facts.filter((fact): fact is [string, string] => typeof fact[1] === 'string' && fact[1] !== '')
+}
+
+/** What a row shows for one payment, unless it is an estimate or has no amount. */
+export const rowShows = (day: string, { amount, currency, estimate }: { amount: number | null; currency: CurrencyCode | null; estimate: EstimateLabels }): RowShows | undefined =>
+  amount === null || currency === null || estimate.estimated || estimate.unconverted ? undefined : { day, amount, currency }
+
+/** The same for a row of missed dates, which shows the amount of one alone. */
+export function missedShows({ dates }: DueMissedRow): RowShows | undefined {
+  const [date, ...others] = dates ?? []
+  return date === undefined || others.length > 0 ? undefined : rowShows(date.effectiveDate, date)
 }
 
 /** The entry's own amount for its next date, for a row that has none. */

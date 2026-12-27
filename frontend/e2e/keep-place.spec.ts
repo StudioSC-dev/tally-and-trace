@@ -27,6 +27,7 @@ import { avatarButton } from './support/avatarMenu'
 import { slowReplies } from './support/saves'
 import { descriptionBox } from './support/entryForm'
 import { discard } from './support/unsaved'
+import { chooseTag, hasTag, pickTag, showsTag } from './support/tagFilter'
 
 const READY_MS = 15_000
 const SHARER = household.user.id
@@ -190,7 +191,6 @@ const shortWindow = async (page: Page): Promise<void> => {
 
 const button = (scope: Page | Locator, name: string): Locator => scope.getByRole('button', { name, exact: true })
 const pressed = (locator: Locator): Promise<void> => expect(locator).toHaveAttribute('aria-pressed', 'true')
-const tagFilter = (page: Page): Locator => page.getByTestId('tag-filter')
 const periodToggle = (page: Page, name: string): Locator =>
   page.getByRole('group', { name: 'Period for actual totals' }).getByRole('button', { name, exact: true })
 /** Month or Year on Activity: in the toolbar, and on a phone in the Filters window, which is closed again (STU-996). */
@@ -266,13 +266,13 @@ test('returning to a navigation tab restores its last view', async ({ page }) =>
   await expectTop(page, 60)
   // The Accounts tab returns to the Accounts list and its tag, not to the account that was opened from it.
   await goTab(page, 'Accounts')
-  await tagFilter(page).selectOption(String(TAG.id))
+  await pickTag(page, TAG.name)
   await addRoutes(page, [apiRoute('GET', `/accounts/${ACCOUNT_ID}`, household.accounts.find((a) => a.id === ACCOUNT_ID))])
   await page.evaluate((to) => window.history.pushState({}, '', to), `/accounts/${ACCOUNT_ID}`)
   await expect(page.getByTestId('account-detail-title')).toBeVisible()
   await goTab(page, 'Accounts')
   expect(path(page)).toBe('/accounts')
-  await expect(tagFilter(page)).toHaveValue(String(TAG.id))
+  await hasTag(page, TAG.name)
 })
 
 test('two visits to one view each keep their own position', async ({ page }) => {
@@ -609,26 +609,26 @@ test.describe('address keeps search, filters and section', () => {
   test('Home', async ({ page }) => {
     await open(page, '/')
     await periodToggle(page, 'year').click()
-    await tagFilter(page).selectOption(String(TAG.id))
+    await pickTag(page, TAG.name)
     await survivesReload(page, async () => {
       await pressed(periodToggle(page, 'year'))
-      await expect(tagFilter(page)).toHaveValue(String(TAG.id))
+      await hasTag(page, TAG.name)
     })
     await periodToggle(page, 'month').click()
-    await tagFilter(page).selectOption('')
+    await pickTag(page, null)
     await page.reload()
     await pressed(periodToggle(page, 'month'))
-    await expect(tagFilter(page)).toHaveValue('')
+    await hasTag(page, null)
     expect([...query(page).keys()]).toEqual([])
   })
 
   test('Accounts', async ({ page }) => {
     await open(page, '/accounts')
-    await tagFilter(page).selectOption(String(TAG.id))
-    await survivesReload(page, () => expect(tagFilter(page)).toHaveValue(String(TAG.id)))
-    await tagFilter(page).selectOption('')
+    await pickTag(page, TAG.name)
+    await survivesReload(page, () => hasTag(page, TAG.name))
+    await pickTag(page, null)
     await page.reload()
-    await expect(tagFilter(page)).toHaveValue('')
+    await hasTag(page, null)
   })
 
   test('Household', async ({ page }) => {
@@ -654,12 +654,11 @@ test.describe('address keeps search, filters and section', () => {
     await open(page, '/transactions')
     await search(page).fill('a')
     await openTransactionFilters(page)
-    const panel = page.getByTestId('transactions-filters')
     await chooseAccount(page.locator('body'), 'filter_accounts', 'BPI Payroll')
     const types = page.getByRole('group', { name: 'Transaction types' })
     await types.getByRole('button', { name: 'Expense', exact: true }).click()
     await button(page.getByRole('group', { name: 'Entered by' }), 'Only mine').click()
-    await panel.getByTestId('tag-filter').selectOption(String(TAG.id))
+    await chooseTag(page, TAG.name)
     await survivesReload(page, async () => {
       await openTransactionFilters(page)
       await expect(search(page)).toHaveValue('a')
@@ -667,20 +666,20 @@ test.describe('address keeps search, filters and section', () => {
       expect(query(page).get('accounts')).toBe(`[${ACCOUNT_ID}]`)
       await pressed(types.getByRole('button', { name: 'Expense', exact: true }))
       await pressed(button(page.getByRole('group', { name: 'Entered by' }), 'Only mine'))
-      await expect(panel.getByTestId('tag-filter')).toHaveValue(String(TAG.id))
+      await showsTag(page, TAG.name)
     })
     await closeTransactionFilters(page)
     await search(page).fill('')
     await openTransactionFilters(page)
     await types.getByRole('button', { name: 'All types' }).click()
     await button(page.getByRole('group', { name: 'Entered by' }), 'Everyone').click()
-    await panel.getByTestId('tag-filter').selectOption('')
+    await chooseTag(page, null)
     await page.reload()
     await openTransactionFilters(page)
     await expect(search(page)).toHaveValue('')
     await pressed(types.getByRole('button', { name: 'All types' }))
     await pressed(button(page.getByRole('group', { name: 'Entered by' }), 'Everyone'))
-    await expect(panel.getByTestId('tag-filter')).toHaveValue('')
+    await showsTag(page, null)
   })
 
   test('Transactions categories', async ({ page }) => {
@@ -699,8 +698,8 @@ test.describe('address keeps search, filters and section', () => {
     await open(page, '/allocations', [filteredRecurring().route, ...householdWishlistRoutes([...householdWishlist, bought])])
     const box = page.getByTestId('recurring-search')
     await box.fill('rent')
-    await tagFilter(page).selectOption(String(TAG.id))
-    await tagFilter(page).selectOption('')
+    await pickTag(page, TAG.name)
+    await pickTag(page, null)
     const status = page.getByTestId('recurring-status')
     await status.selectOption('active')
     await chooseAccount(page.locator('main'), 'recurring-account', 'BPI Payroll')
@@ -714,13 +713,13 @@ test.describe('address keeps search, filters and section', () => {
     await box.fill('')
     await status.selectOption('all')
     await chooseAccount(page.locator('main'), 'recurring-account', 'All accounts')
-    await tagFilter(page).selectOption(String(TAG.id))
+    await pickTag(page, TAG.name)
     await survivesReload(page, async () => {
-      await expect(tagFilter(page)).toHaveValue(String(TAG.id))
+      await hasTag(page, TAG.name)
       await showsRows(page, 'bills', EVERY_BILL.filter((name) => name !== 'Garage rent'))
     })
     expect(query(page).has('q')).toBe(false)
-    await tagFilter(page).selectOption('')
+    await pickTag(page, null)
     await page.reload()
     await showsRows(page, 'bills', EVERY_BILL)
     await showsRows(page, 'subscriptions', EVERY_SUBSCRIPTION)
@@ -831,11 +830,11 @@ test.describe('address keeps search, filters and section', () => {
     const scope = page.getByTestId('timeline-scope')
     await button(days, '90 days').click()
     await button(scope, 'All cash accounts').click()
-    await tagFilter(page).selectOption(String(TAG.id))
+    await pickTag(page, TAG.name)
     await survivesReload(page, async () => {
       await pressed(button(days, '90 days'))
       await pressed(button(scope, 'All cash accounts'))
-      await expect(tagFilter(page)).toHaveValue(String(TAG.id))
+      await hasTag(page, TAG.name)
     })
     // The longer periods too, through a reload, and through another page and Back.
     for (const [name, value] of [['6 months', '6m'], ['End of 2026', 'eoy']] as const) {
@@ -846,7 +845,7 @@ test.describe('address keeps search, filters and section', () => {
       await page.goBack()
       await settled(page)
       await pressed(button(days, name))
-      await expect(tagFilter(page)).toHaveValue(String(TAG.id))
+      await hasTag(page, TAG.name)
     }
   })
 })
@@ -936,7 +935,7 @@ test.describe('restored choices drive the requests', () => {
     await openTransactionFilters(page)
     await chooseAccount(page.locator('body'), 'filter_accounts', 'BPI Payroll')
     await page.getByRole('group', { name: 'Transaction types' }).getByRole('button', { name: 'Expense', exact: true }).click()
-    await page.getByTestId('transactions-filters').getByTestId('tag-filter').selectOption(String(TAG.id))
+    await chooseTag(page, TAG.name)
     await settled(page)
     const chosen = await sentOnReload(page, sent)
     expect(chosen.get('search')).toBe('a')
@@ -981,7 +980,7 @@ test.describe('restored choices drive the requests', () => {
     const snapshot = requestsTo(page, '/api/v1/dashboard/snapshot')
     await open(page, '/')
     await periodToggle(page, 'year').click()
-    await tagFilter(page).selectOption(String(TAG.id))
+    await pickTag(page, TAG.name)
     await settled(page)
     snapshot.length = 0
     const chosen = await sentOnReload(page, summary)
@@ -991,7 +990,7 @@ test.describe('restored choices drive the requests', () => {
     expect(chosen.get('tag')).toBe(String(TAG.id))
     expect(snapshot).toEqual([`tag=${TAG.id}`])
     await periodToggle(page, 'month').click()
-    await tagFilter(page).selectOption('')
+    await pickTag(page, null)
     await settled(page)
     snapshot.length = 0
     const cleared = await sentOnReload(page, summary)
@@ -1004,12 +1003,12 @@ test.describe('restored choices drive the requests', () => {
   test('Accounts', async ({ page }) => {
     const sent = requestsTo(page, '/api/v1/accounts/')
     await open(page, '/accounts')
-    await tagFilter(page).selectOption(String(TAG.id))
+    await pickTag(page, TAG.name)
     await settled(page)
     await sentOnReload(page, sent)
     // Beside the tagged list, the page reads every account for the payment pickers.
     expect(sent.map((q) => new URLSearchParams(q).get('tag'))).toContain(String(TAG.id))
-    await tagFilter(page).selectOption('')
+    await pickTag(page, null)
     await settled(page)
     await sentOnReload(page, sent)
     expect(sent.filter((q) => new URLSearchParams(q).has('tag'))).toEqual([])
@@ -1026,14 +1025,14 @@ test.describe('restored choices drive the requests', () => {
     const scope = page.getByTestId('timeline-scope')
     await button(days, '90 days').click()
     await button(scope, 'All cash accounts').click()
-    await tagFilter(page).selectOption(String(TAG.id))
+    await pickTag(page, TAG.name)
     await settled(page)
     const chosen = await sentOnReload(page, sent)
     expect(chosen.get('horizon')).toBe('90d')
     expect(chosen.get('tag')).toBe(String(TAG.id))
     expect(chosen.has('account_id')).toBe(false)
     await button(days, '60 days').click()
-    await tagFilter(page).selectOption('')
+    await pickTag(page, null)
     // The main account is the control's first option.
     await scope.getByRole('button').first().click()
     await settled(page)
@@ -1255,13 +1254,13 @@ test('unavailable edit links keep their existing fallback', async ({ page }) => 
 test('unknown value falls back', async ({ page }) => {
   await open(page, `/?period=decade&tag=${TAG.id}`)
   await pressed(periodToggle(page, 'month'))
-  await expect(tagFilter(page)).toHaveValue(String(TAG.id))
+  await hasTag(page, TAG.name)
   for (const days of ['7m', 'eoy2027', '60d', '45']) {
     await page.goto(`/forecast?days=${days}&scope=nope&tag=9999`)
     await settled(page)
     await pressed(button(page.getByRole('group', { name: 'Days ahead' }), '60 days'))
   }
-  await expect(tagFilter(page)).toHaveValue('')
+  await hasTag(page, null)
   // The default view is someone else's Household.
   await page.goto('/accounts/household?sharer=abc&tab=nope&from=2026-99')
   await settled(page)
@@ -1278,7 +1277,7 @@ test('unknown value falls back', async ({ page }) => {
   await settled(page)
   await pressed(button(page.locator('main'), 'Recurring'))
   await expect(page.getByTestId('recurring-search')).toHaveValue('a')
-  await expect(tagFilter(page)).toHaveValue('')
+  await hasTag(page, null)
 })
 
 test('an unknown filter of the due list shows Due and overdue, also when only a later one has something', async ({ page }) => {

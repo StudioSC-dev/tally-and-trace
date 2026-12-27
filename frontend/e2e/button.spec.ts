@@ -48,6 +48,14 @@
 // STU-998 gives every window on a phone a button to close at its top, so there the tag's and the category's forms, and what
 // opens those, a loan's payment and Filters, were recorded again: each has one "Close" more, and nothing else is different.
 // Where the controls of every window on a phone stand was recorded again too: they are at the bottom of the screen there.
+//
+// STU-1020 pays a fixed bill in one press, so what Mark paid does on Home, Plans and in the details was recorded again: where
+// everything is certain it reads the bill and sends what the form sent. The form has a field for the amount now, so its
+// entries were too.
+//
+// STU-1019 puts a Filters button in place of the tag dropdown on Home, Accounts, Forecast and Plans' Recurring tab, so the
+// entries for those pages, and for what their buttons open over them, were recorded again. What each button sends is as it was.
+// On a phone that window has a "Close" too (STU-998), so what the button opens there was recorded with it.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -451,7 +459,7 @@ const DUE_NEXT = ['All due', 'Mark paid', 'Mark paid', 'Mark paid', '3 more in t
 const GOAL = household.allocations.find((a) => a.allocation_type !== 'budget')?.name ?? ''
 
 const PAGES: Surface[] = [
-  { key: 'dashboard', dialog: false, open: (p) => openPage(p, '/', 'Home'), migrated: [...DUE_NEXT, 'Edit', '5 budgets', 'Forecast'] },
+  { key: 'dashboard', dialog: false, open: (p) => openPage(p, '/', 'Home'), migrated: ['Filters', ...DUE_NEXT, 'Edit', '5 budgets', 'Forecast'] },
   {
     key: 'transactions',
     dialog: false,
@@ -468,18 +476,19 @@ const PAGES: Surface[] = [
       await expandDue(p)
       return api
     },
-    // The due list's buttons, then the entries': the salary, nine bills and two subscriptions that can be recorded.
+    // The due list's buttons, the list's Filters, then the entries': the salary, nine bills and two subscriptions that can be recorded.
     migrated: [
       'Add recurring entry',
       'Mark paid',
       'Pay',
+      'Filters',
       'Mark received',
       ...Array<string>(9).fill('Mark paid'),
       'Charged',
       'Charged',
     ],
   },
-  { key: 'accounts', dialog: false, open: (p) => openPage(p, '/accounts', 'Accounts'), migrated: ['Add account'] },
+  { key: 'accounts', dialog: false, open: (p) => openPage(p, '/accounts', 'Accounts'), migrated: ['Filters', 'Add account'] },
   {
     key: 'settings',
     dialog: false,

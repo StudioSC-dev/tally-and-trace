@@ -18,6 +18,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { detailsWindow, filterDue, gotoDue, onPhone } from './support/transactions'
+import { chooseTag, showsTag, tagField } from './support/tagFilter'
 
 /** The first list row's highest allowed top, per project (AC1; 882 and 614 before this change). */
 const FOLD: Record<string, number> = { phone: 460, desktop: 420 }
@@ -36,7 +37,7 @@ const FILTERS: readonly { name: string; find: (page: Page) => Locator }[] = [
   { name: 'transaction types', find: (p) => p.getByRole('group', { name: 'Transaction types' }) },
   { name: 'categories', find: (p) => p.locator('[data-field="filter_categories"]') },
   { name: 'entered by', find: (p) => p.getByRole('group', { name: 'Entered by' }) },
-  { name: 'tag', find: (p) => p.getByTestId('tag-filter') },
+  { name: 'tag', find: tagField },
   { name: 'custom start date', find: (p) => p.getByLabel('Custom start date') },
   { name: 'custom end date', find: (p) => p.getByLabel('Custom end date') },
 ]
@@ -238,7 +239,7 @@ test('every filter is still reachable', async ({ page }) => {
   page.on('request', (r) => asked.push(new URL(r.url()).pathname + new URL(r.url()).search))
   await press(panel.getByRole('group', { name: 'Entered by' }).getByRole('button', { name: 'Only mine', exact: true }))
   await expect.poll(() => listedIds(page)).toEqual(expectedIds(...MARCH, (t) => t.view === 'full'))
-  await panel.getByTestId('tag-filter').selectOption({ label: TRIP_TAG?.name ?? '' })
+  await chooseTag(page, TRIP_TAG?.name ?? '')
   const chosen = expectedIds(...MARCH, (t) => t.view === 'full' && t.tags.some((tag) => tag.id === TRIP_TAG?.id))
   await expect.poll(() => listedIds(page)).toEqual(chosen)
   expect(chosen.length).toBeGreaterThan(0)
@@ -264,7 +265,7 @@ test('every filter is still reachable', async ({ page }) => {
   const kept = async (): Promise<void> => {
     await expect.poll(() => listedIds(page)).toEqual(chosen)
     await filtersButton(page).click()
-    await expect(panel.getByTestId('tag-filter')).toHaveValue(String(TRIP_TAG?.id))
+    await showsTag(page, TRIP_TAG?.name ?? '')
     await expect(panel.getByRole('button', { name: 'Only mine', exact: true })).toHaveAttribute('aria-pressed', 'true')
   }
   await page.reload()
@@ -380,8 +381,8 @@ const CASES: readonly FilterCase[] = [
     name: 'tag',
     panel: true,
     expected: expectedIds(...MARCH, (t) => t.view !== 'limited' && t.tags.some((tag) => tag.id === TRIP_TAG?.id)),
-    apply: async (p) => void (await p.getByTestId('tag-filter').selectOption({ label: TRIP_TAG?.name ?? '' })),
-    clear: async (p) => void (await p.getByTestId('tag-filter').selectOption({ label: 'All tags' })),
+    apply: (p) => chooseTag(p, TRIP_TAG?.name ?? ''),
+    clear: (p) => chooseTag(p, null),
   },
   {
     name: 'custom date range',

@@ -551,12 +551,53 @@ def test_materialize_undo_is_described():
     assert served == without
 
 
+def test_the_held_payment_fields_are_described():
+    """What Mark paid and the dates it offers say of a held payment (STU-1023), beside the
+    fields they had."""
+    spec = _openapi()
+    models = spec["components"]["schemas"]
+    sent, date = models["BudgetEntryMaterialize"], models["EntryOccurrence"]
+    assert set(sent["properties"]) == {
+        "occurrence_date", "transaction_date", "amount", "amount_currency", "advance",
+        "is_posted", "transfer_fee", "received_amount", "account_id", "make_entry_account",
+        "confirmed_due_date", "confirmed_amount", "due_marker", "second_payment"}
+    assert "required" not in sent
+    assert set(date["properties"]) == {
+        "occurrence_date", "effective_date", "due", "linked", "held_currency", "held_elsewhere",
+        "skipped_before", "omitted_before"}
+    assert set(date["required"]) == set(date["properties"]) - {"linked"}
+    for field in (sent["properties"]["amount_currency"], date["properties"]["held_currency"]):
+        assert field["$ref"] == "#/components/schemas/CurrencyTypeOrNull"
+        assert field["description"]
+
+    paid = spec["paths"][f"{V1}/budget-entries/{{entry_id}}/materialize"]["post"]["responses"]
+    assert "another currency" in paid["400"]["description"]
+    for field in (sent["properties"]["second_payment"], date["properties"]["held_elsewhere"]):
+        assert field["type"] == "boolean" and field["description"]
+    assert sent["properties"]["second_payment"]["default"] is False
+    assert "`second_payment`" in paid["409"]["description"]
+    due = spec["paths"][f"{V1}/budget-entries/{{entry_id}}/materialize-due"]["post"]["responses"]
+    assert set(due) == {"200", "409", "422"}
+    assert due["409"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/Refusal"}
+
+
 def test_to_pay_count_is_a_required_integer():
     """The dates of a missed row left to pay (STU-1018): a plain integer, never null."""
     models = _openapi()["components"]["schemas"]
     for name in ("MissedEntry", "SharedFullMissedEntry"):
         assert models[name]["properties"]["to_pay_count"]["type"] == "integer", name
         assert "to_pay_count" in models[name]["required"], name
+
+
+def test_the_missed_amount_is_described():
+    """A missed row's amount and currency (STU-1024): always there, both may be null."""
+    models = _openapi()["components"]["schemas"]
+    for name in ("MissedEntry", "SharedFullMissedEntry"):
+        properties, required = models[name]["properties"], models[name]["required"]
+        assert properties["amount"]["type"] == ["number", "null"], name
+        assert properties["currency"]["type"] == ["string", "null"], name
+        assert {"amount", "currency"} <= set(required), name
 
 
 # --- AC2: real replies fit, a shape per view -----------------------------------------------------

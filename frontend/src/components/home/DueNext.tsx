@@ -9,14 +9,15 @@ import { pageCode } from '../../store/pageCode'
 import { viewKey } from '../../store/visitCache'
 import { useFold } from '../../hooks/useFold'
 import { useKept } from '../../hooks/useKept'
-import { useOnLeave } from '../../hooks/useOnLeave'
+import { useOnGone } from '../../hooks/useOnLeave'
 import { useToast } from '../../hooks/useToast'
 import { Button, buttonClass } from '../Button'
-import { DUE_CHOICES, offered, offersDate } from '../due/dueItemParts'
+import { DUE_CHOICES, notPaid, offered, offersDate } from '../due/dueItemParts'
 import type { DueAction, DueItem } from '../due/dueItem'
 import { DueRow } from '../due/DueRow'
 import { paysItem, useDueSaves } from '../due/dueSaves'
 import type { DueRowActions } from '../due/useDueActions'
+import type { DuePress } from '../due/useOnePress'
 import { CODE_FAILED } from '../EntryFormWait'
 import { Icon } from '../Icon'
 import { Outline } from '../Kept'
@@ -24,7 +25,7 @@ import { onDialogOpened } from '../openDialogs'
 import { PanelMessage } from '../PanelMessage'
 import { HomeFailed, HomeFrame } from './HomePanel'
 import { homeDueItem } from './homeDueItem'
-import type { HomeLookups } from './homeDueItem'
+import type { HomeDueItem, HomeLookups } from './homeDueItem'
 import type { DueAsk } from './HomeDueWindows'
 import type { SnapshotRead } from './SnapshotFailed'
 
@@ -37,9 +38,16 @@ const RECURRING = { to: '/allocations', search: { tab: 'recurring' } } as const
 const windowsCode = pageCode(() => import('./HomeDueWindows').then(({ HomeDueWindows }) => HomeDueWindows))
 const fetchWindows = () => void windowsCode.ask()
 
+/** A press that may record the payment without a window (STU-1020), so its row says "Saving…" from the start. */
+const paysAtOnce = (ask: DueAsk): boolean => ask.what === 'main' && ask.action.does === 'record' && ask.action.action === 'mark_paid'
 /** Whether the row still offers what was pressed on it: never another payment, nor another date, in its place. */
 const offers = (item: DueItem, ask: DueAsk): boolean =>
   ask.what === 'details' || (ask.what === 'date' ? offersDate(item, ask.changeDate) : offered(item, ask.action) !== undefined)
+
+interface Asked {
+  item: HomeDueItem
+  of: DueAsk
+}
 
 interface Props {
   snapshot: DashboardSnapshot | undefined
@@ -121,42 +129,62 @@ export function DueNext({ snapshot, pending, failed, view, read, tag, manilaDay 
     return { listed: due.rows.map((row) => homeDueItem(row, look)), subscriptions: due.subscriptions }
   }, [snapshot, look, manilaDay])
   const answer = read.isSuccess && !read.isFetching ? read.requestId : undefined
-  const { items, still, stateOf } = useDueSaves({ items: listed, view: `home ${tag ?? ''}`, answer, ...(open ? {} : { first: FIRST }) })
+  const { items, still, stateOf: saveStateOf } = useDueSaves({ items: listed, view: `home ${tag ?? ''}`, answer, ...(open ? {} : { first: FIRST }) })
   // Nothing is recorded from a list that is about to change, nor from rows that stand still beside a newer one.
   const waits = read.isFetching || (still && answer !== undefined)
 
   // A press waits for the windows' file, and for the list when that is being read again.
   const { page: Windows } = useSyncExternalStore(windowsCode.subscribe, windowsCode.snapshot)
   const [started, setStarted] = useState(false)
-  const [ask, setAsk] = useState<{ key: string; of: DueAsk } | null>(null)
+  // The row as it was pressed: what it showed is what is paid.
+  const [ask, setAsk] = useState<Asked | null>(null)
+  const unanswered = useRef<Asked | null>(null)
+  const put = useCallback((next: Asked | null) => {
+    unanswered.current = next
+    setAsk(next)
+  }, [])
+  // The rows whose bill the windows are reading for a press on Mark paid.
+  const [presses, setPresses] = useState<readonly DuePress[]>([])
   const outbox = useSelector((state: RootState) => state.outbox.entries)
-  const paying = (item: DueItem) => stateOf(item).phase !== 'ready' || outbox.some((entry) => paysItem(entry, item))
-  const askedItem = ask === null ? undefined : items.find((item) => item.key === ask.key)
+  const onItsWay = (item: DueItem) =>
+    saveStateOf(item).phase !== 'ready' || presses.some(({ entryId }) => entryId === item.entryId) || outbox.some((entry) => paysItem(entry, item))
+  const asksToPay = ask !== null && paysAtOnce(ask.of)
+  const paying = (item: DueItem) => onItsWay(item) || (asksToPay && ask.item.entryId === item.entryId)
+  const stateOf = (item: DueItem) =>
+    (asksToPay && ask.item.key === item.key) || presses.some(({ key }) => key === item.key) ? ({ phase: 'saving' } as const) : saveStateOf(item)
+  const askedItem = ask === null ? undefined : items.find((item) => item.key === ask.item.key)
   const held = ask !== null && ask.of.what !== 'details' && waits
-  const drop = useCallback(() => setAsk(null), [])
+  const drop = useCallback(() => put(null), [put])
+  const giveUp = useCallback(() => {
+    const last = unanswered.current
+    drop()
+    if (last !== null && paysAtOnce(last.of)) say(notPaid(last.item.name))
+  }, [drop, say])
   // Its row has gone, is being paid by now, or no longer offers what was pressed.
-  const lapsed = ask !== null && (askedItem === undefined || paying(askedItem) || !offers(askedItem, ask.of))
+  const lapsed = ask !== null && (askedItem === undefined || onItsWay(askedItem) || !offers(askedItem, ask.of))
   useEffect(() => {
-    if (lapsed) drop()
-  }, [lapsed, drop])
+    if (lapsed) giveUp()
+  }, [lapsed, giveUp])
   // Whoever leaves, or opens something else, before the window is there does not meet it later.
-  useOnLeave(drop)
-  useEffect(() => (ask === null ? undefined : onDialogOpened(drop)), [ask, drop])
+  useOnGone(giveUp)
+  useEffect(() => (ask === null ? undefined : onDialogOpened(giveUp)), [ask, giveUp])
   useEffect(() => {
     if (ask === null) return
     let waiting = true
     void Promise.resolve(windowsCode.ask()).then(() => {
       if (!waiting || windowsCode.snapshot().page !== undefined) return
       drop()
-      say(CODE_FAILED)
+      say(paysAtOnce(ask.of) ? `${notPaid(ask.item.name)} ${CODE_FAILED}` : CODE_FAILED)
     })
     return () => {
       waiting = false
     }
   }, [ask, drop, say])
-  const askFor = (item: DueItem, of: DueAsk) => {
+  const askFor = ({ key }: DueItem, of: DueAsk) => {
     setStarted(true)
-    setAsk({ key: item.key, of })
+    giveUp()
+    const item = items.find((row) => row.key === key)
+    if (item) put({ item, of })
   }
 
   const run = (item: DueItem, action: DueAction) => {
@@ -173,16 +201,14 @@ export function DueNext({ snapshot, pending, failed, view, read, tag, manilaDay 
       return item.opens === 'payment' ? () => run(item, item.actions[0]) : () => askFor(item, { what: 'details' })
     },
     offOf,
-    opening: (item) => ask?.key === item.key && (Windows === undefined || held),
+    opening: (item) => ask?.item.key === item.key && (Windows === undefined || held),
     run,
     moreOf: (item) => {
       const { changeDate } = item
-      const action = item.actions.find(({ does }) => does === 'record')
-      if (changeDate === null || action === undefined) return []
-      return [
-        { ...DUE_CHOICES.amount, run: () => askFor(item, { what: 'amount', action }), off: offOf(item) },
-        { ...DUE_CHOICES.date, run: () => askFor(item, { what: 'date', changeDate }), off: offOf(item) },
-      ]
+      const action = item.actions.find((choice) => choice.does === 'record')
+      if (action === undefined || (changeDate === null && action.action !== 'mark_paid')) return []
+      const amount = { ...DUE_CHOICES.amount, run: () => askFor(item, { what: 'amount', action }), off: offOf(item) }
+      return changeDate === null ? [amount] : [amount, { ...DUE_CHOICES.date, run: () => askFor(item, { what: 'date', changeDate }), off: offOf(item) }]
     },
   }
 
@@ -238,7 +264,7 @@ export function DueNext({ snapshot, pending, failed, view, read, tag, manilaDay 
         </>
       )}
       {started && Windows && (
-        <Windows snapshot={snapshot} today={manilaDay} waits={() => waits} stateOf={stateOf} listed={listed} asked={ask !== null && askedItem !== undefined && !lapsed && !held ? { item: askedItem, ask: ask.of } : null} onAnswered={drop} />
+        <Windows snapshot={snapshot} today={manilaDay} waits={() => waits} stateOf={saveStateOf} onPresses={setPresses} listed={listed} asked={ask !== null && !lapsed && !held ? { item: ask.item, ask: ask.of } : null} onAnswered={drop} />
       )}
     </HomeFrame>
   )

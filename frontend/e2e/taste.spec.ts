@@ -13,6 +13,7 @@ import { forecastOf, planned } from './support/forecast'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { expandDue, pressAtOnce } from './support/transactions'
+import { chooseTag, closeTagFilter, openTagFilter, showsTag, tagChip, tagField, tagFilters } from './support/tagFilter'
 
 const READY_MS = 15_000
 
@@ -172,10 +173,11 @@ for (const dialog of [
 
 test('truncated tag names are exposed', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'the clipped filter is the phone layout')
-  await open(page, '/', page.getByTestId('tag-filter'), withLongTag(household))
-  const filter = page.getByTestId('tag-filter')
-  await filter.selectOption(String(LONG_TAG.id))
-  await expect(filter).toHaveValue(String(LONG_TAG.id))
+  await open(page, '/', tagFilters(page), withLongTag(household))
+  await openTagFilter(page)
+  const filter = tagField(page)
+  await chooseTag(page, LONG_TAG.name)
+  await showsTag(page, LONG_TAG.name)
   const clipped = await filter.evaluate((e, name) => {
     const s = getComputedStyle(e)
     const probe = document.createElement('span')
@@ -190,6 +192,8 @@ test('truncated tag names are exposed', async ({ page }, testInfo) => {
   expect(await filter.getAttribute('aria-label'), 'the accessible name has the full tag name').toContain(LONG_TAG.name)
   await expect(page.getByRole('combobox', { name: new RegExp(LONG_TAG.name) })).toHaveCount(1)
   expect(await filter.getAttribute('title'), 'the title has the full tag name').toContain(LONG_TAG.name)
+  await closeTagFilter(page)
+  await expect(tagChip(page), 'so has the chip').toHaveAttribute('title', LONG_TAG.name)
   const widths = await page.evaluate(() => {
     const header = document.querySelector('main h1')?.parentElement?.parentElement
     return { doc: document.documentElement.scrollWidth, header: header ? header.scrollWidth - header.clientWidth : 0 }
@@ -215,14 +219,14 @@ test('taste fixes change only their targets: quick balances and the header', asy
     expect.soft(t.figures, `account ${t.id} keeps its fixture balance ${digits}`).toContain(digits)
   }
   const title = await boxOf(page.locator('main h1'))
-  const tag = await boxOf(page.locator('main label').filter({ has: page.getByTestId('tag-filter') }))
+  const tag = await boxOf(tagFilters(page))
   const period = await boxOf(page.getByRole('group', { name: 'Period for actual totals' }))
   const centre = (b: { y: number; height: number }): number => b.y + b.height / 2
   if (phone) {
-    expect(tag.y, 'the tag filter sits below the title').toBeGreaterThanOrEqual(title.y + title.height)
+    expect(tag.y, 'Filters sits below the title').toBeGreaterThanOrEqual(title.y + title.height)
     expect(Math.abs(centre(tag) - centre(period)), 'the controls share the next row').toBeLessThanOrEqual(2)
   } else {
-    expect(Math.abs(centre(tag) - centre(title)), 'the tag filter is on the title row').toBeLessThanOrEqual(2)
+    expect(Math.abs(centre(tag) - centre(title)), 'Filters is on the title row').toBeLessThanOrEqual(2)
     expect(Math.abs(centre(period) - centre(title)), 'the period group is on the title row').toBeLessThanOrEqual(2)
   }
   await shot(page, 'unchanged-dashboard')

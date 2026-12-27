@@ -1,13 +1,23 @@
-// The second press of a double one, where the first brought something else under the pointer (STU-998): a question, its
-// answer, or a sheet that is still coming up. It does nothing.
-import { DOUBLE_PRESS_MS } from './secondPress'
+// The second press of a double one, where the first brought something else under the pointer. Every press is kept here, once,
+// for two rules. One where the first was does nothing at all while a sheet, a question or its answer has just come (STU-998).
+// One that began on what stood there before a window opened records no money in it, wherever in it it is (STU-1020).
 
+/** The longest a double press takes. A file of its own: every page loads it with its toasts. */
+export const DOUBLE_PRESS_MS = 500
 /** How far apart the two presses of a double one can be, in px. */
 const SAME_PLACE = 24
 /** What a press is made of, for whatever hears of it. */
 export const PRESSES = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'keydown'] as const
-/** Where the last press was, unless a key, or Back or Forward, came after it. */
-let pressed: { x: number; y: number } | null = null
+
+/** Where a press was and when it began. */
+interface Press {
+  x: number
+  y: number
+  at: number
+}
+/** The last two presses that counted, unless a key, or Back or Forward, came after them. */
+let first: Press | null = null
+let last: Press | null = null
 /** Until when a press where the last one was is the second of a double one. */
 let doubleUntil = 0
 let isSecond = false
@@ -18,13 +28,15 @@ let isSecond = false
  */
 function onPress(event: Event): void {
   if (event.type === 'keydown') {
-    pressed = null
+    last = null
     return
   }
   if (event instanceof PointerEvent && event.type === 'pointerdown') {
-    isSecond = pressed !== null && event.timeStamp < doubleUntil && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) < SAME_PLACE
+    const { clientX: x, clientY: y, timeStamp: at } = event
+    isSecond = last !== null && at < doubleUntil && Math.hypot(x - last.x, y - last.y) < SAME_PLACE
     if (!isSecond) {
-      pressed = { x: event.clientX, y: event.clientY }
+      first = last
+      last = { x, y, at }
       // Two presses after this one are the person's own.
       doubleUntil = 0
     }
@@ -33,11 +45,7 @@ function onPress(event: Event): void {
   event.stopImmediatePropagation()
   event.preventDefault()
 }
-
-/** Hears of every press from now on. There is only ever this one, however often it is called. */
-export function watchPresses(): void {
-  for (const press of PRESSES) window.addEventListener(press, onPress, { capture: true })
-}
+if (typeof window !== 'undefined') for (const press of PRESSES) window.addEventListener(press, onPress, { capture: true })
 
 /** Something else is under the pointer now, so the second press of a double one is dropped. */
 export const awaitSecond = (): void => {
@@ -46,5 +54,16 @@ export const awaitSecond = (): void => {
 
 /** The next press is the first of its own. */
 export const forgetPress = (): void => {
-  pressed = null
+  last = null
+}
+
+/**
+ * Whether the press being answered is the second of a double one that began on what stood there before: a button that
+ * records money, in a window which that press opened, mustn't take it. `came` is when the window opened: the first press
+ * began before it and the second one after it. True once.
+ */
+export function isLeftOverPress(came: number): boolean {
+  const left = first !== null && last !== null && first.at < came && last.at >= came && last.at - first.at < DOUBLE_PRESS_MS
+  if (left) last = null
+  return left
 }

@@ -2,6 +2,7 @@
 // on 7108ff0f, the commit this ticket started from (`boxesOf` in `principles.spec.ts`).
 // The four on Plans' Recurring tab that the due list moved down or brought there were measured again for STU-993: same sizes.
 // All recurring entries (STU-993) made buttons of two that were words, and the last five of the list are its own and the wishlist's.
+// Inactive accounts stands 72px higher, where the tag dropdown's line was (STU-1019): same size.
 export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])[]>> = {
   // Add came to the bar with STU-990.
   'Add in the bar': [[1069, 10, 85, 44]],
@@ -43,7 +44,7 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'show and hide: credit card settings': [[310, 738.6, 96, 16]],
   // 160px up since the cards are shorter (STU-995).
   // Accounts are rows since STU-995, so the list is shorter and this sits higher.
-  'show and hide: inactive accounts': [[104, 1075, 139, 20]],
+  'show and hide: inactive accounts': [[104, 1003, 139, 20]],
   // STU-997: the button under Home's due rows, as high as a finger needs on every screen.
   'show and hide: more of what is due': [[620.5, 876, 199, 44]],
   'show and hide: review notice': [[121, 361, 255, 20]],

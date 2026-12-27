@@ -601,9 +601,11 @@
   "missed": [
    {
     "account_name": "Joint bank",
+    "amount": 1000.0,
     "can_mark_paid": true,
     "capped": false,
     "count": 1,
+    "currency": "PHP",
     "entry_id": "budget_entries#1",
     "entry_type": "expense",
     "is_transfer": false,
@@ -620,12 +622,14 @@
    },
    {
     "account_name": "Card A",
+    "amount": null,
     "auto_post": "unreviewed",
     "block_reason": null,
     "can_mark_paid": true,
     "can_review": true,
     "capped": true,
     "count": 1,
+    "currency": null,
     "entry_id": "budget_entries#12",
     "entry_type": "expense",
     "is_transfer": false,

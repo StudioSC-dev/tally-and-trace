@@ -10,6 +10,7 @@ import { household, householdViewRoutes, householdWishlistRoutes, limitedRecurri
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
 import { openDetails } from './support/transactions'
+import { pickTag } from './support/tagFilter'
 
 test.use({ locale: 'en-US' })
 
@@ -457,7 +458,7 @@ test.describe('Recurring archive', () => {
     await goToPage(archivedPager(page, key), 2)
     await expect(pager(page, key)).toContainText('11–20 of 24')
     await expect(archivedPager(page, key)).toContainText('11–20 of 24')
-    await page.getByTestId('tag-filter').selectOption('41')
+    await pickTag(page, 'Household')
     await expect(pager(page, key), 'the tag change reset the main pager').toContainText('1–10 of 22')
     await expect(archivedPager(page, key), 'the tag change reset the archived pager').toContainText('1–10 of 22')
     await goToPage(pager(page, key), 2)

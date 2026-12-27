@@ -26,6 +26,7 @@ import { addButton } from './add'
 import { balanceWith, estimateOf, forecastOf, timelineRoute } from './forecast'
 import { adjustButton, FULL, usualServer } from './usualWindow'
 import { amountBox, descriptionBox } from './entryForm'
+import { tagFilters } from './tagFilter'
 
 /** How long a page may take to first render. */
 const READY_MS = 15_000
@@ -366,6 +367,19 @@ export const DIALOGS: readonly DialogCase[] = [
     ready: (page) => openPage(page, '/transactions', 'Activity'),
     opener: (page) => page.getByTestId('transactions-filters-toggle'),
     starts: (panel) => panel.locator('button:not([disabled], [data-sheet-close])').first(),
+  },
+  {
+    // Home's, which Accounts, Forecast and Plans have too.
+    name: 'tag filter',
+    source: 'TagFilterWindow.tsx',
+    role: 'dialog',
+    label: 'Filters',
+    overlay: '.modal-backdrop:has([data-testid="tag-filter-window"])',
+    outside: true,
+    change: null,
+    ready: (page) => openPage(page, '/', 'Home'),
+    opener: tagFilters,
+    starts: (panel) => panel.locator('select'),
   },
   {
     name: 'mark paid',

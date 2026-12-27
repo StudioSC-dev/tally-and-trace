@@ -23,7 +23,7 @@ import { amountClass } from '../utils/amount'
 import { LoanLine, LoanNotices } from '../components/LoanPanel'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../components/EmptyState'
-import { TagFilter } from '../components/TagFilter'
+import { useTagFilter } from '../components/tagFilterParts'
 import { SharedWithMe } from '../components/SharedWithMe'
 import { LoadFailed, Outline } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
@@ -209,7 +209,7 @@ export function AccountsPage() {
   // whole list, so pages arriving later would reshuffle them.
   const limit = 1000
   const [{ tag: selectedTag }, choose] = useAddress('/accounts', readAccounts)
-  const setSelectedTag = (tag: number | undefined) => choose({ tag })
+  const tagFilter = useTagFilter(selectedTag, (tag) => choose({ tag }))
   const listKey = viewKey('accounts/page', { limit, tag: selectedTag ?? null, day: today })
   // The last list loaded here, under the key it was asked for; a view not loaded yet reads this visit's memory.
   const [loaded, setLoaded] = useState<AccountList | null>(null)
@@ -412,10 +412,11 @@ export function AccountsPage() {
     <div className="page">
       <PageHeader title="Accounts" stackOnPhone>
         <WhoseAccounts value="mine" />
+        {tagFilter.button}
         <Button variant="primary" onClick={() => setIsAdding(true)}>Add account</Button>
       </PageHeader>
 
-      <TagFilter value={selectedTag} onChange={setSelectedTag} />
+      {tagFilter.chip}
 
       {showNetWorth && (
         <NetWorthPanel

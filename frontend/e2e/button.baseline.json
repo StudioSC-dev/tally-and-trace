@@ -147,6 +147,15 @@
             "floored": true
           },
           {
+            "name": "Filters",
+            "height": 38,
+            "icons": 1,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
             "name": "Add account",
             "height": 38,
             "icons": 0,
@@ -210,7 +219,7 @@
             "floored": false
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosAccountsMineHouseholdAdd accountTagAll tagsHouseholdJapan tripNet worth₱329,764.35Have₱348,506.65Owe₱18,742.30Bank accounts (2)₱296,850.40BPI PayrollCheckingPHP₱84,250.40Metrobank SavingsSavingsPHP₱212,600.00Cards and loans (1)Owed ₱18,742.30HSBC Red MastercardCredit cardPHPStatement closes on the 20th · due 21 days laterLimit ₱120,000.00Owed₱18,742.30Wallets and cash (2)₱5,275.75GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00Shared (1)BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50Showing 6 of 6 accountsHomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosAccountsMineHouseholdFiltersAdd accountNet worth₱329,764.35Have₱348,506.65Owe₱18,742.30Bank accounts (2)₱296,850.40BPI PayrollCheckingPHP₱84,250.40Metrobank SavingsSavingsPHP₱212,600.00Cards and loans (1)Owed ₱18,742.30HSBC Red MastercardCredit cardPHPStatement closes on the 20th · due 21 days laterLimit ₱120,000.00Owed₱18,742.30Wallets and cash (2)₱5,275.75GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00Shared (1)BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50Showing 6 of 6 accountsHomeAccountsActivityPlansForecast"
       },
       "allocation-actions": {
         "controls": [
@@ -612,6 +621,15 @@
             "floored": true
           },
           {
+            "name": "Filters",
+            "height": 38,
+            "icons": 1,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
             "name": "All accounts",
             "height": 44,
             "icons": 1,
@@ -981,7 +999,7 @@
             "floored": true
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosPlansAdd recurring entryRecurringBudgetsSavingsWishlistDue listTo pay by Mar 15₱10,000.00Due and overdue2Not posted yet0Upcoming16Subscriptions2Installments0Emergency fund top-upMar 8·BPI PayrollOverdue4 days overdue₱10,000.00Mark paidHSBC Red Mastercard statementMar 13Due tomorrow₱12,480.55PayAll recurring entriesSearch recurring entriesTagAll tagsHouseholdJapan tripNext dueLargest firstNameAll statusesActivePausedAccount of the recurring entriesAll accountsIncome1PayrollMar 15·BPI PayrollIn 3 days+₱41,250.00Mark receivedBills10Palengke runMar 14·BDO Joint householdby Mara S.HouseholdIn 2 days₱1,300.00Mark paidYaya salaryMar 15·BDO Joint householdby Mara S.HouseholdIn 3 days₱4,500.00Mark paidGlobe PostpaidMar 18·BPI Payroll·AutopayIn 6 days₱1,299.00Mark paidHMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidMaynilad waterMar 27·BPI PayrollHouseholdIn 15 days₱720.00Mark paidRentApr 1·BPI PayrollHouseholdIn 20 days₱22,000.00Mark paidGym membershipApr 5·BPI PayrollPaused₱2,500.00PLDT FibrApr 6·BPI Payroll·AutopayIn 25 days₱1,899.00Mark paidEmergency fund top-upApr 8·BPI PayrollIn 27 days₱10,000.00Mark paidMeralcoApr 10·BPI PayrollHouseholdIn 29 days₱4,600.00Mark paidSubscriptions3Disney+ PremiumApr 2·HSBC Red MastercardPaused₱369.00Spotify DuoApr 4·HSBC Red MastercardIn 23 days₱239.00ChargedNetflix StandardApr 9·HSBC Red MastercardIn 28 days₱549.00ChargedHomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosPlansAdd recurring entryRecurringBudgetsSavingsWishlistDue listTo pay by Mar 15₱10,000.00Due and overdue2Not posted yet0Upcoming16Subscriptions2Installments0Emergency fund top-upMar 8·BPI PayrollOverdue4 days overdue₱10,000.00Mark paidHSBC Red Mastercard statementMar 13Due tomorrow₱12,480.55PayAll recurring entriesSearch recurring entriesFiltersNext dueLargest firstNameAll statusesActivePausedAccount of the recurring entriesAll accountsIncome1PayrollMar 15·BPI PayrollIn 3 days+₱41,250.00Mark receivedBills10Palengke runMar 14·BDO Joint householdby Mara S.HouseholdIn 2 days₱1,300.00Mark paidYaya salaryMar 15·BDO Joint householdby Mara S.HouseholdIn 3 days₱4,500.00Mark paidGlobe PostpaidMar 18·BPI Payroll·AutopayIn 6 days₱1,299.00Mark paidHMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidMaynilad waterMar 27·BPI PayrollHouseholdIn 15 days₱720.00Mark paidRentApr 1·BPI PayrollHouseholdIn 20 days₱22,000.00Mark paidGym membershipApr 5·BPI PayrollPaused₱2,500.00PLDT FibrApr 6·BPI Payroll·AutopayIn 25 days₱1,899.00Mark paidEmergency fund top-upApr 8·BPI PayrollIn 27 days₱10,000.00Mark paidMeralcoApr 10·BPI PayrollHouseholdIn 29 days₱4,600.00Mark paidSubscriptions3Disney+ PremiumApr 2·HSBC Red MastercardPaused₱369.00Spotify DuoApr 4·HSBC Red MastercardIn 23 days₱239.00ChargedNetflix StandardApr 9·HSBC Red MastercardIn 28 days₱549.00ChargedHomeAccountsActivityPlansForecast"
       },
       "allocations-wishlist": {
         "controls": [
@@ -1216,6 +1234,15 @@
             "floored": false
           },
           {
+            "name": "Filters",
+            "height": 38,
+            "icons": 1,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
             "name": "week",
             "height": 32,
             "icons": 0,
@@ -1414,7 +1441,7 @@
             "floored": true
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI PayrollOverdue4 days overdue₱10,000.00Mark paidPayrollMar 15In 3 days+₱41,250.00HMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidPayrollMar 30In 18 days+₱41,250.00RentApr 1·BPI PayrollIn 20 days₱22,000.00Mark paid3 more in the next 30 daysQuick balancesEditBPI PayrollChecking₱84,250.40HSBC Red MastercardCredit cardOwed₱18,742.30GCashE-wallet₱3,415.75Budgets5 budgetsShoppingOver by ₱1,000.00₱6,000.00 of ₱5,000.00Dining out₱2,500.00 left₱2,500.00 of ₱5,000.00Transport₱900.00 left₱3,600.00 of ₱4,500.00Groceries₱2,700.00 left₱15,300.00 of ₱18,000.00Utilities₱0.00 left₱6,000.00 of ₱6,000.00Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 19Mar 26Apr 2Apr 9Apr 16Apr 23Apr 30May 7₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Month endBank and shared accounts now₱343,230.90Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows.Card chargesCharges on your cards in the next 30 days. They are paid through each card's statement.No card charges yetInstallments and subscriptions on a card show here.HomeAccountsActivityPlansForecast 0"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeFiltersweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI PayrollOverdue4 days overdue₱10,000.00Mark paidPayrollMar 15In 3 days+₱41,250.00HMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidPayrollMar 30In 18 days+₱41,250.00RentApr 1·BPI PayrollIn 20 days₱22,000.00Mark paid3 more in the next 30 daysQuick balancesEditBPI PayrollChecking₱84,250.40HSBC Red MastercardCredit cardOwed₱18,742.30GCashE-wallet₱3,415.75Budgets5 budgetsShoppingOver by ₱1,000.00₱6,000.00 of ₱5,000.00Dining out₱2,500.00 left₱2,500.00 of ₱5,000.00Transport₱900.00 left₱3,600.00 of ₱4,500.00Groceries₱2,700.00 left₱15,300.00 of ₱18,000.00Utilities₱0.00 left₱6,000.00 of ₱6,000.00Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 19Mar 26Apr 2Apr 9Apr 16Apr 23Apr 30May 7₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Month endBank and shared accounts now₱343,230.90Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows.Card chargesCharges on your cards in the next 30 days. They are paid through each card's statement.No card charges yetInstallments and subscriptions on a card show here.HomeAccountsActivityPlansForecast 0"
       },
       "due-change-date": {
         "controls": [
@@ -1522,7 +1549,7 @@
             "look": ""
           }
         ],
-        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overdueDue Mar 8, ₱10,000.00Pay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onMark paidCancel"
+        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overdueDue Mar 8, ₱10,000.00Pay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onAmount (PHP)₱Mark paidCancel"
       },
       "due-pay": {
         "controls": [
@@ -3598,6 +3625,7 @@
           "MSMara Santos",
           "Mine",
           "Household",
+          "Filters",
           "Add account",
           "BPI PayrollCheckingPHP₱84,250.40",
           "Metrobank SavingsSavingsPHP₱212,600.00",
@@ -3634,6 +3662,7 @@
           "MSMara Santos",
           "Mine",
           "Household",
+          "Filters",
           "Add account",
           "BPI PayrollCheckingPHP₱84,250.40",
           "Maya savingsCheckingPHP₱0.00",
@@ -3682,6 +3711,7 @@
           "MSMara Santos",
           "Mine",
           "Household",
+          "Filters",
           "Add account",
           "BPI PayrollCheckingPHP₱84,250.40",
           "Metrobank SavingsSavingsPHP₱212,600.00",
@@ -3695,6 +3725,45 @@
           "Account active",
           "Create account",
           "Cancel"
+        ],
+        "requests": []
+      },
+      "accounts | Filters | 1": {
+        "fields": [
+          "select-one:"
+        ],
+        "rows": [],
+        "url": "/accounts",
+        "dialogs": 2,
+        "headings": [
+          "Accounts",
+          "Net worth",
+          "Bank accounts (2)",
+          "Cards and loans (1)",
+          "Wallets and cash (2)",
+          "Shared (1)",
+          "Filters"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Mine",
+          "Household",
+          "Filters",
+          "Add account",
+          "BPI PayrollCheckingPHP₱84,250.40",
+          "Metrobank SavingsSavingsPHP₱212,600.00",
+          "HSBC Red MastercardCredit cardPHPStatement closes on the 20th · due 21 days laterLimit ₱120,000.00Owed₱18,742.30",
+          "GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75",
+          "Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00",
+          "BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50",
+          "Show results"
         ],
         "requests": []
       },
@@ -3983,6 +4052,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -4082,6 +4152,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -4175,6 +4246,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -4227,10 +4299,97 @@
           "GET /budget-entries/705/occurrences?include=2026-04-09"
         ]
       },
+      "allocations-recurring | Filters | 1": {
+        "fields": [
+          "select-one:"
+        ],
+        "rows": [],
+        "url": "/allocations",
+        "dialogs": 2,
+        "headings": [
+          "Plans",
+          "Due list",
+          "All recurring entries",
+          "Income1",
+          "Bills10",
+          "Subscriptions3",
+          "Filters"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Add recurring entry",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "More for Emergency fund top-up",
+          "HSBC Red Mastercard statement",
+          "Pay",
+          "Filters",
+          "All accounts",
+          "Payroll",
+          "Mark received",
+          "More for Payroll",
+          "Palengke run",
+          "Mark paid",
+          "More for Palengke run",
+          "Yaya salary",
+          "Mark paid",
+          "More for Yaya salary",
+          "Globe Postpaid",
+          "Mark paid",
+          "More for Globe Postpaid",
+          "HMO dependent add-on",
+          "Mark paid",
+          "More for HMO dependent add-on",
+          "Maynilad water",
+          "Mark paid",
+          "More for Maynilad water",
+          "Rent",
+          "Mark paid",
+          "More for Rent",
+          "Gym membership",
+          "More for Gym membership",
+          "PLDT Fibr",
+          "Mark paid",
+          "More for PLDT Fibr",
+          "Emergency fund top-up",
+          "Mark paid",
+          "More for Emergency fund top-up",
+          "Meralco",
+          "Mark paid",
+          "More for Meralco",
+          "Disney+ Premium",
+          "More for Disney+ Premium",
+          "Spotify Duo",
+          "Charged",
+          "More for Spotify Duo",
+          "Netflix Standard",
+          "Charged",
+          "More for Netflix Standard",
+          "Show results"
+        ],
+        "requests": []
+      },
       "allocations-recurring | Mark paid | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4268,6 +4427,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -4315,15 +4475,19 @@
           "Cancel"
         ],
         "requests": [
+          "GET /accounts/11",
           "GET /accounts/?limit=200",
           "GET /budget-entries/707",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08",
           "GET /budget-entries/707/occurrences?include=2026-03-08"
         ]
       },
       "allocations-recurring | Mark paid | 10": {
         "fields": [
           "select-one:2026-04-10",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:4600"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4361,6 +4525,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -4415,7 +4580,8 @@
       "allocations-recurring | Mark paid | 2": {
         "fields": [
           "select-one:2026-03-14",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1300"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4453,6 +4619,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -4507,7 +4674,8 @@
       "allocations-recurring | Mark paid | 3": {
         "fields": [
           "select-one:2026-03-15",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:4500"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4545,6 +4713,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -4599,7 +4768,8 @@
       "allocations-recurring | Mark paid | 4": {
         "fields": [
           "select-one:2026-03-18",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1299"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4637,6 +4807,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -4691,7 +4862,8 @@
       "allocations-recurring | Mark paid | 5": {
         "fields": [
           "select-one:2026-03-20",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1450"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4729,6 +4901,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -4783,7 +4956,8 @@
       "allocations-recurring | Mark paid | 6": {
         "fields": [
           "select-one:2026-03-27",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:720"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4821,6 +4995,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -4875,7 +5050,8 @@
       "allocations-recurring | Mark paid | 7": {
         "fields": [
           "select-one:2026-04-01",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:22000"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4913,6 +5089,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -4967,7 +5144,8 @@
       "allocations-recurring | Mark paid | 8": {
         "fields": [
           "select-one:2026-04-06",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1899"
         ],
         "rows": [],
         "url": "/allocations",
@@ -5005,6 +5183,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -5059,7 +5238,8 @@
       "allocations-recurring | Mark paid | 9": {
         "fields": [
           "select-one:2026-04-08",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:10000"
         ],
         "rows": [],
         "url": "/allocations",
@@ -5097,6 +5277,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -5190,6 +5371,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -5278,6 +5460,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -5468,6 +5651,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -5578,6 +5762,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -5661,6 +5846,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -5698,6 +5884,63 @@
         ],
         "requests": []
       },
+      "dashboard | Filters | 1": {
+        "fields": [
+          "select-one:"
+        ],
+        "rows": [],
+        "url": "/",
+        "dialogs": 2,
+        "headings": [
+          "Home",
+          "Current liquidity",
+          "Net worth",
+          "Month to date",
+          "Due next",
+          "Quick balances",
+          "Budgets",
+          "Next 60 days",
+          "On track",
+          "Month end",
+          "Card charges",
+          "Filters"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Filters",
+          "week",
+          "month",
+          "year",
+          "All due",
+          "Emergency fund top-up",
+          "Mark paid",
+          "More for Emergency fund top-up",
+          "Payroll",
+          "HMO dependent add-on",
+          "Mark paid",
+          "More for HMO dependent add-on",
+          "Payroll",
+          "Rent",
+          "Mark paid",
+          "More for Rent",
+          "3 more in the next 30 days",
+          "Edit",
+          "BPI PayrollChecking₱84,250.40",
+          "HSBC Red MastercardCredit cardOwed₱18,742.30",
+          "GCashE-wallet₱3,415.75",
+          "5 budgets",
+          "Forecast",
+          "Show results"
+        ],
+        "requests": []
+      },
       "dashboard | Forecast | 1": {
         "fields": [],
         "rows": [],
@@ -5717,6 +5960,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "Pin a main account in Settings",
           "30d30 days",
           "60d60 days",
@@ -5740,7 +5984,8 @@
       "dashboard | Mark paid | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/",
@@ -5768,6 +6013,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -5796,19 +6042,19 @@
           "Cancel"
         ],
         "requests": [
+          "GET /accounts/11",
           "GET /accounts/?limit=200",
           "GET /budget-entries/707",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08",
           "GET /budget-entries/707/occurrences?include=2026-03-08"
         ]
       },
       "dashboard | Mark paid | 2": {
-        "fields": [
-          "select-one:2026-03-20",
-          "date:2026-03-12"
-        ],
+        "fields": [],
         "rows": [],
         "url": "/",
-        "dialogs": 2,
+        "dialogs": 0,
         "headings": [
           "Home",
           "Current liquidity",
@@ -5820,8 +6066,7 @@
           "Next 60 days",
           "On track",
           "Month end",
-          "Card charges",
-          "Mark HMO dependent add-on as paid"
+          "Card charges"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -5832,6 +6077,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -5854,25 +6100,27 @@
           "GCashE-wallet₱3,415.75",
           "5 budgets",
           "Forecast",
-          "Close",
-          "BPI PayrollCheckingPHP",
-          "Mark paid",
-          "Cancel"
+          "Dismiss"
         ],
         "requests": [
-          "GET /accounts/?limit=200",
+          "GET /accounts/11",
+          "GET /accounts/?is_active=true&limit=1000",
+          "GET /allocations/?limit=1000&offset=0",
           "GET /budget-entries/708",
-          "GET /budget-entries/708/occurrences?include=2026-03-20"
+          "GET /budget-entries/708/occurrences?include=2026-03-20",
+          "GET /dashboard/comparison",
+          "GET /dashboard/quick-balances",
+          "GET /dashboard/snapshot",
+          "GET /forecast/timeline?horizon=60d&estimate=true",
+          "GET /transactions/summary/period?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z",
+          "POST /budget-entries/708/materialize {\"occurrence_date\":\"2026-03-20T00:00:00Z\",\"transaction_date\":\"2026-03-12T00:00:00Z\",\"confirmed_due_date\":\"2026-03-20\",\"confirmed_amount\":1450}"
         ]
       },
       "dashboard | Mark paid | 3": {
-        "fields": [
-          "select-one:2026-04-01",
-          "date:2026-03-12"
-        ],
+        "fields": [],
         "rows": [],
         "url": "/",
-        "dialogs": 2,
+        "dialogs": 0,
         "headings": [
           "Home",
           "Current liquidity",
@@ -5884,8 +6132,7 @@
           "Next 60 days",
           "On track",
           "Month end",
-          "Card charges",
-          "Mark Rent as paid"
+          "Card charges"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -5896,6 +6143,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -5918,15 +6166,20 @@
           "GCashE-wallet₱3,415.75",
           "5 budgets",
           "Forecast",
-          "Close",
-          "BPI PayrollCheckingPHP",
-          "Mark paid",
-          "Cancel"
+          "Dismiss"
         ],
         "requests": [
-          "GET /accounts/?limit=200",
+          "GET /accounts/11",
+          "GET /accounts/?is_active=true&limit=1000",
+          "GET /allocations/?limit=1000&offset=0",
           "GET /budget-entries/702",
-          "GET /budget-entries/702/occurrences?include=2026-04-01"
+          "GET /budget-entries/702/occurrences?include=2026-04-01",
+          "GET /dashboard/comparison",
+          "GET /dashboard/quick-balances",
+          "GET /dashboard/snapshot",
+          "GET /forecast/timeline?horizon=60d&estimate=true",
+          "GET /transactions/summary/period?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z",
+          "POST /budget-entries/702/materialize {\"occurrence_date\":\"2026-04-01T00:00:00Z\",\"transaction_date\":\"2026-03-12T00:00:00Z\",\"confirmed_due_date\":\"2026-04-01\",\"confirmed_amount\":22000}"
         ]
       },
       "due-change-date | Close | 1": {
@@ -5966,6 +6219,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -6047,6 +6301,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -6105,7 +6360,8 @@
       "due-details | Change amount or account | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/",
@@ -6133,6 +6389,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -6195,6 +6452,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -6249,6 +6507,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -6316,6 +6575,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -6362,7 +6622,8 @@
       "due-details | Mark paid | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/",
@@ -6390,6 +6651,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -6418,7 +6680,10 @@
           "Cancel"
         ],
         "requests": [
+          "GET /accounts/11",
           "GET /accounts/?limit=200",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08",
           "GET /budget-entries/707/occurrences?include=2026-03-08"
         ]
       },
@@ -6459,6 +6724,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -6540,6 +6806,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -6621,6 +6888,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -6714,6 +6982,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -6795,6 +7064,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -6874,6 +7144,7 @@
           "Laptop, 12 months",
           "Review",
           "More for Laptop, 12 months",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -6956,6 +7227,7 @@
           "Laptop, 12 months",
           "Review",
           "More for Laptop, 12 months",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -7039,6 +7311,7 @@
           "Laptop, 12 months",
           "Review",
           "More for Laptop, 12 months",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -7118,6 +7391,7 @@
           "Laptop, 12 months",
           "Review",
           "More for Laptop, 12 months",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -7202,6 +7476,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -7269,6 +7544,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -7322,6 +7598,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -7387,6 +7664,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -7452,6 +7730,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -7517,6 +7796,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -7582,6 +7862,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -7644,6 +7925,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -7706,6 +7988,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -7767,6 +8050,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -7822,6 +8106,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -7890,6 +8175,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -7943,6 +8229,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -8009,6 +8296,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -8075,6 +8363,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -8141,6 +8430,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -8207,6 +8497,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -8270,6 +8561,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -8333,6 +8625,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -8399,6 +8692,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -8453,6 +8747,7 @@
           "Forecast",
           "Add",
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -8517,6 +8812,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -8598,6 +8894,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -8692,6 +8989,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -8773,6 +9071,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -8867,6 +9166,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -8950,6 +9250,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -13150,6 +13451,7 @@
           "More for Emergency fund top-up",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -13406,6 +13708,15 @@
             "floored": true
           },
           {
+            "name": "Filters",
+            "height": 44,
+            "icons": 1,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
             "name": "Add account",
             "height": 44,
             "icons": 0,
@@ -13434,7 +13745,7 @@
           },
           {
             "name": "HSBC Red MastercardCredit cardPHPStatement closes on the 20th · due 21 days laterLimit ₱120,000.00Owed₱18,742.30",
-            "height": 68,
+            "height": 88,
             "icons": 1,
             "variant": null,
             "selection": false,
@@ -13523,7 +13834,7 @@
             "floored": false
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosAccountsMineHouseholdAdd accountTagAll tagsHouseholdJapan tripNet worth₱329,764.35Have₱348,506.65Owe₱18,742.30Bank accounts (2)₱296,850.40BPI PayrollCheckingPHP₱84,250.40Metrobank SavingsSavingsPHP₱212,600.00Cards and loans (1)Owed ₱18,742.30HSBC Red MastercardCredit cardPHPStatement closes on the 20th · due 21 days laterLimit ₱120,000.00Owed₱18,742.30Wallets and cash (2)₱5,275.75GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00Shared (1)BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50Showing 6 of 6 accountsHomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosAccountsMineHouseholdFiltersAdd accountNet worth₱329,764.35Have₱348,506.65Owe₱18,742.30Bank accounts (2)₱296,850.40BPI PayrollCheckingPHP₱84,250.40Metrobank SavingsSavingsPHP₱212,600.00Cards and loans (1)Owed ₱18,742.30HSBC Red MastercardCredit cardPHPStatement closes on the 20th · due 21 days laterLimit ₱120,000.00Owed₱18,742.30Wallets and cash (2)₱5,275.75GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00Shared (1)BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50Showing 6 of 6 accountsHomeAccountsActivityPlansForecast"
       },
       "allocation-actions": {
         "controls": [
@@ -13803,6 +14114,15 @@
             "height": 44,
             "icons": 1,
             "variant": "quiet",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
+            "name": "Filters",
+            "height": 44,
+            "icons": 1,
+            "variant": "secondary",
             "selection": false,
             "look": "",
             "floored": true
@@ -14105,7 +14425,7 @@
             "floored": false
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosPlansAdd recurring entryRecurringBudgetsSavingsWishlistDue listTo pay by Mar 15₱10,000.00ShowDue and overdue (2)Not posted yet (0)Upcoming (16)Subscriptions (2)Installments (0)Emergency fund top-upMar 8·BPI Payroll₱10,000.00OverdueHSBC Red Mastercard statementMar 13₱12,480.55All recurring entriesSearch recurring entriesTagAll tagsHouseholdJapan tripNext dueLargest firstNameAll statusesActivePausedAccount of the recurring entriesAll accountsIncome1PayrollMar 15·BPI Payroll+₱41,250.00Bills10Palengke runMar 14·BDO Joint household₱1,300.00by Mara S.Yaya salaryMar 15·BDO Joint household₱4,500.00by Mara S.Globe PostpaidMar 18·BPI Payroll₱1,299.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00Maynilad waterMar 27·BPI Payroll₱720.00RentApr 1·BPI Payroll₱22,000.00Gym membershipApr 5·BPI Payroll₱2,500.00PausedPLDT FibrApr 6·BPI Payroll₱1,899.00Emergency fund top-upApr 8·BPI Payroll₱10,000.00MeralcoApr 10·BPI Payroll₱4,600.00Subscriptions3Disney+ PremiumApr 2·HSBC Red Mastercard₱369.00PausedSpotify DuoApr 4·HSBC Red Mastercard₱239.00Netflix StandardApr 9·HSBC Red Mastercard₱549.00HomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosPlansAdd recurring entryRecurringBudgetsSavingsWishlistDue listTo pay by Mar 15₱10,000.00ShowDue and overdue (2)Not posted yet (0)Upcoming (16)Subscriptions (2)Installments (0)Emergency fund top-upMar 8·BPI Payroll₱10,000.00OverdueHSBC Red Mastercard statementMar 13₱12,480.55All recurring entriesSearch recurring entriesFiltersNext dueLargest firstNameAll statusesActivePausedAccount of the recurring entriesAll accountsIncome1PayrollMar 15·BPI Payroll+₱41,250.00Bills10Palengke runMar 14·BDO Joint household₱1,300.00by Mara S.Yaya salaryMar 15·BDO Joint household₱4,500.00by Mara S.Globe PostpaidMar 18·BPI Payroll₱1,299.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00Maynilad waterMar 27·BPI Payroll₱720.00RentApr 1·BPI Payroll₱22,000.00Gym membershipApr 5·BPI Payroll₱2,500.00PausedPLDT FibrApr 6·BPI Payroll₱1,899.00Emergency fund top-upApr 8·BPI Payroll₱10,000.00MeralcoApr 10·BPI Payroll₱4,600.00Subscriptions3Disney+ PremiumApr 2·HSBC Red Mastercard₱369.00PausedSpotify DuoApr 4·HSBC Red Mastercard₱239.00Netflix StandardApr 9·HSBC Red Mastercard₱549.00HomeAccountsActivityPlansForecast"
       },
       "allocations-wishlist": {
         "controls": [
@@ -14266,6 +14586,15 @@
             "selection": false,
             "look": "",
             "floored": false
+          },
+          {
+            "name": "Filters",
+            "height": 44,
+            "icons": 1,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
           },
           {
             "name": "week",
@@ -14493,7 +14822,7 @@
             "floored": false
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeTagAll tagsHouseholdJapan tripweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI Payroll₱10,000.00OverduePayrollMar 15+₱41,250.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00PayrollMar 30+₱41,250.00RentApr 1·BPI Payroll₱22,000.003 more in the next 30 daysQuick balancesEditBPI PayrollChecking₱84,250.40HSBC Red MastercardCredit cardOwed₱18,742.30GCashE-wallet₱3,415.75Budgets5 budgetsShoppingOver by ₱1,000.00₱6,000.00 of ₱5,000.00Dining out₱2,500.00 left₱2,500.00 of ₱5,000.00Transport₱900.00 left₱3,600.00 of ₱4,500.00Groceries₱2,700.00 left₱15,300.00 of ₱18,000.00Utilities₱0.00 left₱6,000.00 of ₱6,000.00Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 26Apr 9Apr 23₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Month endBank and shared accounts now₱343,230.90Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows.Card chargesCharges on your cards in the next 30 days. They are paid through each card's statement.No card charges yetInstallments and subscriptions on a card show here.HomeAccountsActivityPlansForecast 1"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeFiltersweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI Payroll₱10,000.00OverduePayrollMar 15+₱41,250.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00PayrollMar 30+₱41,250.00RentApr 1·BPI Payroll₱22,000.003 more in the next 30 daysQuick balancesEditBPI PayrollChecking₱84,250.40HSBC Red MastercardCredit cardOwed₱18,742.30GCashE-wallet₱3,415.75Budgets5 budgetsShoppingOver by ₱1,000.00₱6,000.00 of ₱5,000.00Dining out₱2,500.00 left₱2,500.00 of ₱5,000.00Transport₱900.00 left₱3,600.00 of ₱4,500.00Groceries₱2,700.00 left₱15,300.00 of ₱18,000.00Utilities₱0.00 left₱6,000.00 of ₱6,000.00Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 26Apr 9Apr 23₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Month endBank and shared accounts now₱343,230.90Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows.Card chargesCharges on your cards in the next 30 days. They are paid through each card's statement.No card charges yetInstallments and subscriptions on a card show here.HomeAccountsActivityPlansForecast 1"
       },
       "due-change-date": {
         "controls": [
@@ -14601,7 +14930,7 @@
             "look": ""
           }
         ],
-        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overdueDue Mar 8, ₱10,000.00Pay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onMark paidCancel"
+        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overdueDue Mar 8, ₱10,000.00Pay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onAmount (PHP)₱Mark paidCancel"
       },
       "due-pay": {
         "controls": [
@@ -16680,6 +17009,7 @@
           "MSMara Santos",
           "Mine",
           "Household",
+          "Filters",
           "Add account",
           "BPI PayrollCheckingPHP₱84,250.40",
           "Metrobank SavingsSavingsPHP₱212,600.00",
@@ -16715,6 +17045,7 @@
           "MSMara Santos",
           "Mine",
           "Household",
+          "Filters",
           "Add account",
           "BPI PayrollCheckingPHP₱84,250.40",
           "Maya savingsCheckingPHP₱0.00",
@@ -16762,6 +17093,7 @@
           "MSMara Santos",
           "Mine",
           "Household",
+          "Filters",
           "Add account",
           "BPI PayrollCheckingPHP₱84,250.40",
           "Metrobank SavingsSavingsPHP₱212,600.00",
@@ -16781,6 +17113,45 @@
           "Account active",
           "Create account",
           "Cancel"
+        ],
+        "requests": []
+      },
+      "accounts | Filters | 1": {
+        "fields": [
+          "select-one:"
+        ],
+        "rows": [],
+        "url": "/accounts",
+        "dialogs": 2,
+        "headings": [
+          "Accounts",
+          "Net worth",
+          "Bank accounts (2)",
+          "Cards and loans (1)",
+          "Wallets and cash (2)",
+          "Shared (1)",
+          "Filters"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Mine",
+          "Household",
+          "Filters",
+          "Add account",
+          "BPI PayrollCheckingPHP₱84,250.40",
+          "Metrobank SavingsSavingsPHP₱212,600.00",
+          "HSBC Red MastercardCredit cardPHPStatement closes on the 20th · due 21 days laterLimit ₱120,000.00Owed₱18,742.30",
+          "GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75",
+          "Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00",
+          "BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry",
+          "Close",
+          "Show results"
         ],
         "requests": []
       },
@@ -17051,6 +17422,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -17129,6 +17501,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -17201,6 +17574,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -17245,10 +17619,77 @@
           "GET /budget-entries/705/occurrences?include=2026-04-09"
         ]
       },
+      "allocations-recurring | Filters | 1": {
+        "fields": [
+          "select-one:"
+        ],
+        "rows": [],
+        "url": "/allocations",
+        "dialogs": 2,
+        "headings": [
+          "Plans",
+          "Due list",
+          "All recurring entries",
+          "Income1",
+          "Bills10",
+          "Subscriptions3",
+          "Filters"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Add recurring entry",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Emergency fund top-up",
+          "Mark paid",
+          "HSBC Red Mastercard statement",
+          "Pay",
+          "Filters",
+          "All accounts",
+          "Payroll",
+          "Mark received",
+          "Palengke run",
+          "Mark paid",
+          "Yaya salary",
+          "Mark paid",
+          "Globe Postpaid",
+          "Mark paid",
+          "HMO dependent add-on",
+          "Mark paid",
+          "Maynilad water",
+          "Mark paid",
+          "Rent",
+          "Mark paid",
+          "Gym membership",
+          "PLDT Fibr",
+          "Mark paid",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Meralco",
+          "Mark paid",
+          "Disney+ Premium",
+          "Spotify Duo",
+          "Charged",
+          "Netflix Standard",
+          "Charged",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry",
+          "Close",
+          "Show results"
+        ],
+        "requests": []
+      },
       "allocations-recurring | Mark paid | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17273,6 +17714,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -17312,15 +17754,19 @@
           "Cancel"
         ],
         "requests": [
+          "GET /accounts/11",
           "GET /accounts/?limit=200",
           "GET /budget-entries/707",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08",
           "GET /budget-entries/707/occurrences?include=2026-03-08"
         ]
       },
       "allocations-recurring | Mark paid | 10": {
         "fields": [
           "select-one:2026-04-10",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:4600"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17345,6 +17791,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -17391,7 +17838,8 @@
       "allocations-recurring | Mark paid | 2": {
         "fields": [
           "select-one:2026-03-14",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1300"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17416,6 +17864,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -17462,7 +17911,8 @@
       "allocations-recurring | Mark paid | 3": {
         "fields": [
           "select-one:2026-03-15",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:4500"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17487,6 +17937,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -17533,7 +17984,8 @@
       "allocations-recurring | Mark paid | 4": {
         "fields": [
           "select-one:2026-03-18",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1299"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17558,6 +18010,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -17604,7 +18057,8 @@
       "allocations-recurring | Mark paid | 5": {
         "fields": [
           "select-one:2026-03-20",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1450"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17629,6 +18083,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -17675,7 +18130,8 @@
       "allocations-recurring | Mark paid | 6": {
         "fields": [
           "select-one:2026-03-27",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:720"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17700,6 +18156,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -17746,7 +18203,8 @@
       "allocations-recurring | Mark paid | 7": {
         "fields": [
           "select-one:2026-04-01",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:22000"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17771,6 +18229,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -17817,7 +18276,8 @@
       "allocations-recurring | Mark paid | 8": {
         "fields": [
           "select-one:2026-04-06",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1899"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17842,6 +18302,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -17888,7 +18349,8 @@
       "allocations-recurring | Mark paid | 9": {
         "fields": [
           "select-one:2026-04-08",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:10000"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17913,6 +18375,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -17985,6 +18448,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -18052,6 +18516,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -18224,6 +18689,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -18321,6 +18787,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -18389,6 +18856,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -18429,6 +18897,60 @@
         ],
         "requests": []
       },
+      "dashboard | Filters | 1": {
+        "fields": [
+          "select-one:"
+        ],
+        "rows": [],
+        "url": "/",
+        "dialogs": 2,
+        "headings": [
+          "Home",
+          "Current liquidity",
+          "Net worth",
+          "Month to date",
+          "Due next",
+          "Quick balances",
+          "Budgets",
+          "Next 60 days",
+          "On track",
+          "Month end",
+          "Card charges",
+          "Filters"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Filters",
+          "week",
+          "month",
+          "year",
+          "All due",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Payroll",
+          "HMO dependent add-on",
+          "Mark paid",
+          "Payroll",
+          "Rent",
+          "Mark paid",
+          "3 more in the next 30 days",
+          "Edit",
+          "BPI PayrollChecking₱84,250.40",
+          "HSBC Red MastercardCredit cardOwed₱18,742.30",
+          "GCashE-wallet₱3,415.75",
+          "5 budgets",
+          "Forecast",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry",
+          "Close",
+          "Show results"
+        ],
+        "requests": []
+      },
       "dashboard | Forecast | 1": {
         "fields": [],
         "rows": [],
@@ -18441,6 +18963,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "Pin a main account in Settings",
           "30d30 days",
           "60d60 days",
@@ -18470,7 +18993,8 @@
       "dashboard | Mark paid | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/",
@@ -18491,6 +19015,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -18522,19 +19047,19 @@
           "Cancel"
         ],
         "requests": [
+          "GET /accounts/11",
           "GET /accounts/?limit=200",
           "GET /budget-entries/707",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08",
           "GET /budget-entries/707/occurrences?include=2026-03-08"
         ]
       },
       "dashboard | Mark paid | 2": {
-        "fields": [
-          "select-one:2026-03-20",
-          "date:2026-03-12"
-        ],
+        "fields": [],
         "rows": [],
         "url": "/",
-        "dialogs": 2,
+        "dialogs": 0,
         "headings": [
           "Home",
           "Current liquidity",
@@ -18546,11 +19071,11 @@
           "Next 60 days",
           "On track",
           "Month end",
-          "Card charges",
-          "Mark HMO dependent add-on as paid"
+          "Card charges"
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -18576,25 +19101,27 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close",
-          "BPI PayrollCheckingPHP",
-          "Mark paid",
-          "Cancel"
+          "Dismiss"
         ],
         "requests": [
-          "GET /accounts/?limit=200",
+          "GET /accounts/11",
+          "GET /accounts/?is_active=true&limit=1000",
+          "GET /allocations/?limit=1000&offset=0",
           "GET /budget-entries/708",
-          "GET /budget-entries/708/occurrences?include=2026-03-20"
+          "GET /budget-entries/708/occurrences?include=2026-03-20",
+          "GET /dashboard/comparison",
+          "GET /dashboard/quick-balances",
+          "GET /dashboard/snapshot",
+          "GET /forecast/timeline?horizon=60d&estimate=true",
+          "GET /transactions/summary/period?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z",
+          "POST /budget-entries/708/materialize {\"occurrence_date\":\"2026-03-20T00:00:00Z\",\"transaction_date\":\"2026-03-12T00:00:00Z\",\"confirmed_due_date\":\"2026-03-20\",\"confirmed_amount\":1450}"
         ]
       },
       "dashboard | Mark paid | 3": {
-        "fields": [
-          "select-one:2026-04-01",
-          "date:2026-03-12"
-        ],
+        "fields": [],
         "rows": [],
         "url": "/",
-        "dialogs": 2,
+        "dialogs": 0,
         "headings": [
           "Home",
           "Current liquidity",
@@ -18606,11 +19133,11 @@
           "Next 60 days",
           "On track",
           "Month end",
-          "Card charges",
-          "Mark Rent as paid"
+          "Card charges"
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -18636,15 +19163,20 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close",
-          "BPI PayrollCheckingPHP",
-          "Mark paid",
-          "Cancel"
+          "Dismiss"
         ],
         "requests": [
-          "GET /accounts/?limit=200",
+          "GET /accounts/11",
+          "GET /accounts/?is_active=true&limit=1000",
+          "GET /allocations/?limit=1000&offset=0",
           "GET /budget-entries/702",
-          "GET /budget-entries/702/occurrences?include=2026-04-01"
+          "GET /budget-entries/702/occurrences?include=2026-04-01",
+          "GET /dashboard/comparison",
+          "GET /dashboard/quick-balances",
+          "GET /dashboard/snapshot",
+          "GET /forecast/timeline?horizon=60d&estimate=true",
+          "GET /transactions/summary/period?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z",
+          "POST /budget-entries/702/materialize {\"occurrence_date\":\"2026-04-01T00:00:00Z\",\"transaction_date\":\"2026-03-12T00:00:00Z\",\"confirmed_due_date\":\"2026-04-01\",\"confirmed_amount\":22000}"
         ]
       },
       "due-change-date | Close | 1": {
@@ -18671,6 +19203,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -18731,6 +19264,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -18781,7 +19315,8 @@
       "due-details | Change amount or account | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/",
@@ -18802,6 +19337,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -18860,6 +19396,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -18910,6 +19447,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -18973,6 +19511,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -19022,7 +19561,8 @@
       "due-details | Mark paid | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/",
@@ -19043,6 +19583,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -19074,7 +19615,10 @@
           "Cancel"
         ],
         "requests": [
+          "GET /accounts/11",
           "GET /accounts/?limit=200",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08",
           "GET /budget-entries/707/occurrences?include=2026-03-08"
         ]
       },
@@ -19102,6 +19646,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -19162,6 +19707,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -19222,6 +19768,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -19294,6 +19841,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -19354,6 +19902,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -19412,6 +19961,7 @@
           "Wishlist",
           "Laptop, 12 months",
           "Review",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -19473,6 +20023,7 @@
           "Wishlist",
           "Laptop, 12 months",
           "Review",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -19535,6 +20086,7 @@
           "Wishlist",
           "Laptop, 12 months",
           "Review",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -19593,6 +20145,7 @@
           "Wishlist",
           "Laptop, 12 months",
           "Review",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -19662,6 +20215,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -19725,6 +20279,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -19774,6 +20329,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -19835,6 +20391,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -19896,6 +20453,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -19957,6 +20515,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20018,6 +20577,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20076,6 +20636,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20134,6 +20695,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20191,6 +20753,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20242,6 +20805,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20306,6 +20870,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20355,6 +20920,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20417,6 +20983,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20479,6 +21046,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20541,6 +21109,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20603,6 +21172,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20662,6 +21232,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20721,6 +21292,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20783,6 +21355,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20833,6 +21406,7 @@
         ],
         "buttons": [
           "MSMara Santos",
+          "Filters",
           "week",
           "month",
           "year",
@@ -20887,6 +21461,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -20947,6 +21522,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -21020,6 +21596,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -21080,6 +21657,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -21153,6 +21731,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -21215,6 +21794,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",
@@ -25550,6 +26130,7 @@
           "Mark paid",
           "HSBC Red Mastercard statement",
           "Pay",
+          "Filters",
           "All accounts",
           "Payroll",
           "Mark received",

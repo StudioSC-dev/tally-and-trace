@@ -291,56 +291,63 @@
    [
     "the pop-up",
     496,
-    235,
+    197,
     448,
-    429
+    506
    ],
    [
     "Mark Emergency fund top-up as paid",
     521,
-    260,
+    222,
     307,
     26
    ],
    [
     "Close",
     849,
-    260,
+    222,
     70,
     38
    ],
    [
     "SELECT",
     521,
-    335,
+    297,
     398,
     40
    ],
    [
     "BPI PayrollCheckingPHP",
     521,
-    436,
+    398,
     398,
     53
    ],
    [
     "INPUT",
     521,
-    546,
+    507,
+    398,
+    40
+   ],
+   [
+    "INPUT",
+    521,
+    584,
     398,
     40
    ],
    [
     "Mark paid",
     521,
-    602,
+    640,
     98,
     38
    ],
    [
     "Cancel",
     627,
-    602,
+    640,
     77,
     38
    ]
@@ -835,37 +842,44 @@
    [
     "the pop-up",
     0,
-    372,
+    291,
     390,
-    472
+    553
    ],
    [
     "Mark Emergency fund top-up as paid",
     20,
-    417,
+    336,
     264,
     52
    ],
    [
     "Close",
     300,
-    417,
+    336,
     70,
     44
    ],
    [
     "SELECT",
     20,
-    505,
+    425,
     350,
     44
    ],
    [
     "BPI PayrollCheckingPHP",
     20,
-    610,
+    529,
     350,
     53
+   ],
+   [
+    "INPUT",
+    20,
+    639,
+    350,
+    44
    ],
    [
     "INPUT",
@@ -4749,5 +4763,78 @@
   "sent": [
    "PUT /api/v1/dashboard/quick-balances {\"account_ids\":[11,15,13]}"
   ]
+ },
+ "desktop | tag filter": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    349,
+    448,
+    203
+   ],
+   [
+    "Filters",
+    521,
+    374,
+    398,
+    26
+   ],
+   [
+    "Filter by tag",
+    550,
+    420,
+    369,
+    40
+   ],
+   [
+    "Show results",
+    801,
+    497,
+    118,
+    38
+   ]
+  ],
+  "sent": []
+ },
+ "phone | tag filter": {
+  "boxes": [
+   [
+    "the pop-up",
+    0,
+    594,
+    390,
+    250
+   ],
+   [
+    "Filters",
+    20,
+    639,
+    264,
+    26
+   ],
+   [
+    "Close",
+    300,
+    639,
+    70,
+    44
+   ],
+   [
+    "Filter by tag",
+    49,
+    703,
+    321,
+    44
+   ],
+   [
+    "Show results",
+    252,
+    784,
+    118,
+    44
+   ]
+  ],
+  "sent": []
  }
 }

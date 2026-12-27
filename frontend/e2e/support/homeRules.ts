@@ -41,7 +41,7 @@ export const HOME_DUE_RULES: RuleCase = {
   },
   dialogs: [
     opened('due details', async (page) => void (await openDetails(rowOf(page, 'Rent')))),
-    opened('mark paid', (page) => pressRowAction(rowOf(page, 'Rent'), 'due-mark-paid'), { last: (page) => page.getByTestId('mark-paid-date'), main: (page) => page.getByTestId('mark-paid-submit') }),
+    opened('mark paid', (page) => chooseFromRow(rowOf(page, 'Rent'), 'Change amount or account'), { last: (page) => page.getByTestId('mark-paid-date'), main: (page) => page.getByTestId('mark-paid-submit') }),
     opened('card payment', (page) => pressRowAction(rowOf(page, CARD), 'due-pay'), { last: (page) => page.getByTestId('card-pay-date'), main: (page) => page.getByTestId('card-pay-submit') }),
     opened('change date', (page) => chooseFromRow(rowOf(page, 'Rent'), 'Change date'), { last: (page) => page.getByTestId('force-date-input'), main: (page) => page.getByTestId('force-date-save') }),
     opened('edit the entry', async (page) => (await openDetails(rowOf(page, 'Rent'))).getByRole('button', { name: 'Edit recurring entry', exact: true }).click(), {
@@ -59,7 +59,7 @@ export const HOME_DUE_RULES: RuleCase = {
     // Its entry is read for what the row does not know.
     act('open the details', 'GET', ANY, async (page) => rowOf(page, 'Rent').locator('button[data-row-title]'), 1),
     act('mark paid', 'POST', /\/budget-entries\/\d+\/materialize$/, async (page) => {
-      await pressRowAction(rowOf(page, 'Rent'), 'due-mark-paid')
+      await chooseFromRow(rowOf(page, 'Rent'), 'Change amount or account')
       return page.getByTestId('mark-paid-submit')
     }),
     act('pay a card', 'POST', /\/cards\/\d+\/pay/, async (page) => {

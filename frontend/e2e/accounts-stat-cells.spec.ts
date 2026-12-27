@@ -14,6 +14,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { hasTag, pickTag } from './support/tagFilter'
 
 /** How long the first render may take: the preview server is cold on a spec's first visit. */
 const READY_MS = 15_000
@@ -181,10 +182,9 @@ const redTexts = (page: Page): Promise<string[]> =>
 /** Lists the accounts again (a tag, then All tags), as a later visit would. `GET /cards/credit` is not asked again. */
 async function relist(page: Page, mock: ApiMock): Promise<void> {
   const before = mock.count('GET', '/accounts/')
-  const filter = page.getByLabel('Filter by tag')
-  await filter.selectOption({ label: tripTag.name })
-  await expect(filter).toHaveValue(String(tripTag.id))
-  await filter.selectOption({ label: 'All tags' })
+  await pickTag(page, tripTag.name)
+  await hasTag(page, tripTag.name)
+  await pickTag(page, null)
   await expect.poll(() => mock.count('GET', '/accounts/'), 'the list is asked for again').toBeGreaterThanOrEqual(before + 2)
 }
 
@@ -274,7 +274,7 @@ test.describe('net worth, have and owe', () => {
     expect(await page.getByTestId('accounts-region').innerText()).toBe(rows)
     await pickCurrency(page, 'PHP')
     // A tag narrows the rows, not these.
-    await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+    await pickTag(page, tripTag.name)
     await expect(page.getByTestId('account-card')).toHaveCount(1)
     await expect(page.getByTestId('net-worth-whatever-tag')).toHaveText('All your accounts, whatever the tag.')
     await expectWorth(page, PESOS)
@@ -344,7 +344,7 @@ test.describe('net worth, have and owe', () => {
     await openAccounts(page, { accounts: wallets })
     await expect(page.getByText('Showing 1000 of 1001 accounts')).toBeVisible()
     await expect(worth(page)).toHaveCount(0)
-    await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+    await pickTag(page, tripTag.name)
     await expect(page.getByTestId('account-card')).toHaveCount(1)
     await expect(worth(page)).toHaveCount(0)
   })
@@ -355,7 +355,7 @@ test.describe('net worth, have and owe', () => {
     // Only a card paid ahead: nothing is owed.
     await expectWorth(page, { net: '₱500.10', have: '₱0.00', owe: '₱500.10' })
     await expect(worth(page).locator('dt')).toHaveText(['Have', 'Paid ahead'])
-    await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+    await pickTag(page, tripTag.name)
     await expect(page.getByText('No accounts have this tag.')).toBeVisible()
     await expectWorth(page, { net: '₱500.10', have: '₱0.00', owe: '₱500.10' })
     accounts = []
@@ -397,7 +397,7 @@ test('groups and sums', async ({ page }) => {
   await expect(shared.getByRole('link', { name: 'Manage household sharing' })).toHaveAttribute('href', '/settings#household-sharing')
   await shot(page, 'groups')
   // The sums are of the rows shown, and a group with none is not shown.
-  await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+  await pickTag(page, tripTag.name)
   await expect.poll(groups).toEqual([
     ['Bank accounts (1)', ['₱84,250.40'], [901]],
     ['Shared', [], []],
@@ -749,7 +749,7 @@ test.describe('Shared-limit groups', () => {
     const member = { ...amex, balance: -500 }
     await openAccounts(page, { accounts: [unionBank, member], credits: pooled([unionBank, member], 10000, 7500) })
     await expect(page.getByTestId(`shared-limit-group-${unionBank.id}`)).toBeVisible()
-    await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+    await pickTag(page, tripTag.name)
     await expect(cardOf(page, 'UnionBank Visa')).toHaveCount(0)
     const card = cardOf(page, 'Amex Platinum')
     await expect(card).toHaveCount(1)
@@ -779,7 +779,7 @@ test.describe('Shared-limit groups', () => {
     // 120 wallets come before the holder in the list the API serves, so a request for 100 accounts would miss it.
     const wallets = Array.from({ length: 120 }, (_, i) => acct({ id: 1000 + i, name: `Wallet ${i + 1}`, account_type: 'cash', balance: 0 }))
     await openAccounts(page, { accounts: [...wallets, unionBank, amex], credits: [] })
-    await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+    await pickTag(page, tripTag.name)
     await expect(cardOf(page, 'UnionBank Visa')).toHaveCount(0)
     const card = cardOf(page, 'Amex Platinum')
     await expect(card).toHaveCount(1)
@@ -801,7 +801,7 @@ test.describe('Shared-limit groups', () => {
     }
     // The list stops short of the holder, so its absence says nothing about the caller's access: the API's figures show.
     await expectFigures()
-    await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+    await pickTag(page, tripTag.name)
     await expect(cardOf(page, 'Wallet 1')).toHaveCount(0)
     await expectFigures()
   })
@@ -912,15 +912,14 @@ test.describe('Shared-limit groups', () => {
       credits: pooled([amore, rewards], 50000, 40000),
       listed: () => (downgraded ? [amore, viewedRewards] : [amore, rewards]),
     })
-    const filter = page.getByLabel('Filter by tag')
-    await filter.selectOption({ label: tripTag.name })
-    await expect(filter).toHaveValue(String(tripTag.id))
+    await pickTag(page, tripTag.name)
+    await hasTag(page, tripTag.name)
     await expectFill(page.getByTestId(`account-credit-${amore.id}`), 20)
     // Jun makes Mara a viewer of the member. Only the filtered list is asked again: the whole list stays cached.
     downgraded = true
     const before = mock.count('GET', '/accounts/')
-    await filter.selectOption({ label: householdTag.name })
-    await expect(filter).toHaveValue(String(householdTag.id))
+    await pickTag(page, householdTag.name)
+    await hasTag(page, householdTag.name)
     await expect.poll(() => mock.count('GET', '/accounts/'), 'the filtered list is asked for again').toBe(before + 1)
     await expect(page.locator('[data-testid^="shared-limit-group-"]')).toHaveCount(0)
     const holder = cardOf(page, 'BPI Amore')
@@ -1073,7 +1072,7 @@ test.describe('Account card behaviour', () => {
     await expect(page.getByTestId(`shared-limit-group-${unionBank.id}`)).toBeVisible()
     await a11y(page)
     // The standalone state: the holder filtered out, its member alone.
-    await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+    await pickTag(page, tripTag.name)
     await expect(cardOf(page, 'UnionBank Visa')).toHaveCount(0)
     await expect(cardOf(page, 'Amex Platinum').getByTestId(`account-shares-limit-${amex.id}`)).toBeVisible()
     await a11y(page)

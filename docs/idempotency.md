@@ -89,6 +89,25 @@ changed since the list was read.
     entry's.
   - Charged is a 409 "This occurrence is already recorded".
   - When the caller can't read the payment, Mark paid and Charged are the `due_changed` above, without that date.
+- **The amount's currency** (STU-1023): `amount_currency` on Mark paid says what `amount` is in. It must be the currency of
+  the payment the amount is recorded on: a held payment's own (`held_currency` of the date in `GET
+  /budget-entries/{id}/occurrences`), or for a new one its account's, with Pay from and Charged too. Another one is a 400
+  "This payment is in USD. Enter the amount in USD."
+  - An `amount` without it is read in the currency of the entry's account as it is now, or of the account chosen in Pay
+    from. When the date's payment is held in another one it is a 400 "This payment is held in USD. Leave the amount out
+    to keep the held one, or change it in Activity."
+  - It is checked last, just before anything is written. A date already paid answers as it always has. Nothing is stored,
+    so the same key may be used again.
+- **A payment held on another account** (STU-1023). A bill on a shared account doesn't count a payment that its maker
+  holds, not posted yet, on another account. For that person, and nobody else, the date has `held_elsewhere: true` in `GET
+  /budget-entries/{id}/occurrences`, and recording it again is refused after "already paid" and `due_changed`:
+  - Mark paid and Charged are a 409 "You already have a payment for Oct 5 on another account. It isn't posted yet, so
+    nothing was recorded. To add a second one, use Mark paid in the app." With `second_payment: true`, sent only when the
+    person was told of it, the payment is recorded and the held one stays. Pay from is refused as before, with or without
+    the field.
+  - Post all due is a 409 "You already have a payment for Oct 5 on another account. Mark these dates paid one at a time."
+    when any due date has one. None of the dates is recorded.
+  - Nothing is stored, so the same key records once the held payment is gone. Autopay doesn't ask.
 - **The same key again**, for Mark paid and Post all due, is a 404 once the caller can no longer read a payment in the
   answer, however little of it the answer showed.
 - **The web app** (STU-993) sends what the person was looking at when the form opened, and never a newer marker than the
@@ -99,6 +118,8 @@ changed since the list was read.
   or from Activity's Scheduled view, whose rows have none. After a
   `due_changed`, Edit reads the list again and shows `items` as "What is owed now", and the next press sends the new values
   with a new key. A payment that went with a marker is never sent again without one.
+  It sends `amount_currency` with every `amount`, and `second_payment` only from the form, while that says that the date
+  has a held payment on another account. One press never sends it.
 
 ### Undo of a Mark paid (STU-1020)
 

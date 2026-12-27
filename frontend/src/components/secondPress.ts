@@ -1,9 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { MouseEvent, PointerEvent } from 'react'
 import type { PressEvent } from 'react-aria-components/Button'
-
-/** The longest a double press takes. */
-export const DOUBLE_PRESS_MS = 500
+import { DOUBLE_PRESS_MS } from './doublePress'
 
 /**
  * For a button that acts at once, in a window that a press may open right under the pointer (STU-996): the second press
