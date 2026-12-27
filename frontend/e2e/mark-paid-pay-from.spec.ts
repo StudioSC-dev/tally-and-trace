@@ -36,6 +36,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { endDoublePress } from './support/press'
 import { expandDue, filterDue, gotoDue, pressRowAction, entryRow, openDetails } from './support/transactions'
 import { discard } from './support/unsaved'
 
@@ -471,8 +472,8 @@ test.describe('Mark paid: Pay from', () => {
     await pickAccount(dialog, CARD_A_NAME)
     await expect(dialog.getByTestId('mark-paid-submit')).toHaveText('Mark paid')
     await expect(dialog.getByTestId('mark-paid-charged')).toHaveText('Charged')
-    // The entry's own rules still apply: a fixed cash amount is not asked for.
-    await expect(amountField(dialog)).toHaveCount(0)
+    // The entry's own rules still apply: a fixed amount is filled in, and sent only when another one is typed.
+    await expect(amountField(dialog)).toHaveValue('300')
     await dialog.getByTestId('mark-paid-charged').click()
     await expect(dialog).toHaveCount(0)
     expect(sent(api, WATER)).toHaveLength(1)
@@ -662,6 +663,7 @@ async function refuseAndEdit(page: Page, dialog: Locator, reason: string): Promi
   const toast = page.getByTestId('save-toast').filter({ hasText: DUE_BILL.name }).filter({ hasText: reason })
   await expect(toast).toBeVisible()
   await toast.getByTestId('save-toast-edit').click()
+  await endDoublePress(page)
   const reopened = dialogOf(page)
   await expect(reopened.getByTestId('mark-paid-date')).toBeVisible()
   return reopened

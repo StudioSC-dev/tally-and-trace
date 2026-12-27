@@ -633,16 +633,16 @@ async function bankSubscription(browser) {
     await settle(page)
   }
 
-  // The select shows only for an open-ended bank expense.
+  // The select shows only for a bank expense.
   const notShown = []
-  for (const name of ['H Netflix', 'H Salary', 'H Gadget', 'H Phone']) {
+  for (const name of ['H Netflix', 'H Salary', 'H Phone']) {
     const f = await openEdit(name)
     if (f === null) return ctx.close()
     notShown.push([name, await f.getByTestId('recurring-bank-kind').count()])
     await page.getByLabel('Close allocation modal').first().click()
     await f.waitFor({ state: 'detached' })
   }
-  check('(h) the select is absent on a card entry, on income and on a capped entry (bank and card)', notShown, [['H Netflix', 0], ['H Salary', 0], ['H Gadget', 0], ['H Phone', 0]])
+  check('(h) the select is absent on a card entry, open or capped, and on income', notShown, [['H Netflix', 0], ['H Salary', 0], ['H Phone', 0]])
   const cardBefore = (await get(u.token, `/budget-entries/${netflix.id}`)).billing_kind
   const cardForm = await openEdit('H Netflix')
   if (cardForm === null) return ctx.close()
@@ -651,8 +651,10 @@ async function bankSubscription(browser) {
   check('(h) saving a card entry sends no billing_kind key', sentKind(netflix), 'absent')
   const gadgetForm = await openEdit('H Gadget')
   if (gadgetForm === null) return ctx.close()
+  const capped = gadgetForm.getByTestId('recurring-bank-kind')
+  check('(h) the select of a capped bank entry is on Other, with no Subscription', [await capped.inputValue(), await capped.locator('option').allInnerTexts()], ['other', ['Bill (amount varies)', 'Other']])
   await save(gadgetForm)
-  check('(h) saving a capped bank entry (no select) sends no billing_kind key', sentKind(gadget), 'absent')
+  check('(h) saving a capped bank entry untouched sends no billing_kind key', sentKind(gadget), 'absent')
 
   const form = await openEdit('Spotify')
   if (form === null) return ctx.close()
@@ -664,7 +666,7 @@ async function bankSubscription(browser) {
     await ctx.close()
     return
   }
-  check('(h) the select is on Other, with Subscription and Other', [await select.inputValue(), await select.locator('option').allInnerTexts()], ['other', ['Subscription', 'Other']])
+  check('(h) the select is on Other, with Subscription, Bill (amount varies) and Other', [await select.inputValue(), await select.locator('option').allInnerTexts()], ['other', ['Subscription', 'Bill (amount varies)', 'Other']])
   await select.selectOption('subscription')
   await save(form)
   check('(h) changing the pick to Subscription sends billing_kind "subscription"', sentKind(spotify), 'subscription')

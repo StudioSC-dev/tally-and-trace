@@ -11,10 +11,12 @@ import type {
   EntryOccurrences,
   FullBudgetEntry,
   FullTransaction,
+  LimitedTransaction,
   Payable,
   RecurringMissed,
   ScheduledList,
   ScheduledRow,
+  SharedFullBudgetEntry,
   UpcomingOccurrence,
 } from '@tally-trace/shared'
 import { household, householdDialogRoutes, householdSaveRoutes, householdWishlistRoutes, mockHousehold, withNothingDue } from './fixtures/household'
@@ -39,10 +41,12 @@ export interface Day {
   held?: number
   /** Paid already, by a transaction the reader can read. */
   paid?: boolean
+  /** Paid already, from an account the reader can't see: all they are told is that this isn't owed any more. */
+  paidUnseen?: boolean
 }
 
 export interface Entry {
-  entry: FullBudgetEntry
+  entry: FullBudgetEntry | SharedFullBudgetEntry
   days: Day[]
   /** An installment: only its oldest month is listed. */
   capped?: boolean
@@ -56,6 +60,10 @@ export interface Entry {
   missed?: boolean
   /** It has a last payment, of this amount: then each missed day is among the payables too. */
   last?: number
+  /** Its dates say how many are due, and how many stand before each, as the server's do. */
+  counts?: boolean
+  /** The account that a payment without one of its own is on, when the entry was moved to it since it was read; null for one the reader can't see. */
+  movedTo?: number | null
 }
 
 /** What a card or a loan owes, and the marker its rows carry; null when it has no row on the due list. */
@@ -166,6 +174,8 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     transactions: [...own.held, ...nothing.transactions],
   }
   const recorded: Recorded[] = []
+  /** The payments that a key can undo. */
+  const undoable = new Map<string, { e: Entry; day: Day; made: Recorded; id: number; undone: boolean }>()
   let down = false
   let perPage = 50
 
@@ -181,11 +191,12 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
   const face = (t: FullTransaction): number => (t.loan_payment_kind ? cents(t.amount + (t.transfer_fee ?? 0)) : (t.projected_amount ?? t.amount))
   const amountOf = (e: Entry, day: Day): number => {
     const held = heldById(day.held)
-    return held ? face(held) : e.last !== undefined && day === e.days[e.days.length - 1] ? e.last : e.entry.amount
+    // In the entry's currency, so a payment held in another one says nothing.
+    return held && (held.projected_currency ?? held.currency) === e.entry.currency ? face(held) : e.last !== undefined && day === e.days[e.days.length - 1] ? e.last : e.entry.amount
   }
   const dueOf = (day: Day): string => day.due ?? day.day
   const scheduled = (e: Entry): Day[] => (e.movesOn ? e.days.slice(e.days.map((d) => d.paid === true).lastIndexOf(true) + 1) : e.days)
-  const unpaid = (e: Entry): Day[] => (e.entry.is_active ? scheduled(e).filter((d) => !d.paid) : [])
+  const unpaid = (e: Entry): Day[] => (e.entry.is_active ? scheduled(e).filter((d) => !d.paid && !d.paidUnseen) : [])
 
   // ─── What it lists ────────────────────────────────────────────────────────
 
@@ -316,14 +327,16 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
   }
   const total = (d: Debt): number => cents(d.items.reduce((sum, item) => sum + item.amount, 0))
 
+  /** What `due_unposted` counts. */
+  const dueNow = (e: Entry): Day[] => (e.counts !== false ? unpaid(e).filter((d) => dueOf(d) <= TODAY) : [])
   const occurrences = (e: Entry, include: string | null): EntryOccurrences => ({
     entry_id: e.entry.id,
     today: TODAY,
     capped: e.capped === true,
     kind: e.entry.kind ?? null,
-    due_unposted: 0,
-    oldest_due: null,
-    latest_due: null,
+    due_unposted: dueNow(e).length,
+    oldest_due: dueNow(e)[0]?.day ?? null,
+    latest_due: dueNow(e).at(-1)?.day ?? null,
     oldest_unrecorded: unpaid(e)[0]?.day ?? null,
     omitted: 0,
     occurrences: (e.capped ? unpaid(e).slice(0, 1) : e.entry.is_active ? scheduled(e).filter((d, i) => i < (e.listed ?? Infinity) || d.day === include) : []).map((d): EntryOccurrence => ({
@@ -331,7 +344,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
       effective_date: dueOf(d),
       due: dueOf(d) <= TODAY,
       linked: d.paid ? 'posted' : heldById(d.held) ? 'pending' : null,
-      skipped_before: 0,
+      skipped_before: e.counts !== false ? unpaid(e).filter((x) => x.day < d.day).length : 0,
       omitted_before: 0,
     })),
   })
@@ -405,24 +418,69 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     return t
   }
 
-  const materialize = (e: Entry, body: Record<string, unknown>): Answer => {
+  /** A payment moves the schedule on, or its Undo back, to the oldest day that isn't paid. */
+  const follow = (e: Entry): void => {
+    const next = e.movesOn && unpaid(e)[0]
+    if (next) e.entry.next_occurrence = `${next.day}T00:00:00`
+  }
+
+  /** What was recorded, as the reader may see it. */
+  const paymentOf = (e: Entry, body: Record<string, unknown>, id: number, day: string, amount: number): FullTransaction | LimitedTransaction => {
+    const { entry } = e
+    const accountId = typeof body.account_id === 'number' ? body.account_id : e.movedTo === undefined ? entry.account_id : e.movedTo
+    const date = `${wall(String(body.transaction_date ?? day))}T00:00:00`
+    const currency = data.accounts.find((a) => a.id === accountId)?.currency ?? entry.currency
+    const full = heldOf(id, day, entry.name, amount, { is_posted: body.is_posted !== false, currency, transaction_date: date, budget_entry_id: entry.id, ...(accountId == null ? {} : { account_id: accountId }) })
+    if (accountId !== null) return full
+    return {
+      view: 'limited', id, permissions: full.permissions, created_by: null, date, display_description: entry.name, amount, transfer_fee: null, currency, transaction_type: 'debit',
+      is_posted: true, category_name: null, account: { id: null, name: "Someone's account" }, counterpart: null, tags: [],
+    }
+  }
+
+  /** Undo of a payment that one press recorded, as `payment_undo.py` does it: only while nothing has changed since. */
+  const undo = (e: Entry, body: Record<string, unknown>): Answer => {
+    const paid = undoable.get(String(body.payment_key))
+    if (!paid || paid.e !== e) return refuse(404, 'There is nothing to undo')
+    if (paid.undone || !recorded.includes(paid.made)) return refuse(409, "This payment or its bill changed, so it can't be undone")
+    paid.undone = true
+    paid.day.paid = false
+    recorded.splice(recorded.indexOf(paid.made), 1)
+    follow(e)
+    return { status: 200, json: { entry_id: e.entry.id, transaction_id: paid.id } }
+  }
+
+  /** Records every day that is due. */
+  const materializeDue = (e: Entry): Answer => {
+    const results = unpaid(e).filter((d) => dueOf(d) <= TODAY).map((day) => {
+      const amount = amountOf(e, day)
+      day.paid = true
+      recorded.push({ what: e.entry.name, amount })
+      return { occurrence_date: day.day, outcome: 'created', transaction: paymentOf(e, {}, 9900 + recorded.length, day.day, amount) }
+    })
+    follow(e)
+    return { status: 200, json: { entry_id: e.entry.id, results, next_occurrence: e.entry.next_occurrence, is_active: e.entry.is_active } }
+  }
+
+  const materialize = (e: Entry, body: Record<string, unknown>, key: string | undefined): Answer => {
     const { entry } = e
     const day = e.days.find((d) => d.day === wall(String(body.occurrence_date)))
     const checked = DUE_FIELDS.some((field) => body[field] !== undefined)
     const into = entry.transfer_to_account_id
     const done = (outcome: string, status: number, t: Partial<FullTransaction>): Answer => ({
       status,
-      json: heldOf(t.id ?? 9900 + recorded.length, day?.day ?? TODAY, entry.name, t.amount ?? entry.amount, { is_posted: true }),
+      json: paymentOf(e, body, t.id ?? 9900 + recorded.length, day?.day ?? TODAY, t.amount ?? entry.amount),
       headers: { 'X-Occurrence-Outcome': outcome, 'X-Occurrence-Recorded': day?.day ?? '' },
     })
     if (checked && (body.confirmed_due_date === undefined || body.confirmed_amount === undefined)) return refuse(422, 'Send confirmed_due_date and confirmed_amount together')
     if (body.is_posted === false) {
-      recorded.push({ what: `${entry.name}, charged`, amount: entry.amount })
-      return done('created', 201, {})
+      const amount = typeof body.amount === 'number' ? body.amount : entry.amount
+      recorded.push({ what: `${entry.name}, charged`, amount })
+      return done('created', 201, { amount })
     }
     if (day?.paid) return done('already_posted', 200, {})
     if (checked) {
-      if (!day || !entry.is_active || dueOf(day) !== body.confirmed_due_date || cents(amountOf(e, day)) !== body.confirmed_amount) {
+      if (!day || day.paidUnseen || !entry.is_active || dueOf(day) !== body.confirmed_due_date || cents(amountOf(e, day)) !== body.confirmed_amount) {
         const items = unpaid(e)
           .filter((d) => dueOf(d) <= WINDOW_END || d === day)
           .map((d) => ({ due_date: dueOf(d), amount: amountOf(e, d) }))
@@ -438,14 +496,31 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     if (!day) return refuse(422, 'Not an occurrence of this entry')
     const held = heldById(day.held)
     if (held) {
+      // As `_foreign_post_on_update`: one labelled in another currency than its account's needs the figure in that.
+      const own = data.accounts.find((a) => a.id === held.account_id)?.currency
+      if (typeof body.amount !== 'number' && held.transaction_type !== 'transfer' && own !== undefined && (held.projected_currency ?? held.currency) !== own)
+        return refuse(400, `Enter the amount in ${own} to post this foreign purchase`)
       post(held, typeof body.amount === 'number' ? body.amount : held.amount)
+      follow(e)
       return done('posted_pending', 200, held)
     }
-    const amount = typeof body.amount === 'number' ? body.amount : entry.amount
+    const amount = typeof body.amount === 'number' ? body.amount : amountOf(e, day)
     day.paid = true
     paidInto(into, amount)
-    recorded.push({ what: entry.name, amount })
+    const made: Recorded = { what: entry.name, amount }
+    recorded.push(made)
+    if (key !== undefined && body.account_id === undefined && entry.entry_type === 'expense' && into == null) undoable.set(key, { e, day, made, id: 9900 + recorded.length, undone: false })
+    follow(e)
     return done('created', 201, { amount })
+  }
+
+  /** Saves the recurring form. The kind is worked out as `entry_kind` in `backend/app/services/recurring_kinds.py` does. */
+  const editEntry = ({ entry }: Entry, body: Record<string, unknown>): Answer => {
+    Object.assign(entry, body)
+    const card = data.accounts.find((a) => a.id === entry.account_id)?.account_type === 'credit'
+    const capped = entry.end_mode === 'after_occurrences' && entry.max_occurrences != null
+    entry.kind = entry.entry_type !== 'expense' || entry.transfer_to_account_id != null ? null : !card ? 'cash' : entry.billing_kind === 'bill' ? 'bill' : capped ? 'installment' : (entry.billing_kind ?? 'subscription')
+    return { status: 200, json: entry }
   }
 
   const payCard = (accountId: number, body: Record<string, unknown>): Answer => {
@@ -474,7 +549,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
 
   const answer = (sent: Try): Answer => {
     const body = (sent.body ?? {}) as Record<string, unknown>
-    const [, kind, id, action] = sent.path.split('/')
+    const [, kind, id, action, more] = sent.path.split('/')
     if (kind === 'cards') return payCard(Number(id), body)
     if (kind === 'budget-entries') {
       if (id === 'post-due-installments') {
@@ -488,8 +563,11 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
         return { status: 200, json: { trigger: 'button', throttled: false, posted: debt ? 1 : 0, skipped: {}, entries: [] } }
       }
       const e = own.entries.find((x) => x.entry.id === Number(id))
+      if (e && sent.method === 'PUT') return editEntry(e, body)
+      if (e && action === 'materialize' && more === 'undo') return undo(e, body)
+      if (e && action === 'materialize-due') return materializeDue(e)
       if (!e || action !== 'materialize') return refuse(404, 'Budget entry not found')
-      return materialize(e, body)
+      return materialize(e, body, sent.key)
     }
     const t = own.held.find((x) => x.id === Number(id))
     return t ? saveTransaction(t, body) : refuse(404, 'Transaction not found')

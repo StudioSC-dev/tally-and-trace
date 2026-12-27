@@ -84,6 +84,26 @@ describe('ordering', () => {
   })
 })
 
+describe("what a save's answer adds to its toast (STU-1020)", () => {
+  const undo = entry('undo', { kind: 'delete' })
+
+  it('says what the answer holds, and what Undo sends', () => {
+    const s = succeedEntry(markSending(queue('a', 'b'), 'a'), 'a', 1, false, { said: 'a, ₱10.00', undo })
+    expect(s.completions[0]).toMatchObject({ clientId: 'a', description: 'a, ₱10.00', undo })
+    // Not one of the others.
+    const [, other] = succeedEntry(s, 'b', 2).completions
+    expect(other.description).toBe('b')
+    expect(other).not.toHaveProperty('undo')
+  })
+
+  it('or what the save itself said it would, which a reload keeps', () => {
+    const s = enqueueEntry(emptyOutbox, entry('a', { said: 'a is due again.', onePress: { id: 7, name: 'Joint account', undo } }))
+    const [restored] = restoreOutbox(persistOutbox(s))
+    expect(restored).toMatchObject({ said: 'a is due again.', onePress: { id: 7, name: 'Joint account', undo }, idempotencyKey: 'key-a' })
+    expect(succeedEntry(s, 'a').completions[0].description).toBe('a is due again.')
+  })
+})
+
 describe('drain', () => {
   it('hands out tags once, when the queue drains, not after every save', () => {
     let s = queue('a', 'b')

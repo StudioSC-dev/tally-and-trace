@@ -25,6 +25,7 @@ vi.mock('../store/api', () => ({
   useGetAccountsQuery: () => query({ items: [{ id: 1, name: 'Checking', currency: 'PHP', account_type: 'checking', permissions: { can_add_transactions: true } }] }),
   useGetAccountQuery: () => query(undefined),
   useGetDashboardDueQuery: () => query(undefined),
+  useGetTransactionsQuery: () => query(undefined),
   useMaterializeBudgetEntryMutation: () => [vi.fn(), { isLoading: false }],
   useMaterializeDueBudgetEntryMutation: () => [vi.fn(), { isLoading: false }],
 }))

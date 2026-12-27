@@ -1063,10 +1063,24 @@ Under the name, at both sizes, stands every state and warning the row has. Dates
 it is another year's). A name takes two lines at most, and is never cut on a row that opens nothing.
 
 - **The main button** is the first thing the row can do: Mark paid, Mark received, Charged or Posted, Mark posted, Pay, or
-  Review. After its form it says "Saving…", and once the server has the payment "Paid" ("Received", "Charged", "Posted")
-  with one pulse. When the pulse is over the row shows what the new list says. Counts and totals don't wait for it.
-- **More** has three choices at most: "Change amount or account" (the same form, on its amount), "Change date" and "Edit
-  recurring entry". It holds only what the row allows, and isn't there when only the first is left. A phone has no More.
+  Review. Once a payment is on its way it says "Saving…", and once the server has the payment "Paid" ("Received", "Charged",
+  "Posted") with one pulse. When the pulse is over the row shows what the new list says. Counts and totals don't wait for it.
+- **Mark paid on a fixed bill is one press.** The row says "Saving…", the bill is read again, and when it is certain what
+  the untouched form would send, that is sent. In every other case the form opens, and nothing has been recorded.
+  With another window open by then nothing is sent, and a message says that the bill wasn't marked as paid.
+  `onePressPayment` in `due/onePress.ts` decides it for Home and Plans. The other buttons always ask, and so do All
+  recurring entries and a bill whose amount varies.
+- **A varying bill with a held payment** is asked for its amount in the currency of the account that the payment is on,
+  and an empty field keeps the payment's own. With held payments on accounts of several currencies, or one that isn't
+  known, the form has no amount.
+- **Its toast has Undo:** "Water, ₱1,000.00 from Joint account, Dec 20", as the server's answer has them. It comes with
+  that answer, since the row says that the payment is on its way. While a payment or an Undo isn't confirmed, another
+  press on the bill sends nothing and points to the toast. A double press counts as one: its second press does nothing on
+  the form or the Undo that came meanwhile.
+- **More** has three choices at most: "Change amount or account" (the form, on its amount), "Change date" and "Edit
+  recurring entry". It holds only what the row allows. Beside Mark paid the first is always there; beside another button it
+  goes when it is the only one, as that button opens the same form. A phone has no More.
+- **One missed date** shows its amount when the list has it. A row for several shows none.
 - **A press on the row** opens its details: the same name and states in full, what else is known as pairs, and a button for
   everything the row and its entry can do. A held or upcoming transaction opens its own dialog instead, an installment to
   review its review, and someone else's hidden row nothing.

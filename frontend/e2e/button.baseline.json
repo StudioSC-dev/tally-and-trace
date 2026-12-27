@@ -1549,7 +1549,7 @@
             "look": ""
           }
         ],
-        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overdueDue Mar 8, ₱10,000.00Pay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onMark paidCancel"
+        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overdueDue Mar 8, ₱10,000.00Pay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onAmount (PHP)₱Mark paidCancel"
       },
       "due-pay": {
         "controls": [
@@ -4388,7 +4388,8 @@
       "allocations-recurring | Mark paid | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4474,15 +4475,19 @@
           "Cancel"
         ],
         "requests": [
+          "GET /accounts/11",
           "GET /accounts/?limit=200",
           "GET /budget-entries/707",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08",
           "GET /budget-entries/707/occurrences?include=2026-03-08"
         ]
       },
       "allocations-recurring | Mark paid | 10": {
         "fields": [
           "select-one:2026-04-10",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:4600"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4575,7 +4580,8 @@
       "allocations-recurring | Mark paid | 2": {
         "fields": [
           "select-one:2026-03-14",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1300"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4668,7 +4674,8 @@
       "allocations-recurring | Mark paid | 3": {
         "fields": [
           "select-one:2026-03-15",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:4500"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4761,7 +4768,8 @@
       "allocations-recurring | Mark paid | 4": {
         "fields": [
           "select-one:2026-03-18",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1299"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4854,7 +4862,8 @@
       "allocations-recurring | Mark paid | 5": {
         "fields": [
           "select-one:2026-03-20",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1450"
         ],
         "rows": [],
         "url": "/allocations",
@@ -4947,7 +4956,8 @@
       "allocations-recurring | Mark paid | 6": {
         "fields": [
           "select-one:2026-03-27",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:720"
         ],
         "rows": [],
         "url": "/allocations",
@@ -5040,7 +5050,8 @@
       "allocations-recurring | Mark paid | 7": {
         "fields": [
           "select-one:2026-04-01",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:22000"
         ],
         "rows": [],
         "url": "/allocations",
@@ -5133,7 +5144,8 @@
       "allocations-recurring | Mark paid | 8": {
         "fields": [
           "select-one:2026-04-06",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1899"
         ],
         "rows": [],
         "url": "/allocations",
@@ -5226,7 +5238,8 @@
       "allocations-recurring | Mark paid | 9": {
         "fields": [
           "select-one:2026-04-08",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:10000"
         ],
         "rows": [],
         "url": "/allocations",
@@ -5971,7 +5984,8 @@
       "dashboard | Mark paid | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/",
@@ -6028,19 +6042,19 @@
           "Cancel"
         ],
         "requests": [
+          "GET /accounts/11",
           "GET /accounts/?limit=200",
           "GET /budget-entries/707",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08",
           "GET /budget-entries/707/occurrences?include=2026-03-08"
         ]
       },
       "dashboard | Mark paid | 2": {
-        "fields": [
-          "select-one:2026-03-20",
-          "date:2026-03-12"
-        ],
+        "fields": [],
         "rows": [],
         "url": "/",
-        "dialogs": 2,
+        "dialogs": 0,
         "headings": [
           "Home",
           "Current liquidity",
@@ -6052,8 +6066,7 @@
           "Next 60 days",
           "On track",
           "Month end",
-          "Card charges",
-          "Mark HMO dependent add-on as paid"
+          "Card charges"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -6087,25 +6100,27 @@
           "GCashE-wallet₱3,415.75",
           "5 budgets",
           "Forecast",
-          "Close",
-          "BPI PayrollCheckingPHP",
-          "Mark paid",
-          "Cancel"
+          "Dismiss"
         ],
         "requests": [
-          "GET /accounts/?limit=200",
+          "GET /accounts/11",
+          "GET /accounts/?is_active=true&limit=1000",
+          "GET /allocations/?limit=1000&offset=0",
           "GET /budget-entries/708",
-          "GET /budget-entries/708/occurrences?include=2026-03-20"
+          "GET /budget-entries/708/occurrences?include=2026-03-20",
+          "GET /dashboard/comparison",
+          "GET /dashboard/quick-balances",
+          "GET /dashboard/snapshot",
+          "GET /forecast/timeline?horizon=60d&estimate=true",
+          "GET /transactions/summary/period?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z",
+          "POST /budget-entries/708/materialize {\"occurrence_date\":\"2026-03-20T00:00:00Z\",\"transaction_date\":\"2026-03-12T00:00:00Z\",\"confirmed_due_date\":\"2026-03-20\",\"confirmed_amount\":1450}"
         ]
       },
       "dashboard | Mark paid | 3": {
-        "fields": [
-          "select-one:2026-04-01",
-          "date:2026-03-12"
-        ],
+        "fields": [],
         "rows": [],
         "url": "/",
-        "dialogs": 2,
+        "dialogs": 0,
         "headings": [
           "Home",
           "Current liquidity",
@@ -6117,8 +6132,7 @@
           "Next 60 days",
           "On track",
           "Month end",
-          "Card charges",
-          "Mark Rent as paid"
+          "Card charges"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -6152,15 +6166,20 @@
           "GCashE-wallet₱3,415.75",
           "5 budgets",
           "Forecast",
-          "Close",
-          "BPI PayrollCheckingPHP",
-          "Mark paid",
-          "Cancel"
+          "Dismiss"
         ],
         "requests": [
-          "GET /accounts/?limit=200",
+          "GET /accounts/11",
+          "GET /accounts/?is_active=true&limit=1000",
+          "GET /allocations/?limit=1000&offset=0",
           "GET /budget-entries/702",
-          "GET /budget-entries/702/occurrences?include=2026-04-01"
+          "GET /budget-entries/702/occurrences?include=2026-04-01",
+          "GET /dashboard/comparison",
+          "GET /dashboard/quick-balances",
+          "GET /dashboard/snapshot",
+          "GET /forecast/timeline?horizon=60d&estimate=true",
+          "GET /transactions/summary/period?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z",
+          "POST /budget-entries/702/materialize {\"occurrence_date\":\"2026-04-01T00:00:00Z\",\"transaction_date\":\"2026-03-12T00:00:00Z\",\"confirmed_due_date\":\"2026-04-01\",\"confirmed_amount\":22000}"
         ]
       },
       "due-change-date | Close | 1": {
@@ -6341,7 +6360,8 @@
       "due-details | Change amount or account | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/",
@@ -6602,7 +6622,8 @@
       "due-details | Mark paid | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/",
@@ -6659,7 +6680,10 @@
           "Cancel"
         ],
         "requests": [
+          "GET /accounts/11",
           "GET /accounts/?limit=200",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08",
           "GET /budget-entries/707/occurrences?include=2026-03-08"
         ]
       },
@@ -14906,7 +14930,7 @@
             "look": ""
           }
         ],
-        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overdueDue Mar 8, ₱10,000.00Pay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onMark paidCancel"
+        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overdueDue Mar 8, ₱10,000.00Pay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onAmount (PHP)₱Mark paidCancel"
       },
       "due-pay": {
         "controls": [
@@ -17626,7 +17650,8 @@
       "allocations-recurring | Mark paid | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17691,15 +17716,19 @@
           "Cancel"
         ],
         "requests": [
+          "GET /accounts/11",
           "GET /accounts/?limit=200",
           "GET /budget-entries/707",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08",
           "GET /budget-entries/707/occurrences?include=2026-03-08"
         ]
       },
       "allocations-recurring | Mark paid | 10": {
         "fields": [
           "select-one:2026-04-10",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:4600"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17771,7 +17800,8 @@
       "allocations-recurring | Mark paid | 2": {
         "fields": [
           "select-one:2026-03-14",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1300"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17843,7 +17873,8 @@
       "allocations-recurring | Mark paid | 3": {
         "fields": [
           "select-one:2026-03-15",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:4500"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17915,7 +17946,8 @@
       "allocations-recurring | Mark paid | 4": {
         "fields": [
           "select-one:2026-03-18",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1299"
         ],
         "rows": [],
         "url": "/allocations",
@@ -17987,7 +18019,8 @@
       "allocations-recurring | Mark paid | 5": {
         "fields": [
           "select-one:2026-03-20",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1450"
         ],
         "rows": [],
         "url": "/allocations",
@@ -18059,7 +18092,8 @@
       "allocations-recurring | Mark paid | 6": {
         "fields": [
           "select-one:2026-03-27",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:720"
         ],
         "rows": [],
         "url": "/allocations",
@@ -18131,7 +18165,8 @@
       "allocations-recurring | Mark paid | 7": {
         "fields": [
           "select-one:2026-04-01",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:22000"
         ],
         "rows": [],
         "url": "/allocations",
@@ -18203,7 +18238,8 @@
       "allocations-recurring | Mark paid | 8": {
         "fields": [
           "select-one:2026-04-06",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:1899"
         ],
         "rows": [],
         "url": "/allocations",
@@ -18275,7 +18311,8 @@
       "allocations-recurring | Mark paid | 9": {
         "fields": [
           "select-one:2026-04-08",
-          "date:2026-03-12"
+          "date:2026-03-12",
+          "number:10000"
         ],
         "rows": [],
         "url": "/allocations",
@@ -18917,7 +18954,8 @@
       "dashboard | Mark paid | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/",
@@ -18970,19 +19008,19 @@
           "Cancel"
         ],
         "requests": [
+          "GET /accounts/11",
           "GET /accounts/?limit=200",
           "GET /budget-entries/707",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08",
           "GET /budget-entries/707/occurrences?include=2026-03-08"
         ]
       },
       "dashboard | Mark paid | 2": {
-        "fields": [
-          "select-one:2026-03-20",
-          "date:2026-03-12"
-        ],
+        "fields": [],
         "rows": [],
         "url": "/",
-        "dialogs": 2,
+        "dialogs": 0,
         "headings": [
           "Home",
           "Current liquidity",
@@ -18994,8 +19032,7 @@
           "Next 60 days",
           "On track",
           "Month end",
-          "Card charges",
-          "Mark HMO dependent add-on as paid"
+          "Card charges"
         ],
         "buttons": [
           "MSMara Santos",
@@ -19025,25 +19062,27 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close",
-          "BPI PayrollCheckingPHP",
-          "Mark paid",
-          "Cancel"
+          "Dismiss"
         ],
         "requests": [
-          "GET /accounts/?limit=200",
+          "GET /accounts/11",
+          "GET /accounts/?is_active=true&limit=1000",
+          "GET /allocations/?limit=1000&offset=0",
           "GET /budget-entries/708",
-          "GET /budget-entries/708/occurrences?include=2026-03-20"
+          "GET /budget-entries/708/occurrences?include=2026-03-20",
+          "GET /dashboard/comparison",
+          "GET /dashboard/quick-balances",
+          "GET /dashboard/snapshot",
+          "GET /forecast/timeline?horizon=60d&estimate=true",
+          "GET /transactions/summary/period?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z",
+          "POST /budget-entries/708/materialize {\"occurrence_date\":\"2026-03-20T00:00:00Z\",\"transaction_date\":\"2026-03-12T00:00:00Z\",\"confirmed_due_date\":\"2026-03-20\",\"confirmed_amount\":1450}"
         ]
       },
       "dashboard | Mark paid | 3": {
-        "fields": [
-          "select-one:2026-04-01",
-          "date:2026-03-12"
-        ],
+        "fields": [],
         "rows": [],
         "url": "/",
-        "dialogs": 2,
+        "dialogs": 0,
         "headings": [
           "Home",
           "Current liquidity",
@@ -19055,8 +19094,7 @@
           "Next 60 days",
           "On track",
           "Month end",
-          "Card charges",
-          "Mark Rent as paid"
+          "Card charges"
         ],
         "buttons": [
           "MSMara Santos",
@@ -19086,15 +19124,20 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close",
-          "BPI PayrollCheckingPHP",
-          "Mark paid",
-          "Cancel"
+          "Dismiss"
         ],
         "requests": [
-          "GET /accounts/?limit=200",
+          "GET /accounts/11",
+          "GET /accounts/?is_active=true&limit=1000",
+          "GET /allocations/?limit=1000&offset=0",
           "GET /budget-entries/702",
-          "GET /budget-entries/702/occurrences?include=2026-04-01"
+          "GET /budget-entries/702/occurrences?include=2026-04-01",
+          "GET /dashboard/comparison",
+          "GET /dashboard/quick-balances",
+          "GET /dashboard/snapshot",
+          "GET /forecast/timeline?horizon=60d&estimate=true",
+          "GET /transactions/summary/period?start_date=2026-03-01T00%3A00%3A00Z&end_date=2026-03-12T23%3A59%3A59.999999Z",
+          "POST /budget-entries/702/materialize {\"occurrence_date\":\"2026-04-01T00:00:00Z\",\"transaction_date\":\"2026-03-12T00:00:00Z\",\"confirmed_due_date\":\"2026-04-01\",\"confirmed_amount\":22000}"
         ]
       },
       "due-change-date | Close | 1": {
@@ -19233,7 +19276,8 @@
       "due-details | Change amount or account | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/",
@@ -19478,7 +19522,8 @@
       "due-details | Mark paid | 1": {
         "fields": [
           "select-one:2026-03-08",
-          "date:2026-03-08"
+          "date:2026-03-08",
+          "number:10000"
         ],
         "rows": [],
         "url": "/",
@@ -19531,7 +19576,10 @@
           "Cancel"
         ],
         "requests": [
+          "GET /accounts/11",
           "GET /accounts/?limit=200",
+          "GET /budget-entries/707",
+          "GET /budget-entries/707/occurrences?include=2026-03-08",
           "GET /budget-entries/707/occurrences?include=2026-03-08"
         ]
       },

@@ -14,9 +14,10 @@ import type { ApiMock } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { DUE_CHANGED, entryOf, heldInto, heldOf, payServer, TODAY } from './support/payments'
 import type { Debt, PayServer } from './support/payments'
+import { endDoublePress } from './support/press'
 import { recordWords, REFUSED, saveToast, stopClock, words } from './support/saves'
 import type { Try } from './support/saves'
-import { actionInside, detailsWindow, DUE_URL, dueCount, entryRow, expandDue, filterDue, onPhone, openDetails, pressAtOnce, pressRowAction } from './support/transactions'
+import { actionInside, chooseFromRow, detailsWindow, DUE_URL, dueCount, entryRow, expandDue, filterDue, onPhone, openDetails, pressAtOnce, pressRowAction } from './support/transactions'
 import { discard } from './support/unsaved'
 
 test.use({ locale: 'en-US' })
@@ -113,6 +114,11 @@ async function openRecord(page: Page, tab: DueTabName, name: string, button = 'd
   await pressRowAction(dueRow(page, tab, name), button)
   await expect(page.getByTestId('mark-paid-date')).toBeVisible()
 }
+/** The form of a fixed bill, whose Mark paid records it at once (STU-1020). */
+async function openChange(page: Page, tab: DueTabName, name: string): Promise<void> {
+  await chooseFromRow(dueRow(page, tab, name).first(), 'Change amount or account')
+  await expect(page.getByTestId('mark-paid-date')).toBeVisible()
+}
 async function openPay(page: Page): Promise<void> {
   await dueRow(page, 'due', CARD_NAME).getByTestId('due-pay').click()
   await expect(page.getByTestId('card-pay-amount')).toBeVisible()
@@ -136,7 +142,10 @@ async function openPostingInDialog(page: Page, name: string, tab: DueTabName = '
 }
 const failed = (page: Page): Locator => saveToast(page).filter({ hasText: 'Not saved' })
 /** Presses Edit in the failed payment's message. */
-const editFailed = (page: Page): Promise<void> => failed(page).getByTestId('save-toast-edit').click()
+const editFailed = async (page: Page): Promise<void> => {
+  await failed(page).getByTestId('save-toast-edit').click()
+  await endDoublePress(page)
+}
 
 /** Every try's body, and that its key is there and new. */
 const bodies = (server: PayServer): Record<string, unknown>[] => server.tries.map((t: Try) => t.body as Record<string, unknown>)
@@ -193,6 +202,7 @@ const openEntry = async (page: Page, name: string, button = 'entry-mark-paid-but
 const openScheduled = async (page: Page, name: string, button = 'Mark paid'): Promise<void> => {
   await page.goto('/transactions?view=scheduled')
   await page.getByTestId('due-row').filter({ hasText: name }).getByRole('button', { name: button, exact: true }).click()
+  await endDoublePress(page)
   await expect(page.getByTestId('mark-paid-date')).toBeVisible()
 }
 const later = (e: ReturnType<typeof entryOf>, day = '2026-03-20') => ({ entry: { ...e, next_occurrence: `${day}T00:00:00` }, days: [{ day }] })
@@ -977,7 +987,7 @@ test('changed since: a later occurrence whose held payment has another amount', 
   const held = heldOf(9101, '2026-04-20', 'Gym, April', 950, { budget_entry_id: 1 })
   const server = await payServer(page, { held: [held], debts: [], entries: [{ entry: entryOf('Gym', 800, '2026-03-20'), days: [{ day: '2026-03-20' }, { day: '2026-04-20', held: 9101 }] }] })
   await openDue(page, 'upcoming')
-  await openRecord(page, 'upcoming', 'Gym', 'upcoming-mark-paid')
+  await openChange(page, 'upcoming', 'Gym')
   await page.getByTestId('mark-paid-occurrence').selectOption('2026-04-20')
   await expect(confirmed(page), 'the list has no such payment').toHaveText('Due Apr 20, ₱800.00')
   await submit(page).click()
@@ -998,8 +1008,7 @@ for (const [pick, day, what] of [
     const held = heldOf(9101, '2026-04-20', 'Gym, April', 950, { budget_entry_id: 1 })
     const server = await payServer(page, { held: [held], debts: [], entries: [{ entry: entryOf('Gym', 780, '2026-03-20'), days: [{ day: '2026-03-20' }, { day: '2026-04-20', due: '2026-03-20', held: 9101 }] }] })
     await openDue(page, 'upcoming')
-    await dueRow(page, 'upcoming', 'Gym').first().getByTestId('upcoming-mark-paid').click()
-    await expect(page.getByTestId('mark-paid-date')).toBeVisible()
+    await openChange(page, 'upcoming', 'Gym')
     server.books.entries[0].entry.amount = 800
     await submit(page).click()
     await editFailed(page)
@@ -1065,6 +1074,7 @@ async function reopenTwoAhead(page: Page): Promise<PayServer> {
   const server = await payServer(page, TWO_AHEAD())
   await openDue(page, 'upcoming')
   await dueRow(page, 'upcoming', 'Gym').getByTestId('upcoming-mark-paid').first().click()
+  await endDoublePress(page)
   await page.getByTestId('mark-paid-date').fill('2026-03-09')
   await submit(page).click()
   await editFailed(page)
@@ -2088,7 +2098,7 @@ test('paid pulse: from the press to the row that goes', async ({ page }) => {
   await expect(button).toHaveAccessibleName(phone ? 'Mark paid: Rent' : 'Mark paid')
   await expect(dueCount(page, 'due')).toContainText('2')
   await expect(page.getByTestId('to-pay-total')).toHaveText('₱5,700.00')
-  await openRecord(page, 'due', RENT.name)
+  await openChange(page, 'due', RENT.name)
   const answer = await pressHeld(page, server, submit(page))
 
   await expect(button).toHaveAccessibleName('Saving…')
@@ -2248,11 +2258,11 @@ test('paid pulse: two answers 400 ms apart, each with its word and one pulse', a
   const water = { entry: entryOf('Water', 700, BILL.day), days: [{ day: BILL.day }] }
   const server = await openToPay(page, { held: [], debts: [], entries: [rent(), water] })
   const button = (name: string) => dueRow(page, 'due', name).locator('[data-due-main]')
-  await openRecord(page, 'due', RENT.name)
+  await openChange(page, 'due', RENT.name)
   const first = server.hold()
   await submit(page).click()
   await expect.poll(() => server.tries.length).toBe(1)
-  await openRecord(page, 'due', 'Water')
+  await openChange(page, 'due', 'Water')
   await stopClock(page)
   await endMoves(page)
   await words(page)
@@ -2349,7 +2359,8 @@ for (const c of WHILE_OPEN)
     expect(await choicesIn(page)).toEqual(c.choices)
     expect(await dueIn(page), 'what it says stays to be read').toBe(c.due)
     if (c.choices['Mark paid'] ?? false) {
-      await actionInside(page, c.tab === 'upcoming' ? 'upcoming-mark-paid' : 'due-mark-paid').click()
+      await page.getByTestId('due-details').getByRole('button', { name: 'Change amount or account', exact: true }).click()
+      await endDoublePress(page)
       const day = c.row === 'Water' ? '2026-02-20' : BILL.day
       await submit(page).click()
       await expect.poll(() => bodies(server)).toMatchObject([{ occurrence_date: wire(day), confirmed_due_date: day }])
@@ -2382,7 +2393,7 @@ test('row and details: open while the list is read again, and its own work is un
 test('row and details: an entry in the list below that is paused while its details are open', async ({ page }) => {
   const server = await payServer(page, listedBooks())
   await openDue(page)
-  await openRecord(page, 'due', RENT.name)
+  await openChange(page, 'due', RENT.name)
   const release = server.hold()
   await submit(page).click()
   await expect.poll(() => server.tries.length).toBe(1)
@@ -2397,7 +2408,7 @@ test('row and details: an entry in the list below that is paused while its detai
 
 test('paid pulse: from another tab it is on the message', async ({ page }) => {
   const server = await openToPay(page, { held: [], debts: [], entries: [rent()] })
-  await openRecord(page, 'due', RENT.name)
+  await openChange(page, 'due', RENT.name)
   const answer = await pressHeld(page, server, submit(page))
   await tabButton(page, 'Budgets').click()
   await expect(page.getByTestId('due-section')).toHaveCount(0)
@@ -2419,7 +2430,7 @@ for (const [how, reply, state] of [
   test(`paid pulse: ${how} has none`, async ({ page }) => {
     const server = await openToPay(page, { held: [], debts: [], entries: [rent()] })
     const button = dueRow(page, 'due', RENT.name).locator('[data-due-main]')
-    await openRecord(page, 'due', RENT.name)
+    await openChange(page, 'due', RENT.name)
     const answer = await pressHeld(page, server, submit(page), reply)
     await answer()
     await expect(saveToast(page).getByTestId('save-toast-state')).toHaveText(state)
@@ -2434,7 +2445,7 @@ for (const [how, reply, state] of [
 test('paid pulse: Already paid says so in the same place for the same time, without one', async ({ page }) => {
   const server = await openToPay(page, { held: [], debts: [], entries: [rent()] })
   const button = dueRow(page, 'due', RENT.name).locator('[data-due-main]')
-  await openRecord(page, 'due', RENT.name)
+  await openChange(page, 'due', RENT.name)
   server.books.entries[0].days[0].paid = true
   const answer = await pressHeld(page, server, submit(page))
   const reads = server.dueReads()
@@ -2454,7 +2465,7 @@ for (const cause of ['the setting', 'the device'] as const) {
     if (cause === 'the device') await page.emulateMedia({ reducedMotion: 'reduce' })
     else await page.addInitScript(() => localStorage.setItem('studiosc-animations', 'off'))
     const server = await openToPay(page, { held: [], debts: [], entries: [rent()] })
-    await openRecord(page, 'due', RENT.name)
+    await openChange(page, 'due', RENT.name)
     const answer = await pressHeld(page, server, submit(page))
     const reads = server.dueReads()
     await answer()

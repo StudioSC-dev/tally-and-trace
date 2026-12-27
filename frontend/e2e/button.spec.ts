@@ -45,6 +45,10 @@
 // The details of an entry ('transaction-actions') are named after it and have their buttons in a place of their own under the
 // pairs, so they were recorded again with what a press leaves open. What each button sends is as it was.
 //
+// STU-1020 pays a fixed bill in one press, so what Mark paid does on Home, Plans and in the details was recorded again: where
+// everything is certain it reads the bill and sends what the form sent. The form has a field for the amount now, so its
+// entries were too.
+//
 // STU-1019 puts a Filters button in place of the tag dropdown on Home, Accounts, Forecast and Plans' Recurring tab, so the
 // entries for those pages, and for what their buttons open over them, were recorded again. What each button sends is as it was.
 import fs from 'node:fs'

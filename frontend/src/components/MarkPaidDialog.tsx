@@ -3,12 +3,14 @@ import type { RefObject } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   amountsOwedOn,
+  billVaries,
   canPostAllDue,
   confirmationFields,
   confirmedOccurrence,
   confirmLine,
   defaultMarkPaidDay,
   effectiveDay,
+  entryAmountOn,
   entryDue,
   formatEntryDate,
   isForced,
@@ -58,6 +60,7 @@ import {
   useGetAccountsQuery,
   useGetBudgetEntryQuery,
   useGetEntryOccurrencesQuery,
+  useGetTransactionsQuery,
   useMaterializeBudgetEntryMutation,
   useMaterializeDueBudgetEntryMutation,
 } from '../store/api'
@@ -65,6 +68,7 @@ import { getCurrencySymbol } from '../utils/currency'
 import type { CurrencyCode } from '../utils/currency'
 import { apiErrorMessage } from '../utils/apiError'
 import { useDispatch } from 'react-redux'
+import { skipToken } from '@reduxjs/toolkit/query'
 import type { AppDispatch } from '../store'
 import { outboxActions } from '../store/outbox'
 import { DUE_ENTRY_FORM, dueAction } from '../store/outboxForms'
@@ -78,6 +82,7 @@ import { LoadFailed } from './Kept'
 import { OwedAmountPick, OwedNow } from './OwedNow'
 import { AccountSelect } from './AccountSelect'
 import { buildMarkPaidDraft } from './markPaidDraft'
+import { isLeftOverPress } from './doublePress'
 import { asFigure, useUnsaved } from './unsaved'
 
 type EditableEntry = FullBudgetEntry | SharedFullBudgetEntry
@@ -162,8 +167,9 @@ const occurrenceLabel = (occurrence: EntryOccurrence, today: string): string => 
 /**
  * Records one recurring entry's occurrence: which one, on which day, for how much.
  * Every submit names the occurrence (`occurrence_date`). A cash expense or transfer
- * offers Mark paid and income Mark received. A bill's or a same-currency income's
- * amount is prefilled and editable; a foreign one asks for the amount charged instead. A card expense offers Charged (one
+ * offers Mark paid and income Mark received. A same-currency expense's or income's
+ * amount is prefilled and editable, and a fixed one's is sent only when it was changed (STU-1020); a foreign one asks
+ * for the amount charged instead. A card expense offers Charged (one
  * pending card debit, the card balance does not move) and Posted; Charged is
  * hidden once the occurrence is already linked. A capped installment offers only its oldest
  * unrecorded month. "Post all N due" posts every due occurrence at once, for a
@@ -177,6 +183,7 @@ const occurrenceLabel = (occurrence: EntryOccurrence, today: string): string => 
 export function MarkPaidDialog(props: Props) {
   const titleId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
+  const [came] = useState(() => performance.now())
   // Each refusal in the open form starts another attempt, which reads everything afresh.
   const [refused, setRefused] = useState<{ attempt: number; restore: MarkPaidRestore } | null>(null)
   const { entry, restore, ...rest } = props
@@ -208,6 +215,7 @@ export function MarkPaidDialog(props: Props) {
         {...(entry && !refused ? { entry } : {})}
         {...(from ? { restore: from } : {})}
         titleId={titleId}
+        came={came}
         closeRef={closeRef}
         holds={form}
         onCancel={held.close}
@@ -230,6 +238,8 @@ interface FormHolds {
 
 interface FormProps extends Props {
   titleId: string
+  /** When the window opened. */
+  came: number
   closeRef: RefObject<HTMLButtonElement | null>
   /** Where it says what it holds. */
   holds: RefObject<FormHolds>
@@ -241,7 +251,7 @@ interface FormProps extends Props {
   onRefused: (restore: MarkPaidRestore) => void
 }
 
-function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, onPaid, background = false, restore, due: givenDue, focusAmount = false, titleId, closeRef, holds, onCancel, inPlace, onRefused }: FormProps) {
+function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, onPaid, background = false, restore, due: givenDue, focusAmount = false, titleId, came, closeRef, holds, onCancel, inPlace, onRefused }: FormProps) {
   const dispatch = useDispatch<AppDispatch>()
   const changed = restore?.changed ?? null
   // A payment that was checked once is never sent again without the check.
@@ -366,10 +376,30 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   const pick = payShown && pickInput !== null && pickInput !== sourceId && payAccounts.some((a) => a.id === pickInput) ? pickInput : null
   const chosen = pick !== null ? payAccounts.find((a) => a.id === pick) : undefined
   const makeEntryAccount = pick !== null && makeEntryInput
+  // A bill on a bank account that varies is asked for its amount, and a held payment of it is posted with that. The server
+  // reads it in the currency of the account that the payment is on, which its own label may not be. Which payment stands
+  // for the date only the server knows, by a day of its own that no list has. So it is asked for only when all held
+  // payments of the bill are on accounts of one known currency. Otherwise the payment keeps its amount.
+  const bankBill = kind === 'cash' && detailed?.entry_type === 'expense'
+  const varies = bankBill && billVaries({ kind, billing_kind: detailed.billing_kind })
+  const pendingDay = varies && selected?.linked === 'pending' ? selected.occurrence_date : null
+  const heldQuery = useGetTransactionsQuery(
+    pendingDay === null ? skipToken : { is_posted: false, limit: 1000 },
+    { refetchOnMountOrArgChange: true },
+  )
+  const heldFresh = useFreshAnswer(heldQuery, pendingDay === null)
+  const heldRows = (heldQuery.currentData?.items ?? []).flatMap((t) => (t.view === 'full' && t.budget_entry_id === entryId ? [t] : []))
+  // A transfer's `account_id` is the one it comes from.
+  const heldCurrencies = new Set(heldRows.map((t) => (t.account_id === sourceId ? source : accounts.get(t.account_id))?.currency))
+  const heldCurrency = pendingDay !== null && heldQuery.currentData?.has_more === false && heldCurrencies.size === 1 ? [...heldCurrencies][0] : undefined
+  const keepsHeld = pendingDay !== null && heldCurrency === undefined
+  const awaitsHeld = pendingDay !== null && !heldFresh
   // Only the currency and the Charged offer read the chosen account; everything else reads the entry.
-  const charge = chosen ?? source
-  const chargedCurrency: CurrencyCode = charge?.currency ?? detailed?.currency ?? 'PHP'
-  const needsCharged = detailed !== undefined && charge !== undefined && detailed.currency !== charge.currency
+  const charge = heldCurrency ?? (chosen ?? source)?.currency
+  const chargedCurrency: CurrencyCode = charge ?? detailed?.currency ?? 'PHP'
+  const isForeign = detailed !== undefined && charge !== undefined && detailed.currency !== charge
+  // A held payment has an amount of its own, which it keeps unless one is typed.
+  const needsCharged = pendingDay === null && isForeign
   const amountInput = typedAmount !== null && typedAmount.currency === chargedCurrency ? typedAmount.value : null
   // A pick that falls away (the entry is capped now, or the account left the list) is dropped with its checkbox, and a
   // figure typed in its currency is cleared when the entry's account charges another.
@@ -382,20 +412,10 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   }, [pickFellBack, chargedCurrency])
   const needsReceived = destination !== undefined && destination.currency !== chargedCurrency
   const receivedCurrency: CurrencyCode = destination?.currency ?? chargedCurrency
-  // A bill or an income varies: its amount is prefilled and editable. A foreign one asks for the charge instead.
   const isIncome = detailed?.entry_type === 'income'
-  const editableAmount = (kind === 'bill' || isIncome) && !needsCharged
-  const amountShown = markPaidAmountShown({ editableAmount, linked: selected?.linked, input: amountInput, usual: detailed?.amount })
-  // A pending bill or income starts blank and keeps its recorded amount unless a figure is typed.
-  const sendsAmount = markPaidSendsAmount({ needsCharged, editableAmount, linked: selected?.linked, edited: markPaidAmountEdited({ linked: selected?.linked, input: amountInput }) })
-  const showsAmount = needsCharged || editableAmount
 
   const defaultDay = selected && today ? defaultMarkPaidDay({ kind, occurrenceDate: selected.occurrence_date, effectiveDate: selected.effective_date, today }) : ''
   const day = dayInput ?? defaultDay
-  holds.current = {
-    values: [askWhich ? null : selected?.occurrence_date, day, showsAmount ? asFigure(amountShown) : null, needsReceived ? received : null, pick, makeEntryAccount, pickedOwed],
-    safe: busy || alreadyPaid,
-  }
   // A card installment is dated on its occurrence; another day may land it on another statement.
   const card = source?.account_type === 'credit' ? source : undefined
   const cycleWarning =
@@ -413,6 +433,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     detailed !== undefined &&
     source !== undefined &&
     chosen === undefined &&
+    !varies &&
     canPostAllDue({
       kind: listing.kind,
       capped: listing.capped,
@@ -437,6 +458,27 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   const confirmed =
     shownOccurrence === null || mustPick || askWhich ? null : { ...shownOccurrence, amount: pickedOwed ?? owedAmounts[0] ?? shownOccurrence.amount }
 
+  // A bill or an income varies: its amount is prefilled and editable. A foreign one asks for the charge instead. So is a
+  // fixed bill's on a bank account while nothing stands for the date, which is then paid what it costs unless that is changed.
+  const isFixed = bankBill && !varies && selected?.linked === null && source !== undefined && !needsCharged
+  const editableAmount = (kind === 'bill' || isIncome || (varies && !keepsHeld) || isFixed) && !needsCharged
+  // On a bank account that is the amount of the date, so the last payment's own.
+  const usual =
+    bankBill && selected !== null
+      ? confirmed?.amount ?? shownOccurrence?.amount ?? entryAmountOn(detailed, selected.occurrence_date)
+      : detailed?.amount
+  const amountShown = markPaidAmountShown({ editableAmount, linked: selected?.linked, input: amountInput, usual })
+  // A pending bill or income starts blank and keeps its recorded amount unless a figure is typed.
+  // A fixed bill's is the server's too, until it is another one.
+  const typed = isFixed && amountInput !== null && amountInput.trim() !== '' && Number(amountInput) === usual ? null : amountInput
+  const edited = markPaidAmountEdited({ linked: selected?.linked, input: typed })
+  const sendsAmount = isFixed ? edited : markPaidSendsAmount({ needsCharged, editableAmount, linked: selected?.linked, edited })
+  const showsAmount = (needsCharged || editableAmount) && !awaitsHeld
+  holds.current = {
+    values: [askWhich ? null : selected?.occurrence_date, day, showsAmount ? asFigure(amountShown) : null, needsReceived ? received : null, pick, makeEntryAccount, pickedOwed],
+    safe: busy || alreadyPaid,
+  }
+
   /** Whether an occurrence is due on the day the picked amount is for. */
   const isOnDate = (occurrenceDate: string) =>
     occurrences.some((o) => o.occurrence_date === occurrenceDate && effectiveDay(o.occurrence_date, o.effective_date) === shownOccurrence?.dueDate)
@@ -456,10 +498,12 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
         ? apiErrorMessage(accountsError) || "Couldn't load your accounts."
         : sourceLookup.error || destinationLookup.error
           ? apiErrorMessage(sourceLookup.error ?? destinationLookup.error) || "Couldn't load this entry's accounts."
-          : paysDebt
-            ? dueError
-            : null
-  const failedReads = [occurrencesQuery, entryLookup, sourceLookup, destinationLookup, ...(accountsError ? [accountsQuery] : [])].filter((q) => q.error !== undefined)
+          : pendingDay !== null && heldQuery.error
+            ? apiErrorMessage(heldQuery.error) || "Couldn't load the pending transaction."
+            : paysDebt
+              ? dueError
+              : null
+  const failedReads = [occurrencesQuery, entryLookup, sourceLookup, destinationLookup, ...(pendingDay === null ? [] : [heldQuery]), ...(accountsError ? [accountsQuery] : [])].filter((q) => q.error !== undefined)
   const retryLoad = () => {
     for (const q of failedReads) void q.refetch()
     if (dueError !== null) rereadDue()
@@ -470,7 +514,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   const occurrencesRefetched = restore === undefined || occurrencesFresh
   const accountsRefetched = useFreshAnswer(accountsQuery, restore === undefined)
   const restoreReady =
-    listing !== undefined && detailed !== undefined && !accountsLoading && !accountsPending && entryRefetched && occurrencesRefetched && accountsRefetched && due !== null
+    listing !== undefined && detailed !== undefined && !accountsLoading && !accountsPending && entryRefetched && occurrencesRefetched && accountsRefetched && due !== null && !awaitsHeld
   // A list from before, without the one asked for, is waited out: what the form shows first is what it is then for.
   const opensOnCached =
     restored && selectedInput === null && occurrences.length > 0 && !occurrencesFresh && !occurrences.some((o) => o.occurrence_date === requested)
@@ -536,10 +580,10 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     setPickedOwed(null)
   }, [lost, include, heldDay, offSchedule])
 
-  const canSubmit = !loading && !loadError && selected !== null && !ambiguous && !busy
+  const canSubmit = !loading && !loadError && !awaitsHeld && selected !== null && !ambiguous && !busy
 
   const toFocus = useRef(focusAmount)
-  const fieldsShown = !loading && !loadError && selected !== null
+  const fieldsShown = !loading && !loadError && !awaitsHeld && selected !== null
   useEffect(() => {
     if (!toFocus.current || !fieldsShown) return
     toFocus.current = false
@@ -615,7 +659,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     }
     setError(null)
     const draft: MarkPaidDraft = buildMarkPaidDraft({
-      entryId, name, occurrenceDate: selected.occurrence_date, action: submitted, day: dayInput, amount: amountInput, received, chargeCurrency: chargedCurrency, payFrom, checked: checks,
+      entryId, name, occurrenceDate: selected.occurrence_date, action: submitted, day: dayInput, amount: typed, received, chargeCurrency: chargedCurrency, payFrom, checked: checks,
     })
     if (background) {
       dispatch(outboxActions.enqueued(dueAction(DUE_ENTRY_FORM, entryId, `Recording "${name}"…`, name, `budget-entries/${entryId}/materialize`, draft, data, { onlyAdvances })))
@@ -860,7 +904,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
           {selected && showsAmount && (
             <div>
               <label className="label" htmlFor={`${titleId}-amount`}>
-                {needsCharged
+                {isForeign
                   ? `Amount charged (${chargedCurrency})`
                   : isIncome
                     ? `Amount received (${chargedCurrency})`
@@ -883,7 +927,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                   data-testid="mark-paid-amount"
                 />
               </div>
-              {editableAmount && (selected.linked === 'pending' || !isIncome) && (
+              {editableAmount && !isFixed && (selected.linked === 'pending' || !isIncome) && (
                 <p className="mt-1 text-xs text-muted">
                   {selected.linked === 'pending' ? PENDING_AMOUNT_HINT : "Bills vary: enter this month's amount."}
                 </p>
@@ -926,7 +970,9 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
             <Button
               key={a}
               variant={index === 0 ? 'primary' : 'secondary'}
-              onClick={() => void handleSubmit(a)}
+              onClick={() => {
+                if (!isLeftOverPress(came)) void handleSubmit(a)
+              }}
               disabled={!canSubmit && !(submitting && submittingAction === a)}
               pending={submitting && submittingAction === a}
               pendingLabel="Posting…"
@@ -935,10 +981,12 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
               {RECURRING_ACTION_LABELS[a]}
             </Button>
           ))}
-          {showPostAll && dueRange && !changed && !gone && (
+          {showPostAll && dueRange && !changed && !gone && !(isFixed && edited) && (
             <Button
               variant="secondary"
-              onClick={() => void handlePostAll()}
+              onClick={() => {
+                if (!isLeftOverPress(came)) void handlePostAll()
+              }}
               disabled={busy}
               data-testid="mark-paid-post-all"
             >

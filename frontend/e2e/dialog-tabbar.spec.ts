@@ -32,6 +32,7 @@ import { LONG_LIVED_TAG_FIELDS } from './support/fixtures/household'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { endDoublePress } from './support/press'
 import { shot } from './support/shot'
 import { expectFullPageCall, expectViewportShot, spyScreenshots } from './support/shotCheck'
 import type { ScreenshotCall } from './support/shotCheck'
@@ -508,6 +509,7 @@ test.describe('dialogs and the phone tab bar', () => {
 // And for "transaction actions", the details of an entry, whose buttons have a fixed place under its pairs.
 // The due list's details and a wishlist item's view were recorded as STU-993 made them, and so was an allocation's,
 // which is only a savings goal's now. STU-992 added its window, and STU-1019 the one with the tag filter.
+// STU-1020 did so for "mark paid", which has a field for the amount of a fixed bill now. It sends what it sent.
 const MOVED = fileURLToPath(new URL('./dialog-moved.baseline.json', import.meta.url))
 const RECORD = process.env.DIALOG_RECORD === '1'
 /** How far a control may be from where it was, in px. The envelope history gains the 1px border every other pop-up has. */
@@ -526,7 +528,10 @@ const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
     await panel.getByTestId('card-pay-amount').fill('750')
     await panel.getByTestId('card-pay-submit').click()
   },
-  'mark paid': (panel) => panel.locator('[data-testid="mark-paid-submit"]').click(),
+  'mark paid': async (panel) => {
+    await endDoublePress(panel.page())
+    await panel.locator('[data-testid="mark-paid-submit"]').click()
+  },
   'change date': async (panel) => {
     await panel.getByTestId('force-date-input').fill('2026-03-18')
     await panel.getByTestId('force-date-save').click()

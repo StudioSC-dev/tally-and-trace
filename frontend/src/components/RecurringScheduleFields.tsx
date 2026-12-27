@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
-import { dateForDaySetting, dateForWeekday, isMonthFamily, parseEntryDate, settleKindChoice, WEEKDAY_NAMES, weekdayOf } from '@tally-trace/shared'
+import { dateForDaySetting, dateForWeekday, isMonthFamily, parseEntryDate, pickBankKind, pickCardKind, settleKindChoice, WEEKDAY_NAMES, weekdayOf } from '@tally-trace/shared'
 import type {
+  BankKind,
   BillingKindChoice,
   DaySetting,
   ScheduleDraft,
@@ -344,7 +345,7 @@ export function RecurringScheduleFields({
                     value={state.kindValue}
                     onChange={(e) => {
                       const kindChoice = e.target.value as BillingKindChoice['id']
-                      onChange((prev) => ({ ...prev, kind_choice: kindChoice }))
+                      onChange((prev) => pickCardKind(prev, kindChoice))
                     }}
                     className={control}
                     data-testid={`${idPrefix}-kind`}
@@ -368,21 +369,23 @@ export function RecurringScheduleFields({
                   <label className="block text-sm font-medium text-body" htmlFor={`${idPrefix}-bank-kind`}>Kind</label>
                   <select
                     id={`${idPrefix}-bank-kind`}
-                    value={draft.bank_kind}
+                    value={state.bankKindValue}
                     onChange={(e) => {
-                      const bankKind = e.target.value === 'subscription' ? 'subscription' : 'other'
-                      onChange((prev) => ({ ...prev, bank_kind: bankKind }))
+                      const bankKind = e.target.value as BankKind
+                      onChange((prev) => pickBankKind(prev, bankKind, state))
                     }}
                     className={control}
                     data-testid={`${idPrefix}-bank-kind`}
                     {...controlProps?.('kind')}
                   >
-                    <option value="subscription">Subscription</option>
-                    <option value="other">Other</option>
+                    {state.bankKindChoices.map((choice) => (
+                      <option key={choice.id} value={choice.id}>{choice.label}</option>
+                    ))}
                   </select>
                   {renderControlError?.('kind')}
                   <p className="mt-1 text-xs text-muted">
-                    A subscription is listed under Subscriptions in Plans; anything else, such as rent, stays in Due and overdue.
+                    {draft.end_mode === 'indefinite' && 'A subscription is listed under Subscriptions in Plans; anything else stays in Due and overdue. '}
+                    For a bill that varies, such as electricity, you enter the amount each time you mark it paid.
                   </p>
                 </div>
               )}

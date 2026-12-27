@@ -21,6 +21,7 @@ import {
 import type { DuePartName, HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
+import { endDoublePress } from './support/press'
 import { shot } from './support/shot'
 import { actionInside, detailsWindow, expandDue, filterDue, gotoDue, onPhone } from './support/transactions'
 
@@ -484,6 +485,14 @@ const expectRecord = (title: string, day: string, primary: 'Mark paid' | 'Charge
   await expect(actionModal(page)).toHaveCount(0)
 }
 
+/** One payment of the entry for `day`, sent at once, and no dialog. */
+const expectPaid = (name: string, day: string) => async (page: Page, api: ApiMock): Promise<void> => {
+  const path = `/budget-entries/${household.entries.find((entry) => 'name' in entry && entry.name === name)!.id}/materialize`
+  await expect.poll(() => api.bodies('POST', path), { message: 'one payment' }).toMatchObject([{ occurrence_date: `${day}T00:00:00Z`, confirmed_due_date: day }])
+  await expect(recordDialog(page)).toHaveCount(0)
+  expect(api.count('POST', path), 'exactly one payment').toBe(1)
+}
+
 const ACTION_CASES: readonly ActionCase[] = [
   {
     name: 'Mark posted: the posting form, for a caller who can edit',
@@ -628,12 +637,13 @@ const ACTION_CASES: readonly ActionCase[] = [
     },
   },
   {
+    // It records the payment at once (STU-1020).
     name: 'record Mark paid on an occurrence',
     parts: ['occurrence'],
     tab: 'upcoming',
     title: 'Palengke run',
     control: 'upcoming-mark-paid',
-    expectEffect: expectRecord('Mark Palengke run as paid', '2026-03-14', 'Mark paid'),
+    expectEffect: expectPaid('Palengke run', '2026-03-14'),
   },
   {
     name: 'record Mark received on an occurrence',
@@ -822,6 +832,7 @@ test('Due rows without a usable target have no opener: a missed entry with a que
   const row = rowNamed(page, 'due', 'HMO dependent add-on')
   await expect(opener(row)).toHaveCount(1)
   await row.getByTestId('due-mark-paid').click()
+  await endDoublePress(page)
   await expect(recordDialog(page).getByTestId('mark-paid-occurrence')).toHaveValue('2026-02-20')
   await recordDialog(page).getByTestId('mark-paid-submit').click()
   await save.reached
@@ -838,6 +849,7 @@ test('Due rows without a usable target have no opener: a recurring entry with a 
   const row = rowNamed(page, 'due', 'Emergency fund top-up')
   await expect(opener(row)).toHaveCount(1)
   await row.getByTestId('due-mark-paid').click()
+  await endDoublePress(page)
   await expect(recordDialog(page).getByTestId('mark-paid-occurrence')).toHaveValue('2026-03-08')
   await recordDialog(page).getByTestId('mark-paid-submit').click()
   await save.reached

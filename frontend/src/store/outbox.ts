@@ -21,7 +21,7 @@ import {
   retryEntry,
   succeedEntry,
 } from '@tally-trace/shared'
-import type { NewOutboxEntry, OutboxEntry, OutboxError, OutboxState, Transaction } from '@tally-trace/shared'
+import type { NewOutboxEntry, OutboxAnswerWords, OutboxEntry, OutboxError, OutboxState, Transaction } from '@tally-trace/shared'
 import { accountingApi } from './api'
 import { apiErrorMessage } from '../utils/apiError'
 
@@ -95,9 +95,9 @@ const outboxSlice = createSlice({
     sending(state, action: PayloadAction<string>) {
       return applyRule(state, (s) => markSending(s, action.payload))
     },
-    succeeded(state, action: PayloadAction<{ clientId: string; serverId?: number; alreadyRecorded?: boolean }>) {
-      const { clientId, serverId, alreadyRecorded } = action.payload
-      const next = applyRule(state, (s) => succeedEntry(s, clientId, serverId, alreadyRecorded))
+    succeeded(state, action: PayloadAction<{ clientId: string; serverId?: number | undefined; alreadyRecorded?: boolean; words?: OutboxAnswerWords | undefined }>) {
+      const { clientId, serverId, alreadyRecorded, words } = action.payload
+      const next = applyRule(state, (s) => succeedEntry(s, clientId, serverId, alreadyRecorded, words))
       const already = next.completions.some((c) => c.clientId === clientId && c.alreadyPaid)
       const onRows = next.onRows.map((save): RowSave => (save.clientId === clientId ? { ...save, outcome: already ? 'already' : 'recorded' } : save))
       if (onRows.some((save) => save.clientId === clientId)) return { ...next, onRows, answered: [...next.answered, clientId].slice(-MAX_COMPLETIONS) }
@@ -250,11 +250,18 @@ outboxListener.startListening({
     }
     const answer = 'data' in result ? result.data : undefined
     const serverId = serverIdOf(answer?.data)
+    // Undo is only for a payment that this save recorded. What is said is read by a file of its own, which came with the
+    // press: without it, as after a reload with no connection, it is just "Saved".
+    const words = entry.onePress && answer && {
+      ...(answer.outcome === 'created' && { undo: entry.onePress.undo }),
+      ...(await import('./onePressWords').then((file) => file.onePressWords(entry, answer, api.dispatch)).catch(() => undefined)),
+    }
     api.dispatch(
       outboxActions.succeeded({
         clientId: entry.clientId,
-        ...(serverId !== undefined ? { serverId } : {}),
-        ...(answer?.outcome === 'already_posted' ? { alreadyRecorded: true } : {}),
+        serverId,
+        alreadyRecorded: answer?.outcome === 'already_posted',
+        words,
       }),
     )
   },
