@@ -574,7 +574,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   // More options (STU-996). Closed, what it holds is only out of sight, so the browser still checks it.
   const [moreOpen, setMoreOpen] = useState(false)
   // The controls the browser flagged in one submit attempt, in tree order.
-  const invalidControls = useRef<Array<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>>([])
+  const invalidControls = useRef<Array<HTMLInputElement | HTMLTextAreaElement>>([])
   const receiptFor = useRef<number | null>(null)
   // The object URL is owned here, not by `receipt` state, so one accepted
   // before its state commits is still revoked.
@@ -1398,7 +1398,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const handleInvalidCapture = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const control = event.target
-    if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement)) return
+    if (!(control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement)) return
     invalidControls.current.push(control)
     if (invalidControls.current.length > 1) return
     window.setTimeout(() => {

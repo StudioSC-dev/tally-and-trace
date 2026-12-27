@@ -100,7 +100,7 @@ export function LoanPaymentDialog({ account, kind, proposed, fundingAccounts, on
     })
   }
 
-  // A native required select above the date was flagged first; the dropdown has no native constraint, so its check runs
+  // A native required field above the date was flagged first; the dropdown has no native constraint, so its check runs
   // on the Save press, before the browser's. Only a field above it that fails its own check still goes first. It hears the
   // click itself (`onClickCapture`): with Enter, React Aria calls `onClick` after the browser's check.
   const checkFromFirst = (event: MouseEvent) => {
@@ -110,7 +110,7 @@ export function LoanPaymentDialog({ account, kind, proposed, fundingAccounts, on
     if (!formEl || !from) return
     const earlierInvalid = Array.from(formEl.elements).some(
       (el) =>
-        (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) &&
+        (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) &&
         el.willValidate &&
         !el.validity.valid &&
         (el.compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
