@@ -4714,5 +4714,71 @@
   "sent": [
    "PUT /api/v1/dashboard/quick-balances {\"account_ids\":[11,15,13]}"
   ]
+ },
+ "desktop | tag filter": {
+  "boxes": [
+   [
+    "the pop-up",
+    496,
+    349,
+    448,
+    203
+   ],
+   [
+    "Filters",
+    497,
+    350,
+    446,
+    66
+   ],
+   [
+    "Filter by tag",
+    550,
+    420,
+    369,
+    40
+   ],
+   [
+    "Show results",
+    801,
+    497,
+    118,
+    38
+   ]
+  ],
+  "sent": []
+ },
+ "phone | tag filter": {
+  "boxes": [
+   [
+    "the pop-up",
+    16,
+    318,
+    358,
+    209
+   ],
+   [
+    "Filters",
+    17,
+    319,
+    356,
+    62
+   ],
+   [
+    "Filter by tag",
+    66,
+    385,
+    287,
+    44
+   ],
+   [
+    "Show results",
+    235,
+    466,
+    118,
+    44
+   ]
+  ],
+  "sent": []
  }
 }

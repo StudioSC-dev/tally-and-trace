@@ -224,7 +224,11 @@ Every route renders into one container, `.page` (`frontend/src/assets/index.css`
   `h1`, `text-2xl` 600 in `ink`, on a 44px line. The page's controls (filters, its main action) sit
   grouped on the right of the same row, 12px apart (8px on a phone). When they do not fit beside the
   title they wrap under it, one section gap (32) down; Home's filters always take that
-  second row on a phone. Below 768px the end of the title's line is the avatar menu's (see "The bar
+  second row on a phone. **The tag filter** of Home, Accounts and Forecast is here as a "Filters" button
+  (`useTagFilter`, STU-1019), first of the tools, and on Accounts just before "Add account". Below 768px it is the icon
+  alone, 44px. It opens the "Filters" window, where a tag applies at once and "Show results" only closes it. While a tag is
+  on, its chip (`TagChip`) has a line of its own under the header, and a press on it removes the tag. Whoever has no tags
+  has no button. Below 768px the end of the title's line is the avatar menu's (see "The bar
   (the spine)"), so the header, a page's back link and a message with no title stop 56px short of it. A page's lead sentence is its own section under the header, not part of it.
 - **Tabbed pages:** a page's main action sits in `PageHeader` on every tab, and a tab never adds its own header
   row. Each tab opens with one `SectionIntro` (`frontend/src/components/`): a `text-xl` heading and a one-line
@@ -855,8 +859,8 @@ charges of the next 30 days. It is for reading only.
 
 ## Accounts
 
-The title, with "Whose accounts" (Mine, Household) and "Add account" beside it, or under it on a phone. Then the tag
-filter, net worth, the groups, the inactive accounts, how many show, and "Shared with me".
+The title, with "Whose accounts" (Mine, Household), Filters and "Add account" beside it, or under it on a phone. Then the chip of
+the chosen tag, net worth, the groups, the inactive accounts, how many show, and "Shared with me".
 
 **Net worth** is the page's leading figure, in one panel: Net worth at 36px, then "Have" and "Owe" at 18px, one line from
 768px. Have is every account but cards and loans, Owe is the cards and loans, and Net worth is Have less Owe. They add up
@@ -971,7 +975,8 @@ when both are equal. It is added up in whole centavos (`utils/dayTotals.ts`).
 
 **The toolbar** has the search, Month and Year, the stepper and Filters. On a phone the search has a line of its own, and Month
 and Year are in the window, as "Period". **Filters** is a dialog. Every choice in it applies at once, and "Show results" only
-closes it. The line above the toolbar counts what is due in the next three days and what is overdue, and leads to Plans.
+closes it. Under the toolbar, while a filter is on, are the chosen categories and the chosen tag as chips, each removed by a press,
+and "Reset filters". The line above the toolbar counts what is due in the next three days and what is overdue, and leads to Plans.
 
 **Nothing found:** 'No match for "coffee"' with "Clear" for a search, "No match" with "Reset filters" for a filter, and "No entries in
 March 2026" with "Add an entry" when nothing was chosen.
@@ -1096,7 +1101,7 @@ One panel under the due list, with a row for every recurring entry. Its rows are
 date, and a press opens the same details.
 
 **The toolbar** has one search, one order (Next due, Largest first, Name), one status (All statuses, Active, Paused) and
-one account, which finds a transfer by either end. The tag filter stands with them. They share a line on a wide screen. On
+one account, which finds a transfer by either end. Filters, with the tag (see Header), stands with them, and its chip under them. They share a line on a wide screen. On
 a phone the search has a line of its own and the others stand two by two. The address keeps the status and the account.
 
 **The groups** come in one order: Income, Bills, Subscriptions, Cards and loans, Shared with you. Every entry is in one of
@@ -1169,7 +1174,7 @@ Left-aligned, with figures right-aligned on one column edge per list.
 ```
 Home (desktop)
 ████████████████████████████████████████  ← spine band (the bar)
- Home                      [Tag] [W|M|Y]
+ Home                  [Filters] [W|M|Y]
 ┌──────────────────────────────────────┐
 │ Current liquidity     Net worth      │ spine ground
 │ ₱315,000.40           ₱296,850.40    │

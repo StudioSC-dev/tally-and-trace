@@ -26,6 +26,7 @@ import type { DueFilter } from './support/transactions'
 import { discard } from './support/unsaved'
 import { both, daily, DATA, day, FINE, inDollars, on, pair, SENTENCES, SHORT, withDollars as dollarsBeside, withItems } from './support/usualCases'
 import type { Estimate } from './support/usualCases'
+import { pickTag, tagChip } from './support/tagFilter'
 
 test.use({ locale: 'en-US' })
 
@@ -193,13 +194,12 @@ test('more opens in place: a refresh, a tag and a currency move nothing and leav
   await more(page).click()
   await endMoves(page)
   await expect(rows(page)).toHaveCount(12)
-  const tag = page.getByTestId('tag-filter')
-  await tag.selectOption('41')
+  await pickTag(page, 'Household')
   await expect(row(page, 'Bill 18')).toHaveCount(1)
   await expect(rows(page)).toHaveCount(8)
   // Back to all of them: the kept twelve, and then the nine there are by now.
   count = 9
-  await tag.selectOption({ index: 0 })
+  await pickTag(page, null)
   await expect(row(page, 'Bill 09')).toHaveCount(1)
   await expect(rows(page)).toHaveCount(9)
   await page.getByRole('group', { name: 'Currency' }).getByRole('button', { name: /USD/ }).click()
@@ -251,7 +251,7 @@ for (const c of NOTHING)
   for (const held of [false, true])
     test(`nothing due: ${c.name}${held ? ', with a held payment' : ''}`, async ({ page }) => {
       await openHome(page, { ...c.data, snapshot: { ...c.data.snapshot, autopay_due: held ? [heldLine] : [] } })
-      if (c.tag) await page.getByTestId('tag-filter').selectOption('41')
+      if (c.tag) await pickTag(page, 'Household')
       const none = page.getByTestId('due-next-none')
       await expect(none).toContainText(c.title)
       if (c.note !== undefined) await expect(none).toContainText(c.note)
@@ -827,21 +827,20 @@ for (const c of WAITING)
       return route.fallback()
     })
     await page.goto('/')
-    // The tag's rows have been here before, so they show again at once while they are read.
-    const tag = page.getByTestId('tag-filter')
+    // The rows of all tags have been here before, so they show again at once while they are read.
     const pressed = row(page, c.row ?? 'Bill 2')
     const button = pressed.locator('[data-due-main]')
-    for (const of of [{ value: '41' }, { index: 0 }]) {
-      await tag.selectOption(of)
-      await expect(button).toBeEnabled()
-    }
+    await expect(button).toBeEnabled()
+    await pickTag(page, 'Household')
+    await expect(button).toBeEnabled()
     await (c.choice ? chooseFromRow(pressed, c.choice) : button.click())
     // Mark paid may record the payment without a form.
     const waits = c.choice === undefined && c.row !== STATEMENT ? 'Saving…' : 'Opening…'
     await expect(button).toHaveAccessibleName(waits)
     const answer = await holdSnapshot(page)
     const reads = server.snapshotReads()
-    await tag.selectOption('41')
+    // By the chip: a window that opens would end the wait.
+    await tagChip(page).click()
     if (c.row === undefined) await expect(mainOf(page, 'Bill 3')).toBeDisabled()
     // The form is there now, and the list is not.
     release()
@@ -2341,7 +2340,7 @@ test('month end: the four figures, the closings, the notes and the rates, in two
 
   await page.getByRole('group', { name: 'Currency' }).getByRole('button', { name: /USD/ }).click()
   expect(await factsOf(page)).toEqual(DOLLARS)
-  await page.getByTestId('tag-filter').selectOption('41')
+  await pickTag(page, 'Household')
   await expect(page.getByTestId('month-end-note')).toHaveText(`${END_NOTE} ${TAG_NOTE}`)
   await expect.poll(() => factsOf(page)).toEqual(TAG_DOLLARS)
   await page.getByRole('group', { name: 'Currency' }).getByRole('button', { name: /PHP/ }).click()

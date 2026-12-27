@@ -1906,12 +1906,13 @@ def materialize_due_budget_entry(
         raise HTTPException(status_code=400, detail="Mark each paid with the amount charged")
     if kind not in ("subscription", "cash"):
         raise HTTPException(status_code=400, detail="Post N due is for recurring expenses")
-    due = [occ.date() for occ in posting.due_walk(db, entry, manila_today())]
-    posting.refuse_held_elsewhere(db, entry, current_user, due, HELD_ELSEWHERE_DUE_ADVICE)
+    due = posting.due_walk(db, entry, manila_today())
+    posting.refuse_held_elsewhere(db, entry, current_user, [occ.date() for occ in due],
+                                  HELD_ELSEWHERE_DUE_ADVICE)
 
     # A date paid on another account by a payment the caller can't read is passed in silence:
     # it is in neither the answer nor what is stored for a replay.
-    recorded = [item for item in posting.materialize_due(db, entry, current_user)
+    recorded = [item for item in posting.materialize_due(db, entry, current_user, due)
                 if item.transaction is not None]
     db.flush()
     for item in recorded:

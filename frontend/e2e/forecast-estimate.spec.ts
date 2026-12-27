@@ -18,6 +18,7 @@ import { adjustButton, CATEGORIES, categorySwitch, CHOSEN, FULL, openUsualWindow
 import type { UsualServer } from './support/usualWindow'
 import { both, daily, DATA, day, FINE, inDollars, on, pair, RENT, SALARY, SENTENCES, SHORT, spread, TODAY, whole, withDollars, withItems } from './support/usualCases'
 import type { Estimate } from './support/usualCases'
+import { pickTag } from './support/tagFilter'
 
 const saved = (mode: EstimateMode): EstimateSettings => ({ mode, adjust: 0, categories_left_out: [], entries: [] })
 const settingsRoute = apiRoute<EstimateSettings>('PATCH', '/forecast/estimate-settings', saved('default'))
@@ -158,11 +159,11 @@ test('no history yet', async ({ page }) => {
 test('tag filter', async ({ page }) => {
   await openChart(page, DATA, (timeline, q) => (q.has('tag') ? estimateOf([{ currency: 'PHP', status: 'not_available', reason: 'tag', counts_by_default: false }], []) : FINE(timeline, q)))
   await expect(control(page)).toBeChecked()
-  await page.getByTestId('tag-filter').selectOption({ index: 1 })
+  await pickTag(page, 'Household')
   await expect(words(page)).toHaveText(["Usual spending isn't available while a tag is chosen.", NOT_INCLUDED])
   await expect(control(page)).toHaveCount(0)
   await counted(page, false)
-  await page.getByTestId('tag-filter').selectOption({ index: 0 })
+  await pickTag(page, null)
   await expect(control(page)).toBeChecked()
   await counted(page, true)
 })
@@ -1238,7 +1239,7 @@ test.describe('month opens with its day', () => {
       ['the account', () => scope.getByRole('button', { name: 'All cash accounts' }).click()],
       ['the currency', () => chooseCurrency(page, 'USD')],
       ['the currency, back', () => chooseCurrency(page, 'PHP')],
-      ['the tag', () => page.getByTestId('tag-filter').selectOption({ index: 1 })],
+      ['the tag', () => pickTag(page, 'Household')],
     ]
     for (const [what, change] of changes) {
       if ((await openMonths(page)).length === 0) await monthButton(page, 'August 2026').click()

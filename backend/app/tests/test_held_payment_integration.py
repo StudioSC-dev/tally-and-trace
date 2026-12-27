@@ -11,12 +11,13 @@ they refuse until the person says that they want a second payment. Skips without
 import re
 import uuid
 from contextlib import contextmanager
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import event, text
 
-from app.tests.conftest import API, sw_db_reachable, sw_post, sw_share
+from app.tests.conftest import API, hh_tag_share, sw_db_reachable, sw_post, sw_share
 from app.tests.test_balance_locking_integration import _race, engine, holder  # noqa: F401
 from app.tests.test_materialize_undo_integration import in_order  # noqa: F401
 from app.tests.test_paid_elsewhere_integration import (
@@ -445,6 +446,29 @@ def test_held_payments_cost_a_fixed_number_of_reads(home, bill_on, said):
     assert few == more
 
 
+def test_payments_shared_by_tag_cost_a_fixed_number_of_reads(home):
+    """The editor also reads what carries the owner's Household tag. On one date or on five, a
+    payment is held on the shared account and another is posted on the owner's private one, which
+    doesn't carry the tag. Whether it does is asked once for all of them."""
+    client, a, b = home["client"], home["a"], home["b"]
+    hh_tag_share(home["db"], a, b)
+
+    def reads(name, months):
+        bill = _entry(client, a, home["joint"], "2026-07-05", name)
+        for month in months:
+            day = f"2026-{month}-05"
+            _debit(client, a, home["joint"], day, name, budget_entry_id=bill)
+            _debit(client, a, home["a_private"], day, name, posted=True, budget_entry_id=bill)
+        with _statements() as seen:
+            rows = _occurrences(home, bill, "b")
+        return len(seen), [r["held_currency"] for r in rows.values()].count("PHP")
+
+    (few, held_one), (more, held_many) = (
+        reads("Water", ["07"]), reads("Power", ["07", "08", "09", "10", "11"]))
+    assert (held_one, held_many) == (1, 5)
+    assert few == more
+
+
 # --- A payment held on another account --------------------------------------------------------
 #
 # "Water" is 1,000 a month on the shared "Joint account". The owner made it, and holds a payment
@@ -718,6 +742,31 @@ def test_post_all_due_ignores_a_later_date(home):
     _hold(home, water, NOV)
     r = _press(home, "a", f"{water}/materialize-due")
     assert (r.status_code, _results(r.json())) == (200, [(OCT, "created")])
+
+
+def test_post_all_due_at_midnight(home, monkeypatch):
+    """October becomes due while the press is being answered: it wasn't checked, so it isn't
+    recorded. The next press is refused."""
+    from app.services import posting
+
+    water = _water(home, "2026-09-05")
+    held = _hold(home, water)
+    pin_clock(monkeypatch, datetime(2026, 10, 4, 15, 59))  # 23:59 on October 4 in Manila
+    real = posting.refuse_held_elsewhere
+
+    def then_midnight(*args):
+        real(*args)
+        pin_clock(monkeypatch, datetime(2026, 10, 4, 16, 0))
+
+    monkeypatch.setattr(posting, "refuse_held_elsewhere", then_midnight)
+    r = _press(home, "a", f"{water}/materialize-due")
+
+    assert (r.status_code, _results(r.json())) == (200, [("2026-09-05", "created")])
+    assert [(row[2], row[3]) for row in _rows(home, water) if row[0] == held] == [(OCT, False)]
+    assert len(_rows(home, water)) == 2 and _next(home, water) == OCT
+    before = _stored(home)
+    r = _press(home, "a", f"{water}/materialize-due", key=str(uuid.uuid4()))
+    _refused(home, before, r, 409, ONE_AT_A_TIME)
 
 
 @PRESSES

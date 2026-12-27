@@ -8,6 +8,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { backToList, chooseAction, openFromList, pagesOf } from './support/accountPage'
+import { pickTag } from './support/tagFilter'
 
 const READY_MS = 15_000
 
@@ -227,7 +228,7 @@ test.describe('Accounts inactive drawer', () => {
   test('tag filter narrows the drawer', async ({ page }) => {
     await openAccounts(page, () => [payroll, savings, oldPassbook, oldWallet])
     await expect(toggle(page)).toHaveText(/Inactive accounts \(2\)/)
-    await page.getByLabel('Filter by tag').selectOption({ label: tripTag.name })
+    await pickTag(page, tripTag.name)
     await expect(toggle(page)).toHaveText(/Inactive accounts \(1\)/)
     await toggle(page).click()
     await expect.poll(() => cardIds(drawerList(page))).toEqual([oldPassbook.id])

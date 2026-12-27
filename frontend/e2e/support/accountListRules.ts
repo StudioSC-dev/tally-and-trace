@@ -12,6 +12,7 @@ import { apiRoute, errorRoute, mockApi, queryRoute } from './mockApi'
 import type { ApiRoute } from './mockApi'
 import type { ActionRule, DialogRule, RuleCase } from './pageRules'
 import type { PageCase, PageState } from './pageStates'
+import { chooseTag, openTagFilter, tagField, tagFilterRule } from './tagFilter'
 
 const OWN = household.user.id
 const ANA = 7
@@ -178,7 +179,6 @@ const pick = (name: string, path: RegExp, sends: number, open: (page: Page) => P
   },
   press,
 })
-const tagPicker = (page: Page): Locator => page.getByTestId('tag-filter')
 const householdPicker = (page: Page): Locator => page.getByTestId('household-switcher')
 const netWorth = (page: Page): Locator => page.getByTestId('net-worth-panel')
 const tab = (name: string) => (page: Page): Locator => page.getByRole('tab', { name, exact: true })
@@ -188,6 +188,7 @@ export const ACCOUNT_LIST_RULES: readonly RuleCase[] = [
     name: 'accounts',
     open: openAccounts,
     dialogs: [
+      tagFilterRule(openAccounts),
       { name: 'add account', open: openAccounts, show: addForm, panel: form, close: (page) => named(form(page), 'Cancel').click(), form: { last: (page) => form(page).locator('form input, form select, form textarea, form .seg').filter({ visible: true }).last(), main: (page) => named(form(page), 'Create account') } },
       leave('leave an account', 'shared-with-me-leave'),
       leave('leave a Household', 'shared-with-me-household-leave'),
@@ -208,7 +209,7 @@ export const ACCOUNT_LIST_RULES: readonly RuleCase[] = [
       leaves('leave an account', 'shared-with-me-leave', /\/shares\/received\/501$/),
       leaves('leave a Household', 'shared-with-me-household-leave', /\/shares\/received\/household\/502$/),
       // The rows with the tag, and the whole list that net worth and the forms need.
-      pick('tag', /\/accounts\/$/, 2, openAccounts, tagPicker, async (page) => void (await tagPicker(page).selectOption({ label: tripTag.name })), netWorth),
+      pick('tag', /\/accounts\/$/, 2, async (page) => { await openAccounts(page); await openTagFilter(page) }, tagField, (page) => chooseTag(page, tripTag.name), netWorth),
       // A currency is picked from figures already read, and the inactive accounts are in the list: neither sends anything.
       pick('currency', /\/api\/v1\//, 0, openAccounts, (page) => page.getByRole('group', { name: 'Currency' }).getByRole('button', { name: /USD/ })),
       pick('inactive accounts', /\/api\/v1\//, 0, openAccounts, (page) => page.getByTestId('accounts-inactive-toggle')),
