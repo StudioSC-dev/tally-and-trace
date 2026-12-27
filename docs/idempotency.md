@@ -93,6 +93,12 @@ changed since the list was read.
     already recorded".
   - Charged is a 409 "This occurrence is already recorded".
   - When the caller can't read the payment, Mark paid and Charged are the `due_changed` above, without that date.
+- **An expense with a last payment** (STU-1029) uses up one of its payments for each date its schedule passes, whatever
+  account paid it. So here a confirmed Mark paid of a paid date, `already_posted` too, moves the schedule on when every
+  date before it is paid. And Mark paid or Charged of a later date passes the paid ones before it in the same commit, for
+  a caller who can't read those payments as well. While one before it is unpaid or only held, it is the 409 "Record the
+  oldest unrecorded month first". Undo puts the schedule back as it was before all of them. A press that only moved the
+  schedule on has nothing to undo.
 - **The amount's currency** (STU-1023): `amount_currency` on Mark paid says what `amount` is in. It must be the currency of
   the payment the amount is recorded on: a held payment's own (`held_currency` of the date in `GET
   /budget-entries/{id}/occurrences`), or for a new one its account's, with Pay from and Charged too. Another one is a 400

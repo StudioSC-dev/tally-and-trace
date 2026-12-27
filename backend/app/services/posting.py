@@ -199,7 +199,9 @@ def resolve_occurrence(db: Session, entry, requested: Optional[datetime]
     calendar day against the schedule from ``next_occurrence``: no match (a
     day before it, or an off-day ``next_occurrence``, included) is a 422; on a
     capped entry anything but the schedule's first occurrence is a 409, since
-    its months are counted down in order. ``skipped`` is every occurrence in
+    its months are counted down in order; for a plan (``is_plan``) only while one before
+    it isn't paid (``plan_payments``): ``record_occurrence`` passes the paid ones, so
+    nothing is skipped. ``skipped`` is every occurrence in
     ``[next_occurrence, occurrence)`` that no posted linked row stands for,
     complete however many there are.
     """
@@ -212,7 +214,11 @@ def resolve_occurrence(db: Session, entry, requested: Optional[datetime]
     if match is None:
         raise HTTPException(status_code=422, detail="Not an occurrence of this schedule")
     if is_capped(entry) and match != walk[0]:
-        raise HTTPException(status_code=409, detail="Record the oldest unrecorded month first")
+        earlier = {occ.date() for occ in walk if occ < match}
+        if earlier - plan_payments(db, entry, earlier).keys():
+            raise HTTPException(status_code=409,
+                                detail="Record the oldest unrecorded month first")
+        return match, []
     # ``unrecorded_occurrences``' rule over the complete walk: each posted
     # linked row stands for one occurrence on its day.
     posted = Counter(_naive(when).date() for _, when, _, is_posted in _linked_rows(
@@ -1101,6 +1107,24 @@ def _pass(entry, occurrence: datetime, undated: Mapping[date, Transaction]) -> N
     _advance(entry, occurrence)
 
 
+def pass_paid_dates(db: Session, entry, day: date) -> None:
+    """Move a plan past ``day``, which is paid (a confirmed Mark paid, which records nothing
+    then), and past every date before it, without committing. Changes nothing when one of them
+    isn't paid, or when ``day`` is no date the plan still has ahead."""
+    if not (is_plan(entry) and entry.is_active and entry.max_occurrences > 0):
+        return
+    walk = schedule_walk(entry, day)
+    days = {occ.date() for occ in walk}
+    if day not in days or days - plan_payments(db, entry, days).keys():
+        return
+    undated = lock_payments(db, entry, days)
+    for occ in walk:
+        _pass(entry, occ, undated)
+    db.flush()
+    for txn in undated.values():
+        db.refresh(txn)
+
+
 def transactions_by_id(db: Session, ids: Iterable[int]) -> Dict[int, Transaction]:
     """``{id: transaction}``, each read once per request."""
     ids = list(ids)
@@ -1209,9 +1233,10 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
     with that payment, or with no transaction at all when ``actor`` can read none of its
     payments. It is a 409 when Charged and without ``advance``.
 
-    A plan (``is_plan``) uses up one of its payments for such a day as for any other.
-    ``undated`` are the payments that a passed day gives its date to (``lock_payments``); a
-    caller that has locked nothing leaves it out.
+    A plan (``is_plan``) uses up one of its payments for such a day as for any other. Dates
+    before ``occurrence`` are paid (``resolve_occurrence``), and it passes them in the same
+    step, after everything that can refuse. ``undated`` are the payments that a passed day
+    gives its date to (``lock_payments``); a caller that has locked nothing leaves it out.
     """
     from app.routers.transactions import apply_transaction_update
 
@@ -1222,8 +1247,11 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
             status_code=409,
             detail="This occurrence has more than one linked transaction; "
                    "resolve them on the Activity page")
+    passed = [occ for occ in schedule_walk(entry, occurrence.date())
+              if occ < occurrence] if is_plan(entry) else []
     if undated is None:
-        undated = lock_payments(db, entry, {occurrence.date()}) if is_plan(entry) else {}
+        undated = lock_payments(db, entry, {
+            occ.date() for occ in (*passed, occurrence)}) if is_plan(entry) else {}
     if elsewhere and occurrence.date() in elsewhere:
         if not payload.is_posted or not payload.advance:
             raise HTTPException(status_code=409, detail="This occurrence is already recorded")
@@ -1259,7 +1287,8 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
 
     if payload.advance:
         was_active = entry.is_active
-        _pass(entry, occurrence, undated)
+        for occ in (*passed, occurrence):
+            _pass(entry, occ, undated)
         if was_active and not entry.is_active:
             loan_svc.transfers_stopped(db, [entry.transfer_to_account_id])
     db.flush()
@@ -1303,6 +1332,11 @@ OCCURRENCES_FIRST = 30   # the first occurrences from next_occurrence always lis
 OCCURRENCES_AROUND = 31  # and every one within this many days of today
 
 
+def _leading(walk: List[datetime], paid: Collection[date]) -> int:
+    """How many of ``walk``'s occurrences come before the first that isn't ``paid``."""
+    return next((i for i, occ in enumerate(walk) if occ.date() not in paid), len(walk))
+
+
 def entry_occurrences(db: Session, entry, actor: User, include: Optional[date]) -> dict:
     """The occurrences Mark paid offers ``actor`` (``GET /budget-entries/{id}/occurrences``).
 
@@ -1312,7 +1346,9 @@ def entry_occurrences(db: Session, entry, actor: User, include: Optional[date]) 
     occurrence of the schedule from ``next_occurrence``, or more than two years
     ahead: ``refuse_far_occurrence``); ``omitted`` counts the
     walked ones left out. A capped entry lists only the walk's first
-    occurrence, its oldest unrecorded month. ``due_unposted`` counts due occurrences no posted
+    occurrence, its oldest unrecorded month, and a plan also those after it up to the first
+    that isn't paid (``plan_payments``), since Mark paid passes the paid ones; none of them
+    counts as skipped. ``due_unposted`` counts due occurrences no posted
     row stands for, and ``oldest_due`` / ``latest_due`` are the first and last
     of them (None when there are none), from the whole walk, listed or not;
     each occurrence's ``skipped_before`` counts the unrecorded ones before it.
@@ -1341,6 +1377,12 @@ def entry_occurrences(db: Session, entry, actor: User, include: Optional[date]) 
         walk = schedule_walk(entry, through)
     if include is not None and include not in {occ.date() for occ in walk}:
         raise HTTPException(status_code=422, detail="Not an occurrence of this schedule")
+    paid = plan_payments(db, entry, {occ.date() for occ in walk})
+    if paid and len(paid) == len(walk):
+        # The first unpaid one is further ahead.
+        ahead = schedule_walk(entry, today + OCCURRENCE_HORIZON)
+        paid = plan_payments(db, entry, {occ.date() for occ in ahead})
+        walk = ahead[:_leading(ahead, paid) + 1]
 
     links = defaultdict(list)
     linked_rows = _linked_rows(db, [entry.id], occurrence_match=True)
@@ -1375,7 +1417,9 @@ def entry_occurrences(db: Session, entry, actor: User, include: Optional[date]) 
 
     capped = is_capped(entry)
     if capped:
-        kept = [0] if rows else []
+        kept = list(range(len(rows)))[:_leading(walk, paid) + 1]
+        for i in kept:
+            rows[i]["skipped_before"] = 0
     else:
         kept = [i for i, r in enumerate(rows)
                 if i < OCCURRENCES_FIRST

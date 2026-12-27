@@ -1618,8 +1618,10 @@ def materialize_budget_entry(
     occurrences or is more than two years after Manila's today), else the
     schedule's first occurrence (``next_occurrence``, or for a semi-monthly one
     stored off its days the next scheduled day). A capped installment records
-    its oldest unrecorded month only (409 for a later one). See
-    services/posting.py ``record_occurrence``: an occurrence is recorded once.
+    its oldest unrecorded month only (409 for a later one). An expense with a last payment
+    also records a later one when every date before it is paid, on whatever account: the
+    schedule passes those first, in the same commit, and uses up a payment for each
+    (STU-1029). See services/posting.py ``record_occurrence``: an occurrence is recorded once.
 
     - No linked row: a new posted transaction (201, ``created``), dated
       ``transaction_date`` or the occurrence, through the transaction-create
@@ -1711,9 +1713,10 @@ def materialize_budget_entry(
     Confirmed on the due list (STU-982): ``occurrence_date`` with ``confirmed_due_date``
     and ``confirmed_amount``, and ``due_marker`` for a transfer into a card or loan, is
     checked before anything above (``services/due_confirmation.py``). An occurrence
-    already paid is a 200 ``already_posted`` that writes nothing, whatever became of the
-    schedule; an unpaid one that is no longer as confirmed is a 409 ``due_changed``.
-    Ignored with ``is_posted`` False.
+    already paid is a 200 ``already_posted`` that records nothing, whatever became of the
+    schedule; only an expense with a last payment moves past it, when every date before it is
+    paid too (``posting.pass_paid_dates``). An unpaid one that is no longer as confirmed is a
+    409 ``due_changed``. Ignored with ``is_posted`` False.
 
     A keyed replay (STU-832) returns the first answer only after
     ``_recheck_mark_paid_replay``'s checks; one stored before its replay metadata
@@ -1728,6 +1731,7 @@ def materialize_budget_entry(
         paid = due_confirmation.check_confirmed(db, current_user, entry, payload)
         if paid is not None:
             occurrence = datetime.combine(posting.requested_day(payload.occurrence_date), time())
+            posting.pass_paid_dates(db, entry, occurrence.date())
             recorded = posting.Recorded(paid, posting.Outcome.ALREADY_POSTED, occurrence)
             body = serialize_transaction(db, current_user, paid)
             return finish(

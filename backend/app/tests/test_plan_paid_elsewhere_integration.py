@@ -2,11 +2,12 @@
 
 A plan has a number of payments left: a cash bill with a last payment, or a card installment.
 Water is 1,000 a month with 6 left, on a shared account or a shared card, and today is October
-18. Its maker ties a payment on a private account to one of its dates. Autopay and Mark paid
+18. Its maker ties a payment on a private account to one of its dates. Autopay and every press
 pass that date without paying again, and the plan says 5 left and 1 paid. While the payment is
 only held, autopay waits for it. Skips without a database.
 """
 import json
+import re
 import uuid
 
 import pytest
@@ -14,12 +15,15 @@ from sqlalchemy import text
 
 from app.tests import test_held_payment_integration as held_payment
 from app.tests import test_materialize_undo_integration as undo
+from app.tests import test_mcp_transport_integration as transport
 from app.tests.conftest import API, PRIVATE, SW_REFS, sw_db_reachable, sw_leaks, sw_share
 from app.tests.test_held_payment_integration import (
-    DEC, NOV, OCT, RUNS, _created, _daily, _delete, _due_dates, _due_row, _hold, _mark,
-    _put_payment, _reason, _started, _statements, _stored, _tie, _water)
+    ALREADY, DEC, NOV, OCT, RUNS, _created, _daily, _delete, _due_dates, _due_row, _hold,
+    _mark, _occurrences, _payment, _put_payment, _reason, _started, _statements, _stored, _tie,
+    _water)
+from app.tests.test_mcp_read_tools_integration import call, token_for
 from app.tests.test_paid_elsewhere_integration import (
-    _balance, _due_changed, _press, _rows, _shared_card)
+    RECORDED, _balance, _due_changed, _press, _rows, _shared_card)
 from app.tests.test_recurring_missed_integration import _debit, _put
 from app.tests.test_settlement_autopay_integration import _flag
 from app.tests.test_statement_reconcile_integration import _dry, _line, _post, _row, _statement
@@ -29,9 +33,13 @@ pytestmark = [pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not
 
 home = held_payment.home
 in_order = undo.in_order
+mcp_client = transport.mcp_client
+mcp_on = transport.mcp_on
 
-AUG, SEP = "2026-08-05", "2026-09-05"
+AUG, SEP, JAN = "2026-08-05", "2026-09-05", "2027-01-05"
 OLDEST = "Record the oldest unrecorded month first"
+OFF_SCHEDULE = "Not an occurrence of this schedule"
+ONLY_CARDS = "Only a card expense can be recorded as charged"
 BOTH = pytest.mark.parametrize("kind", ["cash", "card"])
 
 
@@ -173,6 +181,19 @@ def test_a_review_that_waits_is_accepted_again(home, who):
     assert _stored(home) == after
 
 
+# --- AC3: a press -----------------------------------------------------------------------------
+
+def _connector(home, plan, day, client) -> tuple:
+    token = token_for(home["db"], home["a"], "read,write")
+    _, result = call(client, token, "mark_bill_paid", {
+        "request_id": str(uuid.uuid4()), "entry_id": plan, "occurrence_date": day})
+    said = result["content"][0]["text"]
+    if result["isError"]:
+        return said
+    said = json.loads(said)
+    return said["outcome"], said["transaction"]["id"]
+
+
 def _app(home, plan, day, _, who="a", shown=1_000, **extra) -> tuple:
     r = _mark(home, plan, shown, str(uuid.uuid4()), who, day, **extra)
     if r.status_code < 300:
@@ -181,12 +202,163 @@ def _app(home, plan, day, _, who="a", shown=1_000, **extra) -> tuple:
     return r
 
 
+PRESSES = {
+    "maker_confirmed": _app, "connector": _connector,
+    "maker_unconfirmed": lambda *args: _app(*args, shown=None),
+    "editor_confirmed": lambda *args: _app(*args, who="b"),
+    "editor_unconfirmed": lambda *args: _app(*args, who="b", shown=None)}
+
+
 def _refusal(said) -> str:
     """The sentence a press was refused with."""
     if isinstance(said, str):
         return said
     assert said.status_code == 409, said
     return said.json()["detail"]
+
+
+@BOTH
+@pytest.mark.parametrize("october", ["unpaid", "held", "paid"])
+@pytest.mark.parametrize("press", PRESSES)
+def test_a_press_moves_a_plan_past_a_paid_date(home, mcp_client, mcp_on, press, october, kind):
+    plan, account = _plan(home, kind)
+    payment = None if october == "unpaid" else _hold(home, plan, posted=october == "paid")
+    private, before, stored = _balance(home, home["a_private"]), _balance(home, account), None
+    maker = not press.startswith("editor")
+
+    def moved(amount):
+        assert _balance(home, home["a_private"]) == private
+        assert abs(_balance(home, account) - before) == amount
+
+    # November first: refused in the same words unless October is paid.
+    if october != "paid":
+        stored = _stored(home)
+        assert OLDEST in _refusal(PRESSES[press](home, plan, NOV, mcp_client))
+        assert _stored(home) == stored
+    else:
+        other, _ = _plan(home, kind, account=account)
+        paid = _hold(home, other, posted=True)
+        outcome, recorded = PRESSES[press](home, other, NOV, mcp_client)
+        assert (outcome, _state(home, other)) == ("created", (4, 2, DEC, True))
+        assert [row[:3] for row in _rows(home, other)] == [
+            (paid, home["a_private"], OCT), (recorded, account, NOV)]
+        assert _occurrence_date(home, paid) == OCT
+        private, before = _balance(home, home["a_private"]), _balance(home, account)
+
+    stored = _stored(home)
+    said = PRESSES[press](home, plan, OCT, mcp_client)
+    if october == "paid" and maker:
+        assert (said, _state(home, plan)) == (("already_posted", payment), (5, 1, NOV, True))
+        assert _occurrence_date(home, payment) == OCT
+        moved(0)
+    elif october == "paid":
+        _due_changed(home, said, plan, payment, [NOV])
+        assert _stored(home) == stored
+    elif october == "held" and maker:
+        assert _refusal(said) == ALREADY
+        assert _stored(home) == stored
+    else:
+        assert (said[0], _state(home, plan)) == ("created", (5, 1, NOV, True))
+        moved(1_000)
+
+
+@BOTH
+@pytest.mark.parametrize("who", ["a", "b"], ids=["maker", "editor"])
+def test_a_press_moves_a_plan_past_two_paid_dates(home, kind, who):
+    plan, account = _plan(home, kind)
+    for day in (OCT, NOV):
+        _hold(home, plan, day, posted=True)
+    _created(_mark(home, plan, 1_000, who=who, day=DEC))
+    assert _state(home, plan) == (3, 3, JAN, True)
+    assert [row[1:3] for row in _rows(home, plan)] == [
+        (home["a_private"], OCT), (home["a_private"], NOV), (account, DEC)]
+
+
+def test_a_payment_is_locked_before_the_account(home):
+    """October's payment gets its date in the press of November, so it is locked too, and all
+    payments are locked before an account."""
+    plan, _ = _plan(home, "cash")
+    _hold(home, plan, posted=True)
+    with _statements() as seen:
+        _created(_mark(home, plan, 1_000, day=NOV))
+    locked = [re.search(r"FROM (\w+)", said)[1] for said in seen
+              if re.search(r"FOR (NO KEY )?UPDATE", said)]
+    assert "transactions" in locked
+    assert "accounts" not in locked[:locked.index("transactions")]
+
+
+@BOTH
+def test_a_payment_on_no_date_of_the_plan_moves_nothing(home, kind):
+    plan, _ = _plan(home, kind)
+    _hold(home, plan, posted=True)
+    payment = _hold(home, plan, "2026-10-12", posted=True)
+    before = _stored(home, keys=False)
+    assert _app(home, plan, "2026-10-12", None) == ("already_posted", payment)
+    assert _stored(home, keys=False) == before
+
+
+@BOTH
+def test_a_later_paid_date_moves_nothing_before_the_earlier_one(home, kind):
+    """November is paid and October isn't: November is "Already recorded", and October stays."""
+    plan, _ = _plan(home, kind)
+    payment = _hold(home, plan, NOV, posted=True)
+    before = _stored(home, keys=False)
+    assert _app(home, plan, NOV, None) == ("already_posted", payment)
+    assert _refusal(_app(home, plan, NOV, None, shown=None)) == OLDEST
+    assert _stored(home, keys=False) == before
+
+
+@pytest.mark.parametrize("who", ["a", "b"], ids=["maker", "editor"])
+@BOTH
+def test_charged_on_a_plan_with_a_paid_date(home, kind, who):
+    plan, account = _plan(home, kind)
+    payment = _hold(home, plan, posted=True)
+    before = _stored(home)
+
+    def charged(day):
+        return _mark(home, plan, key=str(uuid.uuid4()), who=who, day=day, is_posted=False)
+
+    october, november = charged(OCT), None
+    if kind == "card" and who == "b":
+        _due_changed(home, october, plan, payment, [NOV])
+    else:
+        assert (october.status_code, october.json()["detail"]) == (
+            (409, RECORDED) if kind == "card" else (400, ONLY_CARDS))
+    assert _stored(home) == before
+    november = charged(NOV)
+    if kind == "cash":
+        assert (november.status_code, november.json()["detail"]) == (400, ONLY_CARDS)
+        assert _stored(home) == before
+        return
+    recorded = _created(november)
+    assert _state(home, plan) == (4, 2, DEC, True)
+    assert _rows(home, plan) == [(payment, home["a_private"], OCT, True),
+                                 (recorded, account, NOV, False)]
+
+
+@BOTH
+@pytest.mark.parametrize("who", ["a", "b"], ids=["maker", "editor"])
+@pytest.mark.parametrize("october", ["unpaid", "held", "paid"])
+def test_a_plan_lists_its_dates_up_to_the_first_unpaid(home, kind, who, october):
+    plan, _ = _plan(home, kind)
+    if october != "unpaid":
+        _hold(home, plan, posted=october == "paid")
+    listed = _occurrences(home, plan, who)
+    assert {day: (row["skipped_before"], row["omitted_before"]) for day, row in listed.items()
+            } == {OCT: (0, 0), **({NOV: (0, 0)} if october == "paid" else {})}
+    if october == "paid":  # and on, past the days a list looks ahead
+        _hold(home, plan, NOV, posted=True)
+        _hold(home, plan, JAN, posted=True)
+        assert list(_occurrences(home, plan, who)) == [OCT, NOV, DEC]
+
+
+def test_a_plan_that_is_not_shared_moves_on_too(home):
+    """The maker's Mark paid, confirmed as the app sends it, left such a plan where it was."""
+    plan, _ = _plan(home, "cash", account=home["peso"])
+    payment = _hold(home, plan, posted=True)
+    assert _app(home, plan, OCT, None) == ("already_posted", payment)
+    assert _state(home, plan) == (5, 1, NOV, True)
+    assert _balance(home, home["peso"]) == 10_000
 
 
 # --- AC4, AC5: what counts, and a payment that goes back --------------------------------------
@@ -300,11 +472,32 @@ def test_the_last_payment_made_elsewhere(home, kind, who):
         _autopay(home, plan, kind)
         _daily(home)
     else:
-        assert _app(home, plan, OCT, None, shown=None) == ("already_posted", payment)
+        assert _app(home, plan, OCT, None) == ("already_posted", payment)
     assert _state(home, plan) == (0, 1, OCT, False)
     assert _balance(home, account) == before
     _delete(home, payment)
     assert _state(home, plan) == (0, 0, OCT, False)
+
+
+@BOTH
+def test_a_paused_plan_has_not_passed_its_last_date(home, kind):
+    plan, _ = _plan(home, kind, left=1)
+    payment = _hold(home, plan, posted=True)
+    _put(home["client"], home["a"], plan, {"is_active": False})
+    before = _stored(home, keys=False)
+    assert _app(home, plan, OCT, None) == ("already_posted", payment)
+    assert _stored(home, keys=False) == before
+    assert _state(home, plan) == (1, 0, OCT, False)
+
+
+def _figures(home, card) -> tuple:
+    """``(owed on the card, held for installments, available)``."""
+    r = home["client"].get(f"{API}/cards/{card}/credit", headers=home["a"]["headers"])
+    assert r.status_code == 200, r.text
+    credit = r.json()["credit"]
+    return tuple(float(value) for value in (credit["opening"]["balance_owed"],
+                                            credit["opening"]["installment_hold"],
+                                            credit["available_now"]))
 
 
 def _as_reconciler(home, card) -> dict:
@@ -313,6 +506,40 @@ def _as_reconciler(home, card) -> dict:
 
 
 CLOSE = "2026-09-24"  # the statement that has September 5
+
+
+@pytest.mark.parametrize("shared", [True, False], ids=["shared", "not_shared"])
+@pytest.mark.parametrize("paid_from", ["card", "bank"])
+def test_the_card_of_a_month_paid_elsewhere(home, shared, paid_from):
+    client, a = home["client"], home["a"]
+    card = _shared_card(home) if shared else home["card"]
+    r = client.put(f"{API}/accounts/{card}", json={"credit_limit": 50_000}, headers=a["headers"])
+    assert r.status_code == 200, r.text
+    plan, _ = _plan(home, "card", SEP, account=card, amount=1_500)
+    if paid_from == "bank":
+        _hold(home, plan, SEP, amount=1_500, posted=True)
+
+    said = _app(home, plan, SEP, None, shown=1_500)
+
+    def charges():
+        r = client.get(f"{API}/cards/{card}/statements/{CLOSE}", headers=a["headers"])
+        assert r.status_code in (200, 404), r.text  # no statement without a charge
+        return [float(line["amount"]) for line in r.json().get("lines", [])]
+
+    charged = paid_from == "card"
+    assert said[0] == ("created" if charged else "already_posted")
+    assert _figures(home, card) == ((1_500, 7_500, 41_000) if charged else (0, 7_500, 42_500))
+    assert _state(home, plan) == (5, 1, OCT, True)
+    assert charges() == ([1_500] if charged else [])
+
+    # The bank's statement lists the month: a normal charge, tied to no plan.
+    world = _as_reconciler(home, card)
+    statement = _statement([_line(1, SEP, "1500.00", description="Water")], close=CLOSE)
+    dry = _dry(world, statement)
+    r = _post(world, statement, False, dry["fingerprint"])
+    assert r.status_code == 200, r.text
+    assert _figures(home, card) == (1_500, 7_500, 41_000)
+    assert (charges(), _state(home, plan)) == ([1_500], (5, 1, OCT, True))
 
 
 # --- AC8: what others see ---------------------------------------------------------------------
@@ -397,15 +624,15 @@ def test_plans_from_before_with_a_posted_payment(home, kind, later, how):
         _daily(home)
     else:
         for day in ([SEP] if later else []) + [OCT]:
-            _app(home, plan, day, None, shown=None)
+            _app(home, plan, day, None)
     assert [row for row in _due_dates(home, plan) if row[0] == account] == (
         [(account, SEP)] if later else [])
     assert _state(home, plan) == ((4, 2) if later else (5, 1)) + (NOV, True)
 
 
 @BOTH
-@pytest.mark.parametrize("case", ["held", "own_and_elsewhere", "passed_by_hand", "passed_and_moved",
-                                  "finished_and_moved"])
+@pytest.mark.parametrize("case", ["held", "own_and_elsewhere", "two_counted", "passed_by_hand",
+                                  "passed_and_moved", "finished_and_moved"])
 def test_plans_from_before(home, kind, case):
     plan, account = _plan(home, kind, NOV if case == "passed_by_hand" else OCT,
                           left=1 if case == "finished_and_moved" else 6)
@@ -417,8 +644,13 @@ def test_plans_from_before(home, kind, case):
     elif case == "own_and_elsewhere":
         for on in (account, home["a_private"]):
             _hold(home, plan, account=on, posted=True)
-        assert _app(home, plan, OCT, None, shown=None)[0] == "already_posted"
+        assert _app(home, plan, OCT, None)[0] == "already_posted"
         assert (len(_rows(home, plan)), _state(home, plan)) == (2, (5, 1, NOV, True))
+    elif case == "two_counted":
+        for on in (account, account, home["a_private"]):
+            _hold(home, plan, account=on, posted=True)
+        assert _app(home, plan, OCT, None)[0] == "already_posted"
+        assert (len(_rows(home, plan)), _state(home, plan)) == (3, (5, 2, NOV, True))
     elif case == "passed_by_hand":
         _hold(home, plan, posted=True)
         assert _state(home, plan) == (6, 0, NOV, True)
@@ -434,7 +666,8 @@ def test_plans_from_before(home, kind, case):
 # --- AC10: at the same time, Undo and Retry ---------------------------------------------------
 
 PAIRS = {  # Two requests at once, in the order they get the bill
-    "two_runs": ("page", "job"), "press_and_run": (OCT, "job")}
+    "two_runs": ("page", "job"), "run_and_press": ("job", OCT), "press_and_run": (OCT, "job"),
+    "october_and_november": (OCT, NOV), "november_and_october": (NOV, OCT)}
 
 
 @BOTH
@@ -442,26 +675,125 @@ PAIRS = {  # Two requests at once, in the order they get the bill
 def test_a_plan_moves_on_once(home, in_order, kind, pair):
     """October is paid elsewhere. Each request has a session and a connection of its own, and
     the second waits for the first (``in_order``)."""
-    plan, _ = _plan(home, kind)
+    plan, account = _plan(home, kind)
     payment = _hold(home, plan, posted=True)
     _autopay(home, plan, kind)
     acts = {"page": lambda: _started(home, "a", "page_open"), "job": lambda: _daily(home),
-            OCT: lambda: _app(home, plan, OCT, None, shown=None)}
+            OCT: lambda: _app(home, plan, OCT, None), NOV: lambda: _app(home, plan, NOV, None)}
 
     said = dict(zip(PAIRS[pair], in_order(*(acts[name] for name in PAIRS[pair]))))
 
-    assert said.get(OCT, ("already_posted", payment)) == ("already_posted", payment)
-    assert _state(home, plan) == (5, 1, NOV, True)
-    assert [row[1:3] for row in _rows(home, plan)] == [(home["a_private"], OCT)]
+    if OCT in said:
+        assert said[OCT] == ("already_posted", payment)
+    both = NOV in said
+    assert not both or said[NOV][0] == "created"
+    assert _state(home, plan) == ((4, 2, DEC, True) if both else (5, 1, NOV, True))
+    assert [row[1:3] for row in _rows(home, plan)] == [
+        (home["a_private"], OCT), *([(account, NOV)] if both else [])]
+
+
+def _undo(home, plan, key, who="a"):
+    return _press(home, who, f"{plan}/materialize/undo", {"payment_key": key}, str(uuid.uuid4()))
+
+
+def _said(r) -> tuple:
+    return r.status_code, None if r.status_code == 200 else r.json()
 
 
 @BOTH
-def test_reconcile_gives_back_only_a_passed_date(home, kind):
-    """September's payment is on another card of the maker's, whose statement doesn't list it.
-    The plan is set back to September by hand, so September is still to pay."""
+@pytest.mark.parametrize("who", ["a", "b"], ids=["maker", "editor"])
+def test_undo_and_retry_of_a_press_that_passed_a_date(home, kind, who):
+    plan, account = _plan(home, kind)
+    payment = _hold(home, plan, posted=True)
+    before, key = _balance(home, account), str(uuid.uuid4())
+    first = _mark(home, plan, 1_000, key, who, NOV)
+    after, recorded = _stored(home), _created(first)
+    again = _mark(home, plan, 1_000, key, who, NOV)
+    assert (again.status_code, again.content) == (201, first.content)
+    assert _stored(home) == after and _state(home, plan) == (4, 2, DEC, True)
+
+    assert _said(_undo(home, plan, key, who)) == (200, None)
+
+    assert _state(home, plan) == (6, 0, OCT, True)
+    assert [row[0] for row in _rows(home, plan)] == [payment] != [recorded]
+    assert _balance(home, account) == before
+    kept = _stored(home)["transactions"]  # October's payment, which has its date
+    _autopay(home, plan, kind)
+    _daily(home)
+    assert _state(home, plan) == (5, 1, NOV, True) and _balance(home, account) == before
+    assert _stored(home)["transactions"] == kept
+
+    # October's payment deleted since the press: the bill changed.
+    key = str(uuid.uuid4())
+    _created(_mark(home, plan, 1_000, key, who, NOV))
+    _delete(home, payment)
+    assert _said(_undo(home, plan, key, who)) == undo.CHANGED
+    assert _state(home, plan) == (4, 1, DEC, True)
+
+
+@BOTH
+@pytest.mark.parametrize("dated", [True, False], ids=["with_a_date", "without"])
+def test_undo_and_retry_of_a_press_that_only_moved_on(home, kind, dated):
     plan, _ = _plan(home, kind, SEP)
-    payment = _created(_mark(home, plan, 1_000, day=SEP))
-    _put_payment(home, payment, {"account_id": home["card"]})
+    older, key = str(uuid.uuid4()), str(uuid.uuid4())
+    payment = _hold(home, plan, posted=True)
+    _created(_mark(home, plan, 1_000, older, day=SEP))
+
+    def press(sent):
+        if dated:
+            return _mark(home, plan, None, sent)
+        return _press(home, "a", f"{plan}/materialize", {}, sent)
+
+    first = press(key)
+    assert (first.status_code, first.json()["id"], _state(home, plan)) == (
+        200, payment, (4, 2, NOV, True))
+    after = _stored(home)
+    assert press(key).content == first.content
+    assert _said(_undo(home, plan, key)) == undo.NOTHING
+    assert _said(_undo(home, plan, older)) == undo.CHANGED
+    # October again, as a new press.
+    assert _said(_mark(home, plan)) == (422, {"detail": OFF_SCHEDULE})
+    assert _app(home, plan, OCT, None)[1] == payment
+    _due_changed(home, _app(home, plan, OCT, None, "b"), plan, payment, [NOV])
+    assert {**_stored(home), "idempotency_keys": None} == {**after, "idempotency_keys": None}
+
+
+@BOTH
+def test_a_refused_press_is_checked_again(home, kind):
+    plan, _ = _plan(home, kind)
+    payment, key = _hold(home, plan), str(uuid.uuid4())
+    assert _said(_mark(home, plan, 1_000, key, day=NOV)) == (409, {"detail": OLDEST})
+    _put_payment(home, payment, {"is_posted": True})
+    _created(_mark(home, plan, 1_000, key, day=NOV))
+    assert _state(home, plan) == (4, 2, DEC, True)
+
+
+@BOTH
+@pytest.mark.parametrize("left", [1, 2])
+def test_undo_opens_a_finished_plan_again(home, kind, left):
+    """Its last payment is a smaller one, on the date that is then its last."""
+    plan, _ = _plan(home, kind, left=left, final_amount=700)
+    if left == 2:
+        _hold(home, plan, posted=True)
+    day, key = (NOV if left == 2 else OCT), str(uuid.uuid4())
+    recorded = _created(_mark(home, plan, 700, key, day=day))
+    assert _payment(home, recorded)[1] == 700
+    assert _state(home, plan) == (0, left, day, False)
+    assert _said(_undo(home, plan, key)) == (200, None)
+    assert _state(home, plan) == (left, 0, OCT, True)
+
+
+@BOTH
+@pytest.mark.parametrize("case", ["set_back_by_hand", "undone", "last_payment"])
+def test_reconcile_gives_back_only_a_passed_date(home, kind, case):
+    """September's payment is on another card of the maker's, whose statement doesn't list it."""
+    left = 1 if case == "last_payment" else 6
+    plan, _ = _plan(home, kind, SEP, left)
+    if case == "set_back_by_hand":
+        payment = _created(_mark(home, plan, 1_000, day=SEP))
+        _put_payment(home, payment, {"account_id": home["card"]})
+    else:
+        payment = _hold(home, plan, SEP, home["card"], posted=True)
     world = _as_reconciler(home, home["card"])
     _row(world, SEP, 100)
     statement = _statement([_line(1, SEP, 100)], close=CLOSE)
@@ -475,22 +807,31 @@ def test_reconcile_gives_back_only_a_passed_date(home, kind):
         _put(home["client"], home["a"], plan, {
             "next_occurrence": f"{day}T00:00:00", "max_occurrences": count})
 
-    form(SEP, 6)
-    assert _state(home, plan) == (6, 0, SEP, True)
-    before = _stored(home)
-    status, note, answer = reconcile()
-    refused = (f"Row {payment} pays {SEP} of installment {plan}, which hasn't used a payment "
-               "for that date: there is nothing to give back. Handle this row by hand and "
-               "run the dry run again")
-    assert (status, answer["detail"]["message"]) == (409, refused) and refused in note
-    assert _stored(home) == before
-    form(OCT, 5)
-    assert _state(home, plan) == (5, 1, OCT, True)
+    if case != "last_payment":
+        if case == "undone":
+            key = str(uuid.uuid4())
+            _created(_mark(home, plan, 1_000, key, day=OCT))
+            assert _said(_undo(home, plan, key)) == (200, None)
+        else:
+            form(SEP, 6)
+        assert _state(home, plan) == (6, 0, SEP, True)
+        before = _stored(home)
+        status, note, answer = reconcile()
+        refused = (f"Row {payment} pays {SEP} of installment {plan}, which hasn't used a payment "
+                   "for that date: there is nothing to give back. Handle this row by hand and "
+                   "run the dry run again")
+        assert (status, answer["detail"]["message"]) == (409, refused) and refused in note
+        assert _stored(home) == before
+    if case == "set_back_by_hand":
+        form(OCT, 5)
+    else:
+        assert _app(home, plan, SEP, None) == ("already_posted", payment)
+    assert _state(home, plan) == ((0, 1, SEP, False) if left == 1 else (5, 1, OCT, True))
 
     status, note, _ = reconcile()
 
     assert (status, "is given back" in note) == (200, True)
-    assert _state(home, plan) == (6, 0, SEP, True)
+    assert _state(home, plan) == (left, 0, SEP, True)
     assert _rows(home, plan) == []
 
 
