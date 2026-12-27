@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useRouterState } from '@tanstack/react-router'
 import { Button } from 'react-aria-components/Button'
@@ -32,6 +32,8 @@ interface SelectProps {
   labelClassName?: string
   /** A shorter label to look at, in place of `label`, which then is the whole name: the chosen words are read after it. */
   shownLabel?: string
+  /** What stands between the label and the field. */
+  note?: ReactNode
   value: string
   onChange: (value: string) => void
   choices: readonly (Choice | ChoiceGroup)[]
@@ -120,7 +122,7 @@ const ROW = 'account-option flex min-h-9 cursor-pointer items-center gap-3 px-3 
  * `AccountSelect`, which has groups, logos and a search.
  */
 export function Select({
-  label, labelClassName, shownLabel, value, onChange, choices, loading = false, className, disabled = false, invalid = false, 'aria-describedby': describedBy, id, name,
+  label, labelClassName, shownLabel, note, value, onChange, choices, loading = false, className, disabled = false, invalid = false, 'aria-describedby': describedBy, id, name,
   'data-testid': testId, 'data-field': dataField, fieldRef, defaultOpen = false, autoFocus,
 }: SelectProps) {
   const own = useRef<HTMLButtonElement>(null)
@@ -190,6 +192,7 @@ export function Select({
           <Label id={nameId} data-select-label="unseen" className="sr-only" render={(props) => <label {...props} htmlFor={fieldId} />}>{label}</Label>
         )}
         {shownLabel !== undefined && <span aria-hidden="true" className={labelClassName} onClick={() => field.current?.focus()}>{shownLabel}</span>}
+        {note}
         <Button
           ref={field}
           id={fieldId}
