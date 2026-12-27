@@ -563,6 +563,7 @@ test('the documents hold the rules', () => {
   for (const words of ['"When money is short, the goal at the bottom gives way first."', '"Short by ₱800 a month"', '**The handle** at the left is at least 44 by 44px', "the page's own scrolling is never touched", '"Japan trip is now 2 of 3"', '**No card or row is faded,**']) expect(goals).toContain(words)
   // Activity (STU-996).
   expect(row(7)).toContain("So are the Filters windows, Activity's pages, and its months and years, and no reply moves the page once it has been scrolled")
+  expect(row(7)).toContain('So are the short lists to choose from (currency, sort, status, tag, per page)')
   expect(row(8)).toContain('An entry on Activity is one target, its whole row')
   expect(row(9)).toContain("Activity's toolbar shows the search, the month and Filters")
   const listOf = design.split('\n## A list of entries\n')[1].split('\n## ')[0].replace(/\s+/g, ' ')
