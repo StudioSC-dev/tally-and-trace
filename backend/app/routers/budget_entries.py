@@ -129,8 +129,9 @@ def _attach_occurrence_counts(db: Session, entries: list) -> list:
 
     Only the transactions ``linked_transactions`` counts (services/forecast.py):
     the entry creator's, and for an entry on a shared account only those on the
-    entry's own accounts, so a row on the creator's private account changes
-    nothing another user is shown.
+    entry's own accounts. An expense's payment on another account, the creator's private
+    one too, counts once the schedule has passed its date (STU-1029): what everyone
+    is shown then says that the date is paid, and nothing about the payment.
 
     Counted in ONE grouped query rather than per row -- this feeds a list endpoint.
     ``occurrences_paid`` stays ``None`` for open-ended entries, where "n of m" is

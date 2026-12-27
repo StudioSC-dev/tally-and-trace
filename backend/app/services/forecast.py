@@ -47,7 +47,7 @@ from app.services.payment_dates import (
     OVERRIDE_REACH, Moved, effective, effective_at, extend, load_entry_overrides,
 )
 from app.services.recurrence import step_occurrence
-from app.services.recurring_kinds import is_card_installment
+from app.services.recurring_kinds import is_card_installment, is_kind_eligible
 from app.services.timeline_facts import (
     cash_groups, daily_balances, grouping, shortfall_facts,
 )
@@ -2088,20 +2088,39 @@ def occurrences_paid(db: Session, entries) -> Dict[int, Optional[int]]:
     ``occurrences_paid_offset`` (charges paid before import, with no linked
     row); None for any other entry, where "n of m" is meaningless. The guard is
     ``end_mode``, not ``max_occurrences`` being truthy: a fully paid installment
-    (``max_occurrences == 0``) still counts. One grouped query for all entries.
+    (``max_occurrences == 0``) still counts.
+
+    An expense's date that its schedule has passed (``has_passed``) counts too when only a
+    posted payment on another account has that ``occurrence_date`` (STU-1029): the plan
+    used one of its payments for it. Until then such a payment changes nothing here. One
+    read of the linked rows for all entries.
     """
     entries = list(entries)
-    installments = [e.id for e in entries if e.end_mode == "after_occurrences"]
-    counts = Counter(entry_id for entry_id, _ in linked_transactions(db, installments)) \
-        if installments else Counter()
+    plans = {e.id: e for e in entries if e.end_mode == "after_occurrences"}
+    rows, shared = _tied_rows(db, plans)
+    linked = _counting(rows, shared)
+    counts = Counter(row[0] for row in linked)
+    elsewhere = {(row[0], _naive(row[1]).date()) for row in rows
+                 if row[9] and row[11] and is_kind_eligible(plans[row[0]])
+                 and not is_refund(row[12], row[2])}
+    elsewhere -= {(row[0], _naive(row[1]).date()) for row in linked}
+    counts.update(entry_id for entry_id, day in elsewhere if has_passed(plans[entry_id], day))
     return {e.id: counts.get(e.id, 0) + (e.occurrences_paid_offset or 0)
             if e.end_mode == "after_occurrences" else None
             for e in entries}
 
 
+def has_passed(entry, day: date) -> bool:
+    """Whether ``entry``'s schedule has moved past ``day``. A plan with no payment left keeps
+    its last date as ``next_occurrence`` (``posting._advance``), and has passed that one too."""
+    upcoming = _naive(entry.next_occurrence).date()
+    return day < upcoming or (day == upcoming and entry.end_mode == "after_occurrences"
+                              and entry.max_occurrences == 0)
+
+
 def latest_linked_days(db: Session, entries) -> Dict[int, Optional[date]]:
     """``{entry id: day}``: the latest calendar day among an entry's
-    ``linked_transactions`` (the rows ``occurrences_paid`` counts, under the same
+    ``linked_transactions`` (the linked rows ``occurrences_paid`` counts, under the same
     creator and shared-account rules), each row's ``occurrence_date`` else its
     ``transaction_date``, read as a calendar date; None when none counts. One
     grouped query for all entries (STU-826, services/archive.py)."""
@@ -2129,33 +2148,42 @@ def _linked_rows(db: Session, entry_ids, occurrence_match: bool = False,
     condition on ``Transaction``, reads just the rows it allows, outside the
     request's shared read. ``any_account`` takes every row naming the entry, whatever
     account it is on, a refund too: only for what is told to the rows' own creator."""
+    rows, shared = _tied_rows(db, entry_ids, only)
+    if not any_account:
+        rows = _counting(rows, shared, occurrence_match)
+    return [(row[0], row[1], row[10], bool(row[11])) for row in rows]
+
+
+def _tied_rows(db: Session, entry_ids, only=None) -> tuple:
+    """``(rows, shared)``: ``_linked_query``'s rows for the entries, whatever they count for,
+    and the accounts they touch that are shared."""
     entry_ids = list(entry_ids)
     if not entry_ids:
-        return []
+        return [], set()
     ctx = context_of(db) if only is None else None
     if ctx is None:
         rows = _linked_query(db, entry_ids, only)
         touched = {acc for row in rows for acc in row[6:9] if acc is not None}
-        shared = _shared_accounts(db, touched) if touched else set()
-    else:
-        # Read once per request, for every entry it may walk (``RequestContext``).
-        def load(ids):
-            grouped: Dict[int, list] = {}
-            for row in _linked_query(db, ids):
-                grouped.setdefault(row[0], []).append(row)
-            return grouped
+        return rows, _shared_accounts(db, touched) if touched else set()
 
-        found = ctx.by_id("linked_rows", entry_ids, load, universe=ctx.entry_ids)
-        rows = sorted((row for group in found.values() if group for row in group),
-                      key=lambda row: row[10])
-        touched = {acc for row in rows for acc in row[6:9] if acc is not None}
-        shared = {acc for acc, is_shared in ctx.by_id(
-            "shared_account", touched,
-            lambda ids: {acc: True for acc in _shared_accounts(db, ids)}).items() if is_shared}
+    # Read once per request, for every entry it may walk (``RequestContext``).
+    def load(ids):
+        grouped: Dict[int, list] = {}
+        for row in _linked_query(db, ids):
+            grouped.setdefault(row[0], []).append(row)
+        return grouped
 
-    if any_account:
-        return [(row[0], row[1], row[10], bool(row[11])) for row in rows]
+    found = ctx.by_id("linked_rows", entry_ids, load, universe=ctx.entry_ids)
+    rows = sorted((row for group in found.values() if group for row in group),
+                  key=lambda row: row[10])
+    touched = {acc for row in rows for acc in row[6:9] if acc is not None}
+    return rows, {acc for acc, is_shared in ctx.by_id(
+        "shared_account", touched,
+        lambda ids: {acc: True for acc in _shared_accounts(db, ids)}).items() if is_shared}
 
+
+def _counting(rows: Iterable[tuple], shared: set, occurrence_match: bool = False) -> list:
+    """The ``_tied_rows`` that stand for an occurrence, by ``linked_transactions``' rule."""
     def on_entry_accounts(row) -> bool:
         _, _, kind, account, src, dst, entry_account, entry_dst, _, _ = row[:10]
         if entry_dst is not None:
@@ -2170,7 +2198,7 @@ def _linked_rows(db: Session, entry_ids, occurrence_match: bool = False,
             return row[6] is None or on_entry_accounts(row)
         return not shared.intersection(row[6:9]) or on_entry_accounts(row)
 
-    return [(row[0], row[1], row[10], bool(row[11])) for row in rows if counts(row)]
+    return [row for row in rows if counts(row)]
 
 
 def _linked_query(db: Session, entry_ids, only=None) -> list:
