@@ -6,6 +6,7 @@ import { budgetCard, goalRow, openBudget, openGoal } from './support/budgets'
 import { dueStubs, landingStubs } from './support/landing'
 import { apiRoute, mockApi, sequenceRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
+import { endDoublePress } from './support/press'
 import { shot } from './support/shot'
 import { signedIn } from './support/signedIn'
 import { discard } from './support/unsaved'
@@ -161,6 +162,7 @@ const DATE_KEYS = ['target_date', 'period_start', 'period_end']
 const day = (value: unknown): string => String(value).slice(0, 10)
 
 async function save(form: Locator): Promise<void> {
+  await endDoublePress(form.page())
   await form.getByRole('button', { name: 'Update allocation' }).click()
   await expect(form).toBeHidden()
 }

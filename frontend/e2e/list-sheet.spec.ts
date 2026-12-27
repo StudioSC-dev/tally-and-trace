@@ -594,8 +594,9 @@ for (const state of ['editing', 'adding an account'] as const) {
       await expect(page.getByTestId('quick-balances-add-panel')).toBeVisible()
       expect(await page.getByTestId('quick-balance-add-option').count(), 'the add panel offers accounts').toBeGreaterThan(0)
     }
-    // Off Edit, whose ground shows under the pointer.
+    // Off Edit, whose ground shows under the pointer, and fades once that has gone.
     await page.mouse.move(0, 0)
+    await expect(page.getByTestId('quick-balances-edit')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     const found = await boxCheck(page)
     expect(found.nested, `${state}: bordered surface or sunken boxes inside another such box`).toEqual([])
     expect(found.sunken, `${state}: elements in Quick balances with a sunken background`).toEqual([])

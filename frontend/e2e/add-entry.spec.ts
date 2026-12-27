@@ -11,7 +11,7 @@ import { addButton, endMoves } from './support/add'
 import { openAvatarMenu } from './support/avatarMenu'
 import { dialogRoutes, openPage } from './support/dialogs'
 import { amountBox, currencySelect, descriptionBox, entryForm, entryPanel, moreOptions, openEdit, openMore, postedSwitch, saveButton, setPosted } from './support/entryForm'
-import { chooseFromRow, expandDue } from './support/transactions'
+import { chooseFromRow, expandDue, pastDouble } from './support/transactions'
 import { loadEnvelopes, mockEnvelopes, showsEnvelopes } from './support/envelopes'
 import { changeEveryPage, EVERY_PAGE, mockEveryPage } from './support/everyPage'
 import { accountDetailRoutes, acct, editorPerms, emptyHousehold, household, HOUSEHOLD_NOW, housingLoan, noAccountsHousehold, tripTag, viewerEmptyHousehold, withBalance, withLoan } from './support/fixtures/household'
@@ -4079,7 +4079,8 @@ for (const way of ['mouse', 'finger'] as const) {
     await expect(formOf(page)).toHaveCount(1)
     await expect.poll(() => comingIn(page), 'before the release').toEqual(['running'])
     await letGo()
-    // The next press is its own.
+    // The next press is its own, once it can't be the second of a double one.
+    await pastDouble(headingOf(page))
     const again = await pressOn(page, way, headingOf(page))
     await expect.poll(() => comingIn(page)).toEqual(['paused'])
     await again()

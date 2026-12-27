@@ -4,6 +4,7 @@ import { useGetAccountsQuery, useGetAllocationsQuery, useGetBudgetEntryQuery, us
 import { apiErrorMessage } from '../utils/apiError'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 import { RecurringEntryFormModal } from './RecurringEntryFormModal'
 
 interface Props {
@@ -52,13 +53,15 @@ export function EntryEditForm({ entryId, read, from = REVIEW, onBack, onDeleted 
       aria-label={from.title}
       overlayTestId={`${from.testId}-overlay`}
     >
-      {failed || (entry && !isDetailed(entry)) ? (
-        <p className="text-sm text-warn" role="alert" data-testid={`${from.testId}-error`}>
-          {apiErrorMessage(failed) || "Couldn't open the edit form."}
-        </p>
-      ) : (
-        <p className="text-sm text-muted" role="status" data-testid={`${from.testId}-loading`}>Loading…</p>
-      )}
+      <DialogHead onClose={onBack}>
+        {failed || (entry && !isDetailed(entry)) ? (
+          <p className="text-sm text-warn" role="alert" data-testid={`${from.testId}-error`}>
+            {apiErrorMessage(failed) || "Couldn't open the edit form."}
+          </p>
+        ) : (
+          <p className="text-sm text-muted" role="status" data-testid={`${from.testId}-loading`}>Loading…</p>
+        )}
+      </DialogHead>
       <Button variant="secondary" onClick={onBack}>{from.back}</Button>
     </Dialog>
   )

@@ -12,11 +12,14 @@ import { mockEveryPage } from './support/everyPage'
 import { addRoutes, apiRoute, errorRoute, loginRoute, mockApi, queryRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { trackOf } from './support/switch'
+import { DIALOGS, openCase } from './support/dialogs'
+import { dimOf, frameOf, holdOf, pull } from './support/drag'
 import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, words } from './support/saves'
 import type { Reply, SaveServer } from './support/saves'
 import { descriptionBox, openMore } from './support/entryForm'
 import { discard } from './support/unsaved'
 import { chooseTag, closeTagFilter, openTagFilter, pickTag, tagField, tagFilters } from './support/tagFilter'
+import { onPhone } from './support/transactions'
 
 const READY_MS = 15_000
 const OPEN_MS = 520
@@ -425,9 +428,18 @@ test('same tab moves nothing', async ({ page }) => {
   await open(page, '/accounts')
   await navTab(page, 'Accounts').click()
   await expectNoMove(page)
-  // Nor does a filter, or another section of the page.
-  await pickTag(page, TAG.name)
+  // Nor does a filter, or another section of the page. The window of the filter itself does on a phone.
+  const windowMoved = async (): Promise<void> => {
+    if (!onPhone(page)) return expectNoMove(page)
+    await expectSettled(page)
+    await moves(page)
+  }
+  await openTagFilter(page)
+  await windowMoved()
+  await chooseTag(page, TAG.name)
   await expectNoMove(page)
+  await closeTagFilter(page)
+  await windowMoved()
   await go(page, '/allocations?tab=budget')
   await expectNoMove(page, '/allocations')
   await page.locator('main').getByRole('button', { name: 'Savings', exact: true }).click()
@@ -746,13 +758,15 @@ test('add opens', async ({ page }) => {
   await letGo(page)
   await begunMoves(page)
 
-  // From a row. The dialog of its actions, like every other, is just there.
+  // From a row. The dialog of its actions is just there on desktop. On a phone it is a sheet, and the form takes its place.
   await page.locator(`[data-transaction-id="${EDITABLE.id}"]`).first().click()
   await expect(page.locator('.modal-backdrop')).toHaveCount(1)
-  expect(await begunMoves(page), 'another dialog').toEqual([])
+  expect((await begunMoves(page)).map(({ ms }) => ms), 'another dialog').toEqual(sideways(page) ? [] : [480, 480])
+  await letGo(page)
   await page.locator('.modal-backdrop').getByRole('button', { name: 'Edit transaction' }).click()
   await expect(description(page)).toHaveCount(1)
-  await expectRise(page, "from a row's Edit")
+  if (sideways(page)) await expectRise(page, "from a row's Edit")
+  else expect(await begunMoves(page), "from a row's Edit").toEqual([])
 
   // From a toast, on the page it was made on and from another.
   await description(page).fill('Changed')
@@ -882,7 +896,8 @@ test('never blocks', async ({ page }) => {
   )
   await page.mouse.click(pressed.x, pressed.y)
   await expect(page.getByTestId('transaction-details')).toBeVisible()
-  await expect(picture(page), 'the picture is still there').toHaveCount(1)
+  // A phone's is a sheet, which starts from where the picture is.
+  await expect(picture(page), 'the picture is still there').toHaveCount(sideways(page) ? 1 : 0)
   await letGo(page)
   await expect(picture(page)).toHaveCount(0)
 })
@@ -1792,6 +1807,49 @@ test('reduced motion', async ({ page }) => {
   await expect(rowLink(page)).toBeFocused()
 })
 
+for (const cause of ['the switch', 'the device']) {
+  test(`${cause === 'the switch' ? 'animations off' : 'reduced motion'}, on a sheet`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    await recordMotion(page)
+    if (cause === 'the switch') await page.addInitScript(() => localStorage.setItem('studiosc-animations', 'off'))
+    else await page.emulateMedia({ reducedMotion: 'reduce' })
+    const d = DIALOGS.find(({ name }) => name === 'transaction actions')!
+    await d.ready(page)
+    await moved(page)
+    const nothing = async (what: string): Promise<void> => {
+      await expect(page.locator('[data-form-picture]')).toHaveCount(0)
+      expect(await drawnMoves(page), what).toEqual([])
+    }
+    let panel = await openCase(page, d)
+    await nothing('opened')
+    await panel.getByRole('button', { name: 'Close actions modal' }).click()
+    await expect(panel).toHaveCount(0)
+    await nothing('closed by its button')
+
+    panel = await openCase(page, d)
+    const topOf = (): Promise<number> => frameOf(panel).evaluate((el) => el.getBoundingClientRect().top)
+    const dim = page.locator('.modal-backdrop')
+    // The file that has the dragging comes after the page.
+    await expect.poll(() => panel.evaluate((el) => el.closest<HTMLElement>('.min-h-full')!.style.getPropertyValue('--view'))).not.toBe('')
+    const [top, dark] = [await topOf(), await dimOf(dim)]
+    const y = (await holdOf(panel)).y
+    for (const by of [129, 131]) {
+      const finger = await pull(page, panel, by)
+      // Down with the finger, up again and past the top, where it stays, and down once more.
+      for (const [to, down] of [[by, by], [-120, 0], [by, by]]) {
+        await finger.to({ y: y + to })
+        await expect.poll(async () => Math.abs((await topOf()) - top - down), `the finger ${to}px down`).toBeLessThan(1)
+        expect(await dimOf(dim)).toBeCloseTo(dark * (1 - down / (740 - top)), 2)
+      }
+      await finger.up()
+      if (by === 131) await expect(panel).toHaveCount(0)
+      else await expect.poll(topOf, 'it is back').toBe(top)
+      await nothing(`let go at ${by}px`)
+    }
+    await expect(d.opener(page)).toBeFocused()
+  })
+}
+
 // ─── AC4 ────────────────────────────────────────────────────────────────────────────────────────
 
 /** Taps a link that moves a row, then another midway: whether it moved, and what is left of it on the last page's first frame. */
@@ -1878,7 +1936,13 @@ test('dialog after a move', async ({ page }) => {
   await navTab(page, 'Accounts').click()
   await page.getByRole('button', { name: 'Add account', exact: true }).click()
   await expect(page.locator('.modal-backdrop')).toBeVisible()
-  await expectNoMove(page, '/accounts')
+  // On a phone the dialog itself comes up, and nothing else moves.
+  if (sideways(page)) await expectNoMove(page, '/accounts')
+  else {
+    await expectSettled(page)
+    const sheet = { on: 'other', duration: 480 }
+    expect((await moves(page)).moves).toEqual([sheet, sheet])
+  }
   expect(await onTop()).toEqual({ rect: [0, 0, width], above: [], moving: 0 })
   await page.locator('.modal-backdrop').getByRole('button', { name: 'Cancel', exact: true }).click()
 

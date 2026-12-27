@@ -1,6 +1,7 @@
 // STU-1003: the five rules of docs/interaction-principles.md ("The five rules, as checks") that the shared page test
 // holds every listed page to. Each check returns plain problem lines, none for a good page.
 import type { Locator, Page, Route } from '@playwright/test'
+import { endMoves } from './add'
 import { smallTargets } from './pageStates'
 
 export interface DialogRule {
@@ -54,8 +55,8 @@ export interface Motion {
   /** `transition:<property>`, `animation:<name>` or `move` (an `element.animate` call). */
   what: string
   ms: number
-  /** The part it is on, of those that may move: a fill, a switch's knob and track, the account box and the page that comes with it, a button that says "Saved", a toast's check, a toast, the entry form, an icon that changes, Forecast's chart, a budget's card, a row that can be put in order or Home's list with the rest of its rows. */
-  piece: 'fill' | 'knob' | 'track' | 'account' | 'button' | 'check' | 'toast' | 'form' | 'icon' | 'chart' | 'card' | 'row' | 'list' | null
+  /** The part it is on, of those that may move: a fill, a switch's knob and track, the account box and the page that comes with it, a button that says "Saved", a toast's check, a toast, the entry form, a phone's sheet, an icon that changes, Forecast's chart, a budget's card, a row that can be put in order or Home's list with the rest of its rows. */
+  piece: 'fill' | 'knob' | 'track' | 'account' | 'button' | 'check' | 'toast' | 'form' | 'sheet' | 'icon' | 'chart' | 'card' | 'row' | 'list' | null
   /** Whether it is inside what the action says must stay still. */
   still: boolean
 }
@@ -78,6 +79,7 @@ export async function recordMotion(page: Page): Promise<void> {
       check: '[data-saved-check]',
       toast: '[data-testid="save-toast"], [data-testid="toast"]',
       form: '.entry-overlay, .entry-overlay *, [data-form-picture], [data-form-picture] *',
+      sheet: '.sheet-overlay, .sheet-frame',
       icon: '[data-icon-swap] > *',
       chart: '[data-testid="forecast-chart-drawing"]',
       row: '[data-row-id]',
@@ -124,7 +126,7 @@ export async function recordMotion(page: Page): Promise<void> {
 /** `docs/design-system.md` "Motion": --dur-base, and how long each part may move by a script. */
 const DUR_BASE = 160
 const FILL = 320
-const MOVES: Partial<Record<NonNullable<Motion['piece']>, readonly number[]>> = { account: [520], button: [480], check: [480], toast: [320], form: [400, 300], icon: [360], chart: [400], card: [480], row: [360, 640], list: [480, 400] }
+const MOVES: Partial<Record<NonNullable<Motion['piece']>, readonly number[]>> = { account: [520], button: [480], check: [480], toast: [320], form: [400, 300], sheet: [480, 400, 640], icon: [360], chart: [400], card: [480], row: [360, 640], list: [480, 400] }
 const COLOUR = /^transition:(color|background-color|border(-(top|right|bottom|left))?-color|outline-color|text-decoration-color|fill|stroke|opacity|--tw-gradient-(from|via|to))$/
 
 /** Whether the document lets it move, for that long. */
@@ -184,6 +186,8 @@ export async function popUpProblems(page: Page, c: RuleCase, { touch, accepted }
     await dialog.panel(page).waitFor()
     await page.evaluate(() => document.fonts.ready)
     problems.push(...(await unapproved(page, dialog.name)))
+    // What it says of places is said of a window that has come up.
+    await endMoves(page)
     if (!(await dimmed(page))) problems.push(`${dialog.name}: nothing dims the page behind it`)
     if (touch) {
       problems.push(...(await smallTargets(page)))

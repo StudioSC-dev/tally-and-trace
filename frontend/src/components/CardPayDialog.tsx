@@ -31,6 +31,7 @@ import { apiErrorMessage, apiErrorStatus } from '../utils/apiError'
 import { formatCurrency, getCurrencySymbol } from '../utils/currency'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 import { LoadFailed } from './Kept'
 import { OwedNow } from './OwedNow'
 import { asFigure, useUnsaved } from './unsaved'
@@ -278,12 +279,12 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
       overlayTestId="card-pay-overlay"
       data-testid="card-pay-dialog"
     >
-      <div className="flex items-start justify-between gap-4">
+      <DialogHead>
         <h2 id={titleId} className="text-lg font-semibold text-ink" data-testid="card-pay-title">{title}</h2>
         <Button variant="secondary" ref={closeRef} onClick={held.close}>
           Close
         </Button>
-      </div>
+      </DialogHead>
 
       {changed && <OwedNow changed={changed} today={today} />}
 

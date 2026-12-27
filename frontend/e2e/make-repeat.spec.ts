@@ -6,8 +6,8 @@ import { expect, test } from '@playwright/test'
 import type { Account, FullTransaction, PaginatedResponse, RepeatingCreated, Transaction } from '@tally-trace/shared'
 import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
-import { openMore } from './support/entryForm'
-import { detailsWindow } from './support/transactions'
+import { moreOptions, openMore } from './support/entryForm'
+import { detailsWindow, pastDouble } from './support/transactions'
 
 const ID = 98973
 const NAME = 'Card purchase'
@@ -54,6 +54,8 @@ test('make-repeat: lowered amount', async ({ page }) => {
   await detailsWindow(page).getByRole('button', { name: 'Edit transaction' }).click()
   const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
   await form.locator('#transaction-amount').fill('2519.70')
+  // On a phone it is where Edit was.
+  await pastDouble(moreOptions(form))
   await openMore(form)
   await form.getByTestId('repeat-toggle').check()
   const fields = form.getByTestId('repeat-fields')

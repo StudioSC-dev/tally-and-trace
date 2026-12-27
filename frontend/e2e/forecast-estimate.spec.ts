@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Route } from '@playwright/test'
 import type { CashflowTimeline, CurrencyCode, CurrencyEstimate, EstimateMode, EstimateSettings, SpendingEstimate } from '@tally-trace/shared'
+import { endMoves } from './support/add'
 import { household, mockHousehold, withMainAccount } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { balanceWith, dayAfter, estimateOf, planned, spends, timelineRoute, withHorizon } from './support/forecast'
@@ -1356,6 +1357,8 @@ test.describe('adjust and reset', () => {
     await slider(page).press('End')
     await says('30% more', 30)
 
+    // STU-998: on a phone it comes up from below, and this is about its place once it is there.
+    await endMoves(page)
     const line = await boxOf(page.locator('.slider-track'))
     const at = (adjust: number): number => line.x + (line.width * (adjust + 30)) / 60
     const middle = line.y + line.height / 2
@@ -2041,6 +2044,8 @@ test.describe('window states', () => {
     await page.setViewportSize({ width: 360, height: 740 })
     await openWindow(page)
     const places = async (): Promise<number[]> => [(await boxOf(page.locator('.slider-track'))).y, (await boxOf(categoryRows(page).nth(2))).y]
+    // STU-998: on a phone it comes up from below, and this is about its place once it is there.
+    await endMoves(page)
     const was = await places()
     await pressCategory(page, 'Dining out')
     await expect(unsure(page)).toHaveText(EXACT)

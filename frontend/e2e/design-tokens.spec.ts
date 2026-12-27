@@ -357,7 +357,7 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     await shot(page, 'no-texture')
   })
 
-  test('radius and elevation', async ({ page }) => {
+  test('radius and elevation', async ({ page }, testInfo) => {
     await openDashboard(page)
     const statCard = await probe(page, 'stat-card')
     expect.soft(await style(statCard, 'border-radius'), '.stat-card radius').toBe('12px')
@@ -406,7 +406,8 @@ test.describe('Columnar pad design tokens (STU-675)', () => {
     const panel = page.locator('.fixed.inset-0.overflow-y-auto.bg-scrim\\/60 > .min-h-full > *').last()
     await expect(panel).toBeVisible()
     await expect(panel.getByRole('heading', { name: 'Create account' })).toBeVisible()
-    expect.soft(await style(panel, 'border-radius'), 'dialog radius').toBe('12px')
+    // STU-998: on a phone it is a sheet, held by the bottom of the screen, so only its top corners are round.
+    expect.soft(await style(panel, 'border-radius'), 'dialog radius').toBe(testInfo.project.name === 'phone' ? '12px 12px 0px 0px' : '12px')
     const shadow = await style(panel, 'box-shadow')
     expect.soft(shadow, 'dialog shadow is the overlay shadow').toBe('rgba(12, 19, 15, 0.28) 0px 12px 40px 0px')
     // The dialog is a fixed overlay: a viewport screenshot, saved under shot()'s naming.

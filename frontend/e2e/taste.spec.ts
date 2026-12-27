@@ -466,17 +466,19 @@ for (const scheme of SCHEMES) {
     await page.getByRole('button', { name: 'Add account', exact: true }).click()
     const dialog = page.locator('.fixed.inset-0.overflow-y-auto.bg-scrim\\/60 > .min-h-full > *').last()
     await expect(dialog).toBeVisible()
-    expect(await drawn(dialog), 'the Add account dialog').toEqual({ shadow: overlay, radius: '12px 12px 12px 12px' })
+    const phone = testInfo.project.name === 'phone'
+    // On a phone both stand at its bottom.
+    const radius = phone ? '12px 12px 0px 0px' : '12px 12px 12px 12px'
+    expect(await drawn(dialog), 'the Add account dialog').toEqual({ shadow: overlay, radius })
     await onlyOverlays(1)
     await viewportShot(page, `overlay-dialog-${scheme}`)
 
     await openLook(page, PAGES[3], scheme)
     await addButton(page).click()
     await page.locator('[data-account-select-trigger][data-field="account_id"]').first().click()
-    const phone = testInfo.project.name === 'phone'
     const picker = phone ? page.locator('[data-account-select-sheet] > [role="dialog"]') : page.locator('[data-account-select-popup]')
     await expect(picker).toBeVisible()
-    expect(await drawn(picker), 'the open account picker').toEqual({ shadow: overlay, radius: phone ? '12px 12px 0px 0px' : '12px 12px 12px 12px' })
+    expect(await drawn(picker), 'the open account picker').toEqual({ shadow: overlay, radius })
     await onlyOverlays(2)
     await viewportShot(page, `overlay-picker-${scheme}`)
 

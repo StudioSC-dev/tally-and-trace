@@ -3,6 +3,7 @@ import { ordinalDay } from '@tally-trace/shared'
 import type { CloseDayReport } from '@tally-trace/shared'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 import { focusOpenDialog } from './openDialogs'
 import { useChangeCloseDayMutation } from '../store/api'
 import { newOutboxId } from '../store/outbox'
@@ -52,7 +53,9 @@ export function CloseDayStepView({ phase, newDay, ack, titleId, onAck, onConfirm
   const canConfirm = phase.kind === 'review' && (!needsAck || ack)
   return (
     <>
-      <h2 id={titleId} className="text-lg font-semibold text-ink">Change the closing day</h2>
+      <DialogHead onClose={onCancel} closeDisabled={phase.kind === 'applying'}>
+        <h2 id={titleId} className="text-lg font-semibold text-ink">Change the closing day</h2>
+      </DialogHead>
       {phase.kind === 'checking' && (
         <p className="text-sm text-muted" role="status" data-testid="close-day-checking">
           Checking what moves with the {ordinalDay(newDay)}…

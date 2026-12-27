@@ -1,7 +1,7 @@
 // An account's row turning into its page, and the page into the row (STU-995). The page that opens is there first: it
 // can be read, pressed and scrolled from the start. What moves is a picture over it, which nothing but the eye finds.
 import { MOTION, move } from '../../utils/motion'
-import { copyOf } from '../entryFormMoves'
+import { copyOf } from '../windowMoves'
 
 /** What goes along, and what finds it on the row and on the page. In the picture each has its name in `data-part`. */
 const PARTS = {

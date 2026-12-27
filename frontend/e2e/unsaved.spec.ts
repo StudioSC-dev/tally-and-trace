@@ -9,19 +9,19 @@ import { expense, openActivity, rowById } from './support/activity'
 import { addButton, endMoves } from './support/add'
 import { CARD_ID, DIALOGS, RIDE_ID, chooseReceipt, closeDayReport, datesReport, openCase, openPage, pressOutside } from './support/dialogs'
 import type { DialogCase } from './support/dialogs'
-import { descriptionBox, entryForm, entryPanel, openMore, saveAnother, saveButton } from './support/entryForm'
-import { mockEntries, only, scrolls } from './support/entryDetails'
+import { descriptionBox, entryForm, entryPanel, moreOptions, openMore, saveAnother, saveButton } from './support/entryForm'
+import { bringIntoView, mockEntries, only, scrolls } from './support/entryDetails'
 import { mockEveryPage } from './support/everyPage'
 import { household, HOUSEHOLD_NOW, housingLoan, installmentReviewRoutes, minimumDuePreset, withLoan, withUnpostedRide } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
-import { pressAt } from './support/press'
+import { endDoublePress, pressAt } from './support/press'
 import { REFUSED, saveServer, saveToast, stopClock } from './support/saves'
 import type { SaveServer, Try } from './support/saves'
 import { SAVE_ACTIONS } from './support/saveActions'
 import { entryOf, heldInto, payServer } from './support/payments'
 import type { PayServer } from './support/payments'
 import { pressCategory, saveButton as saveUsual, usualServer, usualWindow } from './support/usualWindow'
-import { chooseFromRow, detailsWindow, DUE_URL, editEntry, expandDue, filterDue, pressRowAction } from './support/transactions'
+import { chooseFromRow, detailsWindow, DUE_URL, editEntry, expandDue, filterDue, pastDouble, pressRowAction } from './support/transactions'
 import { ASKS, asked, discard, keepEditing, question, recordQuestions, watchWrites } from './support/unsaved'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
@@ -109,6 +109,7 @@ for (const d of WINDOWS) {
     for (const way of [...names.keys(), 'Escape'] as const) {
       if ((await panel.count()) === 0) panel = await openCase(page, d)
       await d.change?.(panel)
+      await endDoublePress(page)
       if (way === 'Escape') await page.keyboard.press('Escape')
       else await closers(panel).nth(way).click()
       if (d.change) {
@@ -663,6 +664,7 @@ async function neverAsks(page: Page, d: DialogCase, touch: (panel: Locator) => P
   for (const way of ['its button', 'Escape']) {
     const panel = await openCase(page, d)
     await touch(panel)
+    await endDoublePress(page)
     if (way === 'Escape') await page.keyboard.press('Escape')
     else await closers(panel).first().click()
     await expect(panel).toHaveCount(0)
@@ -844,6 +846,8 @@ test('not a change: one of two tags taken off and put on again', ({ page }) => {
     return api
   }
   return neverAsks(page, { ...d, ready }, async (panel) => {
+    // On a phone it is where Edit was.
+    await pastDouble(moreOptions(panel))
     await openMore(panel)
     const on = panel.getByRole('group', { name: 'Tags' }).locator('[aria-pressed="true"]')
     await expect(on).toHaveCount(2)
@@ -931,7 +935,7 @@ test('keep editing: one question at a time', async ({ page }) => {
 
 // ─── The question over an entry's details ───────────────────────────────────────────────────────
 
-/** The longest a double press takes (secondPress.ts). */
+/** The longest a double press takes (doublePress.ts). */
 const DOUBLE_MS = 500
 const DETAILS_ID = 9951
 const button = (at: Locator, name: string): Locator => at.getByRole('button', { name, exact: true })
@@ -1002,7 +1006,7 @@ for (const way of ['mouse', 'finger'] as const) {
   })
 
   test(`asks before losing changes: by a double press by ${way}, whose second is no answer`, async ({ page }) => {
-    const { panel, sent } = await openShort(page, 350)
+    const { panel, sent } = await openShort(page, 320)
     const at = await bringUnder(page, button(panel, 'Edit transaction'), 'Discard changes')
     await stopClock(page)
     await pressAt(page, way, at)
@@ -1058,13 +1062,13 @@ test('asks before losing changes: a press right after counts when it is elsewher
   await pressAt(page, 'mouse', keep)
   await expect(question(page)).toHaveCount(0)
   // And so do two in one place, once there was a press elsewhere.
-  const name = panel.getByRole('heading', { name: 'Printer ink' })
-  await name.scrollIntoViewIfNeeded()
-  await name.evaluate((el) => el.addEventListener('click', () => el.setAttribute('data-clicks', String(Number(el.getAttribute('data-clicks') ?? 0) + 1))))
-  const on = await middleOf(name)
+  const said = panel.getByText('Verify the received amount', { exact: false })
+  await bringIntoView(said)
+  await said.evaluate((el) => el.addEventListener('click', () => el.setAttribute('data-clicks', String(Number(el.getAttribute('data-clicks') ?? 0) + 1))))
+  const on = await middleOf(said)
   await pressAt(page, 'mouse', on)
   await pressAt(page, 'mouse', on)
-  await expect(name).toHaveAttribute('data-clicks', '2')
+  await expect(said).toHaveAttribute('data-clicks', '2')
   await expect(amountIn(panel)).toHaveValue('95')
 })
 

@@ -1238,7 +1238,7 @@ test('details of an entry: each permission gives its own button', async ({ page 
 })
 
 test('details of an entry: a very large amount is smaller, on one line', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 740 })
+  await page.setViewportSize({ width: 320, height: 740 })
   const row = expense(9841, '2026-03-12', 'House', { amount: 12345678901.23 })
   await mockEntries(page, [row])
   const panel = await openDetails(page, { row, title: 'House' })

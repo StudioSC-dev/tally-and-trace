@@ -9,6 +9,7 @@ import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { shot } from './support/shot'
 import { signedIn } from './support/signedIn'
+import { pressAtOnce } from './support/transactions'
 import { openWish } from './support/wishlist'
 
 // STU-778 in the browser: the savings form leads with its tracking mode, shows only the account field that mode
@@ -284,7 +285,7 @@ test.describe('savings form tracking mode (STU-778)', () => {
     await expect(form.getByTestId('savings-excluded-note')).toHaveText(note)
     await expect(form.getByTestId('savings-current-progress')).toContainText('Savings transactions')
     // A savings save never sends the calculated figure.
-    await form.getByRole('button', { name: 'Update allocation' }).click()
+    await pressAtOnce(form.getByRole('button', { name: 'Update allocation' }))
     await expect(form).toBeHidden()
     const puts = api.bodies('PUT', `/allocations/${incomplete.id}`) as Record<string, unknown>[]
     expect(puts).toHaveLength(1)
@@ -379,7 +380,7 @@ test.describe('savings form tracking mode (STU-778)', () => {
     await expect(form.getByTestId('savings-current-progress')).toContainText('$1,200.00')
     await expect(form.getByTestId('target-amount-symbol')).toHaveText('$')
     await expect(form.getByTestId('monthly-target-symbol')).toHaveText('$')
-    await form.getByRole('button', { name: 'Update allocation' }).click()
+    await pressAtOnce(form.getByRole('button', { name: 'Update allocation' }))
     await expect(form).toBeHidden()
     const puts = api.bodies('PUT', `/allocations/${usdSavings.id}`) as Record<string, unknown>[]
     expect(puts).toHaveLength(1)

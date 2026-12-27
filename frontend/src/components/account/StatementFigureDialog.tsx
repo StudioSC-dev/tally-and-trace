@@ -7,6 +7,7 @@ import { dayText } from '../../utils/calendarDay'
 import type { CurrencyCode } from '../../utils/currency'
 import { Button } from '../Button'
 import { Dialog } from '../Dialog'
+import { DialogHead } from '../DialogHead'
 import { useUnsaved } from '../unsaved'
 
 /** What is being entered from the printed statement. */
@@ -62,10 +63,10 @@ export function StatementFigureDialog({ accountId, currency, today, figure, onCl
 
   return (
     <Dialog values={held} busy={saving} aria-labelledby={titleId} data-testid={`card-${figure.kind}-dialog`}>
-      <div>
+      <DialogHead onClose={held.close} closeDisabled={saving}>
         <h2 id={titleId} className="text-xl font-semibold text-ink">{isDue ? 'Enter the due date' : 'Enter the minimum'}</h2>
         <p className="text-sm text-muted">Statement closing {dayText(figure.close, today)}</p>
-      </div>
+      </DialogHead>
       <form onSubmit={submit} noValidate className="space-y-4">
         <div>
           <label className="label" htmlFor={inputId}>{isDue ? 'Due date on this statement' : `Minimum amount due (${currency})`}</label>

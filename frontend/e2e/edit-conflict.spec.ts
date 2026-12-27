@@ -11,9 +11,10 @@ import { addButton } from './support/add'
 import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { shot } from './support/shot'
-import { detailsWindow, expandDue, filterDue, pressAtOnce } from './support/transactions'
+import { detailsWindow, expandDue, filterDue, pastDouble, pressAtOnce } from './support/transactions'
+import { stopMovesNow } from './support/moves'
 import { slowReplies } from './support/saves'
-import { descriptionBox, openMore } from './support/entryForm'
+import { descriptionBox, moreOptions, openMore } from './support/entryForm'
 import { discard } from './support/unsaved'
 
 const PAYROLL = 11
@@ -338,6 +339,8 @@ async function remove(page: Page): Promise<void> {
 async function makeRepeat(page: Page): Promise<void> {
   await openForm(page)
   await editForm(page).locator('#transaction-amount').fill('1000')
+  // On a phone it is where Edit was.
+  await pastDouble(moreOptions(editForm(page)))
   await openMore(editForm(page))
   await editForm(page).getByTestId('repeat-toggle').check()
   await saveForm(page)
@@ -576,6 +579,31 @@ test('load the latest does not wait for a form that is fading away', async ({ pa
   await press(page, 'Load the latest')
   await expect(editForm(page)).toHaveCount(1)
   await expect(editForm(page).locator('#transaction-amount')).toHaveValue('700')
+})
+
+test('never blocks: load the latest that waited for a form opens before its picture has gone', async ({ page }) => {
+  await makeStale(page, 'edit')
+  const pictures = page.locator('[data-form-picture]')
+  await expect(pictures, 'the saved form has faded').toHaveCount(0)
+  await addButton(page).click()
+  await expect(addForm(page)).toHaveCount(1)
+  await press(page, 'Load the latest')
+  await expect(failedToast(page).getByRole('button', { name: 'Load the latest', exact: true })).toBeEnabled()
+  await page.waitForLoadState('networkidle')
+  await expect(editForm(page), 'it waits').toHaveCount(0)
+  // The picture goes only once another window opens.
+  await stopMovesNow(page)
+  await page.evaluate(() => {
+    const seen = { over: 0 }
+    Object.assign(window, { __seen: seen })
+    new MutationObserver((changes) => {
+      for (const { addedNodes } of changes) for (const node of addedNodes) if (node instanceof Element && node.matches('[data-form-picture]')) seen.over += 1
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(editForm(page)).toHaveCount(1)
+  await expect(editForm(page).locator('#transaction-amount')).toHaveValue('700')
+  expect(await page.evaluate(() => (window as unknown as { __seen: { over: number } }).__seen.over), 'the form had left one').toBe(1)
 })
 
 test('load the latest waits for an open form', async ({ page }) => {

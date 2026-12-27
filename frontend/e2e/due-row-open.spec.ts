@@ -142,6 +142,7 @@ async function dismiss(page: Page, target: Target, tab: Tab): Promise<void> {
       await recordDialog(page).getByRole('button', { name: 'Close', exact: true }).click()
       break
     case 'review':
+      await endDoublePress(page)
       await reviewDialog(page).getByRole('button', { name: 'Close', exact: true }).click()
       break
     case 'account':

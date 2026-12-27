@@ -40,7 +40,7 @@ export const SAVED_TOAST_MS = 6000
 /** Toasts shown before the rest fold into "+N more". */
 export const MAX_VISIBLE_TOASTS = 4
 /** Space kept between the last content and the top of the stack, in px. */
-const TOAST_ROOM_GAP_PX = 8
+export const TOAST_ROOM_GAP_PX = 8
 
 type Variant = 'info' | 'pending' | 'success' | 'error'
 

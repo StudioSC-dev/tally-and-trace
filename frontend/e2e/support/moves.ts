@@ -10,20 +10,23 @@ export interface Move {
 }
 type WithMoves = Window & { __moves: Animation[] }
 
-/** Call it before the page opens: every move a script begins from then on stays at its first frame. */
-export async function stopMoves(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const all: Animation[] = []
-    ;(window as unknown as WithMoves).__moves = all
-    const animate = Element.prototype.animate
-    Element.prototype.animate = function (...args) {
-      const made = animate.apply(this, args)
-      made.pause()
-      all.push(made)
-      return made
-    }
-  })
+/** Runs in the page: every move a script begins from then on stays at its first frame. */
+function stopEach(): void {
+  const all: Animation[] = []
+  ;(window as unknown as WithMoves).__moves = all
+  const animate = Element.prototype.animate
+  Element.prototype.animate = function (...args) {
+    const made = animate.apply(this, args)
+    made.pause()
+    all.push(made)
+    return made
+  }
 }
+
+/** Call it before the page opens: every move a script begins from then on stays at its first frame. */
+export const stopMoves = async (page: Page): Promise<void> => void (await page.addInitScript(stopEach))
+/** The same from now on, for a page that is open. */
+export const stopMovesNow = (page: Page): Promise<void> => page.evaluate(stopEach)
 
 /** The moves under way, those stopped included. One that was cancelled or finished is gone. */
 export const movesOf = (page: Page): Promise<Move[]> =>

@@ -26,7 +26,7 @@ import type {
   User,
 } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import { DIALOGS, openCase } from './support/dialogs'
 import { LONG_LIVED_TAG_FIELDS } from './support/fixtures/household'
 import { landingStubs } from './support/landing'
@@ -290,6 +290,8 @@ async function openDialog(page: Page, dialog: DialogCase): Promise<Locator> {
   const overlay = page.locator(OVERLAY).last()
   await expect(overlay).toBeVisible()
   await expect(overlay.locator('input, select, textarea').first()).toBeVisible()
+  // A sheet is still on its way up.
+  await endMoves(page)
   return overlay
 }
 
@@ -510,6 +512,8 @@ test.describe('dialogs and the phone tab bar', () => {
 // The due list's details and a wishlist item's view were recorded as STU-993 made them, and so was an allocation's,
 // which is only a savings goal's now. STU-992 added its window, and STU-1019 the one with the tag filter.
 // STU-1020 did so for "mark paid", which has a field for the amount of a fixed bill now. It sends what it sent.
+// STU-998 re-recorded every phone entry but the question's: a window is at the bottom there, and each has its button to
+// close at the top. No recorded request changed.
 const MOVED = fileURLToPath(new URL('./dialog-moved.baseline.json', import.meta.url))
 const RECORD = process.env.DIALOG_RECORD === '1'
 /** How far a control may be from where it was, in px. The envelope history gains the 1px border every other pop-up has. */

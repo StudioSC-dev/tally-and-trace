@@ -76,6 +76,7 @@ import { useFreshAnswer } from '../hooks/useFreshAnswer'
 import { ALREADY_PAID } from '../utils/paymentWords'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 import { LoadFailed } from './Kept'
 import { OwedAmountPick, OwedNow } from './OwedNow'
 import { AccountSelect } from './AccountSelect'
@@ -706,14 +707,14 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
 
   return (
     <>
-      <div className="flex items-start justify-between gap-4">
+      <DialogHead>
         <div>
           <h2 id={titleId} className="text-lg font-semibold text-ink">{recurringDialogTitle(name, actionRow)}</h2>
         </div>
         <Button variant="secondary" ref={closeRef} onClick={onCancel}>
           Close
         </Button>
-      </div>
+      </DialogHead>
 
       {alreadyPaid && (
         <p className="text-sm font-semibold text-ink" role="status" data-testid="mark-paid-already">{ALREADY_PAID}</p>

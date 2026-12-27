@@ -5,6 +5,7 @@ import { useSaving } from '../../hooks/useSaving'
 import { formatSigned } from '../../utils/amount'
 import { Button } from '../Button'
 import { Dialog } from '../Dialog'
+import { DialogHead } from '../DialogHead'
 import { Icon } from '../Icon'
 import { StatusText } from '../StatusText'
 import { RowAccountMark } from '../bankLogo/BankMark'
@@ -44,7 +45,7 @@ export function GoalActions({ goal, flow, accountsById, categoriesById, onClose,
 
   return (
     <Dialog values={null} onClose={onClose} closesOutside aria-labelledby={titleId} width="max-w-2xl" className="dialog-pad" data-testid="goal-actions">
-      <div className="flex items-start justify-between gap-4">
+      <DialogHead>
         <div className="min-w-0">
           <h2 id={titleId} className="text-xl font-semibold break-words text-ink">{goal.name}</h2>
           <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
@@ -52,10 +53,10 @@ export function GoalActions({ goal, flow, accountsById, categoriesById, onClose,
             {!goal.is_active && <StatusText tone="muted">Paused</StatusText>}
           </p>
         </div>
-        <button onClick={onClose} className="tap-target text-muted transition-colors duration-200 hover:text-body" aria-label="Close allocation actions modal">
+        <button onClick={onClose} className="tap-target text-muted transition-colors duration-fast hover:text-body" aria-label="Close allocation actions modal">
           <Icon name="close" />
         </button>
-      </div>
+      </DialogHead>
 
       <div className="mt-4 space-y-2">
         <p className="text-sm text-muted">

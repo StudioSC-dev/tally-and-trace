@@ -30,6 +30,7 @@ import { accountPickerGroups, categoryPickerGroups } from '@tally-trace/shared'
 import { PickerOptGroups } from './PickerOptGroups'
 import { AccountSelect } from './AccountSelect'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 import { RecurringScheduleFields } from './RecurringScheduleFields'
 import { useCreateBudgetEntryMutation, useUpdateBudgetEntryMutation } from '../store/api'
 import type { Account, Allocation, BudgetEntry, Category, FullBudgetEntry, SharedFullBudgetEntry } from '../store/api'
@@ -548,7 +549,7 @@ export function RecurringEntryFormModal({
     })
   return (
     <Dialog values={held} aria-labelledby={titleId} width="max-w-2xl" className="dialog-pad">
-        <div className="flex items-start justify-between mb-4">
+        <DialogHead className="flex items-start justify-between mb-4">
           <div className="space-y-1">
             <h2 id={titleId} className="text-xl font-semibold text-ink">
               {editingBudgetEntry ? 'Edit recurring entry' : 'Add recurring entry'}
@@ -559,12 +560,12 @@ export function RecurringEntryFormModal({
           </div>
           <button
             onClick={held.close}
-            className="tap-target text-muted hover:text-body transition-colors duration-200"
+            className="tap-target text-muted hover:text-body transition-colors duration-fast"
             aria-label="Close allocation modal"
           >
             <Icon name="close" />
           </button>
-        </div>
+        </DialogHead>
 
         <form ref={formRef} onSubmit={handleSubmit} onChange={handleFormChange} onInvalidCapture={handleInvalid} className="space-y-5">
               <div>
@@ -899,7 +900,7 @@ export function RecurringEntryFormModal({
                         is_active: !prev.is_active,
                       }))
                     }
-                    className={`tap-target inline-flex items-center gap-2 rounded px-3 py-1 pointer-coarse:shrink-0 text-sm font-semibold transition-colors duration-200 ${ subscriptionForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
+                    className={`tap-target inline-flex items-center gap-2 rounded px-3 py-1 pointer-coarse:shrink-0 text-sm font-semibold transition-colors duration-fast ${ subscriptionForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
                   >
                     <Icon name={subscriptionForm.is_active ? 'pause' : 'play'} />
                     <span>{subscriptionForm.is_active ? 'Active' : 'Paused'}</span>

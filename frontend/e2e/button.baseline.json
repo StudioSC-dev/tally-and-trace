@@ -15744,6 +15744,15 @@
       "settings-category": {
         "controls": [
           {
+            "name": "Close",
+            "height": 44,
+            "icons": 0,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
             "name": "Colour #2563eb",
             "height": 28,
             "icons": 0,
@@ -15824,10 +15833,19 @@
             "look": ""
           }
         ],
-        "text": "Add categoryNameTypeExpenseIncomeColourDescription (optional)CreateCancel"
+        "text": "Add categoryCloseNameTypeExpenseIncomeColourDescription (optional)CreateCancel"
       },
       "settings-category-edit": {
         "controls": [
+          {
+            "name": "Close",
+            "height": 44,
+            "icons": 0,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
           {
             "name": "Colour #2563eb",
             "height": 28,
@@ -15909,10 +15927,19 @@
             "look": ""
           }
         ],
-        "text": "Edit categoryNameTypeExpenseIncomeColourDescription (optional)UpdateCancel"
+        "text": "Edit categoryCloseNameTypeExpenseIncomeColourDescription (optional)UpdateCancel"
       },
       "settings-tag": {
         "controls": [
+          {
+            "name": "Close",
+            "height": 44,
+            "icons": 0,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
           {
             "name": "Colour #2563eb",
             "height": 28,
@@ -15994,10 +16021,19 @@
             "look": ""
           }
         ],
-        "text": "Add tagNameColourCreateCancel"
+        "text": "Add tagCloseNameColourCreateCancel"
       },
       "settings-tag-edit": {
         "controls": [
+          {
+            "name": "Close",
+            "height": 44,
+            "icons": 0,
+            "variant": "secondary",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
           {
             "name": "Colour #2563eb",
             "height": 28,
@@ -16079,7 +16115,7 @@
             "look": ""
           }
         ],
-        "text": "Edit tagNameColourUpdateCancel"
+        "text": "Edit tagCloseNameColourUpdateCancel"
       },
       "share-account": {
         "controls": [
@@ -17114,6 +17150,7 @@
           "Plans",
           "Forecast",
           "Add entry",
+          "Close",
           "Show results"
         ],
         "requests": []
@@ -17643,6 +17680,7 @@
           "Plans",
           "Forecast",
           "Add entry",
+          "Close",
           "Show results"
         ],
         "requests": []
@@ -18908,6 +18946,7 @@
           "Plans",
           "Forecast",
           "Add entry",
+          "Close",
           "Show results"
         ],
         "requests": []
@@ -21869,6 +21908,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Create",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -21941,6 +21981,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Create",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -22805,6 +22846,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Update",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -22879,6 +22921,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Update",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -22953,6 +22996,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Update",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -23027,6 +23071,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Update",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -23101,6 +23146,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Update",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -23175,6 +23221,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Update",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -23249,6 +23296,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Update",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -23323,6 +23371,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Update",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -23397,6 +23446,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Update",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -23471,6 +23521,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Update",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -23545,6 +23596,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Update",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -23619,6 +23671,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Update",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -23812,6 +23865,7 @@
           "Colour #ca8a04",
           "Colour #dc2626",
           "Update",
+          "Close",
           "Cancel",
           "Home",
           "Accounts",
@@ -25991,6 +26045,7 @@
           "Tag"
         ],
         "buttons": [
+          "Close",
           "MSMara Santos",
           "To date",
           "Scheduled",

@@ -6,7 +6,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { DescriptionSuggestion } from '@tally-trace/shared'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import { actionsButton, chooseAction, openFromList } from './support/accountPage'
 import { DIALOGS, RIDE_ID, openCase, openPage, panelOf, pressOutside } from './support/dialogs'
 import type { DialogCase } from './support/dialogs'
@@ -393,6 +393,7 @@ test('segments and switches: Space turns carry over and Enter leaves it', async 
   const limit = form.locator('[data-field="target_amount"]')
   // With no limit it is disabled, and a press does nothing.
   await expect(control).toBeDisabled()
+  await endMoves(page)
   await form.getByTestId('carry-over-switch').click({ force: true })
   await expect(control).not.toBeChecked()
   await limit.fill('3000')
@@ -664,10 +665,10 @@ test('migrated dialogs use the shared dialog', () => {
   // `TransactionFormModal.tsx` names it, and Tab, only to let them through to the dialog while a save is under way (STU-1004).
   const lists = ['AccountMultiSelect.tsx', 'AccountSelect.tsx']
   expect(using(/['"]Escape['"]/), 'handle Escape').toEqual(['Dialog.tsx', 'GroupedPicker.tsx', 'accountOverlay.ts', 'forecast/BalanceChart.tsx', 'forecast/ScheduledItems.tsx', 'hooks/useDragOrder.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/DescriptionAutofillInput.tsx', 'transactions/TransactionFormModal.tsx'])
-  // `entryFormMoves.ts` switches off only the picture that a closed entry form leaves (STU-1004), and `accountMove.ts`
+  // `windowMoves.ts` switches off only the picture that a closed entry form or sheet leaves (STU-1004, STU-998), and `accountMove.ts`
   // the picture of an account that opens or closes (STU-995). `UsualWindow.tsx` switches off its own choices while they
   // are saved (STU-992), as the quick balances' editor does (STU-997), and `BudgetCard.tsx` and `DueNext.tsx` what is inside a card or a list that is closing (STU-993, STU-997).
-  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'QuickBalancesEditor.tsx', 'account/accountMove.ts', 'accountOverlay.ts', 'entryFormMoves.ts', 'forecast/UsualWindow.tsx', 'home/DueNext.tsx', 'plans/BudgetCard.tsx'])
+  expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'QuickBalancesEditor.tsx', 'account/accountMove.ts', 'accountOverlay.ts', 'forecast/UsualWindow.tsx', 'home/DueNext.tsx', 'plans/BudgetCard.tsx', 'windowMoves.ts'])
   expect(using(/createPortal/), 'draw outside their page').toEqual([...lists, 'Toast.tsx'])
   expect(using(/aria-modal|role="(alert)?dialog"/), 'are a dialog of their own').toEqual(['AccountListParts.tsx', 'AccountMultiSelect.tsx', 'ConfirmDialog.tsx', 'onboarding/OnboardingFlow.tsx', 'store/pageMoves.ts'].sort())
   expect(using(/modal-backdrop|fixed inset-0[^`'"]*bg-scrim/), 'draw the dark area').toEqual(['Dialog.tsx'])
@@ -744,8 +745,10 @@ test('installment edit loading and error return to review', async ({ page }) => 
   }
   /** In the state it is in now: Tab stays in, a press outside does nothing, and Escape goes back. */
   const holdsUntilEscape = async (): Promise<void> => {
-    expect(await goRound(page, edit, 'Tab')).toBe(1)
-    expect(await goRound(page, edit, 'Shift+Tab')).toBe(1)
+    // A phone's sheet has a "Close" as well.
+    const stops = page.viewportSize()!.width < 768 ? 2 : 1
+    expect(await goRound(page, edit, 'Tab')).toBe(stops)
+    expect(await goRound(page, edit, 'Shift+Tab')).toBe(stops)
     await expect(back).toBeFocused()
     await pressOutside(page)
     await page.waitForTimeout(300)
@@ -890,20 +893,28 @@ test.describe('leaving frees the page', () => {
     const y = (): Promise<number> => page.evaluate(() => window.scrollY)
     if (info.project.name === 'phone') {
       // A real finger over the dark area, upwards, which would scroll the page down.
+      await endMoves(page)
+      expect((await panelOf(page, d).boundingBox())!.y, 'the dark area is over the sheet').toBeGreaterThan(200)
       const cdp = await page.context().newCDPSession(page)
-      await cdp.send('Input.synthesizeScrollGesture', { x: 6, y: 420, yDistance: -200, gestureSourceType: 'touch' })
+      await cdp.send('Input.synthesizeScrollGesture', { x: 6, y: 180, yDistance: -150, gestureSourceType: 'touch' })
     } else {
       await page.mouse.move(6, 450)
       await page.mouse.wheel(0, 300)
     }
     await page.waitForTimeout(300)
     expect(await y(), 'the page behind does not scroll').toBe(top)
-    // A press aimed at the brand link behind the dark area closes the pop-up and doesn't follow the link.
-    const link = page.locator('nav a').filter({ visible: true }).first()
-    const box = await link.boundingBox()
-    if (!box) throw new Error('the bar has no link')
-    await page.mouse.click(box.x + 4, box.y + box.height / 2)
+    // A press aimed at the brand link behind the dark area closes the pop-up and doesn't follow the link. On a phone the
+    // sheet is over the bar, so there it is aimed at the first button or link of the page that the dark area is over.
+    const at = await page.evaluate((phone) => {
+      const bottom = phone ? document.querySelector('.sheet-panel')!.getBoundingClientRect().top : window.innerHeight
+      const boxes = [...document.querySelectorAll(phone ? 'main button, main a' : 'nav a')].map((el) => el.getBoundingClientRect())
+      const box = boxes.find(({ top: y, bottom: end, width }) => width > 0 && y > 0 && end < bottom)
+      return box ? { x: box.left + 4, y: box.top + box.height / 2 } : null
+    }, info.project.name === 'phone')
+    if (!at) throw new Error('nothing to press behind the dark area')
+    await page.mouse.click(at.x, at.y)
     await expect(panelOf(page, d)).toHaveCount(0)
+    await expect(page.locator('.modal-backdrop')).toHaveCount(0)
     expect(new URL(page.url()).pathname).toBe('/allocations')
     expect(await y(), 'the page is where it was').toBe(top)
     await page.mouse.move(200, 450)

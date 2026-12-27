@@ -24,6 +24,7 @@ import { CategoryPicker } from '../components/GroupedPicker'
 import { AccountMultiSelect } from '../components/AccountMultiSelect'
 import { AccountSelect } from '../components/AccountSelect'
 import { Dialog } from '../components/Dialog'
+import { DialogHead } from '../components/DialogHead'
 import { onDialogOpened } from '../components/openDialogs'
 import { useRecentPicks } from '../hooks/useRecentPicks'
 import { PageReads } from '../hooks/useFirstRead'
@@ -1182,7 +1183,7 @@ export function AllocationsPage() {
           width="max-w-2xl"
           className="dialog-pad"
         >
-            <div className="flex items-start justify-between mb-4">
+            <DialogHead className="flex items-start justify-between mb-4">
               <div className="space-y-1">
                 <h2 id={formTitleId} className="text-xl font-semibold text-ink">
                   {editingAllocation
@@ -1199,12 +1200,12 @@ export function AllocationsPage() {
               </div>
               <button
                 onClick={held.close}
-                className="tap-target text-muted hover:text-body transition-colors duration-200"
+                className="tap-target text-muted hover:text-body transition-colors duration-fast"
                 aria-label="Close allocation modal"
               >
                 <Icon name="close" />
               </button>
-                </div>
+                </DialogHead>
                 
             <form onSubmit={handleSubmit} onChange={handleFormChange} onInvalidCapture={handleInvalid} className="space-y-5">
               <>
@@ -1651,7 +1652,7 @@ export function AllocationsPage() {
                           is_active: !prev.is_active,
                         }))
                       }
-                      className={`tap-target inline-flex items-center gap-2 rounded px-3 py-1 pointer-coarse:shrink-0 text-sm font-semibold transition-colors duration-200 ${ allocationForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
+                      className={`tap-target inline-flex items-center gap-2 rounded px-3 py-1 pointer-coarse:shrink-0 text-sm font-semibold transition-colors duration-fast ${ allocationForm.is_active ? 'text-ink hover:bg-sunken' : 'bg-sunken text-body hover:bg-sunken' }`}
                     >
                       <Icon name={allocationForm.is_active ? 'pause' : 'play'} />
                       <span>{allocationForm.is_active ? 'Active' : 'Paused'}</span>

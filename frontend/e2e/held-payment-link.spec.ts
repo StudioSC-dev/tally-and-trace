@@ -8,6 +8,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { AutopayDueRow, FullTransaction, Payable, RecordPermissions } from '@tally-trace/shared'
 import { HOUSEHOLD_NOW, HOUSEHOLD_TODAY, household, housingLoan, loanScheduleRoute, mockHousehold, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
+import { endMoves } from './support/add'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { pressAt } from './support/press'
 import { stopClock } from './support/saves'
@@ -218,6 +219,7 @@ for (const way of ['mouse', 'finger'] as const)
       // The change of page needs time to go on. It opens within the last tenth of a second.
       await expect.poll(async () => { await page.clock.runFor(100); return button.count() }, { timeout: 15_000 }).toBe(1)
       // Had the second come only now, on the button itself.
+      await endMoves(page)
       const over = await button.evaluate((el) => { const box = el.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 } })
       await page.clock.runFor(300)
       await pressAt(page, way, over)

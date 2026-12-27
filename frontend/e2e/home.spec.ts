@@ -13,6 +13,7 @@ import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { dueOnHome, HOME_ROWS, homeDue, homeParts, homeServer, limitedOf, missedOf, payableOf, snapshotRoute, upcomingOf } from './support/homeDue'
 import type { DueParts, HomeServer } from './support/homeDue'
+import { endMoves as finishMoves } from './support/add'
 import { endMoves, movesOf, seekMoves, stopMoves } from './support/moves'
 import { moved, recordMotion } from './support/pageRules'
 import { smallTargets } from './support/pageStates'
@@ -26,7 +27,7 @@ import type { DueFilter } from './support/transactions'
 import { discard } from './support/unsaved'
 import { both, daily, DATA, day, FINE, inDollars, on, pair, SENTENCES, SHORT, withDollars as dollarsBeside, withItems } from './support/usualCases'
 import type { Estimate } from './support/usualCases'
-import { pickTag, tagChip } from './support/tagFilter'
+import { chooseTag, closeTagFilter, openTagFilter, pickTag, tagChip } from './support/tagFilter'
 
 test.use({ locale: 'en-US' })
 
@@ -194,12 +195,20 @@ test('more opens in place: a refresh, a tag and a currency move nothing and leav
   await more(page).click()
   await endMoves(page)
   await expect(rows(page)).toHaveCount(12)
-  await pickTag(page, 'Household')
+  /** On a phone the window comes up, which here is only when it is told to. */
+  const pick = async (name: string | null): Promise<void> => {
+    await openTagFilter(page)
+    await endMoves(page)
+    await chooseTag(page, name)
+    await closeTagFilter(page)
+    await endMoves(page)
+  }
+  await pick('Household')
   await expect(row(page, 'Bill 18')).toHaveCount(1)
   await expect(rows(page)).toHaveCount(8)
   // Back to all of them: the kept twelve, and then the nine there are by now.
   count = 9
-  await pickTag(page, null)
+  await pick(null)
   await expect(row(page, 'Bill 09')).toHaveCount(1)
   await expect(rows(page)).toHaveCount(9)
   await page.getByRole('group', { name: 'Currency' }).getByRole('button', { name: /USD/ }).click()
@@ -1138,6 +1147,7 @@ test('roles on Home: auto-post off and Archive say so once, and the details go w
   for (const [entry, press, busy] of [[plan, 'Turn off auto-post', 'Saving…'], [over, 'Archive', 'Archiving…']] as const) {
     const before = sent.length
     await openDetails(row(page, entry.name))
+    await finishMoves(page)
     // Twice at once, before the button can say anything.
     await details(page).getByRole('button', { name: press }).evaluate((button: HTMLElement) => [button.click(), button.click()])
     const working = details(page).getByRole('button', { name: busy })

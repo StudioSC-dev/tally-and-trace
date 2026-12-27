@@ -21,6 +21,7 @@ initSentry()
 import { routeTree } from './routeTree.gen'
 import { Button } from './components/Button'
 import { watchMoves } from './components/openDialogs'
+import { sheetCode } from './components/sheetCode'
 import { watchPages } from './store/pageCode'
 import { movePages } from './store/pageMoves'
 import { keepPlaces, tolerateAddressLimit } from './store/places'
@@ -39,6 +40,7 @@ movePages(router)
 // What an opened page waits for (STU-985).
 watchPages(router)
 watchMotion()
+window.addEventListener('load', () => void sheetCode.ask())
 
 // Register the router instance for type safety
 declare module '@tanstack/react-router' {

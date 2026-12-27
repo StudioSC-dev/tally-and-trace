@@ -13,6 +13,7 @@ import { CurrencyControl } from './CurrencyControl'
 import { chartColor, tokenColor } from '../utils/palette'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
+import { DialogHead } from './DialogHead'
 
 // Rows the list can't be filtered by, and the "Other" slice, are drawn neutral.
 const NEUTRAL_COLOR = tokenColor('muted')
@@ -214,7 +215,7 @@ export function SpendingBreakdownDialog({
       className="p-4 sm:p-6"
       overlayTestId="spending-breakdown-dialog"
     >
-      <div className="flex items-start justify-between gap-4">
+      <DialogHead>
         <div>
           <h2 id={titleId} className="text-lg font-semibold text-ink">Spending breakdown</h2>
           <p className="text-sm text-muted">{rangeLabel}</p>
@@ -228,7 +229,7 @@ export function SpendingBreakdownDialog({
         >
           Close
         </Button>
-      </div>
+      </DialogHead>
       <div className="mt-2">
         <CurrencyControl
           currencies={currencies}

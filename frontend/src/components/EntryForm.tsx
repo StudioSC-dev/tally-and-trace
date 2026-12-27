@@ -20,7 +20,7 @@ import { isNewEntry } from '../store/outboxForms'
 import { pageCode } from '../store/pageCode'
 import { CODE_FAILED, EntryFormWait, LISTS_FAILED } from './EntryFormWait'
 import type { EntryFormStep } from './EntryFormWait'
-import { leaveEntryForms } from './entryFormMoves'
+import { leaveWindows } from './windowMoves'
 import { onDialogOpened, topDialog } from './openDialogs'
 
 /** What the form is asked to open with: nothing typed yet, or the draft of the refused save whose Edit was pressed. */
@@ -84,7 +84,7 @@ function EntryFormHost({ pressed, draftId, onAnswered, returnFocus }: EntryFormH
   // Whoever leaves before the form is there does not meet it on the next page.
   useOnLeave(cancel)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  useLayoutEffect(() => leaveEntryForms, [pathname])
+  useLayoutEffect(() => leaveWindows, [pathname])
   // Nor does it take the place of what they opened since. What was open at the press is replaced, as they asked, and the
   // dialog that waits for the form opened before this listens.
   useEffect(() => (request === null ? undefined : onDialogOpened(cancel)), [request, cancel])

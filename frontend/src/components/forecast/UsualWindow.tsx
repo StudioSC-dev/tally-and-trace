@@ -10,6 +10,7 @@ import { dayText } from '../../utils/calendarDay'
 import { manyOf } from '../../utils/currencyName'
 import { Button } from '../Button'
 import { Dialog } from '../Dialog'
+import { DialogHead } from '../DialogHead'
 import { LoadFailed } from '../Kept'
 import { ListSheet } from '../ListSheet'
 import { Skeleton } from '../Loading'
@@ -232,10 +233,10 @@ export function UsualWindow({ figures, old, accounts, onClose }: Props) {
       className="dialog-fit flex flex-col"
       data-testid="usual-window"
     >
-      <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <DialogHead className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <h2 id={titleId} className="text-lg font-semibold text-ink">Usual spending</h2>
         <Button variant="secondary" onClick={held.close} disabled={saving}>Close</Button>
-      </div>
+      </DialogHead>
       {/* While it saves, the draft can't be changed. */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6" inert={saving} data-testid="usual-window-body">
         <p className="mb-6 text-sm text-muted">What you tend to spend on top of anything scheduled.</p>
