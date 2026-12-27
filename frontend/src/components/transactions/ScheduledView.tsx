@@ -16,6 +16,7 @@ import { ScheduledRows } from './ScheduledRows'
 import { useOccurrenceDialogs } from './useOccurrenceDialogs'
 import { Button } from '../Button'
 import { PanelMessage } from '../PanelMessage'
+import { Select } from '../Select'
 
 const TOUCH = 'min-h-11'
 
@@ -72,10 +73,8 @@ export function ScheduledView({
 }: Props) {
   const { openRecord, openChangeDate, openReview, dialogs } = useOccurrenceDialogs(onChanged)
   // The cursors of the pages before this one, kept with the key they were taken under.
-  const resetKey = useMemo(
-    () => JSON.stringify([filters, range.start, range.end, pageSize, today]),
-    [filters, range.start, range.end, pageSize, today],
-  )
+  const countedKey = useMemo(() => JSON.stringify([filters, range.start, range.end, today]), [filters, range.start, range.end, today])
+  const resetKey = `${countedKey}|${pageSize}`
   const [stack, setStack] = useState<{ key: string; cursors: string[] }>({ key: resetKey, cursors: [] })
   // A new key is page 1 for good: the stack is cleared in this render, so returning to an old key
   // (a search typed and cleared) cannot bring its cursors back.
@@ -136,10 +135,10 @@ export function ScheduledView({
 
   const note = scheduledThroughNote(range)
   const pageText = data ? scheduledPageText(cursors.length, pageSize, data.items.length, data.total) : null
-  // The pager stays while another page loads: the count belongs to the range and filters.
+  // The pager stays while another page loads, or pages of another size: the count belongs to the range and filters.
   const knownTotal = useRef<{ key: string; total: number } | undefined>(undefined)
-  if (data) knownTotal.current = { key: resetKey, total: data.total }
-  const total = data?.total ?? (knownTotal.current?.key === resetKey ? knownTotal.current.total : 0)
+  if (data) knownTotal.current = { key: countedKey, total: data.total }
+  const total = data?.total ?? (knownTotal.current?.key === countedKey ? knownTotal.current.total : 0)
 
   return (
     <div className="space-y-4" data-testid="scheduled-view" aria-busy={busy}>
@@ -213,19 +212,17 @@ export function ScheduledView({
             >
               Next
             </Button>
-            <label className="flex items-center gap-2 text-xs text-muted">
-              Per page
-              <select
-                value={pageSize}
-                onChange={(event) => onPageSize(Number(event.target.value))}
-                className={`input-field focus-ring !w-auto !py-1 ${TOUCH}`}
+            <div className="flex items-center gap-2 text-xs text-muted">
+              <Select
+                label="Per page"
+                labelClassName=""
+                value={String(pageSize)}
+                onChange={(picked) => onPageSize(Number(picked))}
+                choices={pageSizes.map((size) => ({ value: String(size), label: String(size) }))}
+                className={`select-field focus-ring !h-auto !w-auto !gap-0 !py-0.5 ${TOUCH}`}
                 data-testid="scheduled-page-size"
-              >
-                {pageSizes.map((size) => (
-                  <option key={size} value={size}>{size}</option>
-                ))}
-              </select>
-            </label>
+              />
+            </div>
           </div>
         </nav>
       )}

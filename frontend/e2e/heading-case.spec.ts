@@ -84,7 +84,8 @@ const seenIn = (scope: Locator): Promise<Seen> =>
     })
     // A card that opens a dialog is `article[role=button]`; its text is the card, not a button label. A list row that
     // opens its record is no control itself (STU-683): its title is a button named after the record, listed here.
-    const buttons = within('button, [role="button"]:not(article), [role="tab"], label:has([role="switch"]), a[data-variant]').map((e) => text(e) || (e.querySelector('[role="switch"]') ?? e).getAttribute('aria-label') || e.getAttribute('title') || '')
+    // A field that opens a list has the chosen words, which are no label (STU-999).
+    const buttons = within('button:not([data-select]), [role="button"]:not(article), [role="tab"], label:has([role="switch"]), a[data-variant]').map((e) => text(e) || (e.querySelector('[role="switch"]') ?? e).getAttribute('aria-label') || e.getAttribute('title') || '')
     return { headings: once(headings), titles: once(titles), buttons: once(buttons) }
   }, DIALOG)
 

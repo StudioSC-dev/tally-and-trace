@@ -3,6 +3,7 @@
 // light and dark. A later page adds its own case to CASES. The API is faked in the browser; there is no backend.
 // STU-1003: each listed page also passes the five rules of docs/interaction-principles.md: its case in RULE_CASES.
 import fs from 'node:fs'
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { HOUSEHOLD_NOW, household, mockHousehold, noAccountsHousehold, withDollars } from './support/fixtures/household'
@@ -22,6 +23,8 @@ import { ACTIVITY_CASES, ACTIVITY_RULES } from './support/activityRules'
 import { FORECAST_CASES, FORECAST_RULES } from './support/forecastRules'
 import { HOME_DUE_RULES, HOME_FULL } from './support/homeRules'
 import { BUDGETS_CASE, BUDGETS_FULL, PLANS_CASES, PLANS_RULES, SAVINGS_CASE, SAVINGS_FULL, WISHLIST_CASE, WISHLIST_FULL } from './support/plansRules'
+import { openWish } from './support/lists'
+import { closeList, openList } from './support/select'
 import { SETTINGS_RULES } from './support/settingsRules'
 import { shot } from './support/shot'
 import { chooseTag, openTagFilter, tagField, tagFilterRule } from './support/tagFilter'
@@ -194,6 +197,31 @@ for (const theme of ['light', 'dark'] as const) {
       await shot(page, `${c.name}-${theme}`)
     })
 }
+
+/** Words and what is behind them, by the contrast rules of axe, on the parts of an open list. */
+for (const theme of ['light', 'dark'] as const)
+  test(`an open list, ${theme}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(sizeOf(testInfo.project.name))
+    await page.addInitScript((t) => window.localStorage.setItem('studiosc-theme', t), theme)
+    const form = await openWish(page)
+    const field = form.locator('#wishlist-currency')
+    await openList(field)
+    const list = page.locator('[data-select-list]')
+    expect((await new AxeBuilder({ page }).include('[data-select-list]').include('#wishlist-currency').analyze()).violations.map(({ id }) => id)).toEqual([])
+    const panel = await list.evaluate((el) => {
+      const { backgroundColor, borderTopColor, borderTopLeftRadius } = getComputedStyle(el.parentElement!)
+      const probe = document.body.appendChild(document.createElement('span'))
+      probe.className = 'rounded border border-line bg-surface'
+      const wants = getComputedStyle(probe)
+      const same = backgroundColor === wants.backgroundColor && borderTopColor === wants.borderTopColor && borderTopLeftRadius === wants.borderTopLeftRadius
+      probe.remove()
+      return same
+    })
+    expect(panel, 'the surface, line and radius of every panel').toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'the page is no wider').toBe(0)
+    await shot(page, `list-${theme}`)
+    await closeList(field)
+  })
 
 /** A made-up page that passes, in parts, so a test can swap one part for a bad one. */
 const GOOD = {

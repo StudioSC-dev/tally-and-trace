@@ -235,7 +235,7 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     ['button "Previous"', 89, 38],
     ['button "1"', 32, 32],
     ['button "Next"', 64, 38],
-    ['select "25 50 100"', 41, 26],
+    ['button "25"', 34, 25],
   ],
   allocations: [
     ...DESKTOP_BAR,
@@ -258,8 +258,8 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     // STU-1019: the search has what Filters needs less than the tag dropdown and its label did.
     ['input[search]#recurring-search', 551, 44],
     ['button#tag-filters-toggle', 103, 38],
-    ['select#recurring-sort', 144, 40],
-    ['select#recurring-status', 144, 40],
+    ['button#recurring-sort', 144, 40],
+    ['button#recurring-status', 144, 40],
     ['button#recurring-account', 208, 44],
     ['button "Payroll"', 1230, 56],
     ['button#entry-mark-received-button', 136, 30],

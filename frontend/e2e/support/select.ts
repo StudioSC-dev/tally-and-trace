@@ -7,6 +7,12 @@ import type { Locator, Page } from '@playwright/test'
 /** Every closed field, for a sweep over a page's controls. Never the hidden select the library puts beside its own. */
 export const FIELD = ':is([data-select], select:not([data-testid="hidden-select-container"] select))'
 
+/**
+ * What a list has in the text of its page and a browser's own had not: the chosen words, and a name that only a screen
+ * reader has. For a check that compares the text with one from before. The rows were in it, and are.
+ */
+export const NEW_WORDS = '[data-select], [data-select-label="unseen"]'
+
 /** A row by its value, by its words or by its place in the list. */
 export type Choice = string | { label: string } | { index: number }
 
@@ -23,7 +29,7 @@ export interface Row {
 export const fieldsIn = (scope: Page | Locator): Locator => scope.locator(FIELD)
 
 /** The field under a visible label. */
-export const fieldAfter = (scope: Page | Locator, label: string): Locator => scope.locator(`label:text-is("${label}") + ${FIELD}`)
+export const fieldAfter = (scope: Page | Locator, label: string): Locator => scope.locator(`:is(label, [data-select-label]):text-is("${label}") + ${FIELD}`)
 
 const isNative = (field: Locator): Promise<boolean> => field.evaluate((el) => el.tagName === 'SELECT')
 
@@ -77,6 +83,10 @@ export async function chooseIn(field: Locator, choice: Choice): Promise<void> {
 
 /** The value a field holds. */
 export const valueOf = async (field: Locator): Promise<string> => ((await isNative(field)) ? field.inputValue() : ((await field.getAttribute('data-value')) ?? ''))
+
+/** What the library's own hidden select holds for a field. Empty is its "nothing chosen". */
+export const hiddenValue = (field: Locator): Promise<string | undefined> =>
+  field.evaluate((el) => el.parentElement?.querySelector<HTMLSelectElement>('[data-testid="hidden-select-container"] select')?.value)
 
 /** The words a field shows. */
 export const wordsOf = (field: Locator): Promise<string> =>

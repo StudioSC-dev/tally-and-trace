@@ -12,12 +12,13 @@ import { mockEveryPage } from './support/everyPage'
 import { addRoutes, apiRoute, errorRoute, loginRoute, mockApi, queryRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { trackOf } from './support/switch'
-import { DIALOGS, openCase } from './support/dialogs'
+import { DIALOGS, openCase, openPage } from './support/dialogs'
 import { dimOf, frameOf, holdOf, pull } from './support/drag'
 import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, words } from './support/saves'
 import type { Reply, SaveServer } from './support/saves'
 import { descriptionBox, openMore } from './support/entryForm'
-import { chooseIn, fieldsIn } from './support/select'
+import { openWish } from './support/lists'
+import { chooseIn, closeList, fieldsIn, openList } from './support/select'
 import { discard } from './support/unsaved'
 import { chooseTag, closeTagFilter, openTagFilter, pickTag, tagField, tagFilters } from './support/tagFilter'
 import { onPhone } from './support/transactions'
@@ -841,6 +842,38 @@ test('a form the page loads with is just there', async ({ page }) => {
   await expect(entryForm(page).getByRole('heading', { name: 'Edit entry' })).toBeVisible()
   expect((await moved(page)).filter((m) => m.what === 'move')).toEqual([])
   expect(await formLook(page, 'form')).toMatchObject({ opacity: 1, dim: 0.6 })
+})
+
+// STU-999: a list is there with the press and gone with the next, on a page and in a window.
+test('lists open at once', async ({ page }) => {
+  await recordMotion(page)
+  await openPage(page, '/allocations', 'Plans')
+  const sort = page.getByTestId('recurring-sort')
+  await expect(sort).toBeVisible()
+  /** Everything from before a press until the list has gone again. */
+  const nothingMoves = async (field: Locator): Promise<void> => {
+    await moved(page)
+    for (const choice of [null, { index: 2 }]) {
+      if (choice === null) {
+        const list = await openList(field)
+        // Unseen until it is placed, and then there whole: a fade would be among the moves below.
+        await expect(list.locator('..')).toHaveCSS('opacity', '1')
+        await closeList(field)
+      } else await chooseIn(field, choice)
+      const moving = await page.evaluate(() =>
+        document.getAnimations().flatMap(({ effect }) => {
+          const target = (effect as KeyframeEffect).target
+          return target?.closest('[data-select], [data-select-list]') || target?.querySelector('[data-select-list]') ? [target.className] : []
+        }),
+      )
+      expect(moving, 'the field and its list').toEqual([])
+    }
+    // The colour of a button under the mouse, or of the input that lost the focus, is no part of a list.
+    expect((await moved(page)).filter(({ what }) => !what.endsWith('color'))).toEqual([])
+  }
+  await nothingMoves(sort)
+  const wish = await openWish(page)
+  await nothingMoves(wish.locator('#wishlist-currency'))
 })
 
 test('never blocks', async ({ page }) => {

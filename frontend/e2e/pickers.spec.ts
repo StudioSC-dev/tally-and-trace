@@ -3,17 +3,28 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
+import type { HouseholdView } from '@tally-trace/shared'
 import { openPage } from './support/dialogs'
 import { household, withDollars } from './support/fixtures/household'
-import { FORM_SAVES, LISTS, inCurrencies, openStored } from './support/lists'
+import type { HouseholdData } from './support/fixtures/household'
+import { FORM_SAVES, LISTED, LISTS, LONG_SHARER, inCurrencies, listNamed, openHousehold, openStored, openWish, refusePayment } from './support/lists'
 import type { ListCase } from './support/lists'
-import { FIELD, chooseIn, expectValue, expectWords, rowsOf, valueOf, wordsOf } from './support/select'
+import { movesOf, seekMoves, stopMovesNow } from './support/moves'
+import { moved, recordMotion } from './support/pageRules'
+import { endDoublePress, pressAt } from './support/press'
+import { standInView } from './support/seenView'
+import { FIELD, NEW_WORDS, chooseIn, closeList, expectClosed, expectValue, expectWords, hiddenValue, openList, rowOf, rowWords, rowsOf, valueOf, wordsOf } from './support/select'
 import type { Row } from './support/select'
-import { closeTagFilter } from './support/tagFilter'
+import { closeTagFilter, openTagFilter, tagChip, tagField, tagFilters, tagWindow } from './support/tagFilter'
+import { temporaryTag } from './support/tagsFake'
+import { ASKS, asked, discard, keepEditing, recordQuestions, watchWrites } from './support/unsaved'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
+
+const MANY: HouseholdView[] = [LONG_SHARER, 'Ana', 'Ben', 'Carla', 'Dante', 'Elisa', 'Franco', 'Gina', 'Hector', 'Ines', 'Jaime', 'Karina'].map((sharer_name, at) => ({ sharer_id: 7 + at, sharer_name, is_self: false }))
 
 interface Box {
   height: number
@@ -152,12 +163,33 @@ for (const list of LISTS)
         const box = await boxOf(field)
         const says = `${at} ${theme}, ${JSON.stringify(before)} is now ${JSON.stringify(box)}`
         expect(near(box.height, height), `as high as before, ${says}`).toBe(true)
-        expect(list.in === 'form' ? near(box.width, before.width) : box.width <= before.width + 1, `as wide as before, or in a bar no wider, ${says}`).toBe(true)
+        expect(list.in === 'bar' ? box.width <= before.width + 1 : near(box.width, before.width), `as wide as before, or in a bar no wider, ${says}`).toBe(true)
         expect(before.beside === null ? box.beside === null : near(box.beside ?? NaN, before.beside), `level with the field beside it, ${says}`).toBe(true)
         if (touched) expect(await field.evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
       }
+      if (list.in === 'form' || (await field.getAttribute('data-select')) === null) continue
+      // A browser's own is as wide as its longest row, whichever is chosen.
+      for (const { value } of await rowsOf(field)) {
+        await chooseIn(field, value)
+        await expectValue(field, value)
+        const { width: now } = await boxOf(field)
+        expect(list.in === 'bar' ? now <= before.width + 1 : near(now, before.width), `with ${value} it is ${now} wide, and was ${before.width}`).toBe(true)
+      }
     }
   })
+
+// The tag's is in taste.spec.ts, and a recurring entry's comes with the lists of the forms.
+test('closed fields: a long name is cut, and whole in the title', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  const field = await openHousehold(page, MANY)
+  await chooseIn(field, { index: 0 })
+  const words = field.locator('[data-select-words]')
+  const name = `${LONG_SHARER}'s household`
+  await expect(words).toHaveText(name)
+  await expect(words).toHaveAttribute('title', name)
+  expect(await words.evaluate((el) => el.scrollWidth - el.clientWidth), 'it is cut').toBeGreaterThan(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'the page is no wider').toBe(0)
+})
 
 // ─── What is sent ───────────────────────────────────────────────────────────────────────────────
 
@@ -195,16 +227,16 @@ for (const form of FORM_SAVES)
 
 /** The words of the page, but for those of its lists. */
 const wordsOn = (page: Page): Promise<string> =>
-  page.locator('#main-content').evaluate((main, FIELD) => {
+  page.locator('#main-content').evaluate((main, skipped) => {
     const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT)
     const words: string[] = []
     while (walker.nextNode()) {
       const { parentElement: parent, textContent } = walker.currentNode
-      if (parent?.closest(`${FIELD}, [data-testid="hidden-select-container"], style, script`) || !parent?.checkVisibility({ checkVisibilityCSS: true })) continue
+      if (parent?.closest(skipped) || !parent?.checkVisibility({ checkVisibilityCSS: true })) continue
       if (textContent?.trim()) words.push(textContent.trim())
     }
     return words.join(' ').replace(/\s+/g, ' ')
-  }, FIELD)
+  }, `${FIELD}, ${NEW_WORDS}, [data-testid="hidden-select-container"], style, script`)
 
 /** The lists that act at once, and one press that takes the page back where it was. */
 const AT_ONCE = LISTS.filter((list) => list.pr === 'A' && list.in !== 'form')
@@ -229,6 +261,620 @@ for (const list of AT_ONCE)
     }
     await expect.poll(now).toEqual(readBaseline().pages[list.name][info.project.name])
   })
+
+// ─── The open list ──────────────────────────────────────────────────────────────────────────────
+
+/** The list that is open, and the panel around it. */
+const openLists = (page: Page): Locator => page.locator('[data-select-list]')
+const middleOf = async (at: Locator): Promise<{ x: number; y: number }> => {
+  const box = (await at.boundingBox())!
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+/** One press in the middle of it, by mouse or finger as the screen is. */
+const pressOn = async (page: Page, at: Locator): Promise<void> => pressAt(page, byFinger() ? 'finger' : 'mouse', await middleOf(at))
+const isFocused = (field: Locator): Promise<void> => expect(field, 'the focus is on the field').toBeFocused()
+/** What is switched off, by its place. */
+const switchedOff = (page: Page): Promise<string[]> =>
+  page.evaluate(() => [...document.querySelectorAll('[inert]')].map((el) => `${el.tagName} ${el.id} ${el.className} ${Object.keys((el as HTMLElement).dataset).join(' ')}`).sort())
+const scrolls = (page: Page): Promise<number[]> => page.evaluate(() => [document.scrollingElement?.scrollTop ?? 0, ...[...document.querySelectorAll('.sheet-panel *, .modal-backdrop')].map((el) => el.scrollTop)])
+const askedOf = (page: Page): string[] => {
+  const asks: string[] = []
+  page.on('request', (request) => void (new URL(request.url()).pathname.startsWith(`${API}/`) && asks.push(`${request.method()} ${addressOf(request)}`)))
+  return asks
+}
+
+interface Placed {
+  field: { top: number; bottom: number; left: number; width: number }
+  panel: { top: number; bottom: number; left: number; right: number; width: number; height: number }
+  /** How high the panel would be with room for it. */
+  wants: number
+  seen: { top: number; bottom: number; width: number }
+}
+/** Where an open list is, and what it has to fit in. */
+const placed = (field: Locator): Promise<Placed> =>
+  field.evaluate((el) => {
+    const list = document.querySelector<HTMLElement>('[data-select-list]')!
+    const panel = list.parentElement!
+    const [at, over] = [el.getBoundingClientRect(), panel.getBoundingClientRect()]
+    const view = window.visualViewport
+    const top = view?.offsetTop ?? 0
+    return {
+      field: { top: at.top, bottom: at.bottom, left: at.left, width: at.width },
+      panel: { top: over.top, bottom: over.bottom, left: over.left, right: over.right, width: over.width, height: over.height },
+      wants: Math.min(320, list.scrollHeight + 2),
+      seen: { top, bottom: top + (view?.height ?? window.innerHeight), width: document.documentElement.clientWidth },
+    }
+  })
+/** An open list is whole on the screen, on the side of its field that the rules say, and its rows can all be reached. */
+async function expectWell(page: Page, field: Locator): Promise<void> {
+  const list = openLists(page)
+  await expect(list).toBeVisible()
+  const at = await placed(field)
+  const says = JSON.stringify(at)
+  const [below, above] = [at.seen.bottom - at.field.bottom, at.field.top - at.seen.top]
+  // 4 px from its field and 8 from the edge of the screen.
+  const over = below < at.wants + 12 && above > below
+  expect(over ? at.panel.bottom <= at.field.top : at.panel.top >= at.field.bottom, `${over ? 'over' : 'under'} the field, ${says}`).toBe(true)
+  expect(at.panel.top, says).toBeGreaterThanOrEqual(at.seen.top)
+  expect(at.panel.bottom, says).toBeLessThanOrEqual(at.seen.bottom)
+  expect(at.panel.left, says).toBeGreaterThanOrEqual(8)
+  expect(at.panel.right, says).toBeLessThanOrEqual(at.seen.width - 8)
+  expect(at.panel.height, says).toBeLessThanOrEqual(320)
+  expect(at.panel.height, `as high as it can be, ${says}`).toBeGreaterThanOrEqual(Math.min(at.wants, (over ? above : below) - 12) - 1)
+  expect(at.panel.width, says).toBeGreaterThanOrEqual(at.field.width - 0.5)
+  const rows = await list.getByRole('option').evaluateAll((all) =>
+    all.map((row) => {
+      const [box, inside] = [row.getBoundingClientRect(), row.closest('[data-select-list]')!.getBoundingClientRect()]
+      const words = row.firstElementChild!
+      return { height: box.height, cut: words.scrollWidth > words.clientWidth, whole: box.top >= inside.top - 1 && box.bottom <= inside.bottom + 1, checked: row.getAttribute('aria-selected') === 'true', check: row.querySelector('svg') !== null }
+    }),
+  )
+  expect(rows.filter((row) => row.checked !== row.check), 'the check is on the chosen row').toEqual([])
+  if (byFinger()) expect(Math.min(...rows.map((row) => row.height)), 'a finger can press each').toBeGreaterThanOrEqual(44)
+  expect(rows.filter((row) => row.cut), 'no words are cut').toEqual([])
+  expect(rows.filter((row) => row.checked).map((row) => row.whole), 'the chosen row is in view').toEqual([true])
+}
+
+test('long lists on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  const field = await openHousehold(page, MANY)
+  // The field is moved up and down the screen with the page.
+  for (const top of [80, 380, 700]) {
+    await page.locator('#main-content').evaluate((main, top) => {
+      main.style.marginTop = '0'
+      main.style.marginTop = `${top - document.querySelector('[data-testid="household-switcher"]')!.getBoundingClientRect().top}px`
+    }, top)
+    expect(Math.abs((await field.boundingBox())!.y - top)).toBeLessThan(2)
+    for (const chosen of [0, MANY.length - 1]) {
+      await chooseIn(field, { index: chosen })
+      await openList(field)
+      await expectWell(page, field)
+      await closeList(field)
+    }
+    await chooseIn(field, { index: 0 })
+    await openList(field)
+    const last = openLists(page).getByRole('option').last()
+    await last.scrollIntoViewIfNeeded()
+    await pressOn(page, last)
+    await expectClosed(field)
+    await expectWords(field, `${MANY.at(-1)!.sharer_name}'s household`)
+  }
+})
+
+/** Forty tags, one with a long name, and every currency. */
+const FULL: HouseholdData = { ...LISTED, tags: [...LISTED.tags, ...Array.from({ length: 36 }, (_, at) => temporaryTag(100 + at, `Trip ${at + 1}`))] }
+for (const seen of [null, 360])
+  test(`over a sheet: ${seen === null ? 'the whole screen' : 'over a keyboard'}`, async ({ page }) => {
+    const view = seen === null ? null : { height: seen, offsetTop: 0 }
+    if (view) await standInView(page, view)
+    await page.setViewportSize({ width: 360, height: 800 })
+    await openPage(page, '/transactions', 'Activity', FULL)
+    await openTagFilter(page)
+    const tags = tagField(page)
+    await tags.scrollIntoViewIfNeeded()
+    for (const chosen of ['', '135']) {
+      await chooseIn(tags, chosen)
+      await openList(tags)
+      await expectWell(page, tags)
+      await closeList(tags)
+    }
+    await closeTagFilter(page)
+
+    const wish = await openWish(page)
+    const currency = wish.locator('#wishlist-currency')
+    for (const block of ['start', 'end'] as const) {
+      await currency.evaluate((el, block) => el.scrollIntoView({ block }), block)
+      for (const chosen of ['PHP', { index: (await rowsOf(currency)).length - 1 }]) {
+        await chooseIn(currency, chosen)
+        await openList(currency)
+        await expectWell(page, currency)
+        await closeList(currency)
+      }
+    }
+  })
+
+test('closing without choosing', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 })
+  await recordMotion(page)
+  const form = await openWish(page)
+  const field = form.locator('#wishlist-currency')
+  await chooseIn(field, 'USD')
+  const leave = form.getByRole('button', { name: 'Close wishlist modal', exact: true })
+  const asks = askedOf(page)
+  const name = form.locator('input[type="text"]').first()
+  const before = await scrolls(page)
+  const sheet = page.locator('.sheet-frame')
+  const place = await sheet.boundingBox()
+  for (const how of ['Escape', 'outside', 'on a button', 'on the head', 'the chosen row'] as const) {
+    await openList(field)
+    if (how === 'Escape') await page.keyboard.press('Escape')
+    if (how === 'outside') await pressAt(page, byFinger() ? 'finger' : 'mouse', { x: 180, y: 4 })
+    if (how === 'on a button') await pressOn(page, leave)
+    if (how === 'on the head') {
+      const { x, y } = await middleOf(form.locator('.sheet-head').or(form.getByRole('heading').first()).first())
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x, y + 200, { steps: 5 })
+      expect(await sheet.boundingBox(), 'a sheet under a list stays put').toEqual(place)
+      await page.mouse.up()
+    }
+    if (how === 'the chosen row') await pressOn(page, await rowOf(field, 'USD'))
+    await expectClosed(field)
+    await isFocused(field)
+    await expect(form, how).toBeVisible()
+    await expectValue(field, 'USD', how)
+    await expect(name).toHaveValue('Camera')
+    expect(await scrolls(page), how).toEqual(before)
+    expect(await sheet.boundingBox(), how).toEqual(place)
+    await endDoublePress(page)
+  }
+  expect(asks, 'nothing is sent').toEqual([])
+  await openList(field)
+  for (const key of ['Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key)
+    await expect(await rowOf(field, 'USD'), `${key} moves nothing`).toBeFocused()
+  }
+  await closeList(field)
+
+  // What is behind doesn't scroll, over the list or beside it.
+  await openList(field)
+  for (const y of [320, 4]) {
+    await page.mouse.move(180, y)
+    await page.mouse.wheel(0, 400)
+  }
+  await moved(page)
+  expect(await scrolls(page)).toEqual(before)
+  await closeList(field)
+  await pressOn(page, leave)
+  await asked(page)
+})
+
+test('over a sheet: one that is still on its way', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await openPage(page, '/allocations?tab=wishlist', 'Plans')
+  await stopMovesNow(page)
+  await page.getByRole('button', { name: 'Add wishlist item', exact: true }).click()
+  const field = page.locator('.modal-backdrop #wishlist-currency')
+  await expect.poll(async () => (await movesOf(page)).length, 'the sheet comes up').toBeGreaterThan(0)
+  await expect(field).toBeEnabled()
+  await seekMoves(page, 120)
+  await endDoublePress(page)
+  await pressOn(page, field)
+  await expect(openLists(page)).toBeVisible()
+  await expectWell(page, field)
+  expect(await movesOf(page), 'the sheet is in its place').toEqual([])
+  await closeList(field)
+})
+
+test('closing without choosing: a toast under the press', async ({ page }) => {
+  await refusePayment(page)
+  const edit = page.getByTestId('save-toast-edit')
+  const host = page.locator('[data-toast-host]')
+  const field = page.getByTestId('recurring-sort')
+  await openList(field)
+  await expect(host).toHaveAttribute('inert', '')
+  await pressOn(page, edit)
+  await expectClosed(field)
+  await isFocused(field)
+  await expect(edit, 'it was not pressed').toBeVisible()
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+  await expect(host).not.toHaveAttribute('inert')
+  await endDoublePress(page)
+  await pressOn(page, edit)
+  await expect(page.getByTestId('mark-paid-dialog'), 'the next press answers').toBeVisible()
+})
+
+/** Goes from page to page as a person does, so that Back and Forward have somewhere to go. */
+async function visit(page: Page, ...names: string[]): Promise<void> {
+  for (const name of names) {
+    await page.locator('nav').getByRole('link', { name, exact: true }).filter({ visible: true }).first().click()
+    await expect(headingOf(page)).toHaveText(name)
+  }
+  await page.waitForLoadState('networkidle')
+}
+const headingOf = (page: Page): Locator => page.locator('h1').filter({ visible: true })
+const go = (page: Page, steps: number): Promise<void> => page.evaluate((by) => window.history.go(by), steps)
+/** No list is left, and what is on the screen scrolls and answers a press. */
+async function expectFree(page: Page): Promise<void> {
+  await expect(openLists(page)).toHaveCount(0)
+  await expect.poll(() => switchedOff(page), 'nothing is switched off').toEqual([])
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY)).not.toBe('hidden')
+}
+/** Plans' sort, among other pages. */
+async function sortAmong(page: Page): Promise<Locator> {
+  await openPage(page, '/', 'Home', LISTED)
+  await visit(page, 'Plans', 'Forecast')
+  await go(page, -1)
+  await expect(headingOf(page)).toHaveText('Plans')
+  await page.waitForLoadState('networkidle')
+  return page.getByTestId('recurring-sort')
+}
+
+for (const [how, move, to] of [
+  ['Back', (page: Page) => go(page, -1), 'Home'],
+  ['Forward', (page: Page) => go(page, 1), 'Forecast'],
+  ['another address', (page: Page) => page.evaluate(() => document.querySelector<HTMLElement>('nav a[href="/forecast"]')!.click()), 'Forecast'],
+] as const)
+  test(`the list never stays behind: ${how}`, async ({ page }) => {
+    await openList(await sortAmong(page))
+    await move(page)
+    await expect(headingOf(page)).toHaveText(to)
+    await expectFree(page)
+    await visit(page, 'Plans')
+    await openList(page.getByTestId('recurring-sort'))
+    await closeList(page.getByTestId('recurring-sort'))
+    await expectFree(page)
+  })
+
+test('the list never stays behind: another address on the same page', async ({ page }) => {
+  await openPage(page, '/', 'Home', LISTED)
+  await visit(page, 'Plans')
+  const status = page.getByTestId('recurring-status')
+  await chooseIn(status, 'active')
+  await expect(page).toHaveURL(/status=active/)
+  await openList(page.getByTestId('recurring-sort'))
+  // The address is changed under it, as a link in the page would.
+  await page.evaluate(() => window.history.pushState(null, '', '/allocations?status=paused'))
+  await expectWords(status, 'Paused')
+  await expectFree(page)
+  await isFocused(page.getByTestId('recurring-sort'))
+})
+
+test('the list never stays behind: the question of an unsaved window', async ({ page }) => {
+  const questions = await recordQuestions(page)
+  await openPage(page, '/', 'Home')
+  await visit(page, 'Plans')
+  await page.getByRole('button', { name: 'Wishlist', exact: true }).click()
+  await page.getByRole('button', { name: 'Add wishlist item', exact: true }).click()
+  const form = page.locator('.modal-backdrop').last()
+  const field = form.locator('#wishlist-currency')
+  const toasts = page.locator('[data-toast-host]')
+  await expect(field).toBeVisible()
+  const under = await switchedOff(page)
+
+  // With nothing to lose the window goes with the page, as it did.
+  await openList(field)
+  await closeList(field)
+  await form.locator('input[type="text"]').first().fill('Camera')
+  for (const time of ['once', 'again']) {
+    await openList(field)
+    await expect(toasts).toHaveAttribute('inert', '')
+    await go(page, -1)
+    await asked(page)
+    await expect(openLists(page), time).toHaveCount(0)
+    await expect(toasts, 'they wait for the question').toHaveAttribute('inert', '')
+    await keepEditing(page)
+    await isFocused(field)
+    await expect(toasts, 'and answer again').not.toHaveAttribute('inert')
+    expect(await switchedOff(page), 'only what the window switches off').toEqual(under)
+    await expect(form.locator('input[type="text"]').first()).toHaveValue('Camera')
+  }
+  await openList(field)
+  await go(page, -1)
+  await asked(page)
+  await discard(page)
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+  await expectFree(page)
+  expect(await questions.titles()).toEqual([ASKS, ASKS, ASKS])
+})
+
+test('the list never stays behind: Back from a window with nothing to lose', async ({ page }) => {
+  const questions = await recordQuestions(page)
+  await openPage(page, '/', 'Home', LISTED)
+  await visit(page, 'Activity')
+  await openTagFilter(page)
+  await openList(tagField(page))
+  await go(page, -1)
+  await expect(headingOf(page)).toHaveText('Home')
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+  await expectFree(page)
+  expect(await questions.titles()).toEqual([])
+})
+
+test('the list never stays behind: another window that opens', async ({ page }) => {
+  let release = (): void => undefined
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/assets\/TagFilterWindow-[^/]+\.js$/, async (route) => {
+    await held
+    return route.fallback()
+  })
+  await openPage(page, '/allocations', 'Plans', LISTED)
+  await tagFilters(page).click()
+  const field = page.getByTestId('recurring-sort')
+  await openList(field)
+  release()
+  await expect(tagField(page)).toBeVisible()
+  await expect(openLists(page)).toHaveCount(0)
+  await isFocused(tagField(page))
+  await openList(tagField(page))
+  await closeList(tagField(page))
+  await isFocused(tagField(page))
+  const under = await switchedOff(page)
+  await closeTagFilter(page)
+  await isFocused(tagFilters(page))
+  await expectFree(page)
+  await openTagFilter(page)
+  expect(await switchedOff(page), 'what the window switches off').toEqual(under)
+})
+
+test('the list never stays behind: the session ends', async ({ page }) => {
+  // The due list on this page is read again when its tab is looked at again.
+  await openPage(page, '/allocations', 'Plans', LISTED)
+  const field = page.getByTestId('recurring-sort')
+  await openList(field)
+  const over = { status: 401, json: { detail: 'Session ended' } }
+  await page.route('**/api/v1/auth/refresh', (route) => route.fulfill(over))
+  await page.route('**/api/v1/**', (route) => (route.request().url().includes('/auth/') ? route.fallback() : route.fulfill(over)))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page).toHaveURL(/\/login/, { timeout: 15_000 })
+  await expect(page.locator('.modal-backdrop')).toHaveCount(0)
+  await expectFree(page)
+})
+
+test('the list never stays behind: another width', async ({ page }) => {
+  // In a window, only the list goes.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const field = (await openWish(page)).locator('#wishlist-currency')
+  const under = await switchedOff(page)
+  for (const [width, height] of [[844, 390], [390, 844], [1024, 700]]) {
+    await openList(field)
+    await page.setViewportSize({ width, height })
+    await expectClosed(field)
+    await isFocused(field)
+    expect(await switchedOff(page)).toEqual(under)
+  }
+  // A keyboard that comes or goes changes only the height.
+  await openList(field)
+  await page.setViewportSize({ width: 1024, height: 600 })
+  await expect(openLists(page)).toBeVisible()
+  await closeList(field)
+})
+
+test('keyboard', async ({ page }) => {
+  const field = await openHousehold(page, [...MANY, { sharer_id: 30, sharer_name: 'Bruno', is_self: false }])
+  const list = openLists(page)
+  const focused = (): Promise<string> => page.evaluate(() => document.querySelector('[role="option"]:focus')?.firstElementChild?.textContent ?? '')
+  const press = (key: string): Promise<void> => page.keyboard.press(key)
+  /** Typed in one step inside the page: the library forgets the first letter after a second. */
+  const type = (letters: string): Promise<void> =>
+    page.evaluate((letters) => {
+      for (const key of letters) for (const type of ['keydown', 'keyup']) document.activeElement!.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }))
+    }, letters)
+  const names = (await rowWords(field)).map((words) => words)
+  const [first, second, last] = [names[0], names[1], names.at(-1)!]
+  await field.focus()
+
+  for (const key of ['Enter', 'Space', 'ArrowUp', 'ArrowDown']) {
+    await press(key)
+    await expect(list, `${key} opens it`).toBeVisible()
+    await expect.poll(focused, 'on the chosen row').toBe(first)
+    await press('Escape')
+    await expectClosed(field)
+    await isFocused(field)
+  }
+  await press('Enter')
+  await expect(list).toBeVisible()
+  for (const [key, to] of [['ArrowDown', second], ['ArrowUp', first], ['End', last], ['Home', first]] as const) {
+    await press(key)
+    await expect.poll(focused, key).toBe(to)
+  }
+  for (const key of ['Tab', 'Shift+Tab']) {
+    await press(key)
+    await expect(list, `${key} leaves it open`).toBeVisible()
+    expect(await focused(), `${key} moves nothing`).toBe(first)
+  }
+  // Space chooses too, but within the letters of a name.
+  await press('ArrowDown')
+  await press('Space')
+  await expectClosed(field)
+  await expectWords(field, second)
+  await chooseIn(field, { label: first })
+  await press('Enter')
+  await expect(list).toBeVisible()
+  await type('b')
+  await expect.poll(focused).toBe("Ben's household")
+  await expect(list.getByRole('option', { selected: true }), 'nothing is chosen yet').toContainText(first)
+  await press('Enter')
+  await expectClosed(field)
+  await expectWords(field, "Ben's household")
+  await isFocused(field)
+  await press('Enter')
+  await expect(list).toBeVisible()
+  await press('Home')
+  await type('br')
+  await expect.poll(focused, 'both letters count').toBe("Bruno's household")
+  await press('Enter')
+  await expectClosed(field)
+  await expectWords(field, "Bruno's household")
+
+  // On the closed field, without opening.
+  await press('ArrowLeft')
+  await expectWords(field, names.at(-2)!)
+  await press('ArrowRight')
+  await expectWords(field, names.at(-1)!)
+  await type('ca')
+  await expectWords(field, "Carla's household")
+  await expect(list).toHaveCount(0)
+  await isFocused(field)
+})
+
+test('keyboard: Tab in a window that ends with a list', async ({ page }) => {
+  await openPage(page, '/allocations', 'Plans', LISTED)
+  await openTagFilter(page)
+  const field = tagField(page)
+  // No window of the app ends with one today.
+  await page.getByTestId('show-results').evaluate((button: HTMLButtonElement) => {
+    button.disabled = true
+    button.removeAttribute('tabindex')
+  })
+  await isFocused(field)
+  const others = byFinger() ? ['Close'] : []
+  for (const key of ['Tab', 'Shift+Tab'])
+    for (const other of [...others, null, ...others, null]) {
+      await page.keyboard.press(key)
+      await isFocused(other === null ? field : tagWindow(page).getByRole('button', { name: other, exact: true }))
+    }
+})
+
+test('nothing chosen: All tags', async ({ page }) => {
+  const field = await listNamed('tag, Activity').open(page)
+  await page.waitForLoadState('networkidle')
+  const asks = askedOf(page)
+  await chooseIn(field, { label: 'Japan trip' })
+  await expect(page).toHaveURL(/tag=\d+/)
+  await expect.poll(() => asks.filter((ask) => ask.includes('tag')).length).toBeGreaterThan(0)
+  await page.waitForLoadState('networkidle')
+  asks.length = 0
+  await chooseIn(field, { label: 'All tags' })
+  await expectValue(field, '')
+  await expect(page).not.toHaveURL(/tag=/)
+  // It is a choice like the others, so the library doesn't take it for none.
+  expect(await hiddenValue(field)).not.toBe('')
+  // By the keys of the closed field too.
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL(/tag=\d+/)
+  await page.waitForLoadState('networkidle')
+  asks.length = 0
+  await page.keyboard.press('ArrowLeft')
+  await expectValue(field, '')
+  await expect(page).not.toHaveURL(/tag=/)
+  await page.waitForLoadState('networkidle')
+  expect(asks.filter((ask) => /tag(_id)?=/.test(ask)), 'no tag is asked for').toEqual([])
+  await closeTagFilter(page)
+  await expect(tagChip(page)).toHaveCount(0)
+})
+
+for (const [how, id, shown] of [['one that comes', LISTED.tags[0].id, LISTED.tags[0].name], ['one that was deleted', 9999, 'All tags']] as const)
+  test(`tag filter while loading: ${how}`, async ({ page }) => {
+    let release = (): void => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await openPage(page, '/', 'Home', LISTED)
+    await page.route(/\/api\/v1\/tags\/?(\?.*)?$/, async (route) => {
+      await held
+      return route.fallback()
+    })
+    await page.goto(`/transactions?tag=${id}`)
+    await expect(headingOf(page)).toHaveText('Activity')
+    await tagFilters(page).click()
+    const field = tagField(page)
+    await expectWords(field, 'All tags')
+    const asks = askedOf(page)
+    await openList(field)
+    await expect(openLists(page).getByRole('option')).toHaveText(['All tags'])
+    await closeList(field)
+    await chooseIn(field, { label: 'All tags' })
+    expect(asks).toEqual([])
+    await expect(page).toHaveURL(new RegExp(`tag=${id}`))
+    release()
+    await expect.poll(async () => (await rowWords(field)).length).toBeGreaterThan(1)
+    await expectWords(field, shown)
+    await expect(field).toHaveAccessibleName('Filter by tag')
+  })
+
+const OWN = LISTS.filter((list) => list.pr === 'A')
+for (const list of OWN)
+  test(`names: ${list.name}`, async ({ page }) => {
+    const field = await show(page, list)
+    const isTag = list.in === 'filters'
+    /** No rule of axe is broken, not even a lesser one, by the field or its open list. */
+    const clean = async (): Promise<void> => {
+      await field.evaluate((el) => el.setAttribute('data-checked', ''))
+      const scan = new AxeBuilder({ page }).include('[data-checked]')
+      if ((await openLists(page).count()) > 0) scan.include('[data-select-list]')
+      expect((await scan.analyze()).violations.map(({ id, nodes }) => [id, ...nodes.map((node) => node.html)])).toEqual([])
+    }
+    const isNamed = async (): Promise<void> => {
+      await expect(field).toHaveAccessibleName(isTag ? list.called : `${list.called} ${await wordsOf(field)}`)
+      if (isTag) await expect(field).toHaveAccessibleDescription(await wordsOf(field))
+      await expect(page.getByLabel(list.called, { exact: true }).and(page.locator(FIELD))).toHaveCount(1)
+    }
+    await isNamed()
+    await clean()
+    if (list.label !== null) {
+      await field.evaluate((el) => (el as HTMLElement).blur())
+      await field.locator('xpath=..').getByText(list.label, { exact: true }).filter({ visible: true }).last().click()
+      await isFocused(field)
+      await expect(openLists(page)).toHaveCount(0)
+    }
+    await openList(field)
+    await expect(openLists(page)).toHaveAccessibleName(list.called)
+    await expect(page.getByRole('dialog', { name: list.called }), 'it is no window').toHaveCount(0)
+    await clean()
+    await closeList(field)
+    await chooseIn(field, list.other)
+    await isNamed()
+  })
+
+for (const list of AT_ONCE)
+  test(`lists that act at once: ${list.name}`, async ({ page }) => {
+    const field = await show(page, list)
+    await page.waitForLoadState('networkidle')
+    const [first, visits] = [await valueOf(field), await page.evaluate(() => window.history.length)]
+    const asks = askedOf(page)
+    await field.scrollIntoViewIfNeeded()
+    await openList(field)
+    await pressOn(page, await rowOf(field, first))
+    await expectClosed(field)
+    await page.waitForLoadState('networkidle')
+    expect(asks, 'the chosen row does nothing').toEqual([])
+    expect(await page.evaluate(() => window.history.length)).toBe(visits)
+    await endDoublePress(page)
+    await openList(field)
+    await pressOn(page, await rowOf(field, list.other))
+    await expectClosed(field)
+    await isFocused(field)
+    await expect.poll(() => valueOf(field)).not.toBe(first)
+    await page.waitForLoadState('networkidle')
+    expect(asks.filter((ask, at) => asks.indexOf(ask) !== at), 'nothing is asked for twice').toEqual([])
+    expect(await page.evaluate(() => window.history.length), 'one page more at most').toBeLessThanOrEqual(visits + 1)
+  })
+
+test('a second press where a row was does nothing to what the list covered', async ({ page }) => {
+  await recordMotion(page)
+  await page.setViewportSize({ width: 360, height: 640 })
+  const field = (await openWish(page)).locator('#wishlist-currency')
+  const form = page.locator('.modal-backdrop').last()
+  const sent = watchWrites(page)
+  // The button is put where the row to pick is.
+  await openList(field)
+  const at = await middleOf(await rowOf(field, 'USD'))
+  await form.getByRole('button', { name: 'Add', exact: true }).evaluate((el, { x, y }) => Object.assign(el.style, { position: 'fixed', left: `${x - 40}px`, top: `${y - 22}px`, zIndex: '9' }), at)
+  const way = byFinger() ? 'finger' : 'mouse'
+  // What is timed from here on isn't over when the second press comes, however long that takes.
+  await page.evaluate(() => {
+    const now = performance.now.bind(performance)
+    performance.now = () => now() + 3_600_000
+  })
+  await pressAt(page, way, at)
+  await pressAt(page, way, at)
+  await expectClosed(field)
+  await expectValue(field, 'USD')
+  await moved(page)
+  expect(sent).toEqual([])
+  await endDoublePress(page)
+  await pressAt(page, way, at)
+  await expect.poll(() => sent).toHaveLength(1)
+})
 
 // ─── The suite itself ───────────────────────────────────────────────────────────────────────────
 

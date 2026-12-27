@@ -179,20 +179,10 @@ test('truncated tag names are exposed', async ({ page }, testInfo) => {
   const filter = tagField(page)
   await chooseTag(page, LONG_TAG.name)
   await showsTag(page, LONG_TAG.name)
-  const clipped = await filter.evaluate((e, name) => {
-    const s = getComputedStyle(e)
-    const probe = document.createElement('span')
-    probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${s.font}`
-    probe.textContent = name
-    document.body.appendChild(probe)
-    const text = probe.getBoundingClientRect().width
-    probe.remove()
-    return { text, room: e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) }
-  }, LONG_TAG.name)
-  expect(clipped.text, `the label (${clipped.text}px) is wider than the closed select's room (${clipped.room}px)`).toBeGreaterThan(clipped.room)
-  expect(await filter.getAttribute('aria-label'), 'the accessible name has the full tag name').toContain(LONG_TAG.name)
-  await expect(page.getByRole('combobox', { name: new RegExp(LONG_TAG.name) })).toHaveCount(1)
-  expect(await filter.getAttribute('title'), 'the title has the full tag name').toContain(LONG_TAG.name)
+  const words = filter.locator('[data-select-words]')
+  expect(await words.evaluate((e) => e.scrollWidth - e.clientWidth), 'the name is cut in the closed field').toBeGreaterThan(0)
+  await expect(filter, 'a screen reader has the full tag name').toHaveAccessibleDescription(LONG_TAG.name)
+  await expect(words, 'the title has the full tag name').toHaveAttribute('title', LONG_TAG.name)
   await closeTagFilter(page)
   await expect(tagChip(page), 'so has the chip').toHaveAttribute('title', LONG_TAG.name)
   const widths = await page.evaluate(() => {
