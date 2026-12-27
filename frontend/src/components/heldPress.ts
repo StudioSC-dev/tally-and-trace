@@ -14,9 +14,10 @@ const held = new WeakSet<HTMLElement>()
  * For a sheet (sheet.ts) and for `Dialog`'s `moves`, given what holds the panel. From the press to its click the panel
  * keeps its place and size, a toast that comes up can't get between, and what is pressed keeps its place in the part that
  * scrolls (`data-window-scrolls`, or a sheet's panel). It takes its new place after. Only the first finger down clicks, so
- * the others neither hold it nor let it go. `after` is called once it is let go of. Returns what ends it.
+ * the others neither hold it nor let it go. `after` is called once it is let go of, and `holds` says whether a press holds
+ * it now: a window that scrolls with what is around it would go back to its top. Returns what ends it.
  */
-export function holdForPress(middle: HTMLElement, after?: () => void): () => void {
+export function holdForPress(middle: HTMLElement, after?: () => void, holds: () => boolean = () => true): () => void {
   if (held.has(middle)) return () => undefined
   held.add(middle)
   let letGo = (): void => undefined
@@ -25,7 +26,7 @@ export function holdForPress(middle: HTMLElement, after?: () => void): () => voi
     const pressed = target instanceof Element ? target.closest(PRESSED) : null
     const frame = middle.firstElementChild
     const panel = frame?.firstElementChild
-    if (!isPrimary || button !== 0 || !pressed || !(frame instanceof HTMLElement) || !(panel instanceof HTMLElement)) return
+    if (!holds() || !isPrimary || button !== 0 || !pressed || !(frame instanceof HTMLElement) || !(panel instanceof HTMLElement)) return
     letGo()
 
     const { left, top, width, height } = frame.getBoundingClientRect()

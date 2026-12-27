@@ -16,6 +16,6 @@ onDialogOpened(() => {
 
 /** Attaches it to an open window, whose panel is in `middle`. `atEdge` is the entry form. Returns what ends it. */
 export function attachSheet(middle: HTMLElement, atEdge: boolean, latest: LatestDialog): () => void {
-  const ends = [fitToView(middle, atEdge), keepToastRoom(middle), measureHead(middle), passFocusOn(middle), holdForPress(middle), pullSheet(middle, latest)]
+  const ends = [fitToView(middle, atEdge), keepToastRoom(middle), measureHead(middle), passFocusOn(middle), holdForPress(middle, undefined, () => !isWide()), pullSheet(middle, latest)]
   return () => ends.forEach((end) => end())
 }

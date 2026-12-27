@@ -4,6 +4,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { FullTransaction } from '@tally-trace/shared'
+import { accountListOf, accountTrigger } from './support/accountSelect'
 import { endMoves } from './support/add'
 import { DIALOGS, RIDE_ID, openCase, openPage, panelOf, pressOutside } from './support/dialogs'
 import type { DialogCase } from './support/dialogs'
@@ -1440,3 +1441,27 @@ for (const name of ['recurring entry form', 'mark paid']) {
     })
   }
 }
+
+test('a press from 768px leaves a long window where it is scrolled', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 420 })
+  const d = caseOf('recurring entry form')
+  await d.ready(page)
+  const panel = await openCase(page, d)
+  const around = dimBehind(panel)
+  // The file that has the rest of a sheet, and which a press is held by, is here.
+  await expect.poll(() => around.locator('> .min-h-full').evaluate((el) => (el as HTMLElement).style.getPropertyValue('--head'))).not.toBe('')
+  const button = accountTrigger(panel, 'account_id')
+  await button.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const [scrolled, place] = [await around.evaluate((el) => el.scrollTop), await boxOf(button)]
+  expect(scrolled, 'there is something to scroll back to').toBeGreaterThan(100)
+  await page.mouse.move(place.left + 20, place.top + place.height / 2)
+  await page.mouse.down()
+  await drawn(page)
+  expect([await around.evaluate((el) => el.scrollTop), await boxOf(button)], 'while it is held').toEqual([scrolled, place])
+  await page.mouse.up()
+  const list = await accountListOf(button)
+  await drawn(page)
+  expect([await around.evaluate((el) => el.scrollTop), await boxOf(button)], 'and after').toEqual([scrolled, place])
+  const at = await boxOf(list)
+  expect(Math.min(at.bottom, 420) - Math.max(at.top, 0), 'its list is in view').toBeGreaterThan(100)
+})
