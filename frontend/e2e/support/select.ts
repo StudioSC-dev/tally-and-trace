@@ -3,6 +3,7 @@
 // the same reads and choices here, so a test doesn't say which of the two it is looking at.
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { endDoublePress } from './press'
 
 /** Every closed field, for a sweep over a page's controls. Never the hidden select the library puts beside its own. */
 export const FIELD = ':is([data-select], select:not([data-testid="hidden-select-container"] select))'
@@ -79,6 +80,8 @@ export async function chooseIn(field: Locator, choice: Choice): Promise<void> {
   const list = await openList(field)
   await rowIn(list, choice).click()
   await expect(list, 'the list closes on a choice').toHaveCount(0)
+  // A press where the row was is the second of a double one for half a second, and a person's next comes later.
+  await endDoublePress(field.page())
 }
 
 /** The value a field holds. */
