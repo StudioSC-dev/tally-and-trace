@@ -53,6 +53,9 @@ const letGo = async (page: Page, panel: Locator): Promise<void> => {
   await drawn(page)
 }
 
+/** Waits for what the window reads as it opens: until it is here the window is lower. */
+const loaded = (panel: Locator): Promise<void> => expect(panel.locator('[role="status"][aria-label^="Loading"], [role="status"]:has-text("Loading")')).toHaveCount(0)
+
 /** Loses that file as the page asks for it, and keeps it from a window that asks again until it is let go of. Call it before the page opens. */
 async function holdFile(page: Page): Promise<{ asked: () => number; letCome: () => void }> {
   let [asked, letCome] = [0, (): void => undefined]
@@ -96,6 +99,7 @@ for (const d of DIALOGS) {
     await page.setViewportSize({ width: 360, height: HEIGHT })
     await d.ready(page)
     const panel = await openCase(page, d)
+    await loaded(panel)
     for (const width of [360, 767]) {
       await page.setViewportSize({ width, height: HEIGHT })
       await endMoves(page)
@@ -123,6 +127,7 @@ for (const d of SHEETS) {
     await d.ready(page)
     for (const at of ['top', 'end'] as const) {
       const panel = await openCase(page, d)
+      await loaded(panel)
       await endMoves(page)
       await expect(closeOf(panel), 'one button closes it').toHaveCount(1)
       const box = await boxOf(frameOf(panel))
