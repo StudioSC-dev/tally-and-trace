@@ -13,6 +13,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { dueRowRoutes, household, householdViewRoutes, mockHousehold, wishlistRoutes, withDueRowOpeners } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
+import { FIELD } from './support/select'
 import { shot } from './support/shot'
 import { labelOf, trackOf } from './support/switch'
 import { expandDue, filterDue, gotoDue } from './support/transactions'
@@ -41,7 +42,7 @@ const pageOf = (key: PageKey): PageCase => PAGES.find((p) => p.key === key) ?? P
 const TARGETS = [
   'button',
   'a[href]',
-  'select',
+  FIELD,
   'input:not([type="hidden"])',
   'textarea',
   'summary',
@@ -234,7 +235,7 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     ['button "Previous"', 89, 38],
     ['button "1"', 32, 32],
     ['button "Next"', 64, 38],
-    ['select "25 50 100"', 41, 26],
+    ['button "25"', 34, 25],
   ],
   allocations: [
     ...DESKTOP_BAR,
@@ -257,8 +258,8 @@ const DESKTOP_BASE: Record<PageKey, readonly (readonly [string, number, number])
     // STU-1019: the search has what Filters needs less than the tag dropdown and its label did.
     ['input[search]#recurring-search', 551, 44],
     ['button#tag-filters-toggle', 103, 38],
-    ['select#recurring-sort', 144, 40],
-    ['select#recurring-status', 144, 40],
+    ['button#recurring-sort', 144, 40],
+    ['button#recurring-status', 144, 40],
     ['button#recurring-account', 208, 44],
     ['button "Payroll"', 1230, 56],
     ['button#entry-mark-received-button', 136, 30],

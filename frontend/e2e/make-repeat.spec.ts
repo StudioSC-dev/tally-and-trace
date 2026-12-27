@@ -7,6 +7,7 @@ import type { Account, FullTransaction, PaginatedResponse, RepeatingCreated, Tra
 import { HOUSEHOLD_TODAY, household, mockHousehold, transactionsFor } from './support/fixtures/household'
 import { addRoutes, apiRoute, queryRoute } from './support/mockApi'
 import { moreOptions, openMore } from './support/entryForm'
+import { chooseIn } from './support/select'
 import { detailsWindow, pastDouble } from './support/transactions'
 
 const ID = 98973
@@ -59,7 +60,7 @@ test('make-repeat: lowered amount', async ({ page }) => {
   await openMore(form)
   await form.getByTestId('repeat-toggle').check()
   const fields = form.getByTestId('repeat-fields')
-  await fields.locator('select[data-field="cadence"]').selectOption('monthly')
+  await chooseIn(fields.locator('[data-field="cadence"]'), 'monthly')
   await fields.getByRole('button', { name: 'After runs', exact: true }).click()
   await fields.locator('[data-field="max_occurrences"]').fill('3')
 

@@ -16,6 +16,7 @@ import { seekMoves, stopMovesNow } from './support/moves'
 import { endDoublePress, pressAt } from './support/press'
 import { stopClock } from './support/saves'
 import { standInView } from './support/seenView'
+import { FIELD } from './support/select'
 import { asked, discard, keepEditing, question } from './support/unsaved'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
@@ -42,6 +43,18 @@ const boxOf = (of: Locator): Promise<Box> => of.evaluate((el) => el.getBoundingC
 const closeOf = (panel: Locator): Locator => headOf(panel).getByRole('button', { name: /^(Close\b|Done$)/ })
 /** Waits for the file that has the rest of a sheet, which comes after the page. */
 const attached = (panel: Locator): Promise<void> => expect.poll(() => panel.evaluate((el) => el.closest<HTMLElement>('.min-h-full')?.style.getPropertyValue('--view') ?? '')).not.toBe('')
+
+/**
+ * Waits until a window that was a sheet stands where it does from 768px. The browser says that the width has changed a moment
+ * after it has, and until then the window keeps the height it was held at as a sheet.
+ */
+const letGo = async (page: Page, panel: Locator): Promise<void> => {
+  await expect.poll(() => panel.evaluate((el) => el.closest<HTMLElement>('.min-h-full')?.style.height)).toBe('')
+  await drawn(page)
+}
+
+/** Waits for what the window reads as it opens: until it is here the window is lower. */
+const loaded = (panel: Locator): Promise<void> => expect(panel.locator('[role="status"][aria-label^="Loading"], [role="status"]:has-text("Loading")')).toHaveCount(0)
 
 /** Loses that file as the page asks for it, and keeps it from a window that asks again until it is let go of. Call it before the page opens. */
 async function holdFile(page: Page): Promise<{ asked: () => number; letCome: () => void }> {
@@ -86,6 +99,7 @@ for (const d of DIALOGS) {
     await page.setViewportSize({ width: 360, height: HEIGHT })
     await d.ready(page)
     const panel = await openCase(page, d)
+    await loaded(panel)
     for (const width of [360, 767]) {
       await page.setViewportSize({ width, height: HEIGHT })
       await endMoves(page)
@@ -113,11 +127,12 @@ for (const d of SHEETS) {
     await d.ready(page)
     for (const at of ['top', 'end'] as const) {
       const panel = await openCase(page, d)
+      await loaded(panel)
       await endMoves(page)
       await expect(closeOf(panel), 'one button closes it').toHaveCount(1)
       const box = await boxOf(frameOf(panel))
       // The last control, as far as what scrolls goes.
-      const last = panel.locator('button, a[href], input, select, textarea').filter({ visible: true }).last()
+      const last = panel.locator(`button, a[href], input, ${FIELD}, textarea`).filter({ visible: true }).last()
       await scrollAll(panel, 'end')
       await expectInView(last, box, 'the last control')
       await scrollAll(panel, at)
@@ -179,7 +194,7 @@ for (const [name, fields] of [['recurring entry form', 10], ['mark paid', 3], ['
     const panel = await openCase(page, d)
     await attached(panel)
     await endMoves(page)
-    const inputs = panel.locator('input:not([type="hidden"]), select, textarea').filter({ visible: true })
+    const inputs = panel.locator(`input:not([type="hidden"]), ${FIELD}, textarea`).filter({ visible: true })
     const count = await inputs.count()
     expect(count, 'enough fields to try').toBeGreaterThanOrEqual(fields)
     for (const view of [{ height: 360, offsetTop: 0 }, { height: 360, offsetTop: 80 }]) {
@@ -407,9 +422,9 @@ for (const d of SHEETS.filter(({ name }) => name !== 'envelope history' && name 
     await scrollAll(panel, 'top')
     // A key was the last thing pressed, so whatever gets the focus shows its ring.
     await page.keyboard.press('Shift')
-    const { covered, ring } = await panel.evaluate((el) => {
+    const { covered, ring } = await panel.evaluate((el, field) => {
       const head = el.querySelector('.dialog-head')!
-      const controls = [...el.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex="0"]')]
+      const controls = [...el.querySelectorAll<HTMLElement>(`button, a[href], input, ${field}, textarea, [tabindex="0"]`)]
       const first = controls.find((one) => !head.contains(one) && one.checkVisibility({ visibilityProperty: true }) && one.tabIndex >= 0 && !one.matches(':disabled'))
       if (!first) throw new Error('no control under the head')
       first.focus({ preventScroll: true })
@@ -420,7 +435,7 @@ for (const d of SHEETS.filter(({ name }) => name !== 'envelope history' && name 
       const clips = [head.getBoundingClientRect().bottom + under]
       for (let up = first.parentElement; up && up !== el; up = up.parentElement) if (getComputedStyle(up).overflowY !== 'visible') clips.push(up.getBoundingClientRect().top + up.clientTop)
       return { covered: Math.max(...clips), ring: first.getBoundingClientRect().top - (its.outlineStyle === 'none' ? 0 : parseFloat(its.outlineWidth) + parseFloat(its.outlineOffset)) }
-    })
+    }, FIELD)
     expect(ring).toBeGreaterThanOrEqual(covered - TOL)
   })
 
@@ -1214,6 +1229,7 @@ test('one finger: a mouse, and none from 768px', async ({ page }) => {
   await endMoves(page)
   await page.setViewportSize({ width: 768, height: HEIGHT })
   await expect(headOf(panel).locator('.sheet-handle')).toBeHidden()
+  await letGo(page, panel)
   const place = await boxOf(frameOf(panel))
   await drag(140, async () => expect(await boxOf(frameOf(panel))).toEqual(place))
   await expect(panel).toBeVisible()
@@ -1281,7 +1297,7 @@ test('drag and focus', async ({ page }) => {
   const handle = headOf(panel).locator('.sheet-handle')
   await expect(handle).toHaveAttribute('aria-hidden', 'true')
   expect(await handle.evaluate((el) => [(el as HTMLElement).tabIndex, el.querySelectorAll('*').length])).toEqual([-1, 0])
-  const stops = await panel.locator('button, input, select, textarea, a[href]').filter({ visible: true }).count()
+  const stops = await panel.locator(`button, input, ${FIELD}, textarea, a[href]`).filter({ visible: true }).count()
   for (let i = 0; i <= stops; i += 1) {
     await page.keyboard.press('Tab')
     expect(await page.evaluate(() => document.activeElement?.closest('.sheet-handle') === null)).toBe(true)

@@ -4,22 +4,11 @@ import type { ReactNode } from 'react'
 import type { CashflowTimeline, CurrencyEstimate, CurrencyEstimateFigures, SpendingEstimate } from '@tally-trace/shared'
 import { formatWhole } from '../../utils/amount'
 import { dayText } from '../../utils/calendarDay'
-import { adjustText, aMonth } from '../../utils/estimate'
+import { adjustText, aMonth, monthsText } from '../../utils/estimate'
 import type { UsualBalance } from '../../utils/estimate'
 import { Button } from '../Button'
 import { Switch } from '../Switch'
-
-const months = (count: number): string => `${count} ${count === 1 ? 'month' : 'months'} of history`
-
-/** Every forecast without usual spending says so. */
-export const NotIncluded = ({ className }: { className?: string }) => (
-  <p className={className} data-testid="usual-not-included">Everyday spending isn't included.</p>
-)
-
-/** Said of an estimate with less than three months behind it. */
-export const RoughGuess = ({ spent, className }: { spent: CurrencyEstimateFigures; className?: string }) => (
-  <p className={className} data-testid="usual-rough">Rough guess: only {months(spent.months_used)}</p>
-)
+import { NotIncluded, RoughGuess } from './UsualNotes'
 
 /** What is said while it counts, a line each. */
 function linesOf(spent: CurrencyEstimateFigures, estimate: SpendingEstimate, usual: UsualBalance): string[] {
@@ -27,7 +16,7 @@ function linesOf(spent: CurrencyEstimateFigures, estimate: SpendingEstimate, usu
   const last = usual.days[usual.days.length - 1]
   const end = dayText(last.date, usual.days[0].date)
   const between = `between ${formatWhole(last.low, currency)} and ${formatWhole(last.high, currency)}`
-  const month = [`About ${formatWhole(aMonth(spent, estimate), currency)} a month`, adjustText(estimate.adjust), status === 'ok' ? `from ${months(months_used)}` : null]
+  const month = [`About ${formatWhole(aMonth(spent, estimate), currency)} a month`, adjustText(estimate.adjust), status === 'ok' ? `from ${monthsText(months_used)}` : null]
   return [
     month.filter(Boolean).join(', '),
     // The range is measured over three months or more: with less behind any currency, it can't say how often.

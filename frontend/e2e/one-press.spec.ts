@@ -14,6 +14,7 @@ import type { Books, Entry, PayServer } from './support/payments'
 import { endDoublePress, pressAt } from './support/press'
 import { recordWords, saveToast, stopClock, words } from './support/saves'
 import type { Try } from './support/saves'
+import { chooseIn, expectValue, rowWords } from './support/select'
 import { DUE_URL, chooseFromRow, editEntry, entryRow, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './support/transactions'
 
 test.use({ locale: 'en-US' })
@@ -105,7 +106,7 @@ test('a bank bill marked as varying', async ({ page }) => {
   // One that was stored so opens so, and saving it untouched says nothing of its kind.
   await says('Gas', 'Estimate')
   await edit('Gas')
-  await expect(bankKind(page)).toHaveValue('bill')
+  await expectValue(bankKind(page), 'bill')
   expect(await save()).not.toHaveProperty('billing_kind')
 
   for (const [name, options, note] of [
@@ -114,42 +115,42 @@ test('a bank bill marked as varying', async ({ page }) => {
   ] as const) {
     await says(name, 'Fixed')
     await edit(name)
-    await expect(bankKind(page)).toHaveValue('other')
-    expect(await bankKind(page).locator('option').allInnerTexts()).toEqual(options)
+    await expectValue(bankKind(page), 'other')
+    expect(await rowWords(bankKind(page))).toEqual(options)
     await expect(recurringForm(page).getByText(note, { exact: true })).toBeVisible()
-    await bankKind(page).selectOption('bill')
+    await chooseIn(bankKind(page), 'bill')
     expect(await save(), name).toHaveProperty('billing_kind', 'bill')
     await says(name, 'Estimate')
     await edit(name)
-    await expect(bankKind(page)).toHaveValue('bill')
+    await expectValue(bankKind(page), 'bill')
 
     // To a card, where it is a card's bill, and back.
     await chooseAccount(recurringForm(page), 'account_id', 'HSBC Red Mastercard')
     await expect(bankKind(page)).toHaveCount(0)
-    await expect(cardKind(page)).toHaveValue('bill')
+    await expectValue(cardKind(page), 'bill')
     await save()
     await says(name, 'Estimate')
     await edit(name)
-    await expect(cardKind(page)).toHaveValue('bill')
+    await expectValue(cardKind(page), 'bill')
     await chooseAccount(recurringForm(page), 'account_id', 'BPI Payroll')
-    await expect(bankKind(page)).toHaveValue('bill')
+    await expectValue(bankKind(page), 'bill')
     await save()
     await edit(name)
-    await expect(bankKind(page)).toHaveValue('bill')
+    await expectValue(bankKind(page), 'bill')
 
-    await bankKind(page).selectOption('other')
+    await chooseIn(bankKind(page), 'other')
     expect(await save(), name).toHaveProperty('billing_kind', null)
     await says(name, 'Fixed')
   }
 
   // From a card to a bank account.
   await edit('Internet')
-  await expect(cardKind(page)).toHaveValue('bill')
+  await expectValue(cardKind(page), 'bill')
   await chooseAccount(recurringForm(page), 'account_id', 'BPI Payroll')
   await save()
   await says('Internet', 'Estimate')
   await edit('Internet')
-  await expect(bankKind(page)).toHaveValue('bill')
+  await expectValue(bankKind(page), 'bill')
   await save()
 
   // Repeat, in the form for a new entry.
@@ -161,8 +162,8 @@ test('a bank bill marked as varying', async ({ page }) => {
   await openMore(adding)
   await adding.getByTestId('repeat-toggle').check()
   const kind = adding.getByTestId('repeat-bank-kind')
-  expect(await kind.locator('option').allInnerTexts()).toEqual(['Subscription', 'Bill (amount varies)', 'Other'])
-  await kind.selectOption('bill')
+  expect(await rowWords(kind)).toEqual(['Subscription', 'Bill (amount varies)', 'Other'])
+  await chooseIn(kind, 'bill')
   server.reply = 'refused'
   const before = server.tries.length
   await adding.getByRole('button', { name: 'Save', exact: true }).click()
@@ -1103,7 +1104,7 @@ for (const place of DUE_PLACES)
     })
     await test.step('the later of two dates passes over the earlier', async () => {
       const server = await choose(two())
-      await page.getByTestId('mark-paid-occurrence').selectOption(WATER.day)
+      await chooseIn(page.getByTestId('mark-paid-occurrence'), WATER.day)
       await expect(page.getByTestId('mark-paid-skipped')).toContainText('Skipping 1 earlier occurrence')
       expect(await send(server)).toEqual(PAID)
     })
@@ -1439,17 +1440,17 @@ for (const place of ['Home', 'All recurring entries'] as const)
       else await pressRowAction(row, 'entry-mark-paid-button')
       await expect(amountLabel(page)).toHaveText('Amount (PHP)')
       await amount(page).fill('1410')
-      await dateOf(page).selectOption(AFTER)
+      await chooseIn(dateOf(page), AFTER)
       await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
       await expect(amount(page)).toHaveValue('')
       await pressSubmit(page)
       await expect(formError(page)).toHaveText('Enter the amount charged in USD')
       expect(server.tries).toHaveLength(0)
       await amount(page).fill('27')
-      await dateOf(page).selectOption(SOON)
+      await chooseIn(dateOf(page), SOON)
       await expect(amountLabel(page)).toHaveText('Amount (PHP)')
       await expect(amount(page)).toHaveValue('')
-      await dateOf(page).selectOption(AFTER)
+      await chooseIn(dateOf(page), AFTER)
       await expect(amount(page)).toHaveValue('')
       await amount(page).fill('26')
       expect(await send(server)).toEqual({ ...sentFor(AFTER, entry.amount), amount: 26, amount_currency: 'USD' })
@@ -1620,7 +1621,7 @@ test('a held payment in another currency is refused', async ({ page }) => {
       server.reply = 'refused'
       await pressSubmit(page)
       await expect(page.getByTestId('mark-paid-which')).toBeVisible()
-      await dateOf(page).selectOption(next)
+      await chooseIn(dateOf(page), next)
       await expect(amountLabel(page)).toHaveText(label)
       await expect(amount(page)).toHaveValue(shows)
     }
@@ -1678,11 +1679,11 @@ for (const place of DUE_PLACES)
       const server = await open(page, place, elsewhere())
       await main(waterRow(page, place)).click()
       await expect(second(page)).toHaveText(SECOND)
-      await dateOf(page).selectOption(WATER.next)
+      await chooseIn(dateOf(page), WATER.next)
       await expect(second(page)).toHaveCount(0)
-      await dateOf(page).selectOption(WATER.day)
+      await chooseIn(dateOf(page), WATER.day)
       await expect(second(page)).toHaveText(SECOND)
-      await dateOf(page).selectOption(WATER.next)
+      await chooseIn(dateOf(page), WATER.next)
       await pressSubmit(page)
       await expect(toastState(page)).toHaveText('Saved')
       expect(bodies(server)).toEqual([{ ...PAID, occurrence_date: wire(WATER.next), confirmed_due_date: WATER.next }])

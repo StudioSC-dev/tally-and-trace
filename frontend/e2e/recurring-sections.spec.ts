@@ -13,6 +13,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { colouredTexts, contrast, fadedOver } from './support/contrast'
 import { endDoublePress } from './support/press'
+import { FIELD, chooseIn, expectRows, expectValue } from './support/select'
 import { chooseFromRow, dueCount, expandDue, filterDue, onPhone, openDetails } from './support/transactions'
 import { purchase } from './support/wishlist'
 import { hasTag, pickTag } from './support/tagFilter'
@@ -206,10 +207,10 @@ const pager = (page: Page, key: string): Locator => page.getByTestId(`${key}-pag
 const goToPage = (page: Page, key: string, n: number): Promise<void> =>
   pager(page, key).getByRole('button', { name: String(n), exact: true }).click()
 const pickStatus = async (page: Page, label: 'All statuses' | 'Active' | 'Paused'): Promise<void> => {
-  await page.getByTestId('recurring-status').selectOption({ label })
+  await chooseIn(page.getByTestId('recurring-status'), { label })
 }
 const pickSort = async (page: Page, label: 'Next due' | 'Largest first' | 'Name'): Promise<void> => {
-  await page.getByTestId('recurring-sort').selectOption({ label })
+  await chooseIn(page.getByTestId('recurring-sort'), { label })
 }
 const searchBox = (page: Page): Locator => page.getByTestId('recurring-search')
 /** The list's Account filter (STU-820: the account dropdown), and picking `name` in it. */
@@ -261,7 +262,7 @@ test('due list', async ({ page }) => {
     const rows = page.getByTestId('due-list').getByTestId('due-row')
     await expect(rows.first()).toBeVisible()
     // On a phone the filter is one picker, whose choices say "Upcoming (3)".
-    const said = await dueCount(page, filter).evaluate((el) => (el.closest('option') ?? el.closest('[role="tab"]'))?.textContent?.trim() ?? '')
+    const said = onPhone(page) ? await dueCount(page, filter) : ((await page.getByTestId(`due-tab-${filter}`).textContent()) ?? '').trim()
     const [, label, count] = /^(.*?) ?\(?(\d+)\)?$/.exec(said) ?? []
     shown.push({ filter: label, count, rows: await rows.getByTestId('due-name').allInnerTexts() })
   }
@@ -397,7 +398,7 @@ test('one list: every entry is in one group, once, under one search, sort, statu
   for (const control of ['search', 'sort', 'status']) await expect(page.getByTestId(`recurring-${control}`)).toHaveCount(1)
   await expect(accountFilter(page)).toHaveCount(1)
   // Nothing sorts or filters a group alone, and there is no way to turn an order round.
-  await expect(page.locator('[data-testid^="kind-section-"] select, main [data-testid$="-direction"]')).toHaveCount(0)
+  await expect(page.locator(`[data-testid^="kind-section-"] ${FIELD}, main [data-testid$="-direction"]`)).toHaveCount(0)
 
   const all = [
     { group: 'Income', count: '2', rows: ['Condo rental', 'Payroll'] },
@@ -532,7 +533,7 @@ test('one list: an address with a filter for each kind opens with none, and the 
   const old = (value: unknown): string => encodeURIComponent(JSON.stringify(value))
   await open(page, everyKind(), { query: `?status=${old({ cash: 'paused', other: 'active' })}&account=${old({ cash: 14, subscription: 15 })}`, loan: true })
   await expect(page.getByTestId('kind-section-shared')).toBeVisible()
-  await expect(page.getByTestId('recurring-status')).toHaveValue('all')
+  await expectValue(page.getByTestId('recurring-status'), 'all')
   await expect(accountFilter(page)).toHaveAccessibleName(/ All accounts$/)
   expect((await groupsShown(page)).map((group) => group.count)).toEqual(['2', '3', '2', '3', '2'])
   expect(errors).toEqual([])
@@ -819,7 +820,7 @@ test.describe('Recurring sections', () => {
     ]
     await open(page, [...mixed, ...subscriptions(2)])
     const both = async (): Promise<string[][]> => [await titles(page, 'bills'), await titles(page, 'subscriptions')]
-    await expect(page.getByTestId('recurring-sort').locator('option')).toHaveText(['Next due', 'Largest first', 'Name'])
+    await expectRows(page.getByTestId('recurring-sort'), ['Next due', 'Largest first', 'Name'])
     expect(await both(), 'next due is the default').toEqual([['Charlie', 'bravo', 'Delta', 'Echo', 'alpha'], ['Sub bill 01', 'Sub bill 02']])
     await pickSort(page, 'Largest first')
     expect(await both()).toEqual([['Charlie', 'Echo', 'Delta', 'bravo', 'alpha'], ['Sub bill 02', 'Sub bill 01']])
@@ -827,9 +828,9 @@ test.describe('Recurring sections', () => {
     expect(await both(), 'by name, ignoring case').toEqual([['alpha', 'bravo', 'Charlie', 'Delta', 'Echo'], ['Sub bill 01', 'Sub bill 02']])
     await tab(page, 'Budgets').click()
     await tab(page, 'Recurring').click()
-    await expect(page.getByTestId('recurring-sort'), 'kept while the page is open').toHaveValue('name')
+    await expectValue(page.getByTestId('recurring-sort'), 'name', 'kept while the page is open')
     await page.reload()
-    await expect(page.getByTestId('recurring-sort'), 'and not after').toHaveValue('due')
+    await expectValue(page.getByTestId('recurring-sort'), 'due', 'and not after')
   })
 
   test('filters by status, and shows Shared with you only under All', async ({ page }) => {
@@ -1130,8 +1131,8 @@ test.describe('Recurring sections', () => {
     await empty.getByRole('button', { name: 'Clear filters', exact: true }).click()
     await expect(empty).toHaveCount(0)
     expect(await groupsShown(page), 'every match again, sorted as it was').toEqual([{ group: 'Bills', count: '2', rows: ['Alpha active', 'Beta active'] }])
-    await expect(page.getByTestId('recurring-sort')).toHaveValue('amount')
-    await expect(page.getByTestId('recurring-status')).toHaveValue('all')
+    await expectValue(page.getByTestId('recurring-sort'), 'amount')
+    await expectValue(page.getByTestId('recurring-status'), 'all')
     await expect(accountFilter(page)).toHaveAccessibleName(/ All accounts$/)
     await expect(searchBox(page)).toHaveValue('')
     await hasTag(page, TRIP_TAG.name)
@@ -1349,7 +1350,7 @@ test.describe('a list row’s neighbour is not covered (AC8)', () => {
       await expect(page.getByRole('button', { name: 'Delete recurring entry', exact: true })).toHaveCount(2)
       if (place.includes('limited')) await expect(page.getByTestId('recurring-list').getByTestId('tag-chip')).toHaveCount(16)
       // Both buttons themselves, and every other control on the list: each still gets the press at its own edges.
-      const controls = page.locator('#main-content :is(button, a[href], select, input, [role="button"], [role="tab"])').filter({ visible: true })
+      const controls = page.locator(`#main-content :is(button, a[href], ${FIELD}, input, [role="button"], [role="tab"])`).filter({ visible: true })
       expect(await controls.count()).toBeGreaterThan(8)
       const covered: string[] = []
       for (const control of await controls.all()) {

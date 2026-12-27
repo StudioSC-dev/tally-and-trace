@@ -1,3 +1,4 @@
+import { Select } from './Select'
 import { useGetTagsQuery } from '../store/api'
 import { useKept } from '../hooks/useKept'
 import { viewKey } from '../store/visitCache'
@@ -18,35 +19,25 @@ export function TagFilter({
   const tags = view.data ?? []
   const { active, archived } = splitArchivedTags(tags)
   const known = value === undefined || tags.some((tag) => tag.id === value)
-  // A long name is cut inside the closed select on a phone, so the name and the title carry the whole of it.
-  const selectedName = value !== undefined ? tags.find((tag) => tag.id === value)?.name : undefined
+  const choiceOf = (tag: (typeof tags)[number]) => ({ value: String(tag.id), label: tag.name })
+  const everyTag = { value: '', label: 'All tags' }
   return (
-    <label className={`inline-flex items-center gap-2 text-sm text-body ${className}`}>
-      <span>Tag</span>
-      <select
-        aria-label={selectedName !== undefined ? `Filter by tag: ${selectedName}` : 'Filter by tag'}
-        title={selectedName}
+    <div className={`inline-grid min-w-0 max-w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 text-sm text-body ${className}`}>
+      <Select
+        label="Filter by tag"
+        shownLabel="Tag"
         data-testid="tag-filter"
         value={value !== undefined && known ? String(value) : ''}
-        onChange={(e) => onChange(parseTagFilter(e.target.value))}
+        onChange={(picked) => onChange(parseTagFilter(picked))}
+        choices={[everyTag, ...active.map(choiceOf), ...(archived.length > 0 ? [{ heading: 'Archived', choices: archived.map(choiceOf) }] : [])]}
         className="select-field focus-ring min-w-0"
-      >
-        <option value="">All tags</option>
-        {active.map((tag) => (
-          <option key={tag.id} value={tag.id}>
-            {tag.name}
-          </option>
+      />
+      {/* The field has room for the longest name where the window does, so it keeps its width whichever is chosen. */}
+      <span aria-hidden="true" className="invisible col-start-2 h-0 overflow-hidden pr-11 whitespace-nowrap select-room">
+        {[everyTag, ...tags.map(choiceOf)].map(({ value, label }) => (
+          <span key={value} data-name={label} className="block before:content-[attr(data-name)]" />
         ))}
-        {archived.length > 0 && (
-          <optgroup label="Archived">
-            {archived.map((tag) => (
-              <option key={tag.id} value={tag.id}>
-                {tag.name}
-              </option>
-            ))}
-          </optgroup>
-        )}
-      </select>
-    </label>
+      </span>
+    </div>
   )
 }

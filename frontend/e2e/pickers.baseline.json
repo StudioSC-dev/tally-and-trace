@@ -1,0 +1,3963 @@
+{
+ "rows": {
+  "tag, Activity": [
+   {
+    "value": "",
+    "words": "All tags",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "41",
+    "words": "Household",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "42",
+    "words": "Japan trip",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "43",
+    "words": "Japan trip 2027 with the whole family and cousins",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "62",
+    "words": "Cebu trip",
+    "group": "Archived",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "tag, Home": [
+   {
+    "value": "",
+    "words": "All tags",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "41",
+    "words": "Household",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "42",
+    "words": "Japan trip",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "43",
+    "words": "Japan trip 2027 with the whole family and cousins",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "62",
+    "words": "Cebu trip",
+    "group": "Archived",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "currency, Home": [
+   {
+    "value": "PHP",
+    "words": "PHP",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "USD",
+    "words": "USD",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "EUR",
+    "words": "EUR",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "currency, net worth": [
+   {
+    "value": "PHP",
+    "words": "PHP",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "EUR",
+    "words": "EUR",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "USD",
+    "words": "USD",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "currency, Forecast": [
+   {
+    "value": "PHP",
+    "words": "PHP",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "USD",
+    "words": "USD",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "sort": [
+   {
+    "value": "due",
+    "words": "Next due",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "amount",
+    "words": "Largest first",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "name",
+    "words": "Name",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "status": [
+   {
+    "value": "all",
+    "words": "All statuses",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "active",
+    "words": "Active",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "paused",
+    "words": "Paused",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "due filter": [
+   {
+    "value": "due",
+    "words": "Due and overdue (2)",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "not_posted",
+    "words": "Not posted yet (0)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "upcoming",
+    "words": "Upcoming (16)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "subscriptions",
+    "words": "Subscriptions (2)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "installments",
+    "words": "Installments (0)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "per page, entries": [
+   {
+    "value": "25",
+    "words": "25",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "50",
+    "words": "50",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "100",
+    "words": "100",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "per page, scheduled": [
+   {
+    "value": "25",
+    "words": "25",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "50",
+    "words": "50",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "100",
+    "words": "100",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "household": [
+   {
+    "value": "1",
+    "words": "Your household",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "7",
+    "words": "Ana's household",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "8",
+    "words": "Bernadette Evangelista-Villanueva de la Cruz's household",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "currency of a wishlist item": [
+   {
+    "value": "PHP",
+    "words": "PHP (₱)",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "USD",
+    "words": "USD ($)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "EUR",
+    "words": "EUR (€)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "GBP",
+    "words": "GBP (£)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "JPY",
+    "words": "JPY (¥)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "AUD",
+    "words": "AUD (A$)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CAD",
+    "words": "CAD (C$)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CHF",
+    "words": "CHF (CHF)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CNY",
+    "words": "CNY (¥)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "SGD",
+    "words": "SGD (S$)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "TWD",
+    "words": "TWD (NT$)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "currency of an entry": [
+   {
+    "value": "PHP",
+    "words": "PHP",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "USD",
+    "words": "USD",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "EUR",
+    "words": "EUR",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "GBP",
+    "words": "GBP",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "JPY",
+    "words": "JPY",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "AUD",
+    "words": "AUD",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CAD",
+    "words": "CAD",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CHF",
+    "words": "CHF",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CNY",
+    "words": "CNY",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "SGD",
+    "words": "SGD",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "TWD",
+    "words": "TWD",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "recurring entry of an entry": [
+   {
+    "value": "",
+    "words": "None",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "702",
+    "words": "Rent (Monthly, ₱22,000.00)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "703",
+    "words": "Meralco (Monthly, ₱4,600.00)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "704",
+    "words": "PLDT Fibr (Monthly, ₱1,899.00)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "705",
+    "words": "Netflix Standard (Monthly, ₱549.00)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "706",
+    "words": "Spotify Duo (Monthly, ₱239.00)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "707",
+    "words": "Emergency fund top-up (Monthly, ₱10,000.00)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "708",
+    "words": "HMO dependent add-on (Monthly, ₱1,450.00)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "709",
+    "words": "Globe Postpaid (Monthly, ₱1,299.00)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "710",
+    "words": "Maynilad water (Monthly, ₱720.00)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "711",
+    "words": "Palengke run (Weekly, ₱1,300.00)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "712",
+    "words": "Yaya salary (Twice a month, ₱4,500.00)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "990",
+    "words": "Association dues for the second parking slot and the storage room on the ground floor of the north tower (Monthly, ₱22,000.00)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "cadence, Repeat": [
+   {
+    "value": "weekly",
+    "words": "Weekly",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "biweekly",
+    "words": "Every 2 weeks",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "monthly",
+    "words": "Monthly",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "quarterly",
+    "words": "Quarterly",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "semi_annual",
+    "words": "Semi-Annual",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "annual",
+    "words": "Annual",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "day, Repeat": [
+   {
+    "value": "same_as_date",
+    "words": "Same as date",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   }
+  ],
+  "day of week, Repeat": [
+   {
+    "value": "4",
+    "words": "Thursday",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   }
+  ],
+  "kind on a card, Repeat": [
+   {
+    "value": "automatic",
+    "words": "Automatic (Utilities to bill)",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "subscription",
+    "words": "Subscription",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "bill",
+    "words": "Bill",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "kind on a bank account, Repeat": [
+   {
+    "value": "subscription",
+    "words": "Subscription",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "bill",
+    "words": "Bill (amount varies)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "other",
+    "words": "Other",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   }
+  ],
+  "kind on a bank account with an end, Repeat": [
+   {
+    "value": "bill",
+    "words": "Bill (amount varies)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "other",
+    "words": "Other",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   }
+  ],
+  "settlement, Repeat": [
+   {
+    "value": "manual",
+    "words": "Manual: I record each payment",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "autopay",
+    "words": "Autopay: post it on its date",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "cadence, recurring form": [
+   {
+    "value": "weekly",
+    "words": "Weekly",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "biweekly",
+    "words": "Every 2 weeks",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "monthly",
+    "words": "Monthly",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "quarterly",
+    "words": "Quarterly",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "semi_annual",
+    "words": "Semi-Annual",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "annual",
+    "words": "Annual",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "day, recurring form": [
+   {
+    "value": "same_as_date",
+    "words": "Same as date",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "day",
+    "words": "Day of month (1–31)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "last_weekday",
+    "words": "Last weekday of month",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "day of week, recurring form": [
+   {
+    "value": "1",
+    "words": "Monday",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "2",
+    "words": "Tuesday",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "3",
+    "words": "Wednesday",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "4",
+    "words": "Thursday",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "5",
+    "words": "Friday",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "6",
+    "words": "Saturday",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "0",
+    "words": "Sunday",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "kind on a card, recurring form": [
+   {
+    "value": "automatic",
+    "words": "Automatic (Utilities to bill)",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "subscription",
+    "words": "Subscription",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "bill",
+    "words": "Bill",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "kind on a bank account, recurring form": [
+   {
+    "value": "subscription",
+    "words": "Subscription",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "bill",
+    "words": "Bill (amount varies)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "other",
+    "words": "Other",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   }
+  ],
+  "kind on a bank account with an end, recurring form": [
+   {
+    "value": "bill",
+    "words": "Bill (amount varies)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "other",
+    "words": "Other",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   }
+  ],
+  "settlement, recurring form": [
+   {
+    "value": "manual",
+    "words": "Manual: I record each payment",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "autopay",
+    "words": "Autopay: post it on its date",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "category of a recurring entry": [
+   {
+    "value": "0",
+    "words": "Uncategorized",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "23",
+    "words": "Dining out",
+    "group": "Expense",
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "22",
+    "words": "Groceries",
+    "group": "Expense",
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "28",
+    "words": "Health",
+    "group": "Expense",
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "31",
+    "words": "Household help",
+    "group": "Expense",
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "26",
+    "words": "Rent",
+    "group": "Expense",
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "27",
+    "words": "Subscriptions",
+    "group": "Expense",
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "25",
+    "words": "Transport",
+    "group": "Expense",
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "24",
+    "words": "Utilities",
+    "group": "Expense",
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "30",
+    "words": "Freelance",
+    "group": "Income",
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "21",
+    "words": "Salary",
+    "group": "Income",
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "29",
+    "words": "Savings transfer",
+    "group": "Transfer",
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "currency of a recurring entry": [
+   {
+    "value": "PHP",
+    "words": "PHP",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "USD",
+    "words": "USD",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "EUR",
+    "words": "EUR",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "GBP",
+    "words": "GBP",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "JPY",
+    "words": "JPY",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "AUD",
+    "words": "AUD",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CAD",
+    "words": "CAD",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CHF",
+    "words": "CHF",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CNY",
+    "words": "CNY",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "SGD",
+    "words": "SGD",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "TWD",
+    "words": "TWD",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "budget of a recurring entry": [
+   {
+    "value": "0",
+    "words": "No linked envelope",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "66",
+    "words": "Dining out",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "65",
+    "words": "Groceries",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "70",
+    "words": "Shopping",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "67",
+    "words": "Transport",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "69",
+    "words": "Utilities",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "currency of a savings goal": [
+   {
+    "value": "PHP",
+    "words": "PHP (₱)",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "USD",
+    "words": "USD ($)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "EUR",
+    "words": "EUR (€)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "GBP",
+    "words": "GBP (£)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "JPY",
+    "words": "JPY (¥)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "AUD",
+    "words": "AUD (A$)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CAD",
+    "words": "CAD (C$)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CHF",
+    "words": "CHF (CHF)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CNY",
+    "words": "CNY (¥)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "SGD",
+    "words": "SGD (S$)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "TWD",
+    "words": "TWD (NT$)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "occurrence in Mark paid": [
+   {
+    "value": "2026-02-10",
+    "words": "Feb 10th, 2026 · overdue",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "",
+    "words": "… 3 more …",
+    "group": null,
+    "checked": false,
+    "disabled": true
+   },
+   {
+    "value": "2026-04-10",
+    "words": "Apr 10th, 2026",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "occurrence in Mark paid, one to choose": [
+   {
+    "value": "",
+    "words": "Choose the one you are paying",
+    "group": null,
+    "checked": true,
+    "disabled": true
+   },
+   {
+    "value": "2026-03-20",
+    "words": "Mar 20th, 2026 · will be posted",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "",
+    "words": "… 3 more …",
+    "group": null,
+    "checked": false,
+    "disabled": true
+   },
+   {
+    "value": "2026-04-20",
+    "words": "Mar 20th, 2026 (moved from Apr 20th, 2026) · will be posted",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "account type": [
+   {
+    "value": "checking",
+    "words": "Checking",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "savings",
+    "words": "Savings",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "credit",
+    "words": "Credit Card",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "cash",
+    "words": "Cash",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "e_wallet",
+    "words": "E-Wallet",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "loan",
+    "words": "Loan",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "bank": [
+   {
+    "value": "",
+    "words": "None",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "bdo",
+    "words": "BDO",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "bpi",
+    "words": "BPI",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "metrobank",
+    "words": "Metrobank",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "unionbank",
+    "words": "UnionBank",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "security_bank",
+    "words": "Security Bank",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "rcbc",
+    "words": "RCBC",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "landbank",
+    "words": "Landbank",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "pnb",
+    "words": "PNB",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "chinabank",
+    "words": "China Bank",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "eastwest",
+    "words": "EastWest",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "aub",
+    "words": "AUB",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "gotyme",
+    "words": "GoTyme",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "gcash",
+    "words": "GCash",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "maya",
+    "words": "Maya",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "hsbc",
+    "words": "HSBC",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "cimb",
+    "words": "CIMB",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "tonik",
+    "words": "Tonik",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "maribank",
+    "words": "MariBank",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "account currency": [
+   {
+    "value": "PHP",
+    "words": "PHP (₱)",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "USD",
+    "words": "USD ($)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "EUR",
+    "words": "EUR (€)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "GBP",
+    "words": "GBP (£)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "JPY",
+    "words": "JPY (¥)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "AUD",
+    "words": "AUD (A$)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CAD",
+    "words": "CAD (C$)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CHF",
+    "words": "CHF (CHF)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CNY",
+    "words": "CNY (¥)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "SGD",
+    "words": "SGD (S$)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "TWD",
+    "words": "TWD (NT$)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "card network": [
+   {
+    "value": "",
+    "words": "None",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "visa",
+    "words": "Visa",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "mastercard",
+    "words": "Mastercard",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "amex",
+    "words": "American Express",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "jcb",
+    "words": "JCB",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "unionpay",
+    "words": "UnionPay",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "discover",
+    "words": "Discover",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "due day": [
+   {
+    "value": "",
+    "words": "Select day",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "1",
+    "words": "1",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "2",
+    "words": "2",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "3",
+    "words": "3",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "4",
+    "words": "4",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "5",
+    "words": "5",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "6",
+    "words": "6",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "7",
+    "words": "7",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "8",
+    "words": "8",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "9",
+    "words": "9",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "10",
+    "words": "10",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "11",
+    "words": "11",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "12",
+    "words": "12",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "13",
+    "words": "13",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "14",
+    "words": "14",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "15",
+    "words": "15",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "16",
+    "words": "16",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "17",
+    "words": "17",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "18",
+    "words": "18",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "19",
+    "words": "19",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "20",
+    "words": "20",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "21",
+    "words": "21",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "22",
+    "words": "22",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "23",
+    "words": "23",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "24",
+    "words": "24",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "25",
+    "words": "25",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "26",
+    "words": "26",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "27",
+    "words": "27",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "28",
+    "words": "28",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "29",
+    "words": "29",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "30",
+    "words": "30",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "31",
+    "words": "31",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "closing day": [
+   {
+    "value": "",
+    "words": "Select day",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "1",
+    "words": "1",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "2",
+    "words": "2",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "3",
+    "words": "3",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "4",
+    "words": "4",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "5",
+    "words": "5",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "6",
+    "words": "6",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "7",
+    "words": "7",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "8",
+    "words": "8",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "9",
+    "words": "9",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "10",
+    "words": "10",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "11",
+    "words": "11",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "12",
+    "words": "12",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "13",
+    "words": "13",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "14",
+    "words": "14",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "15",
+    "words": "15",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "16",
+    "words": "16",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "17",
+    "words": "17",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "18",
+    "words": "18",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "19",
+    "words": "19",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "20",
+    "words": "20",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "21",
+    "words": "21",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "22",
+    "words": "22",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "23",
+    "words": "23",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "24",
+    "words": "24",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "25",
+    "words": "25",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "26",
+    "words": "26",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "27",
+    "words": "27",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "28",
+    "words": "28",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "29",
+    "words": "29",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "30",
+    "words": "30",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "31",
+    "words": "31",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "minimum due rule": [
+   {
+    "value": "",
+    "words": "None",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "hsbc",
+    "words": "HSBC",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "loan kind": [
+   {
+    "value": "personal",
+    "words": "Personal",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "auto",
+    "words": "Auto",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "home",
+    "words": "Home",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "loan amortization": [
+   {
+    "value": "fixed",
+    "words": "Fixed (the bank's schedule)",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "reduce_term",
+    "words": "Reduce term (extra principal shortens the loan)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "role of a person": [
+   {
+    "value": "viewer",
+    "words": "Viewer",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "editor",
+    "words": "Editor",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "admin",
+    "words": "Admin",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "role for a new person": [
+   {
+    "value": "viewer",
+    "words": "Viewer",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "editor",
+    "words": "Editor",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "admin",
+    "words": "Admin",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "type of a category": [
+   {
+    "value": "expense",
+    "words": "Expense",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "income",
+    "words": "Income",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ],
+  "default currency at sign-up": [
+   {
+    "value": "PHP",
+    "words": "Philippine Peso (PHP)",
+    "group": null,
+    "checked": true,
+    "disabled": false
+   },
+   {
+    "value": "USD",
+    "words": "US Dollar (USD)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "EUR",
+    "words": "Euro (EUR)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "GBP",
+    "words": "British Pound (GBP)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "JPY",
+    "words": "Japanese Yen (JPY)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "AUD",
+    "words": "Australian Dollar (AUD)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CAD",
+    "words": "Canadian Dollar (CAD)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CHF",
+    "words": "Swiss Franc (CHF)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "CNY",
+    "words": "Chinese Yuan (CNY)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "SGD",
+    "words": "Singapore Dollar (SGD)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   },
+   {
+    "value": "TWD",
+    "words": "New Taiwan Dollar (TWD)",
+    "group": null,
+    "checked": false,
+    "disabled": false
+   }
+  ]
+ },
+ "boxes": {
+  "desktop 360": {
+   "tag, Activity": {
+    "height": 40,
+    "width": 291,
+    "beside": null
+   },
+   "tag, Home": {
+    "height": 40,
+    "width": 291,
+    "beside": null
+   },
+   "currency, Home": {
+    "height": 40,
+    "width": 73,
+    "beside": 2
+   },
+   "currency, net worth": {
+    "height": 40,
+    "width": 302,
+    "beside": null
+   },
+   "currency, Forecast": {
+    "height": 40,
+    "width": 73,
+    "beside": -3.59
+   },
+   "sort": {
+    "height": 40,
+    "width": 149,
+    "beside": 2
+   },
+   "status": {
+    "height": 40,
+    "width": 149,
+    "beside": 2
+   },
+   "due filter": {
+    "height": 40,
+    "width": 310,
+    "beside": null
+   },
+   "per page, entries": {
+    "height": 26,
+    "width": 41,
+    "beside": 6
+   },
+   "per page, scheduled": {
+    "height": 44,
+    "width": 41,
+    "beside": 0
+   },
+   "household": {
+    "height": 40,
+    "width": 264,
+    "beside": null
+   },
+   "currency of a wishlist item": {
+    "height": 40,
+    "width": 150,
+    "beside": 0
+   },
+   "currency of an entry": {
+    "height": 40,
+    "width": 320,
+    "beside": null
+   },
+   "recurring entry of an entry": {
+    "height": 40,
+    "width": 320,
+    "beside": null
+   },
+   "cadence, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "day, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "day of week, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "kind on a card, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "kind on a bank account, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "kind on a bank account with an end, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "settlement, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "cadence, recurring form": {
+    "height": 39,
+    "width": 314,
+    "beside": null
+   },
+   "day, recurring form": {
+    "height": 39,
+    "width": 314,
+    "beside": null
+   },
+   "day of week, recurring form": {
+    "height": 39,
+    "width": 314,
+    "beside": null
+   },
+   "kind on a card, recurring form": {
+    "height": 39,
+    "width": 314,
+    "beside": null
+   },
+   "kind on a bank account, recurring form": {
+    "height": 39,
+    "width": 314,
+    "beside": null
+   },
+   "kind on a bank account with an end, recurring form": {
+    "height": 39,
+    "width": 314,
+    "beside": null
+   },
+   "settlement, recurring form": {
+    "height": 39,
+    "width": 314,
+    "beside": null
+   },
+   "category of a recurring entry": {
+    "height": 39,
+    "width": 314,
+    "beside": null
+   },
+   "currency of a recurring entry": {
+    "height": 39,
+    "width": 314,
+    "beside": null
+   },
+   "budget of a recurring entry": {
+    "height": 39,
+    "width": 314,
+    "beside": null
+   },
+   "currency of a savings goal": {
+    "height": 39,
+    "width": 314,
+    "beside": null
+   },
+   "occurrence in Mark paid": {
+    "height": 40,
+    "width": 320,
+    "beside": null
+   },
+   "occurrence in Mark paid, one to choose": {
+    "height": 40,
+    "width": 320,
+    "beside": null
+   },
+   "account type": {
+    "height": 40,
+    "width": 312,
+    "beside": null
+   },
+   "bank": {
+    "height": 40,
+    "width": 312,
+    "beside": null
+   },
+   "account currency": {
+    "height": 40,
+    "width": 312,
+    "beside": null
+   },
+   "card network": {
+    "height": 40,
+    "width": 278,
+    "beside": null
+   },
+   "due day": {
+    "height": 40,
+    "width": 278,
+    "beside": null
+   },
+   "closing day": {
+    "height": 40,
+    "width": 278,
+    "beside": null
+   },
+   "minimum due rule": {
+    "height": 40,
+    "width": 278,
+    "beside": null
+   },
+   "loan kind": {
+    "height": 40,
+    "width": 278,
+    "beside": null
+   },
+   "loan amortization": {
+    "height": 40,
+    "width": 278,
+    "beside": null
+   },
+   "role of a person": {
+    "height": 40,
+    "width": 89,
+    "beside": -1
+   },
+   "role for a new person": {
+    "height": 40,
+    "width": 286,
+    "beside": null
+   },
+   "type of a category": {
+    "height": 40,
+    "width": 312,
+    "beside": null
+   },
+   "default currency at sign-up": {
+    "height": 42,
+    "width": 262,
+    "beside": null
+   }
+  },
+  "desktop 1440": {
+   "tag, Activity": {
+    "height": 40,
+    "width": 358,
+    "beside": null
+   },
+   "tag, Home": {
+    "height": 40,
+    "width": 369,
+    "beside": null
+   },
+   "sort": {
+    "height": 40,
+    "width": 144,
+    "beside": -1
+   },
+   "status": {
+    "height": 40,
+    "width": 144,
+    "beside": 0
+   },
+   "per page, entries": {
+    "height": 26,
+    "width": 41,
+    "beside": 6
+   },
+   "per page, scheduled": {
+    "height": 44,
+    "width": 41,
+    "beside": 0
+   },
+   "household": {
+    "height": 40,
+    "width": 435,
+    "beside": null
+   },
+   "currency of a wishlist item": {
+    "height": 40,
+    "width": 193,
+    "beside": 0
+   },
+   "currency of an entry": {
+    "height": 40,
+    "width": 439,
+    "beside": null
+   },
+   "recurring entry of an entry": {
+    "height": 40,
+    "width": 439,
+    "beside": null
+   },
+   "cadence, Repeat": {
+    "height": 44,
+    "width": 204.5,
+    "beside": null
+   },
+   "day, Repeat": {
+    "height": 44,
+    "width": 204.5,
+    "beside": -35.22
+   },
+   "day of week, Repeat": {
+    "height": 44,
+    "width": 204.5,
+    "beside": -35.22
+   },
+   "kind on a card, Repeat": {
+    "height": 44,
+    "width": 425,
+    "beside": null
+   },
+   "kind on a bank account, Repeat": {
+    "height": 44,
+    "width": 425,
+    "beside": null
+   },
+   "kind on a bank account with an end, Repeat": {
+    "height": 44,
+    "width": 425,
+    "beside": null
+   },
+   "settlement, Repeat": {
+    "height": 44,
+    "width": 425,
+    "beside": null
+   },
+   "cadence, recurring form": {
+    "height": 39,
+    "width": 304,
+    "beside": 0
+   },
+   "day, recurring form": {
+    "height": 39,
+    "width": 304,
+    "beside": null
+   },
+   "day of week, recurring form": {
+    "height": 39,
+    "width": 304,
+    "beside": null
+   },
+   "kind on a card, recurring form": {
+    "height": 39,
+    "width": 624,
+    "beside": null
+   },
+   "kind on a bank account, recurring form": {
+    "height": 39,
+    "width": 624,
+    "beside": null
+   },
+   "kind on a bank account with an end, recurring form": {
+    "height": 39,
+    "width": 624,
+    "beside": null
+   },
+   "settlement, recurring form": {
+    "height": 39,
+    "width": 624,
+    "beside": null
+   },
+   "category of a recurring entry": {
+    "height": 39,
+    "width": 304,
+    "beside": 0
+   },
+   "currency of a recurring entry": {
+    "height": 39,
+    "width": 624,
+    "beside": null
+   },
+   "budget of a recurring entry": {
+    "height": 39,
+    "width": 304,
+    "beside": 0
+   },
+   "currency of a savings goal": {
+    "height": 39,
+    "width": 624,
+    "beside": null
+   },
+   "occurrence in Mark paid": {
+    "height": 40,
+    "width": 398,
+    "beside": null
+   },
+   "occurrence in Mark paid, one to choose": {
+    "height": 40,
+    "width": 398,
+    "beside": null
+   },
+   "account type": {
+    "height": 40,
+    "width": 398,
+    "beside": null
+   },
+   "bank": {
+    "height": 40,
+    "width": 398,
+    "beside": null
+   },
+   "account currency": {
+    "height": 40,
+    "width": 398,
+    "beside": null
+   },
+   "card network": {
+    "height": 40,
+    "width": 364,
+    "beside": null
+   },
+   "due day": {
+    "height": 40,
+    "width": 364,
+    "beside": null
+   },
+   "closing day": {
+    "height": 40,
+    "width": 364,
+    "beside": null
+   },
+   "minimum due rule": {
+    "height": 40,
+    "width": 364,
+    "beside": null
+   },
+   "loan kind": {
+    "height": 40,
+    "width": 364,
+    "beside": null
+   },
+   "loan amortization": {
+    "height": 40,
+    "width": 364,
+    "beside": null
+   },
+   "role of a person": {
+    "height": 40,
+    "width": 89,
+    "beside": -1
+   },
+   "role for a new person": {
+    "height": 40,
+    "width": 436,
+    "beside": null
+   },
+   "type of a category": {
+    "height": 40,
+    "width": 398,
+    "beside": null
+   },
+   "default currency at sign-up": {
+    "height": 42,
+    "width": 382,
+    "beside": null
+   }
+  },
+  "phone 360": {
+   "tag, Activity": {
+    "height": 44,
+    "width": 291,
+    "beside": null
+   },
+   "tag, Home": {
+    "height": 44,
+    "width": 291,
+    "beside": null
+   },
+   "currency, Home": {
+    "height": 44,
+    "width": 75,
+    "beside": 0
+   },
+   "currency, net worth": {
+    "height": 44,
+    "width": 302,
+    "beside": null
+   },
+   "currency, Forecast": {
+    "height": 44,
+    "width": 75,
+    "beside": 0
+   },
+   "sort": {
+    "height": 44,
+    "width": 149,
+    "beside": 0
+   },
+   "status": {
+    "height": 44,
+    "width": 149,
+    "beside": 0
+   },
+   "due filter": {
+    "height": 44,
+    "width": 310,
+    "beside": null
+   },
+   "per page, entries": {
+    "height": 44,
+    "width": 50,
+    "beside": 0
+   },
+   "per page, scheduled": {
+    "height": 44,
+    "width": 50,
+    "beside": 0
+   },
+   "household": {
+    "height": 44,
+    "width": 264,
+    "beside": null
+   },
+   "currency of a wishlist item": {
+    "height": 44,
+    "width": 150,
+    "beside": 0
+   },
+   "currency of an entry": {
+    "height": 44,
+    "width": 320,
+    "beside": null
+   },
+   "recurring entry of an entry": {
+    "height": 44,
+    "width": 320,
+    "beside": null
+   },
+   "cadence, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "day, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "day of week, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "kind on a card, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "kind on a bank account, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "kind on a bank account with an end, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "settlement, Repeat": {
+    "height": 44,
+    "width": 306,
+    "beside": null
+   },
+   "cadence, recurring form": {
+    "height": 44,
+    "width": 314,
+    "beside": null
+   },
+   "day, recurring form": {
+    "height": 44,
+    "width": 314,
+    "beside": null
+   },
+   "day of week, recurring form": {
+    "height": 44,
+    "width": 314,
+    "beside": null
+   },
+   "kind on a card, recurring form": {
+    "height": 44,
+    "width": 314,
+    "beside": null
+   },
+   "kind on a bank account, recurring form": {
+    "height": 44,
+    "width": 314,
+    "beside": null
+   },
+   "kind on a bank account with an end, recurring form": {
+    "height": 44,
+    "width": 314,
+    "beside": null
+   },
+   "settlement, recurring form": {
+    "height": 44,
+    "width": 314,
+    "beside": null
+   },
+   "category of a recurring entry": {
+    "height": 44,
+    "width": 314,
+    "beside": null
+   },
+   "currency of a recurring entry": {
+    "height": 44,
+    "width": 314,
+    "beside": null
+   },
+   "budget of a recurring entry": {
+    "height": 44,
+    "width": 314,
+    "beside": null
+   },
+   "currency of a savings goal": {
+    "height": 44,
+    "width": 314,
+    "beside": null
+   },
+   "occurrence in Mark paid": {
+    "height": 44,
+    "width": 320,
+    "beside": null
+   },
+   "occurrence in Mark paid, one to choose": {
+    "height": 44,
+    "width": 320,
+    "beside": null
+   },
+   "account type": {
+    "height": 44,
+    "width": 312,
+    "beside": null
+   },
+   "bank": {
+    "height": 44,
+    "width": 312,
+    "beside": null
+   },
+   "account currency": {
+    "height": 44,
+    "width": 312,
+    "beside": null
+   },
+   "card network": {
+    "height": 44,
+    "width": 278,
+    "beside": null
+   },
+   "due day": {
+    "height": 44,
+    "width": 278,
+    "beside": null
+   },
+   "closing day": {
+    "height": 44,
+    "width": 278,
+    "beside": null
+   },
+   "minimum due rule": {
+    "height": 44,
+    "width": 278,
+    "beside": null
+   },
+   "loan kind": {
+    "height": 44,
+    "width": 278,
+    "beside": null
+   },
+   "loan amortization": {
+    "height": 44,
+    "width": 278,
+    "beside": null
+   },
+   "role of a person": {
+    "height": 44,
+    "width": 112.17,
+    "beside": 0
+   },
+   "role for a new person": {
+    "height": 44,
+    "width": 286,
+    "beside": null
+   },
+   "type of a category": {
+    "height": 44,
+    "width": 312,
+    "beside": null
+   },
+   "default currency at sign-up": {
+    "height": 42,
+    "width": 262,
+    "beside": null
+   }
+  },
+  "phone 1440": {
+   "tag, Activity": {
+    "height": 44,
+    "width": 409,
+    "beside": null
+   },
+   "tag, Home": {
+    "height": 44,
+    "width": 369,
+    "beside": null
+   },
+   "sort": {
+    "height": 44,
+    "width": 144,
+    "beside": 0
+   },
+   "status": {
+    "height": 44,
+    "width": 144,
+    "beside": 0
+   },
+   "per page, entries": {
+    "height": 44,
+    "width": 50,
+    "beside": 0
+   },
+   "per page, scheduled": {
+    "height": 44,
+    "width": 50,
+    "beside": 0
+   },
+   "household": {
+    "height": 44,
+    "width": 460,
+    "beside": null
+   },
+   "currency of a wishlist item": {
+    "height": 44,
+    "width": 193,
+    "beside": 0
+   },
+   "currency of an entry": {
+    "height": 44,
+    "width": 439,
+    "beside": null
+   },
+   "recurring entry of an entry": {
+    "height": 44,
+    "width": 439,
+    "beside": null
+   },
+   "cadence, Repeat": {
+    "height": 44,
+    "width": 204.5,
+    "beside": null
+   },
+   "day, Repeat": {
+    "height": 44,
+    "width": 204.5,
+    "beside": null
+   },
+   "day of week, Repeat": {
+    "height": 44,
+    "width": 204.5,
+    "beside": null
+   },
+   "kind on a card, Repeat": {
+    "height": 44,
+    "width": 425,
+    "beside": null
+   },
+   "kind on a bank account, Repeat": {
+    "height": 44,
+    "width": 425,
+    "beside": null
+   },
+   "kind on a bank account with an end, Repeat": {
+    "height": 44,
+    "width": 425,
+    "beside": null
+   },
+   "settlement, Repeat": {
+    "height": 44,
+    "width": 425,
+    "beside": null
+   },
+   "cadence, recurring form": {
+    "height": 44,
+    "width": 304,
+    "beside": 0
+   },
+   "day, recurring form": {
+    "height": 44,
+    "width": 304,
+    "beside": null
+   },
+   "day of week, recurring form": {
+    "height": 44,
+    "width": 304,
+    "beside": null
+   },
+   "kind on a card, recurring form": {
+    "height": 44,
+    "width": 624,
+    "beside": null
+   },
+   "kind on a bank account, recurring form": {
+    "height": 44,
+    "width": 624,
+    "beside": null
+   },
+   "kind on a bank account with an end, recurring form": {
+    "height": 44,
+    "width": 624,
+    "beside": null
+   },
+   "settlement, recurring form": {
+    "height": 44,
+    "width": 624,
+    "beside": null
+   },
+   "category of a recurring entry": {
+    "height": 44,
+    "width": 304,
+    "beside": 0
+   },
+   "currency of a recurring entry": {
+    "height": 44,
+    "width": 624,
+    "beside": null
+   },
+   "budget of a recurring entry": {
+    "height": 44,
+    "width": 304,
+    "beside": 0
+   },
+   "currency of a savings goal": {
+    "height": 44,
+    "width": 624,
+    "beside": null
+   },
+   "occurrence in Mark paid": {
+    "height": 44,
+    "width": 398,
+    "beside": null
+   },
+   "occurrence in Mark paid, one to choose": {
+    "height": 44,
+    "width": 398,
+    "beside": null
+   },
+   "account type": {
+    "height": 44,
+    "width": 398,
+    "beside": null
+   },
+   "bank": {
+    "height": 44,
+    "width": 398,
+    "beside": null
+   },
+   "account currency": {
+    "height": 44,
+    "width": 398,
+    "beside": null
+   },
+   "card network": {
+    "height": 44,
+    "width": 364,
+    "beside": null
+   },
+   "due day": {
+    "height": 44,
+    "width": 364,
+    "beside": null
+   },
+   "closing day": {
+    "height": 44,
+    "width": 364,
+    "beside": null
+   },
+   "minimum due rule": {
+    "height": 44,
+    "width": 364,
+    "beside": null
+   },
+   "loan kind": {
+    "height": 44,
+    "width": 364,
+    "beside": null
+   },
+   "loan amortization": {
+    "height": 44,
+    "width": 364,
+    "beside": null
+   },
+   "role of a person": {
+    "height": 44,
+    "width": 112.17,
+    "beside": 0
+   },
+   "role for a new person": {
+    "height": 44,
+    "width": 436,
+    "beside": null
+   },
+   "type of a category": {
+    "height": 44,
+    "width": 398,
+    "beside": null
+   },
+   "default currency at sign-up": {
+    "height": 42,
+    "width": 382,
+    "beside": null
+   }
+  }
+ },
+ "saves": {
+  "wishlist item, nothing chosen": [
+   {
+    "method": "POST",
+    "path": "/wishlist/",
+    "body": {
+     "name": "Camera",
+     "estimated_cost": 900,
+     "currency": "PHP",
+     "priority": "medium",
+     "account_id": null,
+     "payment_plan": "full",
+     "installment_months": null
+    },
+    "key": false
+   }
+  ],
+  "wishlist item, another currency": [
+   {
+    "method": "POST",
+    "path": "/wishlist/",
+    "body": {
+     "name": "Camera",
+     "estimated_cost": 900,
+     "currency": "USD",
+     "priority": "medium",
+     "account_id": null,
+     "payment_plan": "full",
+     "installment_months": null
+    },
+    "key": false
+   }
+  ],
+  "wishlist item, changed": [
+   {
+    "method": "PUT",
+    "path": "/wishlist/801",
+    "body": {
+     "name": "Work laptop",
+     "estimated_cost": 65000,
+     "currency": "JPY",
+     "priority": "high",
+     "notes": "For freelance work",
+     "target_date": "2026-06-30",
+     "account_id": null,
+     "payment_plan": "full",
+     "installment_months": null
+    },
+    "key": false
+   }
+  ],
+  "entry, planned in another currency": [
+   {
+    "method": "POST",
+    "path": "/transactions/",
+    "body": {
+     "account_id": 11,
+     "amount": 250,
+     "currency": "PHP",
+     "description": "Electricity",
+     "transaction_type": "debit",
+     "transaction_date": "2026-03-12T00:00:00.000Z",
+     "is_posted": false,
+     "transfer_fee": 0,
+     "transfer_from_account_id": null,
+     "transfer_to_account_id": null,
+     "tag_ids": [],
+     "projected_amount": 250,
+     "projected_currency": "USD"
+    },
+    "key": true
+   }
+  ],
+  "entry, linked to a recurring one": [
+   {
+    "method": "POST",
+    "path": "/transactions/",
+    "body": {
+     "account_id": 11,
+     "amount": 250,
+     "currency": "PHP",
+     "description": "Electricity",
+     "transaction_type": "debit",
+     "transaction_date": "2026-03-12T00:00:00.000Z",
+     "posting_date": "2026-03-12T00:00:00.000Z",
+     "is_posted": true,
+     "transfer_fee": 0,
+     "transfer_from_account_id": null,
+     "transfer_to_account_id": null,
+     "budget_entry_id": 990,
+     "tag_ids": [],
+     "projected_amount": 250,
+     "projected_currency": "PHP",
+     "exchange_rate": 1
+    },
+    "key": true
+   }
+  ],
+  "entry, linked and then to none": [
+   {
+    "method": "POST",
+    "path": "/transactions/",
+    "body": {
+     "account_id": 11,
+     "amount": 250,
+     "currency": "PHP",
+     "description": "Electricity",
+     "transaction_type": "debit",
+     "transaction_date": "2026-03-12T00:00:00.000Z",
+     "posting_date": "2026-03-12T00:00:00.000Z",
+     "is_posted": true,
+     "transfer_fee": 0,
+     "transfer_from_account_id": null,
+     "transfer_to_account_id": null,
+     "tag_ids": [],
+     "projected_amount": 250,
+     "projected_currency": "PHP",
+     "exchange_rate": 1
+    },
+    "key": true
+   }
+  ],
+  "Repeat, nothing chosen": [
+   {
+    "method": "POST",
+    "path": "/transactions/repeating",
+    "body": {
+     "transaction": {
+      "account_id": 11,
+      "amount": 250,
+      "currency": "PHP",
+      "description": "Electricity",
+      "transaction_type": "debit",
+      "transaction_date": "2026-03-12T00:00:00.000Z",
+      "posting_date": "2026-03-12T00:00:00.000Z",
+      "is_posted": true,
+      "transfer_fee": 0,
+      "transfer_from_account_id": null,
+      "transfer_to_account_id": null,
+      "tag_ids": [],
+      "projected_amount": 250,
+      "projected_currency": "PHP",
+      "exchange_rate": 1
+     },
+     "repeat": {
+      "cadence": "monthly",
+      "anchor_day": 12,
+      "day_rule": null,
+      "end_mode": "indefinite",
+      "billing_kind": null,
+      "settlement": "manual"
+     }
+    },
+    "key": true
+   }
+  ],
+  "Repeat, quarterly": [
+   {
+    "method": "POST",
+    "path": "/transactions/repeating",
+    "body": {
+     "transaction": {
+      "account_id": 11,
+      "amount": 250,
+      "currency": "PHP",
+      "description": "Electricity",
+      "transaction_type": "debit",
+      "transaction_date": "2026-03-12T00:00:00.000Z",
+      "posting_date": "2026-03-12T00:00:00.000Z",
+      "is_posted": true,
+      "transfer_fee": 0,
+      "transfer_from_account_id": null,
+      "transfer_to_account_id": null,
+      "tag_ids": [],
+      "projected_amount": 250,
+      "projected_currency": "PHP",
+      "exchange_rate": 1
+     },
+     "repeat": {
+      "cadence": "quarterly",
+      "anchor_day": 12,
+      "day_rule": null,
+      "end_mode": "indefinite",
+      "billing_kind": null,
+      "settlement": "manual"
+     }
+    },
+    "key": true
+   }
+  ],
+  "Repeat, weekly": [
+   {
+    "method": "POST",
+    "path": "/transactions/repeating",
+    "body": {
+     "transaction": {
+      "account_id": 11,
+      "amount": 250,
+      "currency": "PHP",
+      "description": "Electricity",
+      "transaction_type": "debit",
+      "transaction_date": "2026-03-12T00:00:00.000Z",
+      "posting_date": "2026-03-12T00:00:00.000Z",
+      "is_posted": true,
+      "transfer_fee": 0,
+      "transfer_from_account_id": null,
+      "transfer_to_account_id": null,
+      "tag_ids": [],
+      "projected_amount": 250,
+      "projected_currency": "PHP",
+      "exchange_rate": 1
+     },
+     "repeat": {
+      "cadence": "weekly",
+      "end_mode": "indefinite",
+      "billing_kind": null,
+      "settlement": "manual"
+     }
+    },
+    "key": true
+   }
+  ],
+  "Repeat, a bill on a card": [
+   {
+    "method": "POST",
+    "path": "/transactions/repeating",
+    "body": {
+     "transaction": {
+      "account_id": 15,
+      "amount": 250,
+      "currency": "PHP",
+      "description": "Electricity",
+      "transaction_type": "debit",
+      "transaction_date": "2026-03-12T00:00:00.000Z",
+      "posting_date": "2026-03-12T00:00:00.000Z",
+      "is_posted": true,
+      "transfer_fee": 0,
+      "transfer_from_account_id": null,
+      "transfer_to_account_id": null,
+      "tag_ids": [],
+      "projected_amount": 250,
+      "projected_currency": "PHP",
+      "exchange_rate": 1
+     },
+     "repeat": {
+      "cadence": "monthly",
+      "anchor_day": 12,
+      "day_rule": null,
+      "end_mode": "indefinite",
+      "billing_kind": "bill",
+      "settlement": "manual"
+     }
+    },
+    "key": true
+   }
+  ],
+  "Repeat, a bill on a bank account": [
+   {
+    "method": "POST",
+    "path": "/transactions/repeating",
+    "body": {
+     "transaction": {
+      "account_id": 11,
+      "amount": 250,
+      "currency": "PHP",
+      "description": "Electricity",
+      "transaction_type": "debit",
+      "transaction_date": "2026-03-12T00:00:00.000Z",
+      "posting_date": "2026-03-12T00:00:00.000Z",
+      "is_posted": true,
+      "transfer_fee": 0,
+      "transfer_from_account_id": null,
+      "transfer_to_account_id": null,
+      "tag_ids": [],
+      "projected_amount": 250,
+      "projected_currency": "PHP",
+      "exchange_rate": 1
+     },
+     "repeat": {
+      "cadence": "monthly",
+      "anchor_day": 12,
+      "day_rule": null,
+      "end_mode": "indefinite",
+      "billing_kind": "bill",
+      "settlement": "manual"
+     }
+    },
+    "key": true
+   }
+  ],
+  "Repeat, a subscription on a bank account": [
+   {
+    "method": "POST",
+    "path": "/transactions/repeating",
+    "body": {
+     "transaction": {
+      "account_id": 11,
+      "amount": 250,
+      "currency": "PHP",
+      "description": "Electricity",
+      "transaction_type": "debit",
+      "transaction_date": "2026-03-12T00:00:00.000Z",
+      "posting_date": "2026-03-12T00:00:00.000Z",
+      "is_posted": true,
+      "transfer_fee": 0,
+      "transfer_from_account_id": null,
+      "transfer_to_account_id": null,
+      "tag_ids": [],
+      "projected_amount": 250,
+      "projected_currency": "PHP",
+      "exchange_rate": 1
+     },
+     "repeat": {
+      "cadence": "monthly",
+      "anchor_day": 12,
+      "day_rule": null,
+      "end_mode": "indefinite",
+      "billing_kind": "subscription",
+      "settlement": "manual"
+     }
+    },
+    "key": true
+   }
+  ],
+  "recurring entry, nothing chosen": [
+   {
+    "method": "POST",
+    "path": "/budget-entries/",
+    "body": {
+     "name": "Electricity",
+     "entry_type": "expense",
+     "amount": 250,
+     "currency": "PHP",
+     "account_id": 11,
+     "next_occurrence": "2026-03-12T10:00:00Z",
+     "cadence": "monthly",
+     "anchor_day": 12,
+     "day_rule": null,
+     "end_mode": "indefinite",
+     "billing_kind": null,
+     "lead_time_days": 0,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "recurring entry, quarterly": [
+   {
+    "method": "POST",
+    "path": "/budget-entries/",
+    "body": {
+     "name": "Electricity",
+     "entry_type": "expense",
+     "amount": 250,
+     "currency": "PHP",
+     "account_id": 11,
+     "next_occurrence": "2026-03-31T10:00:00Z",
+     "cadence": "quarterly",
+     "anchor_day": null,
+     "day_rule": "last_weekday",
+     "end_mode": "indefinite",
+     "billing_kind": null,
+     "lead_time_days": 0,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "recurring entry, weekly": [
+   {
+    "method": "POST",
+    "path": "/budget-entries/",
+    "body": {
+     "name": "Electricity",
+     "entry_type": "expense",
+     "amount": 250,
+     "currency": "PHP",
+     "account_id": 11,
+     "next_occurrence": "2026-03-14T10:00:00Z",
+     "cadence": "weekly",
+     "end_mode": "indefinite",
+     "billing_kind": null,
+     "lead_time_days": 0,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "recurring entry, a bill on a card": [
+   {
+    "method": "POST",
+    "path": "/budget-entries/",
+    "body": {
+     "name": "Electricity",
+     "entry_type": "expense",
+     "amount": 250,
+     "currency": "PHP",
+     "account_id": 15,
+     "next_occurrence": "2026-03-12T10:00:00Z",
+     "cadence": "monthly",
+     "anchor_day": 12,
+     "day_rule": null,
+     "end_mode": "indefinite",
+     "billing_kind": "bill",
+     "lead_time_days": 0,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "recurring entry, a bill on a bank account": [
+   {
+    "method": "POST",
+    "path": "/budget-entries/",
+    "body": {
+     "name": "Electricity",
+     "entry_type": "expense",
+     "amount": 250,
+     "currency": "PHP",
+     "account_id": 11,
+     "next_occurrence": "2026-03-12T10:00:00Z",
+     "cadence": "monthly",
+     "anchor_day": 12,
+     "day_rule": null,
+     "end_mode": "indefinite",
+     "billing_kind": "bill",
+     "lead_time_days": 0,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "recurring entry, a subscription on a bank account": [
+   {
+    "method": "POST",
+    "path": "/budget-entries/",
+    "body": {
+     "name": "Electricity",
+     "entry_type": "expense",
+     "amount": 250,
+     "currency": "PHP",
+     "account_id": 11,
+     "next_occurrence": "2026-03-12T10:00:00Z",
+     "cadence": "monthly",
+     "anchor_day": 12,
+     "day_rule": null,
+     "end_mode": "indefinite",
+     "billing_kind": "subscription",
+     "lead_time_days": 0,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "recurring entry, category, currency and budget": [
+   {
+    "method": "POST",
+    "path": "/budget-entries/",
+    "body": {
+     "name": "Electricity",
+     "entry_type": "expense",
+     "amount": 250,
+     "currency": "USD",
+     "account_id": 11,
+     "category_id": 28,
+     "allocation_id": 65,
+     "next_occurrence": "2026-03-12T10:00:00Z",
+     "cadence": "monthly",
+     "anchor_day": 12,
+     "day_rule": null,
+     "end_mode": "indefinite",
+     "billing_kind": null,
+     "lead_time_days": 0,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "recurring entry, a category and a budget and then none": [
+   {
+    "method": "POST",
+    "path": "/budget-entries/",
+    "body": {
+     "name": "Electricity",
+     "entry_type": "expense",
+     "amount": 250,
+     "currency": "PHP",
+     "account_id": 11,
+     "next_occurrence": "2026-03-12T10:00:00Z",
+     "cadence": "monthly",
+     "anchor_day": 12,
+     "day_rule": null,
+     "end_mode": "indefinite",
+     "billing_kind": null,
+     "lead_time_days": 0,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "recurring entry, autopay": [
+   {
+    "method": "POST",
+    "path": "/budget-entries/",
+    "body": {
+     "name": "Electricity",
+     "entry_type": "expense",
+     "amount": 250,
+     "currency": "PHP",
+     "account_id": 11,
+     "next_occurrence": "2026-03-12T10:00:00Z",
+     "cadence": "monthly",
+     "anchor_day": 12,
+     "day_rule": null,
+     "end_mode": "indefinite",
+     "billing_kind": null,
+     "lead_time_days": 0,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "savings goal, another currency": [
+   {
+    "method": "POST",
+    "path": "/allocations/",
+    "body": {
+     "account_id": 11,
+     "name": "House fund",
+     "allocation_type": "savings",
+     "currency": "USD",
+     "is_active": true,
+     "configuration": {
+      "goal_mode": "target_balance"
+     }
+    },
+    "key": false
+   }
+  ],
+  "Mark paid, another date": [
+   {
+    "method": "POST",
+    "path": "/budget-entries/1/materialize",
+    "body": {
+     "occurrence_date": "2026-04-10T00:00:00Z",
+     "transaction_date": "2026-03-12T00:00:00Z",
+     "confirmed_due_date": "2026-04-10",
+     "confirmed_amount": 780
+    },
+    "key": false
+   }
+  ],
+  "account, nothing chosen": [
+   {
+    "method": "POST",
+    "path": "/accounts/",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "checking",
+     "balance": 0,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "account, type, bank and currency": [
+   {
+    "method": "POST",
+    "path": "/accounts/",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "savings",
+     "balance": 0,
+     "description": "",
+     "currency": "USD",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "is_active": true,
+     "tag_ids": [],
+     "bank": "bpi"
+    },
+    "key": false
+   }
+  ],
+  "account, a bank and then none": [
+   {
+    "method": "POST",
+    "path": "/accounts/",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "checking",
+     "balance": 0,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "account, a card": [
+   {
+    "method": "POST",
+    "path": "/accounts/",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "credit",
+     "balance": 0,
+     "description": "",
+     "due_date": 15,
+     "billing_cycle_start": 24,
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "is_active": true,
+     "tag_ids": [],
+     "card_network": "visa",
+     "minimum_due_rule": {
+      "version": 1,
+      "preset": "hsbc",
+      "base_percent": "3",
+      "base_excludes": [],
+      "installment_percent": null,
+      "floor": {
+       "PHP": "500"
+      },
+      "floored_terms": [],
+      "added_terms": [],
+      "annual_fee": null,
+      "rounding": "half_up"
+     }
+    },
+    "key": false
+   }
+  ],
+  "account, a card with all of it and then none": [
+   {
+    "method": "POST",
+    "path": "/accounts/",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "credit",
+     "balance": 0,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "account, a loan": [
+   {
+    "method": "POST",
+    "path": "/accounts/",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "loan",
+     "balance": 0,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "loan_kind": "home",
+     "loan_amortization": "reduce_term",
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "role of a person": [
+   {
+    "method": "PATCH",
+    "path": "/accounts/11/shares/311",
+    "body": {
+     "role": "viewer"
+    },
+    "key": false
+   }
+  ],
+  "role for a new person": [
+   {
+    "method": "POST",
+    "path": "/accounts/11/shares",
+    "body": {
+     "email": "lia@example.com",
+     "role": "editor"
+    },
+    "key": false
+   }
+  ],
+  "category, another type": [
+   {
+    "method": "POST",
+    "path": "/categories/",
+    "body": {
+     "name": "Side work",
+     "description": "",
+     "color": "#2563eb",
+     "is_expense": false
+    },
+    "key": false
+   }
+  ],
+  "sign-up, another currency": [
+   {
+    "method": "POST",
+    "path": "/auth/register",
+    "body": {
+     "email": "mara@example.com",
+     "password": "Made-up-1",
+     "first_name": "Mara",
+     "last_name": "Santos",
+     "default_currency": "USD"
+    },
+    "key": false
+   }
+  ]
+ },
+ "pages": {
+  "tag, Activity": {
+   "desktop": {
+    "asks": [
+     "GET /transactions/?end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0&start_date=2026-03-01T00%3A00%3A00Z&tag=42"
+    ],
+    "words": "Activity To date Scheduled Breakdown 1 overdue See due list Search transactions Month Year March 2026 Filters Japan trip Reset filters Date What Account Category Amount Mar 7 Dinner, Manam Japan trip HSBC Red Mastercard Dining out ₱2,140.00 1 – 1 of 1 Previous 1 Next Per page"
+   },
+   "phone": {
+    "asks": [
+     "GET /transactions/?end_date=2026-03-12T23%3A59%3A59.999999Z&limit=25&offset=0&start_date=2026-03-01T00%3A00%3A00Z&tag=42"
+    ],
+    "words": "Activity To date Scheduled Breakdown 1 overdue See due list Search transactions March 2026 Filters Japan trip Reset filters Mar 7 −₱2,140.00 Dinner, Manam Japan trip HSBC Red Mastercard · Dining out ₱2,140.00 Day totals add up the posted income and expenses listed. Transfers aren't counted. 1 – 1 of 1 Previous 1 Next Per page"
+   }
+  },
+  "tag, Home": {
+   "desktop": {
+    "asks": [
+     "GET /dashboard/snapshot?tag=42",
+     "GET /forecast/timeline?estimate=true&horizon=60d&tag=42",
+     "GET /transactions/summary/period?end_date=2026-03-12T23%3A59%3A59.999999Z&start_date=2026-03-01T00%3A00%3A00Z&tag=42"
+    ],
+    "words": "Home Filters week month year Japan trip Current liquidity ₱348,506.65 All the money you can use now: banks, shared accounts, e-wallets and cash Net worth ₱329,764.35 After ₱18,742.30 owed on cards and loans Based on accounts in T&T. Doesn't include your car, property or investments. Month to date In ₱33,500.00 Out ₱51,821.20 Net −₱18,321.20 In, Out and Net follow the tag. The two figures above are for all your accounts. Due next The next 30 days. Subscriptions are in Plans. All due Emergency fund top-up Mar 8 · BPI Payroll Overdue 4 days overdue ₱10,000.00 Mark paid Payroll Mar 15 In 3 days +₱41,250.00 HMO dependent add-on Mar 20 · BPI Payroll In 8 days ₱1,450.00 Mark paid Payroll Mar 30 In 18 days +₱41,250.00 Rent Apr 1 · BPI Payroll In 20 days ₱22,000.00 Mark paid 3 more in the next 30 days Quick balances Edit BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 GCash E-wallet ₱3,415.75 Budgets 5 budgets Shopping Over by ₱1,000.00 ₱6,000.00 of ₱5,000.00 Dining out ₱2,500.00 left ₱2,500.00 of ₱5,000.00 Transport ₱900.00 left ₱3,600.00 of ₱4,500.00 Groceries ₱2,700.00 left ₱15,300.00 of ₱18,000.00 Utilities ₱0.00 left ₱6,000.00 of ₱6,000.00 Next 60 days All cash accounts Forecast On track The lowest point is ₱71,769.85 on Mar 13 . Everyday spending isn't included. Mar 12 Mar 19 Mar 26 Apr 2 Apr 9 Apr 16 Apr 23 Apr 30 May 7 ₱0 ₱75k ₱150k Scheduled Lowest point ₱71,769.85 Mar 13 Now ₱84,250.40 On May 10 ₱106,040.10 Month end Bank and shared accounts now ₱343,230.90 Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows. With a tag filter, only tagged events move the projection; balances stay whole. Card charges Charges on your cards in the next 30 days. They are paid through each card's statement. No card charges yet Installments and subscriptions on a card show here."
+   },
+   "phone": {
+    "asks": [
+     "GET /dashboard/snapshot?tag=42",
+     "GET /forecast/timeline?estimate=true&horizon=60d&tag=42",
+     "GET /transactions/summary/period?end_date=2026-03-12T23%3A59%3A59.999999Z&start_date=2026-03-01T00%3A00%3A00Z&tag=42"
+    ],
+    "words": "Home Filters week month year Japan trip Current liquidity ₱348,506.65 All the money you can use now: banks, shared accounts, e-wallets and cash Net worth ₱329,764.35 After ₱18,742.30 owed on cards and loans Based on accounts in T&T. Doesn't include your car, property or investments. Month to date In ₱33,500.00 Out ₱51,821.20 Net −₱18,321.20 In, Out and Net follow the tag. The two figures above are for all your accounts. Due next The next 30 days. Subscriptions are in Plans. All due Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 Overdue Payroll Mar 15 +₱41,250.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Payroll Mar 30 +₱41,250.00 Rent Apr 1 · BPI Payroll ₱22,000.00 3 more in the next 30 days Quick balances Edit BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 GCash E-wallet ₱3,415.75 Budgets 5 budgets Shopping Over by ₱1,000.00 ₱6,000.00 of ₱5,000.00 Dining out ₱2,500.00 left ₱2,500.00 of ₱5,000.00 Transport ₱900.00 left ₱3,600.00 of ₱4,500.00 Groceries ₱2,700.00 left ₱15,300.00 of ₱18,000.00 Utilities ₱0.00 left ₱6,000.00 of ₱6,000.00 Next 60 days All cash accounts Forecast On track The lowest point is ₱71,769.85 on Mar 13 . Everyday spending isn't included. Mar 12 Mar 26 Apr 9 Apr 23 ₱0 ₱75k ₱150k Scheduled Lowest point ₱71,769.85 Mar 13 Now ₱84,250.40 On May 10 ₱106,040.10 Month end Bank and shared accounts now ₱343,230.90 Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows. With a tag filter, only tagged events move the projection; balances stay whole. Card charges Charges on your cards in the next 30 days. They are paid through each card's statement. No card charges yet Installments and subscriptions on a card show here."
+   }
+  },
+  "currency, Home": {
+   "desktop": {
+    "asks": [],
+    "words": "Home Filters week month year Current liquidity $1,250.00 All the money you can use now: banks, shared accounts, e-wallets and cash Net worth $1,250.00 Nothing owed on cards and loans Based on accounts in T&T. Doesn't include your car, property or investments. Month to date In $0.00 Out $86.40 Net −$86.40 Due next The next 30 days. Subscriptions are in Plans. All due Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 Overdue Payroll Mar 15 +₱41,250.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Payroll Mar 30 +₱41,250.00 Rent Apr 1 · BPI Payroll ₱22,000.00 3 more in the next 30 days Quick balances Edit BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 GCash E-wallet ₱3,415.75 Budgets 5 budgets Shopping Over by ₱1,000.00 ₱6,000.00 of ₱5,000.00 Dining out ₱2,500.00 left ₱2,500.00 of ₱5,000.00 Transport ₱900.00 left ₱3,600.00 of ₱4,500.00 Groceries ₱2,700.00 left ₱15,300.00 of ₱18,000.00 Utilities ₱0.00 left ₱6,000.00 of ₱6,000.00 Next 60 days All cash accounts Forecast Not enough to forecast yet Add your pay and your regular bills first. Everyday spending isn't included. Month end Bank and shared accounts now $1,250.00 Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows. Card charges Charges on your cards in the next 30 days. They are paid through each card's statement. No card charges yet Installments and subscriptions on a card show here."
+   },
+   "phone": {
+    "asks": [],
+    "words": "Home Filters week month year Current liquidity $1,250.00 All the money you can use now: banks, shared accounts, e-wallets and cash Net worth $1,250.00 Nothing owed on cards and loans Based on accounts in T&T. Doesn't include your car, property or investments. Month to date In $0.00 Out $86.40 Net −$86.40 Due next The next 30 days. Subscriptions are in Plans. All due Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 Overdue Payroll Mar 15 +₱41,250.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Payroll Mar 30 +₱41,250.00 Rent Apr 1 · BPI Payroll ₱22,000.00 3 more in the next 30 days Quick balances Edit BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 GCash E-wallet ₱3,415.75 Budgets 5 budgets Shopping Over by ₱1,000.00 ₱6,000.00 of ₱5,000.00 Dining out ₱2,500.00 left ₱2,500.00 of ₱5,000.00 Transport ₱900.00 left ₱3,600.00 of ₱4,500.00 Groceries ₱2,700.00 left ₱15,300.00 of ₱18,000.00 Utilities ₱0.00 left ₱6,000.00 of ₱6,000.00 Next 60 days All cash accounts Forecast Not enough to forecast yet Add your pay and your regular bills first. Everyday spending isn't included. Month end Bank and shared accounts now $1,250.00 Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows. Card charges Charges on your cards in the next 30 days. They are paid through each card's statement. No card charges yet Installments and subscriptions on a card show here."
+   }
+  },
+  "currency, net worth": {
+   "desktop": {
+    "asks": [],
+    "words": "Accounts Mine Household Filters Add account Net worth $900.00 Have $900.00 Owe $0.00 Bank accounts (4) ₱296,850.40 700,00 € $900.00 BPI Payroll Checking PHP ₱84,250.40 Metrobank Savings Savings PHP ₱212,600.00 Wise EUR Savings EUR 700,00 € Wise USD Savings USD $900.00 Cards and loans (1) Owed ₱18,742.30 HSBC Red Mastercard Credit card PHP Owed ₱18,742.30 Wallets and cash (2) ₱5,275.75 GCash E-wallet PHP Not in Forecast ₱3,415.75 Cash on hand Cash PHP Not in Forecast ₱1,860.00 Shared (1) BDO Joint household Checking PHP Editor Shared by Jun R. ₱46,380.50 Showing 8 of 8 accounts"
+   },
+   "phone": {
+    "asks": [],
+    "words": "Accounts Mine Household Filters Add account Net worth $900.00 Have $900.00 Owe $0.00 Bank accounts (4) ₱296,850.40 700,00 € $900.00 BPI Payroll Checking PHP ₱84,250.40 Metrobank Savings Savings PHP ₱212,600.00 Wise EUR Savings EUR 700,00 € Wise USD Savings USD $900.00 Cards and loans (1) Owed ₱18,742.30 HSBC Red Mastercard Credit card PHP Owed ₱18,742.30 Wallets and cash (2) ₱5,275.75 GCash E-wallet PHP Not in Forecast ₱3,415.75 Cash on hand Cash PHP Not in Forecast ₱1,860.00 Shared (1) BDO Joint household Checking PHP Editor Shared by Jun R. ₱46,380.50 Showing 8 of 8 accounts"
+   }
+  },
+  "currency, Forecast": {
+   "desktop": {
+    "asks": [],
+    "words": "Forecast Filters Pin a main account in Settings 30d 30 days 60d 60 days 90d 90 days 6 mo 6 months End 2026 End of 2026 Not enough to forecast yet Add your pay or a bill Everyday spending isn't included."
+   },
+   "phone": {
+    "asks": [],
+    "words": "Forecast Filters Pin a main account in Settings 30d 30 days 60d 60 days 90d 90 days 6 mo 6 months End 2026 End of 2026 Not enough to forecast yet Add your pay or a bill Everyday spending isn't included."
+   }
+  },
+  "sort": {
+   "desktop": {
+    "asks": [],
+    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Due and overdue 2 Not posted yet 0 Upcoming 16 Subscriptions 2 Installments 0 Emergency fund top-up Mar 8 · BPI Payroll Overdue 4 days overdue ₱10,000.00 Mark paid HSBC Red Mastercard statement Mar 13 Due tomorrow ₱12,480.55 Pay All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll In 3 days +₱41,250.00 Mark received Bills 11 Rent Apr 1 · BPI Payroll Household In 20 days ₱22,000.00 Mark paid Association dues for the second parking slot and the storage room on the ground floor of the north tower Apr 1 · BPI Payroll Household In 20 days ₱22,000.00 Mark paid Emergency fund top-up Apr 8 · BPI Payroll In 27 days ₱10,000.00 Mark paid Meralco Apr 10 · BPI Payroll Household In 29 days ₱4,600.00 Mark paid Yaya salary Mar 15 · BDO Joint household by Mara S. Household In 3 days ₱4,500.00 Mark paid Gym membership Apr 5 · BPI Payroll Paused ₱2,500.00 PLDT Fibr Apr 6 · BPI Payroll · Autopay In 25 days ₱1,899.00 Mark paid HMO dependent add-on Mar 20 · BPI Payroll In 8 days ₱1,450.00 Mark paid Palengke run Mar 14 · BDO Joint household by Mara S. Household In 2 days ₱1,300.00 Mark paid Globe Postpaid Mar 18 · BPI Payroll · Autopay In 6 days ₱1,299.00 Mark paid 1 – 10 of 11 Previous 1 2 Next Subscriptions 3 Netflix Standard Apr 9 · HSBC Red Mastercard In 28 days ₱549.00 Charged Disney+ Premium Apr 2 · HSBC Red Mastercard Paused ₱369.00 Spotify Duo Apr 4 · HSBC Red Mastercard In 23 days ₱239.00 Charged"
+   },
+   "phone": {
+    "asks": [],
+    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Show Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 Overdue HSBC Red Mastercard statement Mar 13 ₱12,480.55 All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll +₱41,250.00 Bills 11 Rent Apr 1 · BPI Payroll ₱22,000.00 Association dues for the second parking slot and the storage room on the ground floor of the north tower Apr 1 · BPI Payroll ₱22,000.00 Emergency fund top-up Apr 8 · BPI Payroll ₱10,000.00 Meralco Apr 10 · BPI Payroll ₱4,600.00 Yaya salary Mar 15 · BDO Joint household ₱4,500.00 by Mara S. Gym membership Apr 5 · BPI Payroll ₱2,500.00 Paused PLDT Fibr Apr 6 · BPI Payroll ₱1,899.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Palengke run Mar 14 · BDO Joint household ₱1,300.00 by Mara S. Globe Postpaid Mar 18 · BPI Payroll ₱1,299.00 1 – 10 of 11 Previous 1 2 Next Subscriptions 3 Netflix Standard Apr 9 · HSBC Red Mastercard ₱549.00 Disney+ Premium Apr 2 · HSBC Red Mastercard ₱369.00 Paused Spotify Duo Apr 4 · HSBC Red Mastercard ₱239.00"
+   }
+  },
+  "status": {
+   "desktop": {
+    "asks": [],
+    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Due and overdue 2 Not posted yet 0 Upcoming 16 Subscriptions 2 Installments 0 Emergency fund top-up Mar 8 · BPI Payroll Overdue 4 days overdue ₱10,000.00 Mark paid HSBC Red Mastercard statement Mar 13 Due tomorrow ₱12,480.55 Pay All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll In 3 days +₱41,250.00 Mark received Bills 10 Palengke run Mar 14 · BDO Joint household by Mara S. Household In 2 days ₱1,300.00 Mark paid Yaya salary Mar 15 · BDO Joint household by Mara S. Household In 3 days ₱4,500.00 Mark paid Globe Postpaid Mar 18 · BPI Payroll · Autopay In 6 days ₱1,299.00 Mark paid HMO dependent add-on Mar 20 · BPI Payroll In 8 days ₱1,450.00 Mark paid Maynilad water Mar 27 · BPI Payroll Household In 15 days ₱720.00 Mark paid Rent Apr 1 · BPI Payroll Household In 20 days ₱22,000.00 Mark paid Association dues for the second parking slot and the storage room on the ground floor of the north tower Apr 1 · BPI Payroll Household In 20 days ₱22,000.00 Mark paid PLDT Fibr Apr 6 · BPI Payroll · Autopay In 25 days ₱1,899.00 Mark paid Emergency fund top-up Apr 8 · BPI Payroll In 27 days ₱10,000.00 Mark paid Meralco Apr 10 · BPI Payroll Household In 29 days ₱4,600.00 Mark paid Subscriptions 2 Spotify Duo Apr 4 · HSBC Red Mastercard In 23 days ₱239.00 Charged Netflix Standard Apr 9 · HSBC Red Mastercard In 28 days ₱549.00 Charged"
+   },
+   "phone": {
+    "asks": [],
+    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Show Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 Overdue HSBC Red Mastercard statement Mar 13 ₱12,480.55 All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll +₱41,250.00 Bills 10 Palengke run Mar 14 · BDO Joint household ₱1,300.00 by Mara S. Yaya salary Mar 15 · BDO Joint household ₱4,500.00 by Mara S. Globe Postpaid Mar 18 · BPI Payroll ₱1,299.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Maynilad water Mar 27 · BPI Payroll ₱720.00 Rent Apr 1 · BPI Payroll ₱22,000.00 Association dues for the second parking slot and the storage room on the ground floor of the north tower Apr 1 · BPI Payroll ₱22,000.00 PLDT Fibr Apr 6 · BPI Payroll ₱1,899.00 Emergency fund top-up Apr 8 · BPI Payroll ₱10,000.00 Meralco Apr 10 · BPI Payroll ₱4,600.00 Subscriptions 2 Spotify Duo Apr 4 · HSBC Red Mastercard ₱239.00 Netflix Standard Apr 9 · HSBC Red Mastercard ₱549.00"
+   }
+  },
+  "due filter": {
+   "desktop": {
+    "asks": [],
+    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Show Through Apr 11th, 2026 Palengke run Mar 14 · BDO Joint household −₱1,300.00 Not recorded Payroll Mar 15 · BPI Payroll +₱41,250.00 Not recorded Yaya salary Mar 15 · BDO Joint household −₱4,500.00 Not recorded 1 – 3 of 16 Previous 1 2 … 6 Next See everything scheduled All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll +₱41,250.00 Bills 10 Palengke run Mar 14 · BDO Joint household ₱1,300.00 by Mara S. Yaya salary Mar 15 · BDO Joint household ₱4,500.00 by Mara S. Globe Postpaid Mar 18 · BPI Payroll ₱1,299.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Maynilad water Mar 27 · BPI Payroll ₱720.00 Rent Apr 1 · BPI Payroll ₱22,000.00 Gym membership Apr 5 · BPI Payroll ₱2,500.00 Paused PLDT Fibr Apr 6 · BPI Payroll ₱1,899.00 Emergency fund top-up Apr 8 · BPI Payroll ₱10,000.00 Meralco Apr 10 · BPI Payroll ₱4,600.00 Subscriptions 3 Disney+ Premium Apr 2 · HSBC Red Mastercard ₱369.00 Paused Spotify Duo Apr 4 · HSBC Red Mastercard ₱239.00 Netflix Standard Apr 9 · HSBC Red Mastercard ₱549.00"
+   },
+   "phone": {
+    "asks": [],
+    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Show Through Apr 11th, 2026 Palengke run Mar 14 · BDO Joint household −₱1,300.00 Not recorded Payroll Mar 15 · BPI Payroll +₱41,250.00 Not recorded Yaya salary Mar 15 · BDO Joint household −₱4,500.00 Not recorded 1 – 3 of 16 Previous 1 2 … 6 Next See everything scheduled All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll +₱41,250.00 Bills 10 Palengke run Mar 14 · BDO Joint household ₱1,300.00 by Mara S. Yaya salary Mar 15 · BDO Joint household ₱4,500.00 by Mara S. Globe Postpaid Mar 18 · BPI Payroll ₱1,299.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Maynilad water Mar 27 · BPI Payroll ₱720.00 Rent Apr 1 · BPI Payroll ₱22,000.00 Gym membership Apr 5 · BPI Payroll ₱2,500.00 Paused PLDT Fibr Apr 6 · BPI Payroll ₱1,899.00 Emergency fund top-up Apr 8 · BPI Payroll ₱10,000.00 Meralco Apr 10 · BPI Payroll ₱4,600.00 Subscriptions 3 Disney+ Premium Apr 2 · HSBC Red Mastercard ₱369.00 Paused Spotify Duo Apr 4 · HSBC Red Mastercard ₱239.00 Netflix Standard Apr 9 · HSBC Red Mastercard ₱549.00"
+   }
+  },
+  "per page, entries": {
+   "desktop": {
+    "asks": [
+     "GET /transactions/?end_date=2026-03-12T23%3A59%3A59.999999Z&limit=50&offset=0&start_date=2026-03-01T00%3A00%3A00Z"
+    ],
+    "words": "Activity To date Scheduled Breakdown 1 overdue See due list Search transactions Month Year March 2026 Filters Date What Account Category Amount Mar 12 Puregold weekly groceries Household HSBC Red Mastercard Groceries ₱3,184.50 Mar 11 Lunch, Kanto Freestyle Cash on hand Dining out ₱420.00 Mar 11 Grab to Makati GCash Transport ₱286.00 Mar 10 Mercury Drug GCash Health ₱965.25 Mar 10 Meralco February bill Household BPI Payroll Utilities ₱4,812.65 Mar 10 Palengke, Marikina market Household BDO Joint household by Jun R. Groceries ₱1,385.00 Mar 9 Netflix Standard HSBC Red Mastercard Subscriptions ₱549.00 Mar 8 Move to emergency fund BPI Payroll to Metrobank Savings Savings transfer Fee ₱25.00 ₱10,000.00 Mar 7 Dinner, Manam Japan trip HSBC Red Mastercard Dining out ₱2,140.00 Mar 7 Logo design, Kapé Co. BPI Payroll Freelance +₱18,500.00 Mar 6 PLDT Fibr Household BPI Payroll Utilities ₱1,899.00 Mar 5 S&R bulk run Household HSBC Red Mastercard Groceries ₱6,420.80 Mar 5 Shell V-Power HSBC Red Mastercard Transport ₱2,650.00 Mar 4 Spotify Duo HSBC Red Mastercard Subscriptions ₱239.00 Mar 4 Water refill, 4 gallons Household BDO Joint household by Jun R. Utilities ₱160.00 Mar 3 Coffee, Yardstick GCash Dining out ₱210.00 Mar 1 Yaya salary, Feb 16–28 Household BDO Joint household by Mara S. Household help ₱4,500.00 Mar 1 Household fund, March Household BDO Joint household by Jun R. Salary +₱15,000.00 Mar 1 March rent Household BPI Payroll Rent ₱22,000.00 1 – 19 of 19 Previous 1 Next Per page"
+   },
+   "phone": {
+    "asks": [
+     "GET /transactions/?end_date=2026-03-12T23%3A59%3A59.999999Z&limit=50&offset=0&start_date=2026-03-01T00%3A00%3A00Z"
+    ],
+    "words": "Activity To date Scheduled Breakdown 1 overdue See due list Search transactions March 2026 Filters Today −₱3,184.50 Puregold weekly groceries Household HSBC Red Mastercard · Groceries ₱3,184.50 Yesterday −₱706.00 Lunch, Kanto Freestyle Cash on hand · Dining out ₱420.00 Grab to Makati GCash · Transport ₱286.00 Mar 10 −₱7,162.90 Mercury Drug GCash · Health ₱965.25 Meralco February bill Household BPI Payroll · Utilities ₱4,812.65 Palengke, Marikina market Household BDO Joint household · by Jun R. · Groceries ₱1,385.00 Mar 9 −₱549.00 Netflix Standard HSBC Red Mastercard · Subscriptions ₱549.00 Mar 8 Move to emergency fund BPI Payroll to Metrobank Savings · Savings transfer · Fee ₱25.00 ₱10,000.00 Mar 7 +₱16,360.00 Dinner, Manam Japan trip HSBC Red Mastercard · Dining out ₱2,140.00 Logo design, Kapé Co. BPI Payroll · Freelance +₱18,500.00 Mar 6 −₱1,899.00 PLDT Fibr Household BPI Payroll · Utilities ₱1,899.00 Mar 5 −₱9,070.80 S&R bulk run Household HSBC Red Mastercard · Groceries ₱6,420.80 Shell V-Power HSBC Red Mastercard · Transport ₱2,650.00 Mar 4 −₱399.00 Spotify Duo HSBC Red Mastercard · Subscriptions ₱239.00 Water refill, 4 gallons Household BDO Joint household · by Jun R. · Utilities ₱160.00 Mar 3 −₱210.00 Coffee, Yardstick GCash · Dining out ₱210.00 Mar 1 −₱11,500.00 Yaya salary, Feb 16–28 Household BDO Joint household · by Mara S. · Household help ₱4,500.00 Household fund, March + 1 BDO Joint household · by Jun R. · Salary +₱15,000.00 March rent Household BPI Payroll · Rent ₱22,000.00 Day totals add up the posted income and expenses listed. Transfers aren't counted. 1 – 19 of 19 Previous 1 Next Per page"
+   }
+  },
+  "per page, scheduled": {
+   "desktop": {
+    "asks": [
+     "GET /transactions/?end_date=2026-03-12T23%3A59%3A59.999999Z&limit=50&offset=0&start_date=2026-03-01T00%3A00%3A00Z",
+     "GET /transactions/scheduled?end_date=2027-03-12T23%3A59%3A59.999999Z&limit=50&start_date=2026-03-13T00%3A00%3A00Z"
+    ],
+    "words": "Activity To date Scheduled 1 overdue See due list Search transactions Filters Date What Account Amount Actions Mar 14 Palengke run Not recorded BDO Joint household −₱1,300.00 Mark paid Change date Mar 15 Payroll Not recorded BPI Payroll +₱41,250.00 Mark received Change date Mar 15 Yaya salary Not recorded BDO Joint household −₱4,500.00 Mark paid Change date Mar 18 Globe Postpaid Not recorded BPI Payroll −₱1,299.00 Mark paid Change date Mar 20 HMO dependent add-on Not recorded BPI Payroll −₱1,450.00 Mark paid Change date Mar 21 Palengke run Not recorded BDO Joint household −₱1,300.00 Mark paid Change date Mar 27 Maynilad water Not recorded BPI Payroll −₱720.00 Mark paid Change date Mar 28 Palengke run Not recorded BDO Joint household −₱1,300.00 Mark paid Change date Mar 30 Payroll Not recorded BPI Payroll +₱41,250.00 Mark received Change date Mar 31 Yaya salary Not recorded BDO Joint household −₱4,500.00 Mark paid Change date Apr 1 Rent Not recorded BPI Payroll −₱22,000.00 Mark paid Change date Apr 4 Palengke run Not recorded BDO Joint household −₱1,300.00 Mark paid Change date Apr 4 Spotify Duo Not recorded HSBC Red Mastercard −₱239.00 Charged Posted Change date Apr 6 PLDT Fibr Not recorded BPI Payroll −₱1,899.00 Mark paid Change date Apr 8 Emergency fund top-up Not recorded BPI Payroll −₱10,000.00 Mark paid Change date Apr 9 Netflix Standard Not recorded HSBC Red Mastercard −₱549.00 Charged Posted Change date Apr 10 Meralco Not recorded BPI Payroll −₱4,600.00 Mark paid Change date Apr 11 Palengke run Not recorded BDO Joint household −₱1,300.00 Mark paid Change date Showing 1–18 of 18 Previous Next Per page"
+   },
+   "phone": {
+    "asks": [
+     "GET /transactions/?end_date=2026-03-12T23%3A59%3A59.999999Z&limit=50&offset=0&start_date=2026-03-01T00%3A00%3A00Z",
+     "GET /transactions/scheduled?end_date=2027-03-12T23%3A59%3A59.999999Z&limit=50&start_date=2026-03-13T00%3A00%3A00Z"
+    ],
+    "words": "Activity To date Scheduled 1 overdue See due list Search transactions Filters Mar 14 Palengke run BDO Joint household Not recorded −₱1,300.00 Mark paid Change date Mar 15 Payroll BPI Payroll Not recorded +₱41,250.00 Mark received Change date Yaya salary BDO Joint household Not recorded −₱4,500.00 Mark paid Change date Mar 18 Globe Postpaid BPI Payroll Not recorded −₱1,299.00 Mark paid Change date Mar 20 HMO dependent add-on BPI Payroll Not recorded −₱1,450.00 Mark paid Change date Mar 21 Palengke run BDO Joint household Not recorded −₱1,300.00 Mark paid Change date Mar 27 Maynilad water BPI Payroll Not recorded −₱720.00 Mark paid Change date Mar 28 Palengke run BDO Joint household Not recorded −₱1,300.00 Mark paid Change date Mar 30 Payroll BPI Payroll Not recorded +₱41,250.00 Mark received Change date Mar 31 Yaya salary BDO Joint household Not recorded −₱4,500.00 Mark paid Change date Apr 1 Rent BPI Payroll Not recorded −₱22,000.00 Mark paid Change date Apr 4 Palengke run BDO Joint household Not recorded −₱1,300.00 Mark paid Change date Spotify Duo HSBC Red Mastercard Not recorded −₱239.00 Charged Posted Change date Apr 6 PLDT Fibr BPI Payroll Not recorded −₱1,899.00 Mark paid Change date Apr 8 Emergency fund top-up BPI Payroll Not recorded −₱10,000.00 Mark paid Change date Apr 9 Netflix Standard HSBC Red Mastercard Not recorded −₱549.00 Charged Posted Change date Apr 10 Meralco BPI Payroll Not recorded −₱4,600.00 Mark paid Change date Apr 11 Palengke run BDO Joint household Not recorded −₱1,300.00 Mark paid Change date Showing 1–18 of 18 Previous Next Per page"
+   }
+  },
+  "household": {
+   "desktop": {
+    "asks": [
+     "GET /household/8/dashboard"
+    ],
+    "words": "Accounts Mine Household Bernadette Evangelista-Villanueva de la Cruz's household The accounts and records tagged Household, read-only. Household Dashboard Transactions Upcoming Monthly Accounts BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 BDO Joint household Checking Editor Shared by Jun R. ₱46,380.50 March 2026 Recorded PHP Income ₱15,000.00 Expense ₱44,361.95 Next 30 days Rent Apr 1, 2026 ₱22,000.00"
+   },
+   "phone": {
+    "asks": [
+     "GET /household/8/dashboard"
+    ],
+    "words": "Accounts Mine Household Bernadette Evangelista-Villanueva de la Cruz's household The accounts and records tagged Household, read-only. Household Dashboard Transactions Upcoming Monthly Accounts BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 BDO Joint household Checking Editor Shared by Jun R. ₱46,380.50 March 2026 Recorded PHP Income ₱15,000.00 Expense ₱44,361.95 Next 30 days Rent Apr 1, 2026 ₱22,000.00"
+   }
+  }
+ }
+}

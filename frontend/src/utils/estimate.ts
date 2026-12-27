@@ -52,6 +52,8 @@ export const aMonth = ({ everyday_level, one_off_share }: CurrencyEstimateFigure
 /** `10% less than usual`, and nothing with no adjustment. */
 export const adjustText = (adjust: number): string | null => (adjust === 0 ? null : `${Math.abs(adjust)}% ${adjust < 0 ? 'less' : 'more'} than usual`)
 
+export const monthsText = (count: number): string => `${count} ${count === 1 ? 'month' : 'months'} of history`
+
 /** Why a currency has no usual spending to count. Null when that isn't known. */
 export function whyNone(row: CurrencyEstimate | undefined, today: string): string | null {
   if (row?.status === 'not_available') return "Usual spending isn't available while a tag is chosen."

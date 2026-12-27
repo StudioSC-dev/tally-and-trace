@@ -92,8 +92,9 @@ export function ActivityList({ list, onPage, pendingRows, pending, lastPage, sou
     )
   }
 
+  // The same one while the rows are read, so what was pressed in it keeps the focus.
   const pager = list.total > 0 && (
-    <ActivityPager total={list.total} page={page} pageSize={list.pageSize} onPage={onPage} onPageSize={list.setPageSize} />
+    <ActivityPager key="pager" total={list.total} page={page} pageSize={list.pageSize} onPage={onPage} onPageSize={list.setPageSize} />
   )
 
   const loadErrorAlert = (

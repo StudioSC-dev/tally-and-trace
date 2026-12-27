@@ -16,6 +16,7 @@ import { expandDue, openDetails } from './transactions'
 import { openWish, purchase, wishRows } from './wishlist'
 import { temporaryTag } from './tagsFake'
 import { descriptionBox, openMore, postedSwitch } from './entryForm'
+import { chooseIn } from './select'
 
 export interface Target {
   name: string
@@ -233,7 +234,7 @@ export const TARGETS: readonly Target[] = [
     name: 'show and hide: credit card settings',
     reach: async (page) => {
       const panel = await popUp(page, 'account form')
-      await panel.getByLabel('Account type').selectOption('credit')
+      await chooseIn(panel.getByLabel('Account type'), 'credit')
       return named(panel, /details$/)
     },
   },

@@ -7,7 +7,8 @@ import { useToast } from './useToast'
 
 /**
  * A window whose code is a file of its own, asked for as the press approaches: give `fetch` to its button's
- * `onHoverStart` and `onFocus`. `Window` is there while it is open and its code has come, `opening` while it is waited for.
+ * `onHoverStart` and `onFocus`. `Window` is there while it is open and its code has come, `opening` while it is waited for,
+ * and `page` is its code, open or not.
  */
 export function useWindowCode<T>(code: PageCode<T>) {
   const [open, setOpen] = useState(false)
@@ -30,5 +31,5 @@ export function useWindowCode<T>(code: PageCode<T>) {
     fetch()
     setOpen(true)
   }
-  return { Window: open ? page : undefined, opening, fetch, show, close }
+  return { Window: open ? page : undefined, page, opening, fetch, show, close }
 }

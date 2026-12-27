@@ -37,6 +37,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { endDoublePress } from './support/press'
+import { chooseIn, expectRows, expectValue } from './support/select'
 import { expandDue, filterDue, gotoDue, pressRowAction, entryRow, openDetails } from './support/transactions'
 import { discard } from './support/unsaved'
 
@@ -349,12 +350,12 @@ test.describe('Mark paid: Pay from', () => {
     await expect(note(dialog)).toHaveText(`${GLOBE.name} pays from ${CARD_B_NAME} from now on.`)
 
     // The second month has a pending row linked to it: Pay from goes, pick and checkbox with it.
-    await occurrence.selectOption('2026-04-18')
+    await chooseIn(occurrence, '2026-04-18')
     await expect(payFrom(dialog)).toHaveCount(0)
     await expect(tick(dialog)).toHaveCount(0)
 
     // Back on the first month Pay from starts again on the entry's account, unticked.
-    await occurrence.selectOption('2026-03-18')
+    await chooseIn(occurrence, '2026-03-18')
     await expect(payFrom(dialog)).toContainText(CARD_A_NAME)
     await expect(note(dialog)).toHaveText(ENTRY_NOTE)
     await expect(tick(dialog)).toHaveCount(0)
@@ -363,7 +364,7 @@ test.describe('Mark paid: Pay from', () => {
     await tick(dialog).check()
 
     // Saving from the linked month, after picking and ticking again, sends neither field.
-    await occurrence.selectOption('2026-04-18')
+    await chooseIn(occurrence, '2026-04-18')
     await dialog.getByTestId('mark-paid-submit').click()
     await expect(dialog).toHaveCount(0)
     const bodies = sent(api, GLOBE)
@@ -703,7 +704,7 @@ test.describe('Mark paid: a refused background save', () => {
   /** The form asks which occurrence is being paid, and a press before that sends nothing. */
   async function expectAsked(dialog: Locator, api: ApiMock): Promise<void> {
     const before = sent(api, DUE_BILL).length
-    await expect(dialog.getByTestId('mark-paid-occurrence')).toHaveValue('')
+    await expectValue(dialog.getByTestId('mark-paid-occurrence'), '')
     await dialog.getByTestId('mark-paid-submit').click()
     await expect(dialog.getByTestId('mark-paid-error')).toHaveText('Choose the occurrence you are paying')
     expect(sent(api, DUE_BILL)).toHaveLength(before)
@@ -740,10 +741,10 @@ test.describe('Mark paid: a refused background save', () => {
       server.occurrences = [{ day: DUE_DAY, linked: 'pending' }, { day: '2026-04-18' }]
       const reopened = await refuseAndEdit(page, dialog, reason)
       // The linked occurrence stays selected, with no Pay from.
-      await expect(reopened.getByTestId('mark-paid-occurrence')).toHaveValue(DUE_DAY)
+      await expectValue(reopened.getByTestId('mark-paid-occurrence'), DUE_DAY)
       await expect(payFrom(reopened)).toHaveCount(0)
       // On an unlinked one Pay from starts on the entry's account, unticked.
-      await reopened.getByTestId('mark-paid-occurrence').selectOption('2026-04-18')
+      await chooseIn(reopened.getByTestId('mark-paid-occurrence'), '2026-04-18')
       await expect(payFrom(reopened)).toContainText(CARD_A_NAME)
       await expect(tick(reopened)).toHaveCount(0)
       await expect(note(reopened)).toHaveText(ENTRY_NOTE)
@@ -760,7 +761,7 @@ test.describe('Mark paid: a refused background save', () => {
       server.inactive.add(CARD_B)
       const reopened = await refuseAndEdit(page, dialog, reason)
       // The occurrence, date and amount stay (the same currency); Pay from is on the entry's account.
-      await expect(reopened.getByTestId('mark-paid-occurrence')).toHaveValue(DUE_DAY)
+      await expectValue(reopened.getByTestId('mark-paid-occurrence'), DUE_DAY)
       await expect(reopened.getByTestId('mark-paid-date')).toHaveValue('2026-03-05')
       await expect(amountField(reopened)).toHaveValue('1750')
       await expect(payFrom(reopened)).toContainText(CARD_A_NAME)
@@ -790,9 +791,9 @@ test.describe('Mark paid: a refused background save', () => {
       const plainRead = page.waitForResponse(isPlainListing)
       const dialog = await openDueDialog(page)
       await plainRead
-      await expect(dialog.getByTestId('mark-paid-occurrence')).toHaveValue(DUE_DAY)
+      await expectValue(dialog.getByTestId('mark-paid-occurrence'), DUE_DAY)
       // The draft is for April, a month the reopened dialog has not asked for yet, so that request really runs.
-      await dialog.getByTestId('mark-paid-occurrence').selectOption('2026-04-18')
+      await chooseIn(dialog.getByTestId('mark-paid-occurrence'), '2026-04-18')
       // The open dialog still holds the accounts list read while card B was inactive: another peso account is picked.
       await pickAccount(dialog, 'BDO Joint household')
       await tick(dialog).check()
@@ -802,7 +803,7 @@ test.describe('Mark paid: a refused background save', () => {
       const reopened = await refuseAndEdit(page, dialog, reason)
       // The fresh plain listing decides, not the cached one, which still has April: only May can be chosen.
       await expectAsked(reopened, api)
-      await expect(reopened.getByTestId('mark-paid-occurrence').locator('option:enabled')).toHaveCount(1)
+      await expectRows(reopened.getByTestId('mark-paid-occurrence'), [/./])
       await expect(payFrom(reopened)).toContainText('BDO Joint household')
       await expect(tick(reopened)).toBeChecked()
       await expect(amountField(reopened)).toHaveValue('1750')

@@ -2,7 +2,6 @@ import type {
   BudgetEntryMaterializeInput,
   DashboardDue,
   DueChanged,
-  DueChangedItem,
   DueLists,
   EntryOccurrence,
   FullTransaction,
@@ -16,6 +15,7 @@ import { entryDay, parseEntryDate } from './entryDate'
 import { effectiveDay } from './forcedDate'
 import { generateOccurrences } from './recurrence'
 import type { RecurringSchedule } from './recurrence'
+import { shortDay } from './shortDay'
 import { wallDay } from './transactionList'
 
 /**
@@ -189,12 +189,6 @@ export function confirmedOccurrence(args: {
   }
 }
 
-/** "Mar 15", with the year when it isn't `today`'s. */
-export function shortDay(value: string, today: string): string {
-  const year = value.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' as const }
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', ...year, timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`))
-}
-
 /** The line the form shows for what it confirms: "Due Mar 15, ₱1,500.00". */
 export function confirmLine(confirmed: ConfirmedOccurrence, currency: CurrencyCode, today: string): string {
   return `Due ${shortDay(confirmed.dueDate, today)}, ${formatCurrency(confirmed.amount, currency)}`
@@ -213,23 +207,6 @@ export function confirmationFields(
 }
 
 // ─── The refusal ────────────────────────────────────────────────────────────
-
-const recordOf = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {})
-
-const isItem = (value: unknown): value is DueChangedItem => {
-  const item = recordOf(value)
-  return typeof item.amount === 'number' && (item.due_date === null || typeof item.due_date === 'string')
-}
-
-/** The server's answer when what is owed changed since the payment was confirmed (409, `detail.code` "due_changed"); null for any other error. */
-export function readDueChanged(raw: unknown): DueChanged | null {
-  const error = recordOf(raw)
-  const detail = recordOf(recordOf(error.data).detail)
-  if (error.status !== 409 || detail.code !== 'due_changed') return null
-  if (typeof detail.message !== 'string' || typeof detail.currency !== 'string' || typeof detail.total !== 'number') return null
-  if (!Array.isArray(detail.items) || !detail.items.every(isItem)) return null
-  return detail as unknown as DueChanged
-}
 
 /** The amounts a refusal gives for a date, each once, lowest first. More than one: the person says which they are paying. */
 export function amountsOwedOn(changed: Pick<DueChanged, 'items'>, dueDate: string): number[] {

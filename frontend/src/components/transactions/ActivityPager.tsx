@@ -1,6 +1,7 @@
 import { pageItems, pageWindow } from '@tally-trace/shared'
 import { withSelection } from '../../utils/selection'
 import { Button } from '../Button'
+import { Select } from '../Select'
 import { PAGE_SIZES } from './useActivityList'
 import type { PageSize } from './useActivityList'
 
@@ -50,18 +51,16 @@ export function ActivityPager({ total, page, pageSize, onPage, onPageSize }: Pro
         >
           Next
         </Button>
-        <label className="flex items-center gap-2 text-xs text-muted">
-          Per page
-          <select
-            value={pageSize}
-            onChange={(event) => onPageSize(Number(event.target.value) as PageSize)}
-            className="input-field focus-ring !w-auto !py-1"
-          >
-            {PAGE_SIZES.map((size) => (
-              <option key={size} value={size}>{size}</option>
-            ))}
-          </select>
-        </label>
+        <div className="flex items-center gap-2 text-xs text-muted">
+          <Select
+            label="Per page"
+            labelClassName=""
+            value={String(pageSize)}
+            onChange={(picked) => onPageSize(Number(picked) as PageSize)}
+            choices={PAGE_SIZES.map((size) => ({ value: String(size), label: String(size) }))}
+            className="select-field focus-ring !h-auto !w-auto !gap-0 !py-0.5"
+          />
+        </div>
       </div>
     </nav>
   )

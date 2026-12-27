@@ -13,6 +13,7 @@ import { apiRoute, errorRoute, mockApi, queryRoute } from './mockApi'
 import type { ApiRoute } from './mockApi'
 import type { ActionRule, DialogRule, MenuRule, RuleCase } from './pageRules'
 import type { PageCase, PageState } from './pageStates'
+import { FIELD } from './select'
 
 const CARD = card({ id: CARD_ID })
 const LOAN = loan()
@@ -119,7 +120,7 @@ const panel = (page: Page): Locator => page.getByRole('dialog').last()
 const named = (scope: Page | Locator, name: string): Locator => scope.getByRole('button', { name, exact: true })
 const escape = (page: Page): Promise<void> => page.keyboard.press('Escape')
 const cancel = (page: Page): Promise<void> => named(panel(page), 'Cancel').click()
-const lastField = (page: Page): Locator => panel(page).locator('form input, form select, form textarea, form .seg').filter({ visible: true }).last()
+const lastField = (page: Page): Locator => panel(page).locator(`form :is(input, ${FIELD}, textarea, .seg)`).filter({ visible: true }).last()
 
 /** What the account's page offers for every type: its menu, and what that opens and sends. */
 function always(open: (page: Page) => Promise<void>, account: Account) {

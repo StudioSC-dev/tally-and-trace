@@ -11,6 +11,7 @@ import { forecastOf, planned, timelineRoute } from './support/forecast'
 import { HOUSEHOLD_NOW, household, tripTag } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { mockEveryPage } from './support/everyPage'
+import { FIELD, chooseIn, expectRow, expectValue } from './support/select'
 import { chooseTag, closeTagFilter, hasTag, openTagFilter, pickTag, showsTag, tagChip, tagField, tagFilters, tagWindow } from './support/tagFilter'
 import { onPhone, openTransactionFilters } from './support/transactions'
 
@@ -267,7 +268,7 @@ for (const at of PLACES)
       expect(box.y, 'under the title').toBeGreaterThanOrEqual(title.y + title.height)
       expect(Math.abs(box.x - title.x), 'and in line with it').toBeLessThanOrEqual(1)
       // On a line of its own.
-      const sharing = await page.locator('main button, main h2, main select').evaluateAll((all, { top, bottom }) => all.filter((el) => {
+      const sharing = await page.locator(`main button, main h2, main ${FIELD}`).evaluateAll((all, { top, bottom }) => all.filter((el) => {
         const r = el.getBoundingClientRect()
         return el.getAttribute('data-testid') !== 'tag-filter-chip' && r.height > 0 && r.top < bottom && r.bottom > top
       }).map((el) => el.textContent), { top: box.y, bottom: box.y + box.height })
@@ -325,13 +326,13 @@ test('a tag on the recurring list', async ({ page }) => {
     await expect(bills).toContainText('11–')
   }
   await page.getByTestId('recurring-search').fill('Bill')
-  await page.getByTestId('recurring-status').selectOption('active')
-  await page.getByTestId('recurring-sort').selectOption('amount')
+  await chooseIn(page.getByTestId('recurring-status'), 'active')
+  await chooseIn(page.getByTestId('recurring-sort'), 'amount')
   await chooseAccount(page.locator('main'), 'recurring-account', 'BPI Payroll')
   const kept = async (): Promise<void> => {
     await expect(page.getByTestId('recurring-search')).toHaveValue('Bill')
-    await expect(page.getByTestId('recurring-status')).toHaveValue('active')
-    await expect(page.getByTestId('recurring-sort')).toHaveValue('amount')
+    await expectValue(page.getByTestId('recurring-status'), 'active')
+    await expectValue(page.getByTestId('recurring-sort'), 'amount')
     await expect(accountTrigger(page.locator('main'), 'recurring-account')).toContainText('BPI Payroll')
     expect(new URL(page.url()).searchParams.get('account')).toBe('11')
     expect(await due.innerText(), 'the due list above').toBe(before)
@@ -352,13 +353,14 @@ test('a tag on the recurring list', async ({ page }) => {
 
 /** Where everything drawn on the page is, the Filters button left out. */
 const placesOf = (page: Page): Promise<string[]> =>
-  page.locator('main').evaluate((main) =>
-    [...main.querySelectorAll<HTMLElement>('h1, h2, button, a, input, select, [data-testid]')]
+  page.locator('main').evaluate((main, field) =>
+    [...main.querySelectorAll<HTMLElement>(`h1, h2, button, a, input, ${field}, [data-testid]`)]
       .filter((el) => el.closest('[data-testid="tag-filters-toggle"]') === null)
       .map((el) => {
         const { x, y, width, height } = el.getBoundingClientRect()
         return `${el.tagName} ${el.dataset.testid ?? el.innerText.slice(0, 20)} ${[x, y + scrollY, width, height].map(Math.round).join(' ')}`
       }),
+    FIELD,
   )
 
 for (const at of PLACES)
@@ -491,7 +493,7 @@ for (const at of [...PLACES, ACTIVITY])
       if (at.name === 'Activity') {
         // It reads the tags only when its window or its address asks for them.
         await openTransactionFilters(page)
-        await expect(tagField(page).locator('option', { hasText: tripTag.name })).toHaveCount(1)
+        await expectRow(tagField(page), tripTag.name)
         await page.keyboard.press('Escape')
       }
       await goTo(page, AWAY)
@@ -664,11 +666,11 @@ for (const theme of ['light', 'dark'] as const)
       await button.focus()
       await page.keyboard.press('Enter')
       const dialog = page.getByRole('dialog', { name: 'Filters', exact: true })
-      await expect(dialog.getByRole('combobox', { name: 'Filter by tag', exact: true })).toBeFocused()
+      await expect(dialog.getByRole('button', { name: 'Filter by tag', exact: true })).toBeFocused()
       await expect(page.getByTestId('tag-filters-toggle')).toHaveAttribute('aria-expanded', 'true')
       await chooseTag(page, HOME_TAG.name)
       await expect(tagField(page), 'a choice leaves the focus on the field').toBeFocused()
-      await expect(dialog.getByRole('combobox', { name: `Filter by tag: ${HOME_TAG.name}`, exact: true })).toHaveCount(1)
+      await expect(dialog.getByRole('button', { name: 'Filter by tag', exact: true }), 'its name stays, and the choice is read after it').toHaveAccessibleDescription(HOME_TAG.name)
       await at.shows(page, true)
       await check(['tag-filter-window'])
       await page.keyboard.press('Escape')

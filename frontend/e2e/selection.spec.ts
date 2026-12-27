@@ -37,6 +37,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { trackOf } from './support/switch'
 import { descriptionBox, openMore } from './support/entryForm'
+import { chooseIn, expectValue, fieldAfter } from './support/select'
 
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
 
@@ -226,17 +227,17 @@ async function openAccountDialog(page: Page, created: Account[] = createdAccount
   return api
 }
 
-const accountTypeOf = (page: Page): Locator => dialogOf(page).locator('select').filter({ has: page.locator('option[value="e_wallet"]') })
-const accountCurrencyOf = (page: Page): Locator => dialogOf(page).locator('select').filter({ has: page.locator('option[value="USD"]') })
+const accountTypeOf = (page: Page): Locator => dialogOf(page).locator('#account-form-type')
+const accountCurrencyOf = (page: Page): Locator => fieldAfter(dialogOf(page), 'Account currency')
 const tagOf = (page: Page, name: string): Locator => dialogOf(page).getByRole('group', { name: 'Tags' }).getByRole('button', { name, exact: true })
 
 /** Moves every Add account field off its default, from the fixture's `newAccountInput`. */
 async function seedAccount(page: Page): Promise<void> {
   const d = dialogOf(page)
   await d.getByPlaceholder('Enter account name').fill(newAccountInput.name)
-  await accountTypeOf(page).selectOption(newAccountInput.account_type)
+  await chooseIn(accountTypeOf(page), newAccountInput.account_type)
   await d.getByRole('checkbox', { name: 'Spending wallet' }).check()
-  await accountCurrencyOf(page).selectOption(newAccountInput.currency)
+  await chooseIn(accountCurrencyOf(page), newAccountInput.currency)
   await d.getByPlaceholder('0.00').fill(String(newAccountInput.balance))
   await tagOf(page, 'Japan trip').click()
   await d.getByPlaceholder('Add a description for this account').fill(newAccountInput.description)
@@ -245,9 +246,9 @@ async function seedAccount(page: Page): Promise<void> {
 /** Every seeded Add account value, read back from its control. */
 async function expectAccountSeeded(page: Page): Promise<void> {
   await expect(dialogOf(page).getByPlaceholder('Enter account name')).toHaveValue(newAccountInput.name)
-  await expect(accountTypeOf(page)).toHaveValue(newAccountInput.account_type)
+  await expectValue(accountTypeOf(page), newAccountInput.account_type)
   await expect(dialogOf(page).getByRole('checkbox', { name: 'Spending wallet' })).toBeChecked()
-  await expect(accountCurrencyOf(page)).toHaveValue(newAccountInput.currency)
+  await expectValue(accountCurrencyOf(page), newAccountInput.currency)
   await expect(dialogOf(page).getByPlaceholder('0.00')).toHaveValue(String(newAccountInput.balance))
   await expect(tagOf(page, 'Japan trip')).toHaveAttribute('aria-pressed', 'true')
   await expect(tagOf(page, 'Household')).toHaveAttribute('aria-pressed', 'false')

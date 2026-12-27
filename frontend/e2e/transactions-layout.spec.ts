@@ -12,10 +12,12 @@ import { chooseAccount, clearAccounts } from './support/accountSelect'
 import { bill, DOLLARS, expense, FACTS, holdReads, limited, LIMITED_FACTS, linesOf, listRows, LONG_NAME, move, openActivity, rowById, withBills, withDollarAccount, withRows } from './support/activity'
 import { addButton, endMoves } from './support/add'
 import { colouredTexts, contrast, fadedOver } from './support/contrast'
+import { amountBox, descriptionBox, entryForm, saveButton } from './support/entryForm'
 import { DETAILS, detailsCase, mockEntries, only, openDetails, READ_ONLY, readDetails } from './support/entryDetails'
 import { emptyHousehold, household, HOUSEHOLD_NOW, mockHousehold, viewerEmptyHousehold, withNothingDue, withOnlyInstallments, withOnlyUpcoming } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
+import { chooseIn, expectRows, rowWords } from './support/select'
 import { shot } from './support/shot'
 import { detailsWindow, filterDue, gotoDue, onPhone } from './support/transactions'
 import { chooseTag, showsTag, tagField } from './support/tagFilter'
@@ -125,14 +127,15 @@ test('the due list is always open, and leads with what is to pay', async ({ page
   await openPlans(page)
   const section = dueSection(page)
   await expect(section.getByRole('heading', { level: 2 })).toHaveText('Due list')
-  await expect(section.getByRole('button', { name: /^(Show|Hide)/ })).toHaveCount(0)
+  // The filter's own label on a phone is "Show", and its field opens a list.
+  await expect(section.getByRole('button', { name: /^(Show|Hide)/ }).and(page.locator(':not([data-select])'))).toHaveCount(0)
   await expect(page.getByTestId('to-pay')).toHaveText(/^To pay by Mar 15/)
   const firstDue = page.getByTestId('due-panel-due').getByTestId('due-row').first()
   await expect(firstDue).toBeVisible()
   // The filters are tabs from 768 px, and one picker with the same counts on a phone.
   const names = ['Due and overdue', 'Not posted yet', 'Upcoming', 'Subscriptions', 'Installments']
   const said = onPhone(page)
-    ? await section.getByTestId('due-filter').locator('option').allInnerTexts()
+    ? await rowWords(section.getByTestId('due-filter'))
     : (await section.getByRole('tab').allInnerTexts()).map((text) => text.replace(/\s+(\d+)$/, ' ($1)'))
   expect(said.map((text) => text.replace(/ \(\d+\)$/, ''))).toEqual(names)
   for (const text of said) expect(text).toMatch(/ \(\d+\)$/)
@@ -295,7 +298,7 @@ test('the due filter is one picker at 390, as wide as the list', async ({ page }
   await openPlans(page)
   await expect(dueSection(page).getByRole('tab')).toHaveCount(0)
   const picker = page.getByTestId('due-filter')
-  await expect(picker.locator('option')).toHaveCount(5)
+  await expectRows(picker, [/./, /./, /./, /./, /./])
   const [card, box] = [await boxOf(dueSection(page)), await boxOf(picker)]
   expect(box.height, 'a finger fits').toBeGreaterThanOrEqual(44)
   expect(box.width, 'the whole width but its margins').toBeGreaterThanOrEqual(card.width - 32)
@@ -536,11 +539,11 @@ test('table on desktop, rows on a phone: the pager, a row and its button', async
     await pager.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(pager).toContainText('26–50 of 60')
     await expect(listRows(page)).toHaveCount(25)
-    await pager.getByLabel('Per page').selectOption('50')
+    await chooseIn(pager.getByLabel('Per page'), '50')
     await expect(pager).toContainText('1–50 of 60')
-    await expect(pager.getByLabel('Per page').locator('option')).toHaveText(['25', '50', '100'])
+    await expectRows(pager.getByLabel('Per page'), ['25', '50', '100'])
     await expect(listRows(page)).toHaveCount(50)
-    await pager.getByLabel('Per page').selectOption('25')
+    await chooseIn(pager.getByLabel('Per page'), '25')
     // The whole row opens it, by the one button that has its name and says its type.
     const row = listRows(page).first()
     await expect(row.getByRole('button')).toHaveCount(1)
@@ -729,7 +732,7 @@ test('no total for part of a day', async ({ page }) => {
   await next.click()
   await expect.poll(() => daysOn(page)).toEqual([['Mar 10', null, 6], ['Mar 9', '−₱3.00', 3]])
   // One page for all of them: every day is whole.
-  await page.getByTestId('transactions-pager').getByLabel('Per page').selectOption('100')
+  await chooseIn(page.getByTestId('transactions-pager').getByLabel('Per page'), '100')
   await expect.poll(() => daysOn(page)).toEqual([['Today', '−₱5.00', 1], ['Yesterday', '−₱30.00', 30], ['Mar 10', '−₱25.00', 25], ['Mar 9', '−₱3.00', 3]])
   await setWidth(page, 1440)
   await expect(page.getByRole('table', { name: 'Transactions' })).toBeVisible()
@@ -1103,6 +1106,48 @@ test('scheduled in the new look: its states', async ({ page }) => {
   letAll()
   await expect(page.getByTestId('scheduled-list').getByTestId('due-row')).toHaveCount(SCHEDULED_ITEMS.length)
 })
+
+// ─── Pages of another size ──────────────────────────────────────────────────────────────────────
+
+for (const view of ['transactions', 'scheduled'] as const)
+  for (const status of [403, 404, 500])
+    test(`another page size: ${view}, answered with ${status}`, async ({ page }) => {
+      await mockHousehold(page, withRows(Array.from({ length: 60 }, (_, i) => expense(9700 + i, '2026-03-11', `Fare ${i}`))))
+      await addRoutes(page, [apiRoute('GET', '/transactions/scheduled', scheduledList(SCHEDULED_ITEMS, { total: 60, next_cursor: 'made-up' }))])
+      let answer = (): void => undefined
+      const held = new Promise<void>((resolve) => (answer = resolve))
+      const read = view === 'scheduled' ? '/transactions/scheduled' : '/transactions/'
+      await page.route(
+        (url) => url.pathname.endsWith(read) && url.searchParams.get('limit') === '50',
+        async (route) => {
+          await held
+          await route.fulfill({ status, json: { detail: 'Made up' } })
+        },
+      )
+      await openActivity(page, view === 'scheduled' ? '/transactions?view=scheduled' : '/transactions')
+      const pager = page.getByTestId(`${view}-pager`)
+      await expect(pager).toContainText('of 60')
+      if (view === 'transactions') {
+        // The list with its pager stays beside the error only where it has something to show: a save that waits.
+        await page.route('**/api/v1/transactions/', (route) => (route.request().method() === 'POST' ? undefined : route.fallback()))
+        await addButton(page).click()
+        const form = entryForm(page)
+        await descriptionBox(form).fill('Still on its way')
+        await chooseAccount(form, 'account_id', 'Cash on hand')
+        await amountBox(form).fill('250')
+        await saveButton(form).click()
+        await expect(form).toHaveCount(0)
+        await expect(page.locator('[data-row-kind="pending-row"]')).toHaveCount(1)
+      }
+      await chooseIn(pager.getByLabel('Per page'), '50')
+      // The count is the same whatever the size, so the pager stays meanwhile.
+      await expect(page.getByTestId(view === 'scheduled' ? 'scheduled-list' : 'transactions-outline')).toHaveCount(view === 'scheduled' ? 0 : 1)
+      await expect(pager).toBeVisible()
+      answer()
+      await expect(page.getByTestId(view === 'scheduled' ? 'scheduled-error' : 'transactions-load-error')).toBeVisible()
+      // Refused rows are not counted either. After any other failure the reader can go back to the size before.
+      await expect(pager).toHaveCount(status === 500 ? 1 : 0)
+    })
 
 // ─── States ─────────────────────────────────────────────────────────────────────────────────────
 

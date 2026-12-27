@@ -70,7 +70,7 @@ async function openDue(page: Page, data: HouseholdData, tab: Tab = 'upcoming', e
 const panel = (page: Page, tab: Tab): Locator => page.getByTestId(`due-panel-${tab}`)
 const rowNamed = (page: Page, tab: Tab, name: string): Locator => panel(page, tab).getByTestId('due-row').filter({ hasText: name })
 /** A filter's count, as its tab or, on a phone, the picker says it. */
-const counts = (page: Page, tab: Tab, count: string): Promise<void> => expect(dueCount(page, tab), `${tab} count`).toHaveText(onPhone(page) ? new RegExp(` \\(${count}\\)$`) : count)
+const counts = (page: Page, tab: Tab, count: string): Promise<void> => expect.poll(() => dueCount(page, tab), `${tab} count`).toMatch(onPhone(page) ? new RegExp(` \\(${count}\\)$`) : new RegExp(`^${count}$`))
 
 /** Every `GET /transactions/` request for the Upcoming window (T+1 to T+30), whatever its order, as its query string. */
 function recordWindow(page: Page): URLSearchParams[] {

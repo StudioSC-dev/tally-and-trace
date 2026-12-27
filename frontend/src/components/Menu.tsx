@@ -66,7 +66,7 @@ export function Menu({ trigger, triggerClassName, 'aria-label': label, iconOnly 
   return (
     <MenuTrigger isOpen={isOpen} onOpenChange={setOpen}>
       <Button ref={button} isDisabled={disabled} className={triggerClassName} aria-label={iconOnly ? label : undefined} data-testid={testId}>{trigger}</Button>
-      <Popover placement="bottom end" className="w-52 rounded border border-line bg-surface py-1 shadow-overlay" data-testid="menu-panel">
+      <Popover placement="bottom end" className="menu-panel w-52 rounded border border-line bg-surface py-1 shadow-overlay" data-testid="menu-panel">
         <AriaMenu aria-label={label} className="outline-hidden">
           {header ? (
             <MenuSection>

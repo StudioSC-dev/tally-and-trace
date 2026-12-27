@@ -80,10 +80,11 @@ export function useActivityList({ filters, partitionDay, isAuthenticated }: Sour
   // The search each list last answered, rows or failure. Until it is the one in the box, the list says it is updating,
   // from the first key (STU-1003), so the pause before the request is covered as well as the request.
   const [listAnswered, setListAnswered] = useState(() => searchTerm.trim())
-  const filterKey = useMemo(
-    () => JSON.stringify([startDate, endDate, selectedAccountIds, selectedCategoryNames, filterUncategorized, enteredBy, selectedTypes, effectiveSearch, selectedTag ?? null, pageSize, partitionDay]),
-    [startDate, endDate, selectedAccountIds, selectedCategoryNames, filterUncategorized, enteredBy, selectedTypes, effectiveSearch, selectedTag, pageSize, partitionDay]
+  const countedKey = useMemo(
+    () => JSON.stringify([startDate, endDate, selectedAccountIds, selectedCategoryNames, filterUncategorized, enteredBy, selectedTypes, effectiveSearch, selectedTag ?? null, partitionDay]),
+    [startDate, endDate, selectedAccountIds, selectedCategoryNames, filterUncategorized, enteredBy, selectedTypes, effectiveSearch, selectedTag, partitionDay]
   )
+  const filterKey = `${countedKey}|${pageSize}`
   const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: '', page: 1 })
   const page = pageState.key === filterKey ? pageState.page : 1
   // Re-key the stored page when the filters change, so a round trip (page 2, another
@@ -97,10 +98,10 @@ export function useActivityList({ filters, partitionDay, isAuthenticated }: Sour
   const listKey = viewKey('transactions/page', requestKey)
   const shown = loaded?.key === requestKey ? loaded.page : recall<ListPage>(listKey)
   const transactions = useMemo(() => shown?.items ?? [], [shown])
-  // The count belongs to the filters, not the page, so the pager stays while another page loads.
-  const knownTotal = useRef<{ filterKey: string; total: number } | undefined>(undefined)
-  if (shown) knownTotal.current = { filterKey, total: shown.total }
-  const totalTransactions = shown?.total ?? (knownTotal.current?.filterKey === filterKey ? knownTotal.current.total : 0)
+  // The count belongs to the filters, not the page or its size, so the pager stays while other rows load.
+  const knownTotal = useRef<{ countedKey: string; total: number } | undefined>(undefined)
+  if (shown) knownTotal.current = { countedKey, total: shown.total }
+  const totalTransactions = shown?.total ?? (knownTotal.current?.countedKey === countedKey ? knownTotal.current.total : 0)
   // The outbox drain the rows on screen were loaded under: a save finished since then still shows as "Saving…".
   const listDrainSeq = shown?.drainSeq ?? loaded?.page.drainSeq ?? mountDrainSeq
   const listError = failedKey === requestKey
@@ -186,10 +187,11 @@ export function useActivityList({ filters, partitionDay, isAuthenticated }: Sour
       } catch (error) {
         if (!isCurrent()) return
         console.error('Error loading transactions:', error)
-        // Refused rows are dropped; any other failure keeps them.
+        // Refused rows are dropped, and their count; any other failure keeps them.
         const status = apiErrorStatus(error)
         if (status === 403 || status === 404) {
           refuse(key)
+          knownTotal.current = undefined
           setLoaded(null)
         }
         setFailedKey(requestKey)

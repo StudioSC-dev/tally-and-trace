@@ -104,6 +104,7 @@ import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
 import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton } from './support/avatarMenu'
 import { descriptionBox, openMore } from './support/entryForm'
+import { FIELD, NEW_WORDS } from './support/select'
 import { discard } from './support/unsaved'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -784,11 +785,11 @@ interface Control {
   floored?: boolean
 }
 
-/** Every visible `button` and `a` in the scope, in document order. */
+/** Every visible `button` and `a` in the scope, in document order, but for a field that opens a list (STU-999). */
 const controlsIn = (scope: Locator): Promise<Control[]> =>
   scope.evaluate(
     (root, selection) =>
-      Array.from(root.querySelectorAll('button, a, [role="tab"], label:has([role="switch"])'))
+      Array.from(root.querySelectorAll('button:not([data-select]), a, [role="tab"], label:has([role="switch"])'))
         .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
         .map((e) => {
           const cs = getComputedStyle(e)
@@ -820,7 +821,7 @@ const readBoxes = (): Record<string, Record<string, Box[]>> => (fs.existsSync(BO
 /** The box of every visible control in the scope, in document order. */
 const boxesIn = (scope: Locator): Promise<Box[]> =>
   scope.evaluate((root) =>
-    Array.from(root.querySelectorAll('button, a, [role="tab"], label:has([role="switch"])'))
+    Array.from(root.querySelectorAll('button:not([data-select]), a, [role="tab"], label:has([role="switch"])'))
       .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
       .map((e): Box => {
         const box = e.getBoundingClientRect()
@@ -830,7 +831,15 @@ const boxesIn = (scope: Locator): Promise<Box[]> =>
   )
 
 /** The scope's text, whitespace collapsed: labels, status words and figures, independent of layout. */
-const textOf = (scope: Locator): Promise<string> => scope.evaluate((root) => (root.textContent ?? '').replace(/\s+/g, ' ').trim())
+/** The text of a surface, without the chosen words of a list and the name only a screen reader has: neither was text in a browser's own. */
+const textOf = (scope: Locator): Promise<string> =>
+  scope.evaluate((root, newWords) => {
+    const copy = root.cloneNode(true) as Element
+    for (const el of copy.querySelectorAll(newWords)) el.remove()
+    // A list's hidden select has every choice, as the browser's own had, and white space around them.
+    for (const el of copy.querySelectorAll('[data-testid="hidden-select-container"]')) el.textContent = el.textContent.trim()
+    return (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
+  }, NEW_WORDS)
 
 /** What activating a control does: where the page is, what it asked the API, and what is on screen afterwards. */
 interface Effect {
@@ -857,15 +866,17 @@ const onBody = (effect: Effect, popUps: (count: number) => number): Effect =>
 async function screenOf(page: Page, row?: Locator): Promise<Omit<Effect, 'requests'>> {
   const url = new URL(page.url())
   // evaluateAll reads whatever is open now and never waits, so a dialog that closes while it is read gives [].
-  const fields = await page.locator(DIALOG).evaluateAll((roots) =>
+  const fields = await page.locator(DIALOG).evaluateAll((roots, field) =>
     roots.length === 0
       ? []
-      : Array.from(roots[roots.length - 1].querySelectorAll('input:not([role="switch"]), select, textarea'))
+      : Array.from(roots[roots.length - 1].querySelectorAll(`input:not([role="switch"]), ${field}, textarea`))
           .filter((e) => (e as HTMLElement).offsetParent !== null)
           .map((e) => {
             const el = e as HTMLInputElement
+            if (el.matches(field)) return `select-one:${el.getAttribute('data-value') ?? el.value}`
             return el.type === 'checkbox' || el.type === 'radio' ? `${el.type}:${el.checked}` : `${el.type}:${el.value}`
           }),
+    FIELD,
   )
   // A row nested in another matching row counts once, as the innermost.
   const rows = row
@@ -1002,7 +1013,7 @@ function record(project: string, update: (b: ProjectBaseline) => void): void {
 async function controlAt(scope: Locator, name: string, nth: number): Promise<Locator> {
   const index = await scope.evaluate(
     (root, { want, n }) => {
-      const every = Array.from(root.querySelectorAll('button, a, [role="tab"], label:has([role="switch"])'))
+      const every = Array.from(root.querySelectorAll('button:not([data-select]), a, [role="tab"], label:has([role="switch"])'))
       const named = every
         .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
         .filter((e) => (e.getAttribute('aria-label') ?? e.querySelector('[role="switch"]')?.getAttribute('aria-label') ?? ((e.textContent ?? '').trim() || e.getAttribute('title') || '')).replace(/\s+/g, ' ').trim().replace(e.matches('[data-due-main]') ? /: .*/ : '', '') === want)
@@ -1012,7 +1023,7 @@ async function controlAt(scope: Locator, name: string, nth: number): Promise<Loc
     { want: name, n: nth },
   )
   expect(index, `the control "${name}" #${nth + 1} is on the surface`).toBeGreaterThanOrEqual(0)
-  return scope.locator('button, a, [role="tab"], label:has([role="switch"])').nth(index)
+  return scope.locator('button:not([data-select]), a, [role="tab"], label:has([role="switch"])').nth(index)
 }
 
 /** Each migrated control once, with its occurrence among controls of the same name (and its test id when pinned). */
@@ -1119,7 +1130,7 @@ test.describe('AC2: no hand-rolled fills remain', () => {
       await s.open(page)
       const found = await scopeOf(page, s).evaluate(
         (root, { selection, green, ink, clear }) =>
-          Array.from(root.querySelectorAll('button, a, [role="tab"], label:has([role="switch"])'))
+          Array.from(root.querySelectorAll('button:not([data-select]), a, [role="tab"], label:has([role="switch"])'))
             .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')
             .filter((e) => (e.closest(selection) ?? e.querySelector(':scope [role="switch"]')) === null)
             .map((e) => {

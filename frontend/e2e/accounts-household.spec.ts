@@ -7,6 +7,7 @@ import { card, cash, checking, loan, savings, seenAs, wallet } from './support/f
 import { household, householdViewRoutes, mockHousehold, tripTag } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { FIELD, chooseIn, expectRows } from './support/select'
 import { shot } from './support/shot'
 import { tagFilters } from './support/tagFilter'
 
@@ -105,7 +106,7 @@ test('same as before', async ({ page }) => {
     ['cash', null, null],
   ])
   // Read-only: the accounts are not links, and nothing in the part can be pressed.
-  await expect(page.getByTestId('household-dashboard').locator('a, button, [role="button"], input, select')).toHaveCount(0)
+  await expect(page.getByTestId('household-dashboard').locator(`a, button, [role="button"], input, ${FIELD}`)).toHaveCount(0)
   await shot(page, 'household')
 
   // The month and what is due, then the other three parts, as their replies say.
@@ -141,7 +142,7 @@ test('switch', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Accounts')
   // Someone else's comes first, as before, and the picker has them all.
   await expect(page.getByTestId('household-title')).toHaveText("Ana's household")
-  await expect(page.getByTestId('household-switcher').locator('option')).toHaveText(['Your household', "Ana's household", "Ben's household"])
+  await expectRows(page.getByTestId('household-switcher'), ['Your household', "Ana's household", "Ben's household"])
   await expect(page.getByRole('button', { name: 'Add account', exact: true })).toHaveCount(0)
   await expect(tagFilters(page)).toHaveCount(0)
 
@@ -153,7 +154,7 @@ test('switch', async ({ page }) => {
   await expect(page.getByTestId('household-title')).toHaveText("Ana's household")
 
   // The picker's choice and the part are in the address, so a reload keeps them.
-  await page.getByTestId('household-switcher').selectOption({ label: "Ben's household" })
+  await chooseIn(page.getByTestId('household-switcher'), { label: "Ben's household" })
   await page.getByTestId('household-tab-upcoming').click()
   await expect.poll(() => at(page)).toBe('/accounts/household?sharer=8&tab=upcoming')
   await page.reload()

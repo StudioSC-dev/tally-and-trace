@@ -1,6 +1,7 @@
 // What the Forecast specs read from the chart and the parts around it (STU-991): text boxes, the lines' paths, the days.
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { chooseIn } from './select'
 
 /** How long a page may take to first render. */
 export const READY_MS = 15_000
@@ -18,7 +19,7 @@ export const period = (page: Page, which: number | string): Locator => page.getB
 export async function chooseCurrency(page: Page, code: string): Promise<void> {
   await page.getByTestId('currency-control').waitFor({ state: 'attached' })
   const select = page.getByTestId('currency-select')
-  if (await select.isVisible()) await select.selectOption(code)
+  if (await select.isVisible()) await chooseIn(select, code)
   else await page.getByTestId('currency-control').getByRole('button', { name: code, exact: true }).click()
 }
 export const HINT = 'Point at the chart, or use the arrow keys, to read any day'

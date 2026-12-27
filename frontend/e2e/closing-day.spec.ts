@@ -28,6 +28,7 @@ import { chooseAction, openFromList } from './support/accountPage'
 import { landingStubs } from './support/landing'
 import { apiRoute, mockApi, queryRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
+import { chooseIn, fieldAfter } from './support/select'
 import { signedIn } from './support/signedIn'
 import { expandDue, filterDue } from './support/transactions'
 
@@ -250,7 +251,7 @@ async function openForm(page: Page): Promise<void> {
   await openFromList(page, 'Sample Visa')
   await chooseAction(page, 'Edit account')
   await page.getByRole('button', { name: 'Show details' }).click()
-  await page.locator('label:text-is("Statement closes (day of month)") + select').selectOption(String(NEW_CLOSE))
+  await chooseIn(fieldAfter(page, 'Statement closes (day of month)'), String(NEW_CLOSE))
 }
 
 /** A viewport screenshot (the step is a fixed overlay), saved under the project's screens folder and attached. */

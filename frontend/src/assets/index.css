@@ -559,7 +559,8 @@ body {
   its auto height (it is sized by `rows`).
 */
 input.input-field,
-select.select-field {
+select.select-field,
+button.select-field {
   height: 2.5rem;
   line-height: 1.5;
 }
@@ -567,6 +568,11 @@ select.select-field {
 /* Room for the native chevron so long option labels do not run under it. */
 .select-field {
   @apply pr-6;
+}
+
+/* The closed field of a `Select` (components/Select.tsx): its words on one line, and the caret in the room above. */
+.select-button {
+  @apply flex min-w-0 items-center gap-1 pr-0 text-left transition-none;
 }
 
 /*
@@ -846,7 +852,8 @@ select.select-field {
   border-radius: 0;
 }
 
-.account-option.is-active {
+.account-option.is-active,
+[data-select-list] .account-option.is-active:focus-visible {
   outline: 2px solid rgb(var(--accent));
   outline-offset: -2px;
 }
@@ -1028,6 +1035,8 @@ select.select-field {
 @media (pointer: coarse) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']),
   select,
+  .select-button,
+  .select-room,
   textarea {
     font-size: 16px;
   }
@@ -1492,9 +1501,11 @@ a:active > .nav-press {
 }
 
 /*
-  On a touch screen the library hides a dialog for up to 0.6 seconds as it opens, while it waits to see whether the
-  keyboard comes up (inline styles, set on the overlay and the panel). Ours shows at once.
+  On a touch screen the library hides a dialog, a menu, or the list of a `Select`, for up to 0.6 seconds as it opens, while it
+  waits to see whether the keyboard comes up (inline styles, set on the overlay and the panel). Ours shows at once.
 */
+.select-panel,
+.menu-panel,
 .modal-backdrop,
 .modal-backdrop > .min-h-full > * {
   opacity: 1 !important;

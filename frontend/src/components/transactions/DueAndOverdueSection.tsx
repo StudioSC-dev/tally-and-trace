@@ -91,6 +91,7 @@ import { useDueSaves } from '../due/dueSaves'
 import { useDueActions } from '../due/useDueActions'
 import type { DueEntryActions } from '../due/useDueActions'
 import type { DueTab } from '../../addresses/allocations'
+import { Select } from '../Select'
 import { Tab, Tabs } from '../Tabs'
 import { Button } from '../Button'
 import { LoadFailed, Outline, RefreshNotice } from '../Kept'
@@ -1210,12 +1211,16 @@ export function DueAndOverdueSection({
         </Tabs>
       ) : (
         <div className="border-t border-line px-3 py-2">
-          <label htmlFor={filterId} className="sr-only">Show</label>
-          <select id={filterId} value={tab} onChange={(event) => onFilter(event.target.value as DueTab)} className="select-field w-full focus-ring" data-testid="due-filter">
-            {TABS.map(({ id, label }) => (
-              <option key={id} value={id}>{`${label} (${badges[id].pending ? '…' : badges[id].count})`}</option>
-            ))}
-          </select>
+          <Select
+            label="Show"
+            labelClassName="sr-only"
+            id={filterId}
+            value={tab}
+            onChange={(picked) => onFilter(picked as DueTab)}
+            choices={TABS.map(({ id, label }) => ({ value: id, label: `${label} (${badges[id].pending ? '…' : badges[id].count})` }))}
+            className="select-field w-full focus-ring"
+            data-testid="due-filter"
+          />
         </div>
       )}
       <RefreshNotice

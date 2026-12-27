@@ -17,11 +17,15 @@ const FORM_PARTS = [ENTRY_FORM, 'src/components/transactions/TransactionFormModa
 /** What Home's due rows open (STU-997): the forms, the details and what reads for them. */
 const DUE_WINDOWS = 'src/components/home/HomeDueWindows.tsx'
 const DUE_PARTS = [DUE_WINDOWS, 'src/components/home/homeDueDetails.ts', ...['due/DueDetails', 'due/DueEntryRead', 'due/useDueActions', 'MarkPaidDialog', 'CardPayDialog', 'EntryEditForm'].map((name) => `src/components/${name}.tsx`)]
+/** What a payment from the due list sends, in the shared package. */
+const PAYMENT_PARTS = ['utils/duePayment.ts', 'utils/recurrence.ts']
 /** The window that edits Home's quick balances (STU-997). */
 const BALANCES_EDITOR = 'src/components/QuickBalancesEditor.tsx'
 /** The Filters window that four pages share for the tag (STU-1019), and its field. */
 const TAG_WINDOW = 'src/components/TagFilterWindow.tsx'
 const TAG_PARTS = [TAG_WINDOW, 'src/components/TagFilter.tsx']
+/** A short list to choose from (STU-999), on the library's own list and panel. */
+const LIST = 'src/components/Select.tsx'
 /** The forecast chart (STU-991), the only file that may hold Recharts and what it brings. */
 const CHART = 'src/components/forecast/BalanceChart.tsx'
 const FORECAST = 'src/pages/Forecast.tsx'
@@ -116,6 +120,15 @@ describe('what Home loads (STU-985)', () => {
     expect(PAGES.filter((page) => manifest[page].dynamicImports?.includes(DUE_WINDOWS))).toEqual([HOME])
   })
 
+  it('Home does not load what a payment sends', () => {
+    const sharedOf = (...keys: string[]) => filesFor(...keys).flatMap((file) => chunks.get(file)!.moduleIds.flatMap((id) => id.split('/packages/shared/src/')[1] ?? []))
+    // The names are right: the form for a payment brings both. Home has the refusal, which every error is looked at for.
+    expect(sharedOf(DUE_WINDOWS, ...(manifest[DUE_WINDOWS].dynamicImports ?? []))).toEqual(expect.arrayContaining(PAYMENT_PARTS))
+    const home = sharedOf('index.html', HOME, NEXT_DAYS)
+    expect(home).toContain('utils/dueChanged.ts')
+    expect(home.filter((id) => PAYMENT_PARTS.includes(id))).toEqual([])
+  })
+
   it('Home does not load the window that edits quick balances', () => {
     const modulesOf = (...keys: string[]) => filesFor(...keys).flatMap((file) => chunks.get(file)!.moduleIds.map((id) => id.slice(ROOT.length)))
     expect(modulesOf(BALANCES_EDITOR)).toContain(BALANCES_EDITOR)
@@ -133,6 +146,20 @@ describe('what Home loads (STU-985)', () => {
     // It is a file of its own, asked for on demand, that none of the pages brings along.
     expect(manifest[TAG_WINDOW].isDynamicEntry).toBe(true)
     expect(modulesOf('index.html', ...PAGES)).not.toContain(TAG_WINDOW)
+  })
+
+  it('Home does not load the list of its currencies', () => {
+    const home = filesFor('index.html', HOME, NEXT_DAYS)
+    // The panel is there for the user menu.
+    const ofLibrary = (file: string) => chunks.get(file)!.moduleIds.filter((id) => /\/(ListBox|Select|useListBox|useSelect)\.m?js$/.test(id))
+    const [list, ...more] = [...chunks.values()].filter((chunk) => chunk.moduleIds.some((id) => id.endsWith(LIST))).map((chunk) => chunk.fileName)
+    expect(more, 'one file has it').toEqual([])
+    // The names are right: the list's own file has the library's parts.
+    expect(ofLibrary(list)).toHaveLength(4)
+    expect(home.flatMap(ofLibrary)).toEqual([])
+    expect(home).not.toContain(list)
+    // Home asks for it on demand.
+    expect(home.flatMap((file) => chunks.get(file)!.dynamicImports)).toContain(list)
   })
 
   it('only a chart loads the chart package', () => {

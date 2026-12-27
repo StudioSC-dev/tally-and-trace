@@ -14,6 +14,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { ITEMS, PLAN_OK } from './support/fixtures/wishlistPlan'
 import { addRoutes, apiRoute, sequenceRoute } from './support/mockApi'
 import type { ApiRoute } from './support/mockApi'
+import { rowWords, valueOf } from './support/select'
 import type { Tag, WishlistItem } from '@tally-trace/shared'
 import { shot } from './support/shot'
 import { discard } from './support/unsaved'
@@ -270,7 +271,7 @@ for (const v of PHONE_CURRENCY_CASES) {
     const c = dashboardControls(page)
     await expect(c.currency).toHaveCount(1)
     await expect(c.currency).toHaveAttribute('data-testid', v.control)
-    const choices = (await c.currency.locator('button, option').allInnerTexts()).map((t) => t.trim())
+    const choices = v.control === 'currency-select' ? await rowWords(c.currency) : (await c.currency.locator('button').allInnerTexts()).map((t) => t.trim())
     expect(choices, `the currency control offers all ${v.choices.length} currencies`).toEqual([...v.choices])
     const title = await boxOf(c.title)
     // The page's first block, the one holding the title.
@@ -280,6 +281,8 @@ for (const v of PHONE_CURRENCY_CASES) {
       const h1 = h.querySelector('h1')
       return [...h.querySelectorAll('*')]
         .filter((e) => e !== h1 && !e.contains(h1) && !h1?.contains(e))
+        // The library's unseen select for a list (STU-999), one pixel at the top of the screen.
+        .filter((e) => e.closest('[data-testid="hidden-select-container"]') === null)
         .filter((e) => {
           const b = e.getBoundingClientRect()
           return b.height > 0 && b.width > 0 && b.top < titleBottom
@@ -522,7 +525,7 @@ async function wishlistFormState(page: Page): Promise<WishlistFormState> {
   return {
     name: await form.getByPlaceholder('What are you saving for?').inputValue(),
     cost: await form.getByPlaceholder('0.00').inputValue(),
-    currency: await form.locator('#wishlist-currency').inputValue(),
+    currency: await valueOf(form.locator('#wishlist-currency')),
     critical: await form.getByRole('radio', { name: /^Critical/ }).isChecked(),
     level: await pressed(form.getByRole('group', { name: 'How much you want it' })),
     targetDate: await form.locator('input[type="date"]').inputValue(),

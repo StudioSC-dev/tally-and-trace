@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
+import { FIELD } from './select'
 
 /** The three states every page designs for itself (docs/design-system.md rule 13). */
 export const STATES = ['empty', 'loading', 'error'] as const
@@ -19,7 +20,7 @@ export interface PageCase {
 const MIN_TARGET = 44
 
 /** What rule 9 covers. A link used as an action carries `.tap-target`; a ListSheet row keeps its pitch. */
-const TOUCHED = 'button, select, textarea, input:not([type="hidden"]), [role="tab"], [role="switch"], [role="menuitem"], .button, .seg, .tap-target'
+const TOUCHED = `button, ${FIELD}, textarea, input:not([type="hidden"]), [role="tab"], [role="switch"], [role="menuitem"], .button, .seg, .tap-target`
 
 /**
  * The controls under 44px either way. A checkbox, a radio button or a switch is its label, which is what is tapped, and a

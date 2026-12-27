@@ -21,6 +21,7 @@ import { moved, recordMotion } from './support/pageRules'
 import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, stored, words } from './support/saves'
 import type { SaveServer, Try } from './support/saves'
 import { standInView } from './support/seenView'
+import { FIELD, chooseIn, expectValue } from './support/select'
 import { useStrictApp } from './support/strictApp'
 import { asked, discard, keepEditing } from './support/unsaved'
 
@@ -305,7 +306,7 @@ const ONE_SAVES: readonly OneSave[] = [
       await describe(form, 'Museum tickets')
       await chooseAccount(form, 'account_id', 'GCash')
       await setPosted(form, false)
-      await currencySelect(form).selectOption('USD')
+      await chooseIn(currencySelect(form), 'USD')
       await amountBox(form).fill('25')
     },
   },
@@ -315,7 +316,7 @@ const ONE_SAVES: readonly OneSave[] = [
       await describe(form, 'Train passes')
       await chooseAccount(form, 'account_id', 'GCash')
       await setPosted(form, false)
-      await currencySelect(form).selectOption('USD')
+      await chooseIn(currencySelect(form), 'USD')
       await amountBox(form).fill('25')
       await setPosted(form, true)
       await amountBox(form).fill('1460')
@@ -335,7 +336,7 @@ const ONE_SAVES: readonly OneSave[] = [
       await describe(form, 'Hosting next year')
       await chooseAccount(form, 'account_id', 'Dollar savings')
       await setPosted(form, false)
-      await currencySelect(form).selectOption('USD')
+      await chooseIn(currencySelect(form), 'USD')
       await amountBox(form).fill('12.5')
     },
   },
@@ -401,7 +402,7 @@ const ONE_SAVES: readonly OneSave[] = [
       await describe(form, 'Music abroad')
       await chooseAccount(form, 'account_id', 'GCash')
       await setPosted(form, false)
-      await currencySelect(form).selectOption('USD')
+      await chooseIn(currencySelect(form), 'USD')
       await amountBox(form).fill('5.99')
       await openMore(form)
       await form.getByTestId('repeat-toggle').check()
@@ -413,7 +414,7 @@ const ONE_SAVES: readonly OneSave[] = [
       await describe(form, 'Camera')
       await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
       await setPosted(form, false)
-      await currencySelect(form).selectOption('USD')
+      await chooseIn(currencySelect(form), 'USD')
       await openMore(form)
       await form.getByTestId('installment-toggle').check()
       await total(form).fill('600')
@@ -3149,9 +3150,9 @@ test('more options: what is in it, and how many are set', async ({ page }) => {
   await form.getByTestId('installment-toggle').check()
   await says(1)
   await form.getByTestId('installment-toggle').uncheck()
-  await form.locator('#transaction-budget-entry').selectOption({ index: 1 })
+  await chooseIn(form.locator('#transaction-budget-entry'), { index: 1 })
   await says(1)
-  await form.locator('#transaction-budget-entry').selectOption('')
+  await chooseIn(form.locator('#transaction-budget-entry'), '')
   await typeButton(form, 'Transfer').click()
   await form.locator('#transfer-fee').fill('0')
   await says(0)
@@ -3356,7 +3357,7 @@ test('amount when posted changes: a new entry in one currency', async ({ page })
     await boxSays(form, '500', symbol, true, `${account}, posted`)
     await setPosted(form, false)
     await boxSays(form, '500', symbol, false, `${account}, turned off`)
-    await expect(currencySelect(form)).toHaveValue(currency)
+    await expectValue(currencySelect(form), currency)
     await amountBox(form).fill('450')
     await setPosted(form, true)
     await boxSays(form, '450', symbol, true, `${account}, turned on again`)
@@ -3393,7 +3394,7 @@ test('amount when posted changes: a new entry in two currencies', async ({ page 
   await chooseAccount(form, 'account_id', 'GCash')
   // Planned in dollars first: turned on, there is no number in pesos to show.
   await setPosted(form, false)
-  await currencySelect(form).selectOption('USD')
+  await chooseIn(currencySelect(form), 'USD')
   await amountBox(form).fill('25')
   await boxSays(form, '25', '$', false, 'planned in dollars')
   await setPosted(form, true)
@@ -3412,7 +3413,7 @@ test('amount when posted changes: a new entry in two currencies', async ({ page 
   await amountBox(form).fill('12')
   await setPosted(form, false)
   await boxSays(form, '12', '$', false, 'the same currency')
-  await currencySelect(form).selectOption('PHP')
+  await chooseIn(currencySelect(form), 'PHP')
   await boxSays(form, '12', '₱', false, 'picking a currency keeps the number, and the sign says it')
   await amountBox(form).fill('700')
   await setPosted(form, true)
@@ -3432,14 +3433,14 @@ test('amount when posted changes: the currency follows the account until one is 
   await amountBox(form).fill('12')
   await boxSays(form, '12', '₱', false, 'pesos')
   await chooseAccount(form, 'account_id', 'Dollar savings')
-  await expect(currencySelect(form)).toHaveValue('USD')
+  await expectValue(currencySelect(form), 'USD')
   await boxSays(form, '12', '$', false, 'the account is in dollars')
   await setPosted(form, true)
   await boxSays(form, '12', '$', true, 'one currency')
   await setPosted(form, false)
-  await currencySelect(form).selectOption('JPY')
+  await chooseIn(currencySelect(form), 'JPY')
   await chooseAccount(form, 'account_id', 'GCash')
-  await expect(currencySelect(form), 'picked by hand').toHaveValue('JPY')
+  await expectValue(currencySelect(form), 'JPY', 'picked by hand')
   await boxSays(form, '12', '¥', false, 'and the sign with it')
   expect(await amountsSent(page, form, sent)).toMatchObject({ is_posted: false, currency: 'PHP', projected_amount: 12, projected_currency: 'JPY' })
 })
@@ -3459,7 +3460,7 @@ test('amount when posted changes: the total of a purchase in installments', asyn
   await setPosted(form, true)
   await boxSays(form, '10000', '₱', true, 'and back')
   await setPosted(form, false)
-  await currencySelect(form).selectOption('USD')
+  await chooseIn(currencySelect(form), 'USD')
   await total(form).fill('600')
   await setPosted(form, true)
   await boxSays(form, '10000', '₱', true, 'the total it had in pesos')
@@ -3671,7 +3672,7 @@ test('recent entries', async ({ page }) => {
   await form.getByTestId('transaction-date').fill('2026-03-10')
   await form.getByRole('button', { name: 'Household', exact: true }).click()
   await setPosted(form, false)
-  await currencySelect(form).selectOption('USD')
+  await chooseIn(currencySelect(form), 'USD')
   await amountBox(form).fill('7')
   await expect(recentButtons(page), 'not while Posted is off').toHaveCount(0)
   await setPosted(form, true)
@@ -3699,7 +3700,7 @@ test('recent entries', async ({ page }) => {
   // By the first press already, on an account in another currency than the plan's.
   await openForm(page)
   await setPosted(form, false)
-  await currencySelect(form).selectOption('USD')
+  await chooseIn(currencySelect(form), 'USD')
   await amountBox(form).fill('7')
   await setPosted(form, true)
   await recentButtons(page).first().click()
@@ -3741,13 +3742,14 @@ test('recent entries: none in a refused entry opened again', async ({ page }) =>
 
 /** Where every field and button of the form is. */
 const places = (page: Page): Promise<string[]> =>
-  formOf(page).evaluate((root) =>
-    [...root.querySelectorAll('.label, input, select, [data-account-select-trigger], [data-testid="recent-entries"], [data-testid="more-options"], [data-entry-buttons] button')]
+  formOf(page).evaluate((root, field) =>
+    [...root.querySelectorAll(`.label, input, ${field}, [data-account-select-trigger], [data-testid="recent-entries"], [data-testid="more-options"], [data-entry-buttons] button`)]
       .filter((el) => (el as HTMLElement).checkVisibility())
       .map((el) => {
         const { left, top, width, height } = el.getBoundingClientRect()
         return `${el.id || el.getAttribute('data-testid') || el.textContent}: ${[left, top, width, height].join(' ')}`
       }),
+    FIELD,
   )
 
 for (const [answer, names] of [['rows', 3], ['no rows', 0], ['a failure', 0]] as const) {

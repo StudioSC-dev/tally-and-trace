@@ -10,6 +10,7 @@ import { addButton } from './support/add'
 import { household, mockHousehold } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { setPosted } from './support/entryForm'
+import { chooseIn } from './support/select'
 
 /** The household fixture's peso checking account. */
 const CHECKING = 11
@@ -37,7 +38,7 @@ test('add-repeat: amount changed after posting', async ({ page }) => {
   await form.locator('#transaction-amount').fill('2519.70')
   await form.getByTestId('repeat-toggle').check()
   const fields = form.getByTestId('repeat-fields')
-  await fields.locator('select[data-field="cadence"]').selectOption('monthly')
+  await chooseIn(fields.locator('[data-field="cadence"]'), 'monthly')
   await fields.getByRole('button', { name: 'After runs', exact: true }).click()
   await fields.locator('[data-field="max_occurrences"]').fill('3')
 

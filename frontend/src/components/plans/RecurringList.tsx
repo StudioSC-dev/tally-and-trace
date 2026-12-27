@@ -25,6 +25,7 @@ import { Button } from '../Button'
 import { SkeletonRows } from '../Loading'
 import { Pager } from '../Pager'
 import { FAILED_NOTE, PanelMessage } from '../PanelMessage'
+import { Select } from '../Select'
 import { useTagFilter } from '../tagFilterParts'
 import { DueRow } from '../due/DueRow'
 import { useDueActions } from '../due/useDueActions'
@@ -348,24 +349,25 @@ export function RecurringList({ place, setPlace, entries, failed, onRetry, choic
           />
         </div>
         {tagFilter.button}
-        <select aria-label="Sort recurring entries" value={sort} onChange={(event) => {
-          const picked = event.target.value as RecurringSortKey
-          setPlace((prev) => ({ ...prev, sort: picked }))
-        }} className="select-field focus-ring min-w-0 md:!w-36" data-testid="recurring-sort">
-          {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-        <select
-          aria-label="Status"
+        <Select
+          label="Sort recurring entries"
+          value={sort}
+          onChange={(picked) => setPlace((prev) => ({ ...prev, sort: picked as RecurringSortKey }))}
+          choices={SORTS.map(([key, label]) => ({ value: key, label }))}
+          className="select-field focus-ring min-w-0 md:!w-36"
+          data-testid="recurring-sort"
+        />
+        <Select
+          label="Status"
           value={status}
-          onChange={(event) => {
-            const picked = event.target.value as RecurringStatusFilter
+          onChange={(value) => {
+            const picked = value as RecurringStatusFilter
             narrow({ status: picked === 'all' ? undefined : picked })
           }}
+          choices={STATUSES.map(([key, label]) => ({ value: key, label }))}
           className="select-field focus-ring min-w-0 md:!w-36"
           data-testid="recurring-status"
-        >
-          {STATUSES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
+        />
         <div className="min-w-0 md:w-52">
           <span id={accountLabelId} className="sr-only">Account of the recurring entries</span>
           <AccountSelect

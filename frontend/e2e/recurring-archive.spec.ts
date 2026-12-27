@@ -9,6 +9,7 @@ import { chooseAccount } from './support/accountSelect'
 import { household, householdViewRoutes, householdWishlistRoutes, limitedRecurring, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
+import { chooseIn } from './support/select'
 import { openDetails } from './support/transactions'
 import { pickTag } from './support/tagFilter'
 
@@ -168,7 +169,7 @@ const expand = async (page: Page, key: string): Promise<void> => {
   await expect(toggle(page, key)).toHaveAttribute('aria-expanded', 'true')
 }
 const pickStatus = async (page: Page, label: 'All statuses' | 'Active' | 'Paused'): Promise<void> => {
-  await page.getByTestId('recurring-status').selectOption({ label })
+  await chooseIn(page.getByTestId('recurring-status'), { label })
 }
 const goToPage = (pagerLocator: Locator, n: number): Promise<void> => pagerLocator.getByRole('button', { name: String(n), exact: true }).click()
 
@@ -381,11 +382,11 @@ test.describe('Recurring archive', () => {
     await goToPage(pager(page, key), 2)
     await expect(pager(page, key)).toContainText('11–12 of 12')
     // Sort applies to both lists, which stay on their pages.
-    await page.getByTestId('recurring-sort').selectOption('amount')
+    await chooseIn(page.getByTestId('recurring-sort'), 'amount')
     await expect(archivedPager(page, key)).toContainText('11–12 of 12')
     expect(await archivedTitles(page, key)).toEqual(['Done 02', 'Done 01'])
     expect((await mainTitles(page, key)).sort()).toEqual(['Live 01', 'Paused 01'])
-    await page.getByTestId('recurring-sort').selectOption('due')
+    await chooseIn(page.getByTestId('recurring-sort'), 'due')
     // Status Paused: archived entries are inactive, so they stay; the live list has only the paused plan. Both pagers reset.
     await pickStatus(page, 'Paused')
     expect(await mainTitles(page, key)).toEqual(['Paused 01'])

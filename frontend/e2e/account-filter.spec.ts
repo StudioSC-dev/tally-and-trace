@@ -28,6 +28,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { chooseIn, expectValue } from './support/select'
 import { shot } from './support/shot'
 import { entryRows } from './support/transactions'
 
@@ -195,9 +196,9 @@ test.describe('AC1 each field shows the account rows with a checkbox and saves t
   test('AC1 the savings goal takes its primary account and currency from the first account selected', async ({ page }) => {
     const { api, form } = await openSavingsForm(page, true)
     const currency = form.getByLabel('Currency', { exact: true })
-    await expect(currency).toHaveValue('PHP')
+    await expectValue(currency, 'PHP')
     await chooseAccount(form, 'savings_account_ids', ['Dollar reserve', 'Maya'])
-    await expect(currency).toHaveValue('USD')
+    await expectValue(currency, 'USD')
     await field(form, 'name').fill('Mixed reserve')
     await form.getByRole('button', { name: 'Create savings tracker' }).click()
     await expect.poll(() => posts(api).length).toBe(1)
@@ -207,9 +208,9 @@ test.describe('AC1 each field shows the account rows with a checkbox and saves t
   test('AC1 a currency the user chose wins over the first account selected', async ({ page }) => {
     const { form } = await openSavingsForm(page, true)
     const currency = form.getByLabel('Currency', { exact: true })
-    await currency.selectOption('EUR')
+    await chooseIn(currency, 'EUR')
     await chooseAccount(form, 'savings_account_ids', 'Dollar reserve')
-    await expect(currency).toHaveValue('EUR')
+    await expectValue(currency, 'EUR')
   })
 })
 

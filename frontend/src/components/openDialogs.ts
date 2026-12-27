@@ -38,6 +38,9 @@ export function focusOpenDialog(): void {
   if (active === null || active === document.body || active === top?.panel) top?.focusInside()
 }
 
+/** How to close the list of a `Select` at once, while one is open. */
+export const openList: { close?: () => void } = {}
+
 /** Does `then` once no window has anything unsaved to lose, after asking if one has (unsaved.ts, which comes with the first such window). */
 export let withNothingUnsaved = (then: () => void): void => then()
 let onMove = (event: PopStateEvent): void => void event
@@ -47,7 +50,10 @@ export function guardWindows(guard: typeof withNothingUnsaved, move: typeof onMo
 }
 
 /**
- * Lets the windows see Back and Forward before the router does. Call it before the router is made: browsers call what
+ * Closes an open list, and lets the windows see Back and Forward before the router does. Call it before the router is made: browsers call what
  * listens on the window itself in the order it was added, whatever `capture` says.
  */
-export const watchMoves = (): void => window.addEventListener('popstate', (event) => onMove(event), { capture: true })
+export const watchMoves = (): void => window.addEventListener('popstate', (event) => {
+  openList.close?.()
+  onMove(event)
+}, { capture: true })

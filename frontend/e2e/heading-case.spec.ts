@@ -38,6 +38,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { slowReplies } from './support/saves'
 import { editWish, wishRow } from './support/wishlist'
 import { descriptionBox, openMore } from './support/entryForm'
+import { chooseIn } from './support/select'
 
 /**
  * Every open dialog: the page modals (the shared `fixed inset-0 overflow-y-auto` overlay) and the component dialogs.
@@ -83,7 +84,8 @@ const seenIn = (scope: Locator): Promise<Seen> =>
     })
     // A card that opens a dialog is `article[role=button]`; its text is the card, not a button label. A list row that
     // opens its record is no control itself (STU-683): its title is a button named after the record, listed here.
-    const buttons = within('button, [role="button"]:not(article), [role="tab"], label:has([role="switch"]), a[data-variant]').map((e) => text(e) || (e.querySelector('[role="switch"]') ?? e).getAttribute('aria-label') || e.getAttribute('title') || '')
+    // A field that opens a list has the chosen words, which are no label (STU-999).
+    const buttons = within('button:not([data-select]), [role="button"]:not(article), [role="tab"], label:has([role="switch"]), a[data-variant]').map((e) => text(e) || (e.querySelector('[role="switch"]') ?? e).getAttribute('aria-label') || e.getAttribute('title') || '')
     return { headings: once(headings), titles: once(titles), buttons: once(buttons) }
   }, DIALOG)
 
@@ -480,7 +482,7 @@ const SURFACES: Surface[] = [
     dialog: true,
     open: async (p) => {
       await openDialog(p, '/accounts', (q) => q.getByRole('button', { name: named('add account') }))
-      await top(p).locator('select').first().selectOption('credit')
+      await chooseIn(top(p).locator('#account-form-type'), 'credit')
       await top(p).getByRole('button', { name: 'Show details' }).click()
     },
   },

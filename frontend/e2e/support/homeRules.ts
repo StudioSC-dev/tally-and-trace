@@ -7,6 +7,7 @@ import { mockHousehold } from './fixtures/household'
 import type { ActionRule, DialogRule, RuleCase } from './pageRules'
 import type { PageCase } from './pageStates'
 import { entryOf } from './payments'
+import { FIELD } from './select'
 import { chooseFromRow, openDetails, pressRowAction } from './transactions'
 
 const DAY = '2026-03-10'
@@ -45,7 +46,7 @@ export const HOME_DUE_RULES: RuleCase = {
     opened('card payment', (page) => pressRowAction(rowOf(page, CARD), 'due-pay'), { last: (page) => page.getByTestId('card-pay-date'), main: (page) => page.getByTestId('card-pay-submit') }),
     opened('change date', (page) => chooseFromRow(rowOf(page, 'Rent'), 'Change date'), { last: (page) => page.getByTestId('force-date-input'), main: (page) => page.getByTestId('force-date-save') }),
     opened('edit the entry', async (page) => (await openDetails(rowOf(page, 'Rent'))).getByRole('button', { name: 'Edit recurring entry', exact: true }).click(), {
-      last: (page) => page.getByRole('dialog').locator('input, select, textarea, .seg').filter({ visible: true }).last(),
+      last: (page) => page.getByRole('dialog').locator(`input, ${FIELD}, textarea, .seg`).filter({ visible: true }).last(),
       main: (page) => page.getByRole('dialog').locator('button[type="submit"]'),
     }),
   ],

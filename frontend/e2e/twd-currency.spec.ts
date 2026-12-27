@@ -8,7 +8,8 @@ import { addButton } from './support/add'
 import { household, householdCreateRoutes, mockHousehold } from './support/fixtures/household'
 import { mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
-import { descriptionBox, setPosted } from './support/entryForm'
+import { currencySelect, descriptionBox, setPosted } from './support/entryForm'
+import { chooseIn, expectValue, rowsOf } from './support/select'
 
 const READY_MS = 15_000
 
@@ -31,10 +32,10 @@ test('the foreign Currency select offers TWD and a charge saved in it carries TW
   await chooseAccount(form, 'account_id', peso.name)
 
   await setPosted(form, false)
-  const currency = form.locator('label', { hasText: /^Currency$/ }).locator('xpath=following-sibling::select[1]')
-  await expect(currency.locator('option[value="TWD"]')).toHaveCount(1)
-  await currency.selectOption('TWD')
-  await expect(currency).toHaveValue('TWD')
+  const currency = currencySelect(form)
+  await expect.poll(async () => (await rowsOf(currency)).filter((row) => row.value === 'TWD')).toHaveLength(1)
+  await chooseIn(currency, 'TWD')
+  await expectValue(currency, 'TWD')
 
   await descriptionBox(form).fill('Taipei night market')
   await form.locator('input[type="number"][placeholder="0.00"]').first().fill('1000')

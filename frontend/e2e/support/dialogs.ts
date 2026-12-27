@@ -26,6 +26,7 @@ import { addButton } from './add'
 import { balanceWith, estimateOf, forecastOf, timelineRoute } from './forecast'
 import { adjustButton, FULL, usualServer } from './usualWindow'
 import { amountBox, descriptionBox } from './entryForm'
+import { chooseIn, expectValue, fieldAfter, fieldsIn } from './select'
 import { tagFilters } from './tagFilter'
 
 /** How long a page may take to first render. */
@@ -209,8 +210,8 @@ const accountChoice: Pick<FormCase, 'choose' | 'chosen' | 'list'> = {
 }
 /** A form's select, changed to `value`. */
 const selectChoice = (select: (panel: Locator) => Locator, value: string): Pick<FormCase, 'choose' | 'chosen'> => ({
-  choose: async (panel) => void (await select(panel).selectOption(value)),
-  chosen: (panel) => expect(select(panel)).toHaveValue(value),
+  choose: async (panel) => void (await chooseIn(select(panel), value)),
+  chosen: (panel) => expectValue(select(panel), value),
 })
 /** A form's button that is on once chosen. */
 const pressChoice = (button: (panel: Locator) => Locator): Pick<FormCase, 'choose' | 'chosen'> => ({
@@ -260,7 +261,7 @@ export const DIALOGS: readonly DialogCase[] = [
       await openFromList(page, CARD.name)
       await chooseAction(page, 'Edit account')
       await page.getByRole('button', { name: 'Show details' }).click()
-      await page.locator('label:text-is("Statement closes (day of month)") + select').selectOption('24')
+      await chooseIn(fieldAfter(page, 'Statement closes (day of month)'), '24')
       return api
     },
     opener: (page) => page.getByRole('button', { name: 'Update account', exact: true }),
@@ -379,7 +380,7 @@ export const DIALOGS: readonly DialogCase[] = [
     change: null,
     ready: (page) => openPage(page, '/', 'Home'),
     opener: tagFilters,
-    starts: (panel) => panel.locator('select'),
+    starts: (panel) => fieldsIn(panel),
   },
   {
     name: 'mark paid',
@@ -549,7 +550,7 @@ export const DIALOGS: readonly DialogCase[] = [
     ready: (page) => openPage(page, '/settings', 'Settings'),
     opener: (page) => page.getByRole('button', { name: 'Add category', exact: true }),
     starts: firstText,
-    form: { text: firstText, ...selectChoice((panel) => panel.locator('select'), 'income') },
+    form: { text: firstText, ...selectChoice((panel) => fieldsIn(panel), 'income') },
   },
   {
     name: 'wishlist item form',

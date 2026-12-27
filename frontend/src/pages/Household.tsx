@@ -16,6 +16,7 @@ import { HouseholdDashboardTab } from '../components/household/HouseholdDashboar
 import { HouseholdMonthlyTab } from '../components/household/HouseholdMonthly'
 import { HouseholdTransactionsTab } from '../components/household/HouseholdTransactions'
 import { HouseholdUpcomingTab } from '../components/household/HouseholdUpcoming'
+import { Select } from '../components/Select'
 import { Tab, Tabs } from '../components/Tabs'
 import { readHousehold } from '../addresses/household'
 import type { Tab as HouseholdTab } from '../addresses/household'
@@ -84,21 +85,17 @@ export function HouseholdPage() {
             <p className="text-sm text-muted">The accounts and records tagged Household, read-only.</p>
           </div>
           {views && views.length > 1 && (
-            <div className="flex items-center gap-2">
-              <label className="label" htmlFor="household-sharer">Household</label>
-              <select
+            <div className="flex min-w-0 max-w-full items-center gap-2">
+              <Select
+                label="Household"
+                labelClassName="label"
                 id="household-sharer"
                 className="select-field focus-ring"
-                value={current.sharer_id}
-                onChange={(event) => navigate({ to: '/accounts/household', search: { ...choices, sharer: Number(event.target.value) } })}
+                value={String(current.sharer_id)}
+                onChange={(picked) => navigate({ to: '/accounts/household', search: { ...choices, sharer: Number(picked) } })}
+                choices={views.map((view) => ({ value: String(view.sharer_id), label: householdName(view) }))}
                 data-testid="household-switcher"
-              >
-                {views.map((view) => (
-                  <option key={view.sharer_id} value={view.sharer_id}>
-                    {householdName(view)}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
           )}
         </div>

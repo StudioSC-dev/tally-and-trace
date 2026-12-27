@@ -30,6 +30,7 @@ import { DialogHead } from '../DialogHead'
 import { FAILED_NOTE, PanelMessage } from '../PanelMessage'
 import { SectionIntro } from '../SectionIntro'
 import { SegmentedControl } from '../SegmentedControl'
+import { Select } from '../Select'
 import { useUnsaved } from '../unsaved'
 import { useSaving } from '../../hooks/useSaving'
 import { WishlistDetails } from './WishlistDetails'
@@ -442,10 +443,16 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
                     </div>
                   </div>
                   <div>
-                    <label className="label" htmlFor="wishlist-currency">Currency</label>
-                    <select id="wishlist-currency" value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value as CurrencyCode })} disabled={paymentLocked} className="select-field focus-ring">
-                      {currencyOptions.map((c) => <option key={c} value={c}>{c} ({getCurrencySymbol(c)})</option>)}
-                    </select>
+                    <Select
+                      label="Currency"
+                      labelClassName="label"
+                      id="wishlist-currency"
+                      value={form.currency}
+                      onChange={(picked) => setForm({ ...form, currency: picked as CurrencyCode })}
+                      choices={currencyOptions.map((c) => ({ value: c, label: `${c} (${getCurrencySymbol(c)})` }))}
+                      disabled={paymentLocked}
+                      className="select-field focus-ring"
+                    />
                   </div>
                 </div>
                 <fieldset className="space-y-2" data-testid="wishlist-priority">
@@ -482,8 +489,8 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
                   </div>
                 </fieldset>
                 <div>
-                  <label className="label">Target date (optional)</label>
-                  <input type="date" value={form.target_date} onChange={(e) => setForm({ ...form, target_date: e.target.value })} className="input-field focus-ring" />
+                  <label className="label" htmlFor="wishlist-target-date">Target date (optional)</label>
+                  <input id="wishlist-target-date" type="date" value={form.target_date} onChange={(e) => setForm({ ...form, target_date: e.target.value })} className="input-field focus-ring" />
                 </div>
                 <fieldset className="space-y-3" disabled={paymentLocked} data-testid="wishlist-payment">
                   <div>
