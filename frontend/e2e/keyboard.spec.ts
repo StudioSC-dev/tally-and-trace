@@ -13,6 +13,7 @@ import type { DialogCase } from './support/dialogs'
 import { household, householdCreateRoutes, householdDialogRoutes, householdSaveRoutes, householdViewRoutes, mockHousehold } from './support/fixtures/household'
 import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { pressAt } from './support/press'
 import { shot } from './support/shot'
 import { expandDue, onPhone } from './support/transactions'
 import { trackOf } from './support/switch'
@@ -176,6 +177,24 @@ test('user menu', async ({ page }) => {
   await expect(page.getByRole('menu')).toHaveCount(0)
   expect(new URL(page.url()).pathname).toBe('/')
   await expect(page.locator('html'), 'the page scrolls again').not.toHaveCSS('overflow-y', 'hidden')
+})
+
+test('a menu shows at once', async ({ page }) => {
+  await openPage(page, '/', 'Home')
+  await page.waitForLoadState('networkidle')
+  // On a touch screen the library waits for two frames, and none comes here.
+  await page.evaluate(() => {
+    window.requestAnimationFrame = () => 0
+  })
+  const box = (await menuButton(page).boundingBox())!
+  await pressAt(page, onPhone(page) ? 'finger' : 'mouse', { x: box.x + box.width / 2, y: box.y + box.height / 2 })
+  const item = menuItem(page, 'Settings')
+  await expect(item).toHaveCount(1)
+  const seen = await item.evaluate((el) => {
+    const at = el.getBoundingClientRect()
+    return { there: el.contains(document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2)), opacity: getComputedStyle(el.closest('[data-testid="menu-panel"]')!).opacity }
+  })
+  expect(seen).toEqual({ there: true, opacity: '1' })
 })
 
 test('user menu keeps Settings and sign-out', async ({ page }) => {
