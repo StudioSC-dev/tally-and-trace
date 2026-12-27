@@ -281,6 +281,8 @@ for (const v of PHONE_CURRENCY_CASES) {
       const h1 = h.querySelector('h1')
       return [...h.querySelectorAll('*')]
         .filter((e) => e !== h1 && !e.contains(h1) && !h1?.contains(e))
+        // The library's unseen select for a list (STU-999), one pixel at the top of the screen.
+        .filter((e) => e.closest('[data-testid="hidden-select-container"]') === null)
         .filter((e) => {
           const b = e.getBoundingClientRect()
           return b.height > 0 && b.width > 0 && b.top < titleBottom
