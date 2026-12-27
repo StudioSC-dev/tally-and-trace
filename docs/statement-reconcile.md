@@ -92,9 +92,10 @@ and the dry run says which in its `notes` (nothing is written by a dry run):
 - **The installment's latest payment is given back.** The row was recorded as one of the
   installment's payments (Mark paid, Post due or auto-post, or the schedule moved past its
   date because of it), no other linked row is on its day or later, and the schedule is past
-  its date. The row is unposted and unlinked, so the paid count drops by one; the
-  installment gets that payment back (one more left) and is due again on that payment's
-  date; a completed installment is active again. Auto-post is turned off, as it is when a
+  its date. The user can edit the installment, not only the card. The row
+  is unposted and unlinked, so the paid count drops by one; the installment gets that payment
+  back (one more left) and is due again on that payment's date; a completed installment is
+  active again. Auto-post is turned off, as it is when a
   schedule edit moves the next date earlier, so the next run does not post the payment
   again; turn it back on after the review. This is the one path that moves an
   installment's schedule back past a recorded payment.
@@ -103,8 +104,9 @@ and the dry run says which in its `notes` (nothing is written by a dry run):
 - **Refused**, with nothing written: an installment payment that is not its latest (give
   the later ones back first, or handle the row by hand); a row linked to an installment
   by hand rather than recorded as a payment (it never used a payment up); a payment whose
-  date the schedule isn't past, such as after an Undo, which has given it back already; and
-  a row linked to a recurring transfer.
+  date the schedule isn't past, such as after an Undo, which has given it back already; and a row linked to a recurring transfer. A row linked to an installment that the
+  user can't edit is refused before all of these, whatever its date, and the refusal says
+  nothing about the installment.
 
 For example (made-up figures): a 6-payment laptop plan has payments recorded on
 2026-01-24 and 2026-02-24, so 4 are left. The 2026-02-24 statement does not list the
@@ -166,8 +168,9 @@ Each refusal writes nothing.
 - **Not the card's owner or admin.** The access check is the service's, as on the
   endpoint: another user gets "Account not found".
 - **Unposting a row linked to a recurring entry, in the cases listed above**: an
-  installment payment that is not its latest, a row linked to an installment by hand, or
-  a row linked to a recurring transfer. Handle that row by hand and run again.
+  installment payment that is not its latest, a row linked to an installment by hand
+  or to one the user can't edit, or a row linked to a recurring transfer. Handle that row by
+  hand and run again.
 - **The fingerprint differs, the diff is unbalanced, or a write path refuses a row.** The
   reason names the row or line.
 - **The verify finds a gap.** Rolled back; the gap is reported.

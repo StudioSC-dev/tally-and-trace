@@ -508,6 +508,16 @@ def _as_reconciler(home, card) -> dict:
 CLOSE = "2026-09-24"  # the statement that has September 5
 
 
+def _reconcile(home, card, who="a", close=CLOSE, day=SEP, fingerprint=None) -> tuple:
+    """Reconcile a statement of ``card`` that lists one charge of 100 and none of the plan's:
+    ``(status, the dry run's notes, answer, its fingerprint)``."""
+    world = {**_as_reconciler(home, card), "me": home[who]}
+    statement = _statement([_line(1, day, 100)], close=close)
+    dry = _dry(world, statement)
+    r = _post(world, statement, False, fingerprint or dry["fingerprint"])
+    return r.status_code, " ".join(dry["notes"]), r.json(), dry["fingerprint"]
+
+
 @pytest.mark.parametrize("shared", [True, False], ids=["shared", "not_shared"])
 @pytest.mark.parametrize("paid_from", ["card", "bank"])
 def test_the_card_of_a_month_paid_elsewhere(home, shared, paid_from):
@@ -794,14 +804,7 @@ def test_reconcile_gives_back_only_a_passed_date(home, kind, case):
         _put_payment(home, payment, {"account_id": home["card"]})
     else:
         payment = _hold(home, plan, SEP, home["card"], posted=True)
-    world = _as_reconciler(home, home["card"])
-    _row(world, SEP, 100)
-    statement = _statement([_line(1, SEP, 100)], close=CLOSE)
-
-    def reconcile() -> tuple:
-        dry = _dry(world, statement)
-        r = _post(world, statement, False, dry["fingerprint"])
-        return r.status_code, " ".join(dry["notes"]), r.json()
+    _row(_as_reconciler(home, home["card"]), SEP, 100)
 
     def form(day, count):
         _put(home["client"], home["a"], plan, {
@@ -816,7 +819,7 @@ def test_reconcile_gives_back_only_a_passed_date(home, kind, case):
             form(SEP, 6)
         assert _state(home, plan) == (6, 0, SEP, True)
         before = _stored(home)
-        status, note, answer = reconcile()
+        status, note, answer, _ = _reconcile(home, home["card"])
         refused = (f"Row {payment} pays {SEP} of installment {plan}, which hasn't used a payment "
                    "for that date: there is nothing to give back. Handle this row by hand and "
                    "run the dry run again")
@@ -828,11 +831,88 @@ def test_reconcile_gives_back_only_a_passed_date(home, kind, case):
         assert _app(home, plan, SEP, None) == ("already_posted", payment)
     assert _state(home, plan) == ((0, 1, SEP, False) if left == 1 else (5, 1, OCT, True))
 
-    status, note, _ = reconcile()
+    status, note, *_ = _reconcile(home, home["card"])
 
     assert (status, "is given back" in note) == (200, True)
     assert _state(home, plan) == (left, 0, SEP, True)
     assert _rows(home, plan) == []
+
+
+@BOTH
+@pytest.mark.parametrize("left", [1, 6])
+@pytest.mark.parametrize("tied", ["by_hand", "mark_paid"])
+def test_giving_a_payment_back_needs_edit_rights_on_its_plan(home, kind, tied, left):
+    """An admin of the card a payment is on, who can't see its plan, can't rewind it, and is
+    told nothing about it."""
+    db, d = home["db"], home["d"]
+    card = _shared_card(home)
+    sw_share(db, card, d["id"], "admin", home["a"]["id"])
+    own = home["card"] if kind == "card" else home["a_private"]
+    plan, _ = _plan(home, kind, SEP, left, own)
+    if tied == "mark_paid":
+        payment = _created(_mark(home, plan, 1_000, day=SEP))
+        _put_payment(home, payment, {"account_id": card})
+    else:
+        payment = _hold(home, plan, SEP, card, posted=True)
+        _app(home, plan, SEP, None)
+    _row(_as_reconciler(home, card), SEP, 100)
+    if left == 6:
+        _autopay(home, plan, kind)
+    state = (0, 1, SEP, False) if left == 1 else (5, 1, OCT, True)
+    assert _state(home, plan) == state
+    before = _stored(home)
+
+    status, note, answer, printed = _reconcile(home, card, "d")
+
+    refused = (f"Row {payment} is linked to a recurring entry that you can't edit: handle this "
+               "row by hand and run the dry run again")
+    assert (status, answer["detail"]) == (409, {"message": refused, "row_id": payment})
+    assert note == f"row {payment}: unposting it is refused: {refused}"
+    assert _stored(home) == before
+
+    # As an editor of the plan's account they may, until that ends: also between the dry run
+    # and the apply.
+    sw_share(db, own, d["id"], "editor", home["a"]["id"])
+    world = {**_as_reconciler(home, card), "me": d}
+    allowed = _dry(world, _statement([_line(1, SEP, 100)], close=CLOSE))
+    assert allowed["fingerprint"] != printed and "is given back" in allowed["notes"][0]
+    db.execute(text("DELETE FROM account_shares WHERE account_id = :a AND user_id = :u"),
+               {"a": own, "u": d["id"]})
+    db.commit()
+    status, _, answer, _ = _reconcile(home, card, "d", fingerprint=allowed["fingerprint"])
+    assert (status, "changed since the dry run" in answer["detail"]["message"]) == (409, True)
+    assert (_state(home, plan), _rows(home, plan)[0][0]) == (state, payment)
+
+    status, note, *_ = _reconcile(home, card)
+    assert (status, "is given back" in note) == (200, True)
+    assert _state(home, plan) == (left, 0, SEP, True)
+
+
+@pytest.mark.parametrize("case", ["never_used", "not_latest", "not_passed"])
+def test_a_reconcile_names_no_plan_its_caller_cant_see(home, case):
+    """Whatever would stop the plan's maker, someone who can't edit it reads only that."""
+    card = _shared_card(home)
+    sw_share(home["db"], card, home["d"]["id"], "admin", home["a"]["id"])
+    plan, _ = _plan(home, "cash", SEP, account=home["a_private"])
+    payment = _hold(home, plan, SEP, card, posted=True)
+    if case != "never_used":
+        _app(home, plan, SEP, None)
+    if case == "not_latest":
+        _hold(home, plan, OCT, posted=True)
+    elif case == "not_passed":
+        _put(home["client"], home["a"], plan, {"next_occurrence": f"{SEP}T00:00:00",
+                                               "max_occurrences": 6})
+    _row(_as_reconciler(home, card), SEP, 100)
+    before = _stored(home)
+    seen = {}
+    for who in "ad":
+        status, note, answer, _ = _reconcile(home, card, who)
+        assert status == 409 and answer["detail"]["message"] in note
+        seen[who] = answer["detail"]["message"]
+    assert f"installment {plan}" in seen["a"]
+    assert seen["d"] == (f"Row {payment} is linked to a recurring entry that you can't edit: "
+                         "handle this row by hand and run the dry run again")
+    assert _stored(home) == before
 
 
 # --- AC11, AC12 -------------------------------------------------------------------------------
