@@ -6,12 +6,13 @@ import { fileURLToPath } from 'node:url'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
-import type { HouseholdView } from '@tally-trace/shared'
+import type { FullBudgetEntry, HouseholdView } from '@tally-trace/shared'
 import { chooseAction, openFromList } from './support/accountPage'
 import { chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
 import { openPage } from './support/dialogs'
-import { entryPanel, openMore, saveButton } from './support/entryForm'
+import { entryPanel, openEdit, openMore, saveButton } from './support/entryForm'
+import { addRoutes, apiRoute } from './support/mockApi'
 import { household, housingLoan, minimumDuePreset, mockHousehold, withDollars, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { FORM_SAVES, LISTED, LISTS, LONG_SHARER, THREE_ON_HOME, inCurrencies, listNamed, openGoal, openHousehold, openRecurring, openRepeat, openShare, openSignUp, openStored, openWish, refusePayment } from './support/lists'
@@ -1254,6 +1255,95 @@ for (const missing of MISSING)
     opened.sent(sent[0])
     opened.release()
   })
+
+const RIDE = household.transactions.find((t) => t.view !== 'limited' && t.description === 'Grab to Makati')!
+const LINK = household.entries.find((e) => e.view === 'full' && e.entry_type === 'expense') as FullBudgetEntry
+const NO_ENTRIES = 'No recurring entries of this type yet.'
+/** The reads of the recurring entries there are. */
+const ENTRIES = /\/api\/v1\/budget-entries\/?(\?.*)?$/
+
+/**
+ * A spending that is linked to `linked`, open to be changed. Every page waits for the first read of the entries before a
+ * row can be opened, so `held` is the second one: the page kept rows without the linked entry and is reading them again.
+ * `of the type` leaves no entry that could be linked to a spending.
+ */
+async function openLinked(page: Page, rows: Rows | 'none of the type' | 'held, none of the type', linked: number): Promise<{ form: Locator; field: Locator; sent: unknown[]; release: () => void }> {
+  const transactions = household.transactions.map((t) => (t.id === RIDE.id ? { ...t, budget_entry_id: linked } : t))
+  const entries = rows.endsWith('none of the type')
+    ? household.entries.filter((e) => e.entry_type !== 'expense')
+    : rows === 'held' ? household.entries.filter((e) => e.id !== linked) : household.entries
+  await openPage(page, '/transactions', 'Activity', { ...household, transactions, entries })
+  const row = transactions.find((t) => t.id === RIDE.id)!
+  await addRoutes(page, [apiRoute('GET', `/transactions/${RIDE.id}`, row), apiRoute('PUT', `/transactions/${RIDE.id}`, row)])
+  const sent: unknown[] = []
+  page.on('request', (request) => void (request.method() === 'PUT' && sent.push(request.postDataJSON())))
+  let release = (): void => undefined
+  let form: Locator
+  if (rows.startsWith('held')) {
+    await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+    await page.waitForLoadState('networkidle')
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(ENTRIES, async (route) => {
+      await held
+      return route.fulfill({ json: { items: household.entries, total: household.entries.length, page: 1, page_size: 200, has_more: false } })
+    })
+    await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
+    await page.locator(`[data-transaction-id="${RIDE.id}"]`).getByTestId('row-open').first().click()
+    await page.getByTestId('transaction-details-overlay').getByRole('button', { name: /^Edit/ }).first().click()
+    form = entryPanel(page)
+  } else {
+    release = await rowsAre(page, rows === 'failed' ? 'failed' : 'lacking', ENTRIES)
+    form = await openEdit(page, RIDE.id)
+  }
+  await openMore(form)
+  return { form, field: form.locator('#transaction-budget-entry'), sent, release }
+}
+
+for (const rows of ['held', 'held, none of the type', 'failed', 'lacking', 'none of the type'] as const) {
+  const linked = rows === 'lacking' ? 999 : LINK.id
+  const words = rows.startsWith('held') ? 'Loading…' : 'Not in this list'
+  test(`not in the list: recurring entry of an entry, ${rows}`, async ({ page }) => {
+    const { form, field, sent, release } = await openLinked(page, rows, linked)
+    await expectWords(field, words)
+    await expectValue(field, String(linked))
+    const offered = await rowsOf(field)
+    expect(offered.filter((row) => row.checked), 'no row is checked').toEqual([])
+    expect(offered[0].words).toBe('None')
+    await expect(form.getByText(NO_ENTRIES)).toHaveCount(0)
+    await form.locator('#transaction-description').fill('Grab home')
+    await saveButton(form).click()
+    await expect.poll(() => sent.length).toBeGreaterThan(0)
+    expect(sent[0]).toMatchObject({ description: 'Grab home', budget_entry_id: linked })
+    release()
+  })
+
+  test(`not in the list: recurring entry of an entry, ${rows}, and then None`, async ({ page }) => {
+    const { form, field, sent, release } = await openLinked(page, rows, linked)
+    await expectWords(field, words)
+    await chooseIn(field, { label: 'None' })
+    await expectWords(field, 'None')
+    await saveButton(form).click()
+    await expect.poll(() => sent.length).toBeGreaterThan(0)
+    // As None has always been sent: the key is left out.
+    expect(sent[0]).not.toHaveProperty('budget_entry_id')
+    release()
+  })
+}
+
+test('not in the list: recurring entry of an entry, held until it comes', async ({ page }) => {
+  const { field, release } = await openLinked(page, 'held', LINK.id)
+  await expectWords(field, 'Loading…')
+  release()
+  await expect.poll(() => wordsOf(field)).toContain(LINK.name)
+})
+
+test('not in the list: recurring entry of an entry, none to link and none linked', async ({ page }) => {
+  await openPage(page, '/transactions', 'Activity', { ...household, entries: [] })
+  await addButton(page).click()
+  await openMore(entryPanel(page))
+  await expect(entryPanel(page).getByText(NO_ENTRIES)).toBeVisible()
+  await expect(entryPanel(page).locator('#transaction-budget-entry')).toHaveCount(0)
+})
 
 test('sign-up: a value the browser fills in is shown and sent', async ({ page }) => {
   const form = await openSignUp(page)
