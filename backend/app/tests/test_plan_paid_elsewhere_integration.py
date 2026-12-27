@@ -625,6 +625,15 @@ def test_others_see_the_count_and_no_payment(home, kind, who):
     assert held == like and any(held.values())
     r = _app(home, plan, NOV, None, who)
     assert _refusal(r) == _refusal(_app(home, plain, NOV, None, who)) == OLDEST
+    hidden(r.json())
+    for trigger in ("page_open", "button"):
+        said = _started(home, who, trigger)
+        hidden(said)
+        assert "duplicate" not in json.dumps(said)
+        assert _reason(said, plan)[:2] == (0, None)
+        assert _state(home, plan) == (6, 0, OCT, True)
+    assert _state(home, plain) == (5, 1, NOV, True)
+    look()
 
     _put_payment(home, payment, {"is_posted": True})
 
