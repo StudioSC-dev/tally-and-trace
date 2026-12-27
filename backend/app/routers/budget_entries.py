@@ -2071,7 +2071,7 @@ def _apply_review(db: Session, entry: BudgetEntry, caller: User, today: date, *,
 
     if (entry.installment_reviewed_at is not None and entry.auto_post_enabled
             and _links_stand(db, entry, links)
-            and not posting.unheld_walk(db, entry, today)):
+            and not posting.due_walk(db, entry, today)):
         return ReviewApplied(replayed=True, outcomes=[])
     _refuse_paused_or_ended(entry)
     block = auto_post_block(entry, db.get(Account, entry.account_id))
@@ -2135,9 +2135,9 @@ def review_auto_post(
     1. The creator's owner lock, then the entry, refreshed
        (``_lock_entry_to_post``); the caller needs ``can_edit`` on it (404).
     2. A retry of a review already applied (reviewed and on, every link
-       already pointing at this entry and month, nothing left to walk before a date the
-       creator holds a payment for on another account) is a 200 ``replayed`` and writes
-       nothing.
+       already pointing at this entry and month, nothing left to walk) is a
+       200 ``replayed`` and writes nothing. One that waits before a date its creator
+       holds a payment for has that date left, so its retry goes on to step 4's 409.
     3. A paused or ended entry is a 409; one that can't auto-post a 400.
     4. ``entry_version`` and ``review_token`` must match the review recomputed
        under the locks (``posting.review_state``), else 409: a change to the

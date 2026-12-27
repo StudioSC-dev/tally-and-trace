@@ -40,6 +40,7 @@ AUG, SEP, JAN = "2026-08-05", "2026-09-05", "2027-01-05"
 OLDEST = "Record the oldest unrecorded month first"
 OFF_SCHEDULE = "Not an occurrence of this schedule"
 ONLY_CARDS = "Only a card expense can be recorded as charged"
+REVIEW_CHANGED = "This installment changed since you opened the review; reopen it"
 BOTH = pytest.mark.parametrize("kind", ["cash", "card"])
 
 
@@ -168,17 +169,36 @@ def test_autopay_of_a_plan_waits_for_a_held_payment(home, kind, start):
 
 
 @pytest.mark.parametrize("who", ["a", "b"], ids=["maker", "editor"])
-def test_a_review_that_waits_is_accepted_again(home, who):
-    """The same request once more changes nothing and is no refusal."""
+@pytest.mark.parametrize("payment", ["held", "posted"])
+def test_a_review_sent_again(home, payment, who):
+    """One that waits has a date left, so the same request once more is refused as changed, as
+    is one with an old version or another person's. One that is finished is ``replayed``."""
+    other = "b" if who == "a" else "a"
     plan, _ = _plan(home, "card", AUG)
-    _hold(home, plan, SEP)
+    _hold(home, plan, SEP, posted=payment == "posted")
     first, sent = _review(home, plan, who)
+    waits = payment == "held"
     assert (first.status_code, [row["occurrence_date"] for row in first.json()["outcomes"]]) == (
-        200, [AUG])
+        200, [AUG] if waits else [AUG, SEP, OCT])
     after = _stored(home)
-    again, _ = _review(home, plan, who, sent)
-    assert (again.status_code, again.json()["replayed"]) == (200, True), again.text
-    assert _stored(home) == after
+    if not waits:
+        again, _ = _review(home, plan, who, sent)
+        assert (again.status_code, again.json()["replayed"]) == (200, True), again.text
+        assert _stored(home) == after
+        return
+    r = home["client"].get(f"{API}/budget-entries/{plan}/auto-post-review",
+                           headers=home[who]["headers"])
+    now = {key: r.json()[key] for key in ("entry_version", "review_token")}
+    for by, body in ((who, sent), (who, {**now, "entry_version": sent["entry_version"]}),
+                     (who, {**now, "review_token": sent["review_token"]}), (other, now)):
+        again, _ = _review(home, plan, by, body)
+        assert (again.status_code, again.json()["detail"]) == (409, REVIEW_CHANGED), again.text
+        assert _stored(home) == after
+    # The review as it is now is accepted, records nothing and keeps waiting.
+    again, _ = _review(home, plan, who)
+    assert (again.status_code, again.json()["replayed"], again.json()["outcomes"]) == (
+        200, False, []), again.text
+    assert _state(home, plan) == (5, 1, SEP, True)
 
 
 # --- AC3: a press -----------------------------------------------------------------------------

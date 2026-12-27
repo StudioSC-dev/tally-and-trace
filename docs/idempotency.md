@@ -122,7 +122,8 @@ changed since the list was read.
     the dates before that one are paid, and it and the later ones stay due until the held payment is posted, moved,
     untied or deleted, or a second one is recorded with Mark paid. The reason, `planned_payment`, is told only to the person who
     holds the payment. Anyone else who starts the run gets the number of payments posted, and the reason that their own
-    list gives.
+    list gives. The review that waits, sent again as it was, is a 409 "This installment changed since you opened the
+    review", since dates are still due: nothing is recorded, and the app reads the review again.
 - **The same key again**, for Mark paid and Post all due, is a 404 once the caller can no longer read a payment in the
   answer, however little of it the answer showed.
 - **The web app** (STU-993) sends what the person was looking at when the form opened, and never a newer marker than the
