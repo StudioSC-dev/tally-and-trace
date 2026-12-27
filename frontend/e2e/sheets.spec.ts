@@ -381,6 +381,21 @@ for (const [name, comes] of [['activity filters', 'before it opens'], ['tag form
   })
 }
 
+test('the first focus is not on the Close, nor when what has the focus goes', async ({ page }) => {
+  await onPhone(page)
+  const d = caseOf('activity filters')
+  await d.ready(page)
+  const panel = await openCase(page, d)
+  await attached(panel)
+  const first = panel.locator('button:not([disabled], [data-sheet-close])').first()
+  await expect(first).toBeFocused()
+  await panel.getByRole('button', { name: 'Income', exact: true }).click()
+  const reset = panel.getByRole('button', { name: 'Reset filters', exact: true })
+  await reset.click()
+  await expect(reset).toHaveCount(0)
+  await expect(first).toBeFocused()
+})
+
 test('turning the phone: before the browser says what is seen', async ({ page }) => {
   // The stand-in says nothing by itself, and what it said last was for a keyboard.
   const turn = (width: number): Promise<void> => page.setViewportSize({ width, height: HEIGHT })
