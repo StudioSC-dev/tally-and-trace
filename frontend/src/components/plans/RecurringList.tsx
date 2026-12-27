@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   KIND_LABELS,
   KIND_ORDER,
@@ -25,7 +25,7 @@ import { Button } from '../Button'
 import { SkeletonRows } from '../Loading'
 import { Pager } from '../Pager'
 import { FAILED_NOTE, PanelMessage } from '../PanelMessage'
-import { TagFilter } from '../TagFilter'
+import { useTagFilter } from '../tagFilterParts'
 import { DueRow } from '../due/DueRow'
 import { useDueActions } from '../due/useDueActions'
 import type { DueEntryActions } from '../due/useDueActions'
@@ -129,6 +129,9 @@ export function RecurringList({ place, setPlace, entries, failed, onRetry, choic
     },
     [choose, setGroupStates],
   )
+
+  const heading = useRef<HTMLHeadingElement>(null)
+  const tagFilter = useTagFilter(choices.tag, (tag) => narrow({ tag }), heading)
 
   const search = choices.q ?? ''
   const status: RecurringStatusFilter = choices.status ?? 'all'
@@ -329,7 +332,7 @@ export function RecurringList({ place, setPlace, entries, failed, onRetry, choic
 
   return (
     <section className="card" aria-labelledby={titleId} data-testid="recurring-list">
-      <h2 id={titleId} className="px-3 py-3 text-lg font-semibold text-ink md:px-4">All recurring entries</h2>
+      <h2 id={titleId} ref={heading} tabIndex={-1} className="px-3 py-3 text-lg font-semibold text-ink focus:outline-hidden md:px-4">All recurring entries</h2>
       <div className="grid grid-cols-2 items-center gap-x-3 gap-y-2 border-t border-line px-3 py-3 md:flex md:flex-wrap md:px-4" data-testid="recurring-toolbar">
         <div className="col-span-2 min-w-0 md:flex-1 md:basis-52">
           <label htmlFor="recurring-search" className="sr-only">Search recurring entries</label>
@@ -344,7 +347,7 @@ export function RecurringList({ place, setPlace, entries, failed, onRetry, choic
             data-testid="recurring-search"
           />
         </div>
-        <TagFilter value={choices.tag} onChange={(tag) => narrow({ tag })} className="min-w-0 max-md:[&>select]:flex-1 md:max-w-56" compact />
+        {tagFilter.button}
         <select aria-label="Sort recurring entries" value={sort} onChange={(event) => {
           const picked = event.target.value as RecurringSortKey
           setPlace((prev) => ({ ...prev, sort: picked }))
@@ -376,6 +379,7 @@ export function RecurringList({ place, setPlace, entries, failed, onRetry, choic
           />
         </div>
       </div>
+      {tagFilter.chip && <div className="px-3 pb-3 md:px-4">{tagFilter.chip}</div>}
       {entries !== undefined && failed && (
         <div className="flex flex-wrap items-center gap-3 border-t border-line px-3 py-3 md:px-4" role="alert" data-testid="recurring-load-error">
           <p className="text-sm text-danger">Couldn&apos;t load your recurring entries. These are the last ones.</p>

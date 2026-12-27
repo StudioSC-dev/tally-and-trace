@@ -16,6 +16,7 @@ import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, wo
 import type { Reply, SaveServer } from './support/saves'
 import { descriptionBox, openMore } from './support/entryForm'
 import { discard } from './support/unsaved'
+import { chooseTag, closeTagFilter, openTagFilter, pickTag, tagField, tagFilters } from './support/tagFilter'
 
 const READY_MS = 15_000
 const OPEN_MS = 520
@@ -425,7 +426,7 @@ test('same tab moves nothing', async ({ page }) => {
   await navTab(page, 'Accounts').click()
   await expectNoMove(page)
   // Nor does a filter, or another section of the page.
-  await page.getByTestId('tag-filter').selectOption(String(TAG.id))
+  await pickTag(page, TAG.name)
   await expectNoMove(page)
   await go(page, '/allocations?tab=budget')
   await expectNoMove(page, '/allocations')
@@ -1939,12 +1940,14 @@ test('focus follows', async ({ page }) => {
     await expect(rowLink(page)).toBeFocused()
   }
 
-  // A filter leaves focus where it was.
-  await page.getByTestId('tag-filter').focus()
-  await page.getByTestId('tag-filter').selectOption(String(TAG.id))
+  // A filter leaves focus where it was: on its field, and on Filters once the window is closed.
+  await openTagFilter(page)
+  await chooseTag(page, TAG.name)
   await settled(page)
-  await expect(page.getByTestId('tag-filter')).toBeFocused()
-  await page.getByTestId('tag-filter').selectOption('')
+  await expect(tagField(page)).toBeFocused()
+  await closeTagFilter(page)
+  await expect(tagFilters(page)).toBeFocused()
+  await pickTag(page, null)
   await settled(page)
 
   // A row that is folded away again: the heading.

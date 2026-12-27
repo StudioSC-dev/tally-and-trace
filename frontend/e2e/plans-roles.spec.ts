@@ -63,8 +63,8 @@ const openPlans = async (page: Page, data: HouseholdData): Promise<void> => {
   await expandDue(page)
 }
 const without = (names: string[], left: readonly string[]): string[] => names.filter((name) => !left.includes(name))
-/** What the list of recurring entries offers whoever reads it, beside its search, its order and its status. */
-const LIST_CONTROLS: readonly string[] = ['All accounts']
+/** What the list of recurring entries offers whoever reads it, beside its search, its order and its status: the choice of a tag, and of accounts. */
+const LIST_CONTROLS: readonly string[] = ['Filters', 'All accounts']
 
 const tabButton = (page: Page, name: string) => page.locator('main').getByRole('button', { name, exact: true })
 const TABS: readonly string[] = ['Recurring', 'Budgets', 'Savings', 'Wishlist']

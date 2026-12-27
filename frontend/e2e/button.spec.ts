@@ -44,6 +44,9 @@
 // and the press that opens it for a change were recorded again. Its saves send what they sent.
 // The details of an entry ('transaction-actions') are named after it and have their buttons in a place of their own under the
 // pairs, so they were recorded again with what a press leaves open. What each button sends is as it was.
+//
+// STU-1019 puts a Filters button in place of the tag dropdown on Home, Accounts, Forecast and Plans' Recurring tab, so the
+// entries for those pages, and for what their buttons open over them, were recorded again. What each button sends is as it was.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -443,7 +446,7 @@ const DUE_NEXT = ['All due', 'Mark paid', 'Mark paid', 'Mark paid', '3 more in t
 const GOAL = household.allocations.find((a) => a.allocation_type !== 'budget')?.name ?? ''
 
 const PAGES: Surface[] = [
-  { key: 'dashboard', dialog: false, open: (p) => openPage(p, '/', 'Home'), migrated: [...DUE_NEXT, 'Edit', '5 budgets', 'Forecast'] },
+  { key: 'dashboard', dialog: false, open: (p) => openPage(p, '/', 'Home'), migrated: ['Filters', ...DUE_NEXT, 'Edit', '5 budgets', 'Forecast'] },
   {
     key: 'transactions',
     dialog: false,
@@ -460,18 +463,19 @@ const PAGES: Surface[] = [
       await expandDue(p)
       return api
     },
-    // The due list's buttons, then the entries': the salary, nine bills and two subscriptions that can be recorded.
+    // The due list's buttons, the list's Filters, then the entries': the salary, nine bills and two subscriptions that can be recorded.
     migrated: [
       'Add recurring entry',
       'Mark paid',
       'Pay',
+      'Filters',
       'Mark received',
       ...Array<string>(9).fill('Mark paid'),
       'Charged',
       'Charged',
     ],
   },
-  { key: 'accounts', dialog: false, open: (p) => openPage(p, '/accounts', 'Accounts'), migrated: ['Add account'] },
+  { key: 'accounts', dialog: false, open: (p) => openPage(p, '/accounts', 'Accounts'), migrated: ['Filters', 'Add account'] },
   {
     key: 'settings',
     dialog: false,

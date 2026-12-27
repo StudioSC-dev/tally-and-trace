@@ -303,7 +303,9 @@ async function scenarioC(browser) {
     await page.locator('[data-testid^="kind-section-"]').first().waitFor()
     await h.waitQuiet(page)
     g = await h.gate(page, isEntriesList)
+    await page.locator(tid('tag-filters-toggle')).click()
     await page.locator(tid('tag-filter')).selectOption(String(tag.id))
+    await page.locator(tid('show-results')).click()
     await h.check('c.held', 'S', async () => (await g.waitHits(1)) || 'no budget-entries request')
     await h.check('c.no-loading-text', 'B', async () =>
       (await h.expectAbsentFor(page, page.getByText('Loading recurring entries…'))) || '"Loading recurring entries…" shown on a reload')
