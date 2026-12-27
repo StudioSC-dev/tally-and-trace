@@ -3,12 +3,9 @@
 // load, asks to be told.
 import { isAction } from '@reduxjs/toolkit'
 import type { Middleware } from '@reduxjs/toolkit'
-import { accountingApi } from './api'
-import { authApi } from './authApi'
 
-const REPLIES = new Set(
-  [accountingApi, authApi].flatMap(({ reducerPath }) => ['executeQuery', 'executeMutation'].flatMap((kind) => ['fulfilled', 'rejected'].map((end) => `${reducerPath}/${kind}/${end}`))),
-)
+/** How a request of any API of RTK Query ends. By name, so that who asks to be told doesn't load the APIs. */
+const REPLY = /\/execute(Query|Mutation)\/(fulfilled|rejected)$/
 /** A read that was never sent ends as `rejected` too, for its `condition`. */
 const neverSent = (action: object): boolean => 'meta' in action && (action.meta as { condition?: boolean }).condition === true
 
@@ -38,6 +35,6 @@ export function watchReplies(then: typeof onReply): void {
 
 /** Before every other middleware, so nothing that comes of a reply is there yet. */
 export const tellOfReplies: Middleware = () => (next) => (action) => {
-  if (onReply !== null && isAction(action) && REPLIES.has(action.type) && !neverSent(action)) onReply()
+  if (onReply !== null && isAction(action) && REPLY.test(action.type) && !neverSent(action)) onReply()
   return next(action)
 }
