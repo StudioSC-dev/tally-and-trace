@@ -326,13 +326,16 @@ async function expectWell(page: Page, field: Locator): Promise<void> {
     all.map((row) => {
       const [box, inside] = [row.getBoundingClientRect(), row.closest('[data-select-list]')!.getBoundingClientRect()]
       const words = row.firstElementChild!
-      return { height: box.height, cut: words.scrollWidth > words.clientWidth, whole: box.top >= inside.top - 1 && box.bottom <= inside.bottom + 1, checked: row.getAttribute('aria-selected') === 'true', check: row.querySelector('svg') !== null }
+      const { outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(row)
+      return { ring: outlineStyle === 'none' ? null : `${outlineWidth} ${outlineOffset}`, height: box.height, cut: words.scrollWidth > words.clientWidth, whole: box.top >= inside.top - 1 && box.bottom <= inside.bottom + 1, checked: row.getAttribute('aria-selected') === 'true', check: row.querySelector('svg') !== null }
     }),
   )
   expect(rows.filter((row) => row.checked !== row.check), 'the check is on the chosen row').toEqual([])
   if (byFinger()) expect(Math.min(...rows.map((row) => row.height)), 'a finger can press each').toBeGreaterThanOrEqual(44)
   expect(rows.filter((row) => row.cut), 'no words are cut').toEqual([])
   expect(rows.filter((row) => row.checked).map((row) => row.whole), 'the chosen row is in view').toEqual([true])
+  // Its ring is inside it: outside, the list would cut it.
+  expect(rows.flatMap(({ ring }) => ring ?? []), 'the ring is inside the row it is on').toEqual(['2px -2px'])
 }
 
 test('long lists on a phone', async ({ page }) => {

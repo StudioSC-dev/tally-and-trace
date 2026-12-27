@@ -852,7 +852,8 @@ button.select-field {
   border-radius: 0;
 }
 
-.account-option.is-active {
+.account-option.is-active,
+[data-select-list] .account-option.is-active:focus-visible {
   outline: 2px solid rgb(var(--accent));
   outline-offset: -2px;
 }
