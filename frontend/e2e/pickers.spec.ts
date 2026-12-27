@@ -12,6 +12,7 @@ import { chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
 import { openPage } from './support/dialogs'
 import { entryPanel, openEdit, openMore, saveButton } from './support/entryForm'
+import { mockEnvelopes } from './support/envelopes'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { household, housingLoan, minimumDuePreset, mockHousehold, withDollars, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
@@ -1344,6 +1345,60 @@ test('not in the list: recurring entry of an entry, none to link and none linked
   await expect(entryPanel(page).getByText(NO_ENTRIES)).toBeVisible()
   await expect(entryPanel(page).locator('#transaction-budget-entry')).toHaveCount(0)
 })
+
+// Rows the page has kept, read again: a value that only the new read holds is on its way, not missing.
+const CATEGORIES = /\/api\/v1\/categories\/?(\?.*)?$/
+const KEPT = household.categories.find((one) => one.is_expense)!
+for (const [value, fails] of [['the new one', false], ['the new one', true], ['a kept one', false]] as const)
+  test(`not in the list: category, ${value} while the kept rows are read again${fails ? ', and the read fails' : ''}`, async ({ page }) => {
+    const id = value === 'a kept one' ? KEPT.id : 999
+    await payServer(page, { debts: [], held: [], entries: [{ entry: entryOf('Water', 700, '2026-03-20', { category_id: id }), days: [{ day: '2026-03-20' }] }] })
+    await page.goto(DUE_URL)
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
+    await page.waitForLoadState('networkidle')
+    let release = (): void => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(CATEGORIES, async (route) => {
+      await held
+      return fails ? route.fulfill({ status: 500, json: { detail: 'Made-up failure' } }) : route.fulfill({ json: [...household.categories, { ...KEPT, id: 999, name: 'Added elsewhere' }] })
+    })
+    await page.getByRole('link', { name: 'Plans', exact: true }).filter({ visible: true }).first().click()
+    await page.getByRole('button', { name: 'Recurring', exact: true }).click()
+    await editEntry(page, 'Water')
+    const field = fieldAfter(page.locator('.modal-backdrop').last(), 'Category')
+    await expectWords(field, value === 'a kept one' ? KEPT.name : 'Loading…')
+    release()
+    await expectWords(field, value === 'a kept one' ? KEPT.name : fails ? 'Not in this list' : 'Added elsewhere')
+  })
+
+for (const fails of [false, true])
+  test(`not in the list: linked budget, on the next page that is on its way${fails ? ', and the read fails' : ''}`, async ({ page }) => {
+    await payServer(page, { debts: [], held: [], entries: [{ entry: entryOf('Water', 700, '2026-03-20', { allocation_id: 715 }), days: [{ day: '2026-03-20' }] }] })
+    const envelopes = await mockEnvelopes(page)
+    let release = (): void => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(
+      (url) => url.pathname === '/api/v1/allocations/' && url.searchParams.get('offset') === '10',
+      async (route) => {
+        await held
+        return fails ? route.fulfill({ status: 500, json: { detail: 'Made-up failure' } }) : route.fallback()
+      },
+    )
+    await page.goto(DUE_URL)
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('button', { name: 'Budgets', exact: true }).click()
+    const second = page.waitForRequest((request) => request.url().includes('offset=10'))
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+    await second
+    await page.getByRole('button', { name: 'Recurring', exact: true }).click()
+    await editEntry(page, 'Water')
+    const field = fieldAfter(page.locator('.modal-backdrop').last(), 'Link to budget (optional)')
+    await expectWords(field, 'Loading…')
+    release()
+    await expectWords(field, fails ? 'Not in this list' : 'Envelope 16')
+    expect(envelopes.asked).toContain('10 from 0')
+  })
 
 test('sign-up: a value the browser fills in is shown and sent', async ({ page }) => {
   const form = await openSignUp(page)

@@ -1148,8 +1148,8 @@ export function AllocationsPage() {
         accountsSettled={accountsSettled}
         categories={categories}
         categoriesById={categoriesById}
-        categoriesLoading={categoriesView.phase === 'pending'}
-        allocationsLoading={!hasLoaded || isResetting}
+        categoriesLoading={categoriesView.phase === 'pending' || categoriesView.retrying}
+        allocationsLoading={!hasLoaded || isResetting || isFetchingMore}
         allocationsById={allocationsById}
         budgetEnvelopes={budgetEnvelopes}
         recurringModal={recurringModal}
