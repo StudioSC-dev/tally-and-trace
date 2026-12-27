@@ -1090,6 +1090,51 @@ test('page behind stays', async ({ page }) => {
   expect(await scrollY()).toBe(before)
 })
 
+test('a press held on a sheet that springs back', async ({ page }) => {
+  await onPhone(page)
+  const d = caseOf('transaction actions')
+  await d.ready(page)
+  const panel = await openCase(page, d)
+  await attached(panel)
+  await endMoves(page)
+  // So slow that it is on its way for as long as the test takes.
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const made = animate.apply(this, args)
+      made.playbackRate = 0.001
+      return made
+    }
+  })
+  const finger = await pull(page, panel, 129)
+  await finger.up()
+  const states = (): Promise<string[]> => page.evaluate(() => document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition)).map((a) => a.playState))
+  await expect.poll(states).toEqual(['running', 'running'])
+  const close = closeOf(panel)
+  const { left, top, width, height } = await boxOf(close)
+  const at = { x: left + width / 2, y: top + height / 2 }
+  await page.mouse.move(at.x, at.y)
+  await page.mouse.down()
+  expect(await states(), 'it waits').toEqual(['paused', 'paused'])
+  // A window that loses the focus may never hear of the release.
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  expect(await states(), 'and goes on').toEqual(['running', 'running'])
+  await page.mouse.move(at.x - 150, at.y)
+  await page.mouse.up()
+  await expect(panel).toBeVisible()
+
+  // One on what isn't a button, too.
+  await page.mouse.down()
+  expect(await states()).toEqual(['paused', 'paused'])
+  await page.mouse.up()
+  expect(await states()).toEqual(['running', 'running'])
+  await page.mouse.move(at.x, at.y)
+  await page.mouse.down()
+  expect(await states()).toEqual(['paused', 'paused'])
+  await page.mouse.up()
+  await expect(panel, 'the press counts').toHaveCount(0)
+})
+
 // ─── A press that is held ───────────────────────────────────────────────────────────────────────
 
 /** What can happen by itself while a button of a sheet is held down: a toast takes room at its end, and a keyboard takes its foot. */

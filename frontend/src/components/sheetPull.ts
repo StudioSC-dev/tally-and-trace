@@ -71,7 +71,6 @@ export function pullSheet(middle: HTMLElement, latest: LatestDialog): () => void
     const begun = drag !== null && drag.from !== null
     drag = null
     if (begun) springBack()
-    else for (const spring of springs) if (spring.playState === 'paused') spring.play()
   }
 
   const onDown = (event: PointerEvent) => {
@@ -80,7 +79,6 @@ export function pullSheet(middle: HTMLElement, latest: LatestDialog): () => void
     const here = { y, ms: event.timeStamp }
     drag = { id, y, before: here, last: here, from: null }
     head.setPointerCapture(id)
-    for (const spring of springs) if (spring.playState === 'running') spring.pause()
   }
   const onMove = (event: PointerEvent) => {
     if (event.pointerId !== drag?.id) return
@@ -112,6 +110,17 @@ export function pullSheet(middle: HTMLElement, latest: LatestDialog): () => void
   const onLost = (event: PointerEvent) => {
     if (event.pointerId === drag?.id) letGo()
   }
+  // A spring waits while anything in the sheet is pressed, so that a button doesn't move away before the release. One that
+  // a drag took over has ended.
+  const holdSpring = ({ isPrimary, button }: PointerEvent) => {
+    if (isPrimary && button === 0) for (const spring of springs) if (spring.playState === 'running') spring.pause()
+  }
+  const goOn = (event: Event) => {
+    if (event instanceof PointerEvent && !event.isPrimary) return
+    for (const spring of springs) if (spring.playState === 'paused') spring.play()
+  }
+  middle.addEventListener('pointerdown', holdSpring, { capture: true, signal })
+  for (const end of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(end, goOn, { capture: end !== 'blur', signal })
   head.addEventListener('pointerdown', onDown, { signal })
   head.addEventListener('pointermove', onMove, { signal })
   head.addEventListener('pointerup', onUp, { signal })
