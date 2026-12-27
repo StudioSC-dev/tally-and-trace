@@ -214,10 +214,33 @@ def test_records_by_others_on_the_owners_accounts_are_limited(client, world):
     assert "name" not in entry and "category_id" not in entry
 
 
+def _is_time(value):
+    try:
+        datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def _refuse(body, figure, where="export"):
+    """No field of the export holds ``figure``, as text or as a number. A date or time
+    may: a record can be made at a time that holds the same digits (STU-1028)."""
+    if isinstance(body, dict):
+        for field, value in body.items():
+            _refuse(field, figure, f"the names in {where}")
+            _refuse(value, figure, f"{where}.{field}")
+    elif isinstance(body, list):
+        for i, value in enumerate(body):
+            _refuse(value, figure, f"{where}[{i}]")
+    else:
+        assert _is_time(body) or figure not in str(body), f"{where} holds {figure}"
+
+
 def test_export_includes_final_amount(client, db, world):
     """STU-660: an installment's last-payment figure survives the export, for the
     caller's own entries in full and for others' entries wherever ``amount`` shows."""
     from app.models.budget_entry import BudgetEntry
+    from app.models.transaction import Transaction
 
     owner, other = world["owner"], world["other"]
     plan = _post(client, owner["headers"], "/budget-entries/", {
@@ -226,6 +249,9 @@ def test_export_includes_final_amount(client, db, world):
         "next_occurrence": WHEN, "account_id": owner["bank"]})
     db.query(BudgetEntry).filter(BudgetEntry.id == world["legacy_entry"]).update(
         {"final_amount": Decimal("55.55")})
+    # Made at a time that holds the figure's digits.
+    db.query(Transaction).filter(Transaction.id == owner["transaction"]).update(
+        {"created_at": datetime(2026, 10, 5, 0, 0, 55, 550000)})
     db.commit()
 
     body = _export(client, owner).json()
@@ -254,8 +280,22 @@ def test_export_includes_final_amount(client, db, world):
         (world["legacy_entry"], "55.55")]
     assert all(e["final_amount"] is None for e in theirs["budget_entries"])
     # A record the caller cannot read at all is absent from the owner's export too.
-    assert "55.55" not in json.dumps({k: v for k, v in body.items()
-                                      if k != "others_budget_entries"})
+    assert "55.55" in body["transactions"][0]["created_at"]
+    del body["others_budget_entries"]
+    _refuse(body, "55.55")
+
+
+def test_export_rejects_hidden_final_amount(client, world):
+    """The check above still finds the figure wherever it isn't a date or time."""
+    for table, field, value in (
+            ("transactions", "description", f"{OWNER_MARK} lunch, 55.55 left"),
+            ("accounts", "balance", 55.55), ("budget_entries", "amount", "55.55")):
+        body = _export(client, world["owner"]).json()
+        del body["others_budget_entries"]
+        _refuse(body, "55.55")
+        body[table][0][field] = value
+        with pytest.raises(AssertionError, match=rf"export\.{table}\[0\]\.{field} holds 55\.55"):
+            _refuse(body, "55.55")
 
 
 def test_the_export_never_carries_another_users_details_or_unlisted_columns(client, world):
