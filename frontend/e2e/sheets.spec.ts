@@ -42,6 +42,19 @@ const closeOf = (panel: Locator): Locator => headOf(panel).getByRole('button', {
 /** Waits for the file that has the rest of a sheet, which comes after the page. */
 const attached = (panel: Locator): Promise<void> => expect.poll(() => panel.evaluate((el) => el.closest<HTMLElement>('.min-h-full')?.style.getPropertyValue('--view') ?? '')).not.toBe('')
 
+/** Loses that file as the page asks for it, and keeps it from a window that asks again until it is let go of. Call it before the page opens. */
+async function holdFile(page: Page): Promise<{ asked: () => number; letCome: () => void }> {
+  let [asked, letCome] = [0, (): void => undefined]
+  const held = new Promise<void>((go) => (letCome = go))
+  await page.route(/\/assets\/sheet-[^/]+\.js$/, async (route) => {
+    asked += 1
+    if (asked === 1) return route.abort()
+    await held
+    return route.fallback()
+  })
+  return { asked: () => asked, letCome }
+}
+
 /** Scrolls everything in the sheet to its start or its end. */
 const scrollAll = (panel: Locator, to: 'top' | 'end'): Promise<void> =>
   panel.evaluate((el, way) => {
@@ -871,6 +884,82 @@ test('scroll does not close: scrolling inside works', async ({ page }) => {
   await expect.poll(scrolled).toBeGreaterThan(50)
   await finger.up()
   expect(await topOf(panel)).toBe(top)
+})
+
+/** Pulls at the middle of the title. Gives how far that scrolled it, and how far it moved the sheet. */
+async function pullTitle(page: Page, panel: Locator, by: number): Promise<{ scrolled: number; moved: number }> {
+  const title = headOf(panel).locator('h2')
+  const [{ left, top, width, height }, from, sheet] = [await boxOf(title), await title.evaluate((el) => el.scrollTop), await topOf(panel)]
+  const at = { x: left + width / 2, y: top + height / 2 }
+  const finger = await fingers(page)
+  await finger.down(at)
+  await finger.to({ y: at.y + by }, 0, 10)
+  await drawn(page)
+  const moved = (await topOf(panel)) - sheet
+  await finger.up()
+  await endMoves(page)
+  return { scrolled: (await title.evaluate((el) => el.scrollTop)) - from, moved }
+}
+/** The one window that is open, by whatever name: a title is what names it. */
+const onlyPanel = (page: Page): Locator => page.locator('.modal-backdrop').getByRole('dialog')
+const say = (panel: Locator, words: number): Promise<void> =>
+  headOf(panel).locator('h2').evaluate((el, n) => {
+    const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode() as Text
+    text.data = Array.from({ length: n }, () => 'groceries').join(' ')
+  }, words)
+
+test('scroll does not close: a title that gets too long', async ({ page }) => {
+  await onPhone(page)
+  const d = caseOf('transaction actions')
+  await d.ready(page)
+  await openCase(page, d)
+  const panel = onlyPanel(page)
+  await attached(panel)
+  await endMoves(page)
+  const title = headOf(panel).locator('h2')
+  const over = (): Promise<number> => title.evaluate((el) => el.scrollHeight - el.clientHeight)
+  await say(panel, 1)
+  await drawn(page)
+  expect((await pullTitle(page, panel, 60)).moved, 'the sheet is dragged by a short one').toBeGreaterThan(50)
+
+  // As high as it gets, and no higher with more in it: the head keeps its size.
+  let words = 1
+  while ((await over()) <= 0) await say(panel, (words += 1))
+  await say(panel, words - 1)
+  const tall = await title.evaluate((el) => {
+    // To the pixel, so that only what it says changes.
+    el.style.height = getComputedStyle(el).maxHeight
+    return el.clientHeight
+  })
+  await drawn(page)
+  const head = (await boxOf(headOf(panel))).height
+  expect(await over()).toBeLessThanOrEqual(0)
+  await say(panel, words + 30)
+  expect(await title.evaluate((el) => el.clientHeight)).toBe(tall)
+  expect((await boxOf(headOf(panel))).height).toBe(head)
+  await drawn(page)
+  const long = await pullTitle(page, panel, -60)
+  expect(long.scrolled, 'a long one scrolls').toBeGreaterThan(20)
+  expect(long.moved).toBe(0)
+  await expect(panel).toBeVisible()
+  // And is a place to drag by again once it fits.
+  await say(panel, 1)
+  await drawn(page)
+  expect((await pullTitle(page, panel, 60)).moved).toBeGreaterThan(50)
+})
+
+test('scroll does not close: a long title without the rest of a sheet', async ({ page }) => {
+  await onPhone(page)
+  const file = await holdFile(page)
+  const d = caseOf('transaction actions')
+  await d.ready(page)
+  await openCase(page, d)
+  const panel = onlyPanel(page)
+  await expect.poll(file.asked).toBe(2)
+  await endMoves(page)
+  await say(panel, 60)
+  await drawn(page)
+  expect((await pullTitle(page, panel, -60)).scrolled).toBeGreaterThan(20)
 })
 
 test('one finger: a second one, a lost one and a question', async ({ page }) => {

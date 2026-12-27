@@ -1384,18 +1384,18 @@ a:active > .nav-press {
     min-height: 2.75rem;
   }
 
-  /* A name of any length: a very long one scrolls in its own place. */
+  /* A name of any length: a very long one scrolls in its own place, also before the code that measures it is here. */
   .dialog-head h2 {
     max-height: min(8.75rem, var(--view, var(--visual-viewport-height, 100dvh)) * 0.25);
     overflow-y: auto;
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
-    touch-action: none;
+    touch-action: pan-y;
   }
 
-  /* That one is scrolled, and the sheet is dragged by the rest of the head. */
-  .dialog-head [data-scrolls] {
-    touch-action: pan-y;
+  /* One that fits is a place to drag the sheet by, like the rest of the head. */
+  .dialog-head h2[data-fits] {
+    touch-action: none;
   }
 
   /* A high stack of toasts leaves room over it for a sheet's head and one of its buttons. The rest of it scrolls. */

@@ -14,7 +14,7 @@ export type LatestDialog = { readonly current: { busy: boolean; dismiss: () => v
 /** Less than this is a press and no drag, in px. */
 const SLOP = 3
 /** What is pressed there for itself, and a title so long that it scrolls. */
-const OWN = 'button, a, [data-scrolls]'
+const OWN = 'button, a, h2:not([data-fits])'
 
 interface Drag {
   id: number

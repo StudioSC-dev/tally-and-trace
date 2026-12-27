@@ -93,15 +93,24 @@ export function keepToastRoom(place: HTMLElement): () => void {
   return () => observer.disconnect()
 }
 
-/** Keeps what is scrolled to clear of the head, which stays at the top of the same part (`--head`), and marks a title that scrolls. */
+/**
+ * Keeps what is scrolled to clear of the head, which stays at the top of the same part (`--head`), and marks a title that
+ * fits, by which the sheet can be dragged. One that doesn't is scrolled. It is looked at again when its words change too:
+ * at its highest it can overflow without a change of size.
+ */
 export function measureHead(place: HTMLElement): () => void {
   const head = place.querySelector<HTMLElement>('.dialog-head')
   if (!head) return () => undefined
-  const title = head.querySelector('h2')
-  const observer = new ResizeObserver(() => {
+  const look = () => {
     place.style.setProperty('--head', `${head.offsetHeight}px`)
-    title?.toggleAttribute('data-scrolls', title.scrollHeight > title.clientHeight)
-  })
-  observer.observe(head)
-  return () => observer.disconnect()
+    const title = head.querySelector('h2')
+    title?.toggleAttribute('data-fits', title.scrollHeight <= title.clientHeight)
+  }
+  const [sizes, words] = [new ResizeObserver(look), new MutationObserver(look)]
+  for (const part of [head, ...head.querySelectorAll('h2')]) sizes.observe(part)
+  words.observe(head, { childList: true, characterData: true, subtree: true })
+  return () => {
+    sizes.disconnect()
+    words.disconnect()
+  }
 }
