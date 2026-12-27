@@ -634,6 +634,31 @@ test('never blocks: the second press of a double one on a sheet that is coming u
   expect(await looks(), 'and the next one counts').not.toBe(before)
 })
 
+test('never blocks: two presses of their own while the rest of a sheet comes', async ({ page }) => {
+  await onPhone(page)
+  const file = await holdFile(page)
+  const d = caseOf('tag form')
+  await d.ready(page)
+  const panel = await openCase(page, d)
+  await expect.poll(file.asked).toBe(2)
+  await endMoves(page)
+  const { left, top, width, height } = await boxOf(d.form!.text(panel))
+  const at = { x: left + width / 2, y: top + height / 2 }
+  await page.evaluate(() => {
+    const count = { clicks: 0 }
+    Object.assign(window, { __count: count })
+    document.addEventListener('click', () => (count.clicks += 1), true)
+    // Whatever is timed from here on isn't over when the second press comes, however long that takes.
+    const now = performance.now.bind(performance)
+    performance.now = () => now() + 3_600_000
+  })
+  await pressAt(page, 'mouse', at)
+  file.letCome()
+  await attached(panel)
+  await pressAt(page, 'mouse', at)
+  expect(await page.evaluate(() => (window as unknown as { __count: { clicks: number } }).__count.clicks), 'both count').toBe(2)
+})
+
 test('one after another: in the place of another', async ({ page }) => {
   const { panel } = await openStopped(page, 'transaction actions')
   await endMoves(page)
