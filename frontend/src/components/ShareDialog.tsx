@@ -15,6 +15,7 @@ import { useSaving } from '../hooks/useSaving'
 import { Dialog } from './Dialog'
 import { DialogHead } from './DialogHead'
 import { Icon } from './Icon'
+import { Select } from './Select'
 import { useUnsaved } from './unsaved'
 
 const ROLE_LABELS: Record<ShareRole, string> = {
@@ -28,6 +29,8 @@ const ROLE_HINTS: Record<ShareRole, string> = {
   editor: 'Can add, edit, post and delete transactions on this account.',
   admin: 'Can also change account settings and manage who it is shared with.',
 }
+
+const rolesOf = (roles: readonly ShareRole[]) => roles.map((value) => ({ value, label: ROLE_LABELS[value] }))
 
 /** The roles the caller may grant: only the owner grants admin. */
 const grantableRoles = (myRole: Account['my_role']): ShareRole[] =>
@@ -199,20 +202,15 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
                   <span className="text-sm text-ink">{share.display_name ?? 'Unknown user'}</span>
                   {canChange(share) ? (
                     <span className="flex items-center gap-2">
-                      <select
+                      <Select
+                        label={`Role for ${share.display_name ?? 'this person'}`}
                         value={share.role}
-                        onChange={(event) => handleRoleChange(share, event.target.value as ShareRole)}
-                        className="select-field focus-ring py-1 text-sm"
-                        aria-label={`Role for ${share.display_name ?? 'this person'}`}
+                        // Keep the current role selectable even when the caller couldn't grant it.
+                        choices={rolesOf(roles.includes(share.role) ? roles : [...roles, share.role])}
+                        onChange={(picked) => handleRoleChange(share, picked as ShareRole)}
+                        className="select-field focus-ring w-[5.5625rem] py-1 text-sm pointer-coarse:w-28 pointer-coarse:text-base"
                         data-testid="share-row-role"
-                      >
-                        {/* Keep the current role selectable even when the caller couldn't grant it. */}
-                        {(roles.includes(share.role) ? roles : [...roles, share.role]).map((value) => (
-                          <option key={value} value={value}>
-                            {ROLE_LABELS[value]}
-                          </option>
-                        ))}
-                      </select>
+                      />
                       <Button
                         variant="secondary"
                         onClick={() => handleRemove(share)}
@@ -271,22 +269,16 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
                   Found <span className="font-semibold" data-testid="share-match-name">{match.display_name}</span>
                 </p>
                 <div>
-                  <label className="label" htmlFor="share-role">
-                    Role
-                  </label>
-                  <select
+                  <Select
+                    label="Role"
+                    labelClassName="label"
                     id="share-role"
                     value={role}
-                    onChange={(event) => setRole(event.target.value as ShareRole)}
+                    choices={rolesOf(roles)}
+                    onChange={(picked) => setRole(picked as ShareRole)}
                     className="select-field focus-ring"
                     data-testid="share-role"
-                  >
-                    {roles.map((value) => (
-                      <option key={value} value={value}>
-                        {ROLE_LABELS[value]}
-                      </option>
-                    ))}
-                  </select>
+                  />
                   <p className="mt-1 text-xs text-muted">{ROLE_HINTS[role]}</p>
                 </div>
                 <Button
