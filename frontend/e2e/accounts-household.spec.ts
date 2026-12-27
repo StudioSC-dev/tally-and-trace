@@ -8,6 +8,7 @@ import { household, householdViewRoutes, mockHousehold, tripTag } from './suppor
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
+import { tagFilters } from './support/tagFilter'
 
 const READY_MS = 15_000
 const OWN = household.user.id
@@ -131,7 +132,7 @@ test('switch', async ({ page }) => {
   await open(page, '/accounts', [MINE, ANAS, BENS])
   await expect(whose(page, 'Mine')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: 'Add account', exact: true })).toBeVisible()
-  await expect(page.getByLabel('Filter by tag')).toBeVisible()
+  await expect(tagFilters(page)).toBeVisible()
   await expect(page.locator('a[href^="/accounts/household"]'), 'the switch replaces the links').toHaveCount(0)
 
   await whose(page, 'Household').click()
@@ -142,7 +143,7 @@ test('switch', async ({ page }) => {
   await expect(page.getByTestId('household-title')).toHaveText("Ana's household")
   await expect(page.getByTestId('household-switcher').locator('option')).toHaveText(['Your household', "Ana's household", "Ben's household"])
   await expect(page.getByRole('button', { name: 'Add account', exact: true })).toHaveCount(0)
-  await expect(page.getByLabel('Filter by tag')).toHaveCount(0)
+  await expect(tagFilters(page)).toHaveCount(0)
 
   await page.goBack()
   await expect.poll(() => at(page)).toBe('/accounts')

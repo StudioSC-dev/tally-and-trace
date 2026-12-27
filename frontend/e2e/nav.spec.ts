@@ -12,10 +12,11 @@ import { avatarButton, openAvatarMenu, switchTheme } from './support/avatarMenu'
 import { EVERY_PAGE, mockEveryPage } from './support/everyPage'
 import type { EveryPage } from './support/everyPage'
 import { DIALOGS, openCase } from './support/dialogs'
-import { household, mockHousehold, wishlistRoutes } from './support/fixtures/household'
+import { household, mockHousehold, tripTag, wishlistRoutes } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { slowReplies } from './support/saves'
+import { hasTag } from './support/tagFilter'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -607,7 +608,7 @@ test('sentences name the pages as they are now', async ({ page }) => {
 const pressedButton = (name: string) => (page: Page): Promise<void> => expect(page.locator('main').getByRole('button', { name, exact: true }).first()).toHaveAttribute('aria-pressed', 'true')
 const OLD_ADDRESSES: readonly { url: string; ends: string; title: string; state?: (page: Page) => Promise<void> }[] = [
   { url: '/?period=year', ends: '/?period=year', title: 'Home', state: pressedButton('year') },
-  { url: '/accounts?tag=42', ends: '/accounts?tag=42', title: 'Accounts', state: (p) => expect(p.locator('main select').first()).toHaveValue('42') },
+  { url: '/accounts?tag=42', ends: '/accounts?tag=42', title: 'Accounts', state: (p) => hasTag(p, tripTag.name) },
   { url: '/transactions?q=Mercury', ends: '/transactions?q=Mercury', title: 'Activity', state: (p) => expect(p.getByTestId('transactions-search')).toHaveValue('Mercury') },
   { url: '/transactions?view=scheduled', ends: '/transactions?view=scheduled', title: 'Activity', state: pressedButton('Scheduled') },
   { url: '/allocations?tab=recurring', ends: '/allocations?tab=recurring', title: 'Plans', state: pressedButton('Recurring') },

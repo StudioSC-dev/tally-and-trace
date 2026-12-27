@@ -16,6 +16,7 @@ import { avatarButton } from './support/avatarMenu'
 import { slowReplies } from './support/saves'
 import { closeTransactionFilters, detailsWindow, editEntry, entryRow, onPhone, openDetails, openTransactionFilters } from './support/transactions'
 import { descriptionBox } from './support/entryForm'
+import { chooseTag, offeredTags } from './support/tagFilter'
 
 test.use({ locale: 'en-US' })
 
@@ -159,7 +160,6 @@ const txRow = (page: Page, description: string): Locator =>
 const picker = (scope: Locator | Page): Locator => scope.getByTestId('tag-picker')
 const option = (scope: Locator | Page, name: string, archived = false): Locator =>
   picker(scope).getByRole('button', { name: archived ? `${name} archived` : name, exact: true })
-const filter = (page: Page): Locator => page.getByTestId('tag-filter')
 /** What the tag filter offers, read in the Filters window, which is closed again. */
 const filterOptions = async (page: Page): Promise<{ active: string[]; archived: string[] }> => {
   await openTransactionFilters(page)
@@ -167,15 +167,6 @@ const filterOptions = async (page: Page): Promise<{ active: string[]; archived: 
   await closeTransactionFilters(page)
   return offered
 }
-const offeredTags = (page: Page): Promise<{ active: string[]; archived: string[] }> =>
-  filter(page).evaluate((el) => {
-    const select = el as HTMLSelectElement
-    const names = (nodes: Iterable<Element>): string[] => [...nodes].map((o) => (o.textContent ?? '').trim())
-    return {
-      active: names(select.querySelectorAll(':scope > option')),
-      archived: names(select.querySelectorAll(':scope > optgroup[label="Archived"] > option')),
-    }
-  })
 const addTransactionForm = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Save', exact: true }) })
 const openAddTransaction = async (page: Page): Promise<Locator> => {
   await addButton(page).click()
@@ -353,9 +344,8 @@ test.describe('Archived tags on records', () => {
     expect(options.active, 'active options come first').toEqual(['All tags', 'Household', 'Japan trip', 'Cebu weekend', 'Old trip'])
     expect(options.archived).toEqual(['Taiwan Trip'])
     await openTransactionFilters(page)
-    const order = await filter(page).evaluate((el) => [...el.children].map((c) => c.tagName))
-    expect(order[order.length - 1], 'the Archived group comes last').toBe('OPTGROUP')
-    await filter(page).selectOption({ label: 'Taiwan Trip' })
+    expect((await offeredTags(page)).archivedLast, 'the Archived group comes last').toBe(true)
+    await chooseTag(page, 'Taiwan Trip')
     await expect(txRow(page, 'Taiwan lunch')).toBeVisible()
     await expect(page.locator('[data-transaction-id]')).toHaveCount(1)
     await expect(txRow(page, 'Cebu coffee')).toHaveCount(0)

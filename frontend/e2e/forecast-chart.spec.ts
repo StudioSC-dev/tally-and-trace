@@ -13,6 +13,7 @@ import { addButton } from './support/add'
 import { addRoutes, errorRoute } from './support/mockApi'
 import { moved, recordMotion } from './support/pageRules'
 import { shot } from './support/shot'
+import { pickTag, tagFilters } from './support/tagFilter'
 
 const TODAY = household.timeline.window_start
 /** The made-up day `n`: 0 is today. */
@@ -428,7 +429,7 @@ test.describe('detail line', () => {
       ['the period', () => period(page, 90).click()],
       ['the period, back to one already here', () => period(page, 60).click()],
       ['the account', () => scope.getByRole('button', { name: 'All cash accounts' }).click()],
-      ['the tag', () => page.getByTestId('tag-filter').selectOption({ index: 1 })],
+      ['the tag', () => pickTag(page, 'Household')],
       ['the currency', () => chooseCurrency(page, 'USD')],
     ]
     for (const [what, change] of changes) {
@@ -817,7 +818,7 @@ test.describe('arrives once', () => {
       ['the period', () => period(page, 90).click()],
       ['the period again', () => period(page, 30).click()],
       ['the account', () => page.getByTestId('timeline-scope').getByRole('button', { name: 'All cash accounts' }).click()],
-      ['the tag', () => page.getByTestId('tag-filter').selectOption({ index: 1 })],
+      ['the tag', () => pickTag(page, 'Household')],
       ['the currency', () => chooseCurrency(page, 'USD')],
       ['the currency, back', () => chooseCurrency(page, 'PHP')],
     ]
@@ -985,7 +986,7 @@ test('same request', async ({ page }) => {
     ['horizon=30d&account_id=11', () => period(page, 30).click()],
     ['horizon=90d&account_id=11', () => period(page, 90).click()],
     ['horizon=90d', () => scope.getByRole('button', { name: 'All cash accounts' }).click()],
-    ['horizon=90d&tag=', () => page.getByTestId('tag-filter').selectOption({ index: 1 })],
+    ['horizon=90d&tag=', () => pickTag(page, 'Household')],
     ['horizon=30d&tag=', () => period(page, 30).click()],
     ['horizon=60d&tag=', () => period(page, 60).click()],
     ['horizon=6m&tag=', () => period(page, '6 months').click()],
@@ -1445,11 +1446,10 @@ test.describe('empty, error and tiny', () => {
         await page.goto('/forecast')
         await drawn(page)
         await page.waitForFunction(() => document.fonts.status === 'loaded')
-        const options = page.getByTestId('tag-filter').locator('option')
-        await expect(options, what).toHaveCount(1)
+        await expect(tagFilters(page), what).not.toBeVisible()
         const before = await place(page)
         release()
-        await expect(options.filter({ hasText: longest.name })).toHaveCount(1)
+        await expect(tagFilters(page), what).toBeVisible()
         expect(await place(page), what).toEqual(before)
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'nothing runs past the side').toBeLessThanOrEqual(0)
       }

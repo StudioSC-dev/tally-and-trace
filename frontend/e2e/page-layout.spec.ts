@@ -18,6 +18,7 @@ import type { Tag, WishlistItem } from '@tally-trace/shared'
 import { shot } from './support/shot'
 import { discard } from './support/unsaved'
 import { editWish } from './support/wishlist'
+import { tagFilters } from './support/tagFilter'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -160,11 +161,11 @@ const transactionsSections = (page: Page): Promise<string[]> =>
       }),
   )
 
-/** The dashboard header's controls: the tag filter (its label and select), the currency control and the period group. */
+/** The dashboard header's controls: Filters (the tag), the currency control and the period group. */
 function dashboardControls(page: Page): { title: Locator; tag: Locator; currency: Locator; period: Locator } {
   return {
     title: page.locator('main h1'),
-    tag: page.locator('main label').filter({ has: page.getByTestId('tag-filter') }),
+    tag: tagFilters(page),
     // The segments, or on a phone with more than two currencies the select that replaces them: whichever shows.
     currency: page.locator('[data-testid="currency-control"]:visible, [data-testid="currency-select"]:visible'),
     period: page.getByRole('group', { name: 'Period for actual totals' }),
@@ -231,7 +232,7 @@ test('dashboard header is one grouped row', async ({ page }, testInfo) => {
   await expect(c.currency).toBeVisible()
   const title = await boxOf(c.title)
   const controls = [
-    { name: 'tag filter', box: await boxOf(c.tag) },
+    { name: 'Filters', box: await boxOf(c.tag) },
     { name: 'currency control', box: await boxOf(c.currency) },
     { name: 'period group', box: await boxOf(c.period) },
   ]
@@ -287,7 +288,7 @@ for (const v of PHONE_CURRENCY_CASES) {
     }, bottom(title))
     expect(onTitleRow, 'the title is alone on the first header row').toEqual([])
     const controls = [
-      { name: 'tag filter', box: await boxOf(c.tag) },
+      { name: 'Filters', box: await boxOf(c.tag) },
       { name: 'currency control', box: await boxOf(c.currency) },
       { name: 'period group', box: await boxOf(c.period) },
     ]
@@ -443,7 +444,7 @@ test('excluded page features are unchanged: allocations tabs', async ({ page }, 
     // Toolbars: present exactly where the tab has one, each the next block after the one before it.
     const counts = {
       search: await page.getByTestId('recurring-search').count(),
-      tag: await page.getByTestId('tag-filter').count(),
+      tag: await tagFilters(page).count(),
       purchased: await page.getByLabel('Show purchased').count(),
     }
     expect(counts, `the ${tab.label} tab's toolbars`).toEqual(TOOLBAR_COUNTS[tab.param])
@@ -466,7 +467,7 @@ test('excluded page features are unchanged: allocations tabs', async ({ page }, 
       )
     if (tab.param === 'recurring') {
       expect(await follows('[data-testid="recurring-list"] h2', '[data-testid="recurring-search"]'), "the search is the next block after the list's heading").toBe(true)
-      expect(await follows('[data-testid="recurring-search"]', '[data-testid="tag-filter"]'), 'the tag filter is the next block after the search').toBe(true)
+      expect(await follows('[data-testid="recurring-search"]', '[data-testid="tag-filters-toggle"]'), 'Filters is the next block after the search').toBe(true)
     } else if (tab.param === 'wishlist') {
       await expect(page.getByTestId('purchase-note')).toHaveText('Marking an item purchased does not record the payment. Its estimate moves only once you record the transaction.')
       expect(await follows('intro', '[data-testid="purchase-note"]'), 'the purchase note is the next block after the intro').toBe(true)
@@ -585,14 +586,14 @@ test('STU-803: the Recurring search and tag filter share one toolbar row on desk
   await open(page, ROUTES[2], household, POPULATED_WISHLIST)
   const toolbar = page.getByTestId('recurring-toolbar')
   await expect(toolbar.getByTestId('recurring-search')).toBeVisible()
-  await expect(toolbar.getByTestId('tag-filter')).toBeVisible()
+  await expect(toolbar.getByTestId('tag-filters-toggle')).toBeVisible()
   const search = await boxOf(toolbar.getByTestId('recurring-search'))
-  const tag = await boxOf(toolbar.getByTestId('tag-filter'))
+  const tag = await boxOf(toolbar.getByTestId('tag-filters-toggle'))
   if (testInfo.project.name === 'phone') {
-    expect(top(tag), 'on a phone the tag filter wraps below the search').toBeGreaterThanOrEqual(bottom(search))
+    expect(top(tag), 'on a phone Filters wraps below the search').toBeGreaterThanOrEqual(bottom(search))
   } else {
-    expect(Math.abs(top(tag) + tag.height / 2 - (top(search) + search.height / 2)), 'on desktop the search and the tag filter share a row').toBeLessThanOrEqual(2)
-    expect(tag.x, 'on desktop the tag filter sits right of the search').toBeGreaterThanOrEqual(search.x + search.width)
+    expect(Math.abs(top(tag) + tag.height / 2 - (top(search) + search.height / 2)), 'on desktop the search and Filters share a row').toBeLessThanOrEqual(2)
+    expect(tag.x, 'on desktop Filters sits right of the search').toBeGreaterThanOrEqual(search.x + search.width)
   }
 })
 
@@ -603,17 +604,17 @@ for (const width of [900, 700]) {
     await page.setViewportSize({ width, height: 900 })
     await open(page, ROUTES[2], { ...household, tags: [...household.tags, longTag] }, POPULATED_WISHLIST)
     const toolbar = page.getByTestId('recurring-toolbar')
-    // The closed select is as wide as its longest option whether or not that option is chosen, and the fake API does not answer a tag query.
-    await expect(toolbar.getByTestId('tag-filter').locator('option', { hasText: longTag.name })).toHaveCount(1)
+    // The tag's name is in the window and on the chip, so the toolbar is as wide with it as without.
+    await expect(toolbar.getByTestId('tag-filters-toggle')).toBeVisible()
     const search = await boxOf(toolbar.getByTestId('recurring-search'))
-    const tag = await boxOf(toolbar.getByTestId('tag-filter'))
+    const tag = await boxOf(toolbar.getByTestId('tag-filters-toggle'))
     if (width >= 768) {
-      expect(Math.abs(top(tag) + tag.height / 2 - (top(search) + search.height / 2)), `at ${width}px the search and the tag filter share a row`).toBeLessThanOrEqual(2)
-      expect(tag.x, `at ${width}px the tag filter sits right of the search`).toBeGreaterThanOrEqual(search.x + search.width)
+      expect(Math.abs(top(tag) + tag.height / 2 - (top(search) + search.height / 2)), `at ${width}px the search and Filters share a row`).toBeLessThanOrEqual(2)
+      expect(tag.x, `at ${width}px Filters sits right of the search`).toBeGreaterThanOrEqual(search.x + search.width)
     } else {
       // STU-993: under 768px the search has a row of its own, and the four choices stand two by two under it.
       const list = await boxOf(page.getByTestId('recurring-list'))
-      expect(top(tag), 'the tag filter is under the search').toBeGreaterThanOrEqual(bottom(search))
+      expect(top(tag), 'Filters is under the search').toBeGreaterThanOrEqual(bottom(search))
       expect(tag.x + tag.width, 'and in the left half').toBeLessThanOrEqual(list.x + list.width / 2)
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'the page is no wider than the screen').toBeLessThanOrEqual(0)
     }

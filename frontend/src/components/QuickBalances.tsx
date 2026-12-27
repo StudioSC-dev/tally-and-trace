@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useStore } from 'react-redux'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -12,7 +12,7 @@ import { formatSigned } from '../utils/amount'
 import { Skeleton } from './Loading'
 import { RefreshNotice } from './Kept'
 import { useKept } from '../hooks/useKept'
-import { useOnLeave } from '../hooks/useOnLeave'
+import { useWindowCode } from '../hooks/useWindowCode'
 import { pageCode } from '../store/pageCode'
 import { viewKey } from '../store/visitCache'
 import { Button } from './Button'
@@ -23,13 +23,9 @@ import type { MarkHolder } from './bankLogo/banks'
 import { TypeTile } from './account/TypeTile'
 import { HomePanel } from './home/HomePanel'
 import { PanelMessage } from './PanelMessage'
-import { onDialogOpened } from './openDialogs'
-import { CODE_FAILED } from './EntryFormWait'
-import { useToast } from '../hooks/useToast'
 
 /** The window that chooses them is only needed once Edit is pressed, so it comes in a file of its own as the press approaches. */
 const editorCode = pageCode(() => import('./QuickBalancesEditor').then(({ QuickBalancesEditor }) => QuickBalancesEditor))
-const fetchEditor = () => void editorCode.ask()
 
 const TONE: Record<TileLine['tone'], string> = {
   normal: 'text-ink',
@@ -133,26 +129,7 @@ export function QuickBalances() {
   const { isSuccess, isFetching, requestId, fulfilledTimeStamp } = tilesQuery
   const view = useKept(viewKey('quick-balances'), tilesQuery)
   const data = view.data
-  const [editing, setEditing] = useState(false)
-  const { page: Editor } = useSyncExternalStore(editorCode.subscribe, editorCode.snapshot)
-  const say = useToast()
-  const close = useCallback(() => setEditing(false), [])
-  const waits = editing && Editor === undefined
-  // Whoever leaves, or opens something else, before the window is there does not meet it later.
-  useOnLeave(close)
-  useLayoutEffect(() => (waits ? onDialogOpened(close) : undefined), [waits, close])
-  useEffect(() => {
-    if (!waits) return
-    let waiting = true
-    void Promise.resolve(editorCode.ask()).then(() => {
-      if (!waiting || editorCode.snapshot().page !== undefined) return
-      close()
-      say(CODE_FAILED)
-    })
-    return () => {
-      waiting = false
-    }
-  }, [waits, close, say])
+  const { Window: Editor, opening, fetch, show, close } = useWindowCode(editorCode)
   const store = useStore<RootState>()
   // Refetched on focus with the tiles, so a listed tile's bank and network follow an edit made elsewhere.
   const accountsQuery = useGetAccountsQuery(ACTIVE_ACCOUNTS, { refetchOnMountOrArgChange: true, refetchOnFocus: true })
@@ -257,10 +234,10 @@ export function QuickBalances() {
           variant="quiet"
           className="min-h-11 shrink-0"
           data-testid="quick-balances-edit"
-          onHoverStart={fetchEditor}
-          onFocus={fetchEditor}
-          onClick={() => setEditing(true)}
-          pending={waits}
+          onHoverStart={fetch}
+          onFocus={fetch}
+          onClick={show}
+          pending={opening}
           pendingLabel="Opening…"
         >
           Edit
@@ -271,7 +248,7 @@ export function QuickBalances() {
         <>
           <RefreshNotice of={[view]} className="m-3 md:m-4" />
           {body(tiles)}
-          {editing && Editor && <Editor tiles={tiles} pinned={pinned} accounts={accountsView} onClose={close} />}
+          {Editor && <Editor tiles={tiles} pinned={pinned} accounts={accountsView} onClose={close} />}
         </>
       )}
     </HomePanel>

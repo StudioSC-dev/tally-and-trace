@@ -19,6 +19,9 @@ const DUE_WINDOWS = 'src/components/home/HomeDueWindows.tsx'
 const DUE_PARTS = [DUE_WINDOWS, 'src/components/home/homeDueDetails.ts', ...['due/DueDetails', 'due/DueEntryRead', 'due/useDueActions', 'MarkPaidDialog', 'CardPayDialog', 'EntryEditForm'].map((name) => `src/components/${name}.tsx`)]
 /** The window that edits Home's quick balances (STU-997). */
 const BALANCES_EDITOR = 'src/components/QuickBalancesEditor.tsx'
+/** The Filters window that four pages share for the tag (STU-1019), and its field. */
+const TAG_WINDOW = 'src/components/TagFilterWindow.tsx'
+const TAG_PARTS = [TAG_WINDOW, 'src/components/TagFilter.tsx']
 /** The forecast chart (STU-991), the only file that may hold Recharts and what it brings. */
 const CHART = 'src/components/forecast/BalanceChart.tsx'
 const FORECAST = 'src/pages/Forecast.tsx'
@@ -120,6 +123,16 @@ describe('what Home loads (STU-985)', () => {
     // Home asks for it on demand, and is the only page that does.
     expect(manifest[BALANCES_EDITOR].isDynamicEntry).toBe(true)
     expect(PAGES.filter((page) => manifest[page].dynamicImports?.includes(BALANCES_EDITOR))).toEqual([HOME])
+  })
+
+  it('Home does not load the window of the tag filter', () => {
+    const modulesOf = (...keys: string[]) => filesFor(...keys).flatMap((file) => chunks.get(file)!.moduleIds.map((id) => id.slice(ROOT.length)))
+    // The names are right: the window's own file brings the field.
+    expect(modulesOf(TAG_WINDOW)).toEqual(expect.arrayContaining(TAG_PARTS))
+    expect(modulesOf('index.html', HOME, NEXT_DAYS).filter((id) => TAG_PARTS.includes(id))).toEqual([])
+    // It is a file of its own, asked for on demand, that none of the pages brings along.
+    expect(manifest[TAG_WINDOW].isDynamicEntry).toBe(true)
+    expect(modulesOf('index.html', ...PAGES)).not.toContain(TAG_WINDOW)
   })
 
   it('only a chart loads the chart package', () => {
