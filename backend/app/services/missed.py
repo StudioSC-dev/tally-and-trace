@@ -223,9 +223,11 @@ def _installment_infos(ctx: RequestContext) -> Dict[int, InstallmentInfo]:
     today = ctx.today
     reviewed = [e for e in entries if e.installment_reviewed_at is not None]
     held = held_occurrences(db, reviewed, today) if reviewed else Counter()
+    planned = _planned_payments(ctx, reviewed)
     out: Dict[int, InstallmentInfo] = {}
     for entry in entries:
-        plan = post_plan(db, entry, user, today, held, access)
+        plan = post_plan(db, entry, user, today, held, access,
+                         planned=planned.get(entry.id, {}))
         state = installment_state(entry, plan)
         out[entry.id] = InstallmentInfo(
             entry=entry, plan=plan, state=state,
@@ -423,9 +425,8 @@ def _autopay_due_loans(ctx: RequestContext) -> List[dict]:
 def _planned_payments(ctx: RequestContext, entries: Iterable[BudgetEntry]
                       ) -> Dict[int, Dict[date, List[Transaction]]]:
     """``{entry id: {due day: payments}}`` that the caller holds on another account
-    (``posting.held_payments``), of the open-ended ``entries`` they made: nobody else is told
-    of one, and autopay of a capped entry doesn't wait for it."""
-    own = [e for e in entries if e.user_id == ctx.uid and not is_capped(e)]
+    (``posting.held_payments``), of the ``entries`` they made: nobody else is told of one."""
+    own = [e for e in entries if e.user_id == ctx.uid]
     if not own:
         return {}
     due = fc.unrecorded_occurrences(ctx.db, own, ctx.today)

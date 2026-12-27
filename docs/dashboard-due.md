@@ -40,8 +40,8 @@ own, and none for each row. `homeDueRows` (`packages/shared/src/utils/homeDue.ts
 | Dates that passed unpaid | `missed`, one row for each entry, in place of that entry's own overdue rows. `payables` has those dates only for an entry with a last payment, so a row also has `amount` and `currency` (the bill's own, never converted): what its one date costs, set only for a cash bill with `unlinked_count` 1 and `to_pay_count` 1, and null otherwise |
 
 Subscriptions are left out of all three (`plan_kind` or `kind`). The lines above the rows are `autopay_due`; a bill
-that waits for a payment its maker holds on another account names it to them in `blocking_payment` (STU-1025), as a loan
-names its planned payment. The field is left out of any other bill's row. A payment's
+that waits for a payment its maker holds on another account names it to them in `blocking_payment` (STU-1025), with or
+without a last payment (STU-1029), as a loan names its planned payment. The field is left out of any other bill's row. A payment's
 marker comes from the same lists (`entryDue`, `cardDueMarker`), so a row's form sends what Plans sends for it. A form
 reads `/dashboard/due` only where it does on Plans too, such as after a "due changed" answer. The details read the
 recurring entry when they open. Accounts, for the logos, come from Quick balances' own read.

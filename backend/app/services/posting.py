@@ -10,7 +10,8 @@ only moves the schedule on, a pending one is posted through the same update
 path as ``PUT /transactions/{id}`` (``apply_transaction_update``). Only an
 occurrence with no linked row gets a new transaction. One the projection's rule
 finds no posted row for may still be paid on another account
-(``paid_elsewhere``): it is not recorded again either (STU-1018).
+(``paid_elsewhere``): it is not recorded again either (STU-1018), and a plan, an expense
+with a number of payments left, uses one of them up for it (STU-1029).
 
 Charged (``is_posted`` False, a card expense only, checked by the router)
 records the occurrence as one new pending debit linked to it, and refuses an
@@ -993,6 +994,12 @@ def paid_from_any_account(entry) -> bool:
     return entry.entry_type == BudgetEntryType.EXPENSE and entry.transfer_to_account_id is None
 
 
+def is_plan(entry) -> bool:
+    """Whether ``entry`` is a plan: an expense with a number of payments left, a cash bill or a
+    card installment. A payment uses one of them up whatever account it sits on (STU-1029)."""
+    return is_capped(entry) and paid_from_any_account(entry)
+
+
 def payment_rows(db: Session, entry, *criteria) -> List[Transaction]:
     """The rows of the entry's creator that name it and are of the kind that pays it
     (``can_stand_for``), by id, whoever may read them."""
@@ -1053,6 +1060,45 @@ def paid_elsewhere(db: Session, entry, actor: User, days: Iterable[date]
     access = RecordAccess(db, actor)
     return {day: next((txn for txn in paying if access.readable(txn)), None)
             for day, paying in payments_by_day(entry, rows, linked).items() if day in open_days}
+
+
+def plan_payments(db: Session, entry, days: Collection[date]) -> Dict[date, List[Transaction]]:
+    """``payments_by_day`` of the ``days`` of a plan. Empty for any other entry."""
+    if not days or not is_plan(entry):
+        return {}
+    rows = payment_rows(db, entry, Transaction.is_posted.is_(True), *_scheduled_within(days))
+    linked = _linked_rows(db, [entry.id], occurrence_match=True)
+    return {day: paying for day, paying in payments_by_day(entry, rows, linked).items()
+            if day in days}
+
+
+def undated_payments(db: Session, entry, days: Collection[date]) -> Dict[date, Transaction]:
+    """The first payment (``plan_payments``) of each of ``days`` that has no
+    ``occurrence_date``: it gets that day once the plan has passed it. With it a new
+    ``transaction_date`` can't make the payment stand for another date too."""
+    return {day: paying[0] for day, paying in plan_payments(db, entry, days).items()
+            if paying[0].occurrence_date is None}
+
+
+def lock_payments(db: Session, entry, days: Collection[date]) -> Dict[date, Transaction]:
+    """Lock the pending rows linked to ``days`` of ``entry`` and its ``undated_payments``, which
+    are returned, in ascending id. The caller holds the owner's and the entry's locks, and
+    locks accounts only after this."""
+    undated = undated_payments(db, entry, days)
+    ids = {txn_id for _, when, txn_id, is_posted in _linked_rows(
+        db, [entry.id], occurrence_match=True)
+        if not is_posted and _naive(when).date() in days}
+    for txn_id in sorted(ids | {txn.id for txn in undated.values()}):
+        locking.lock_transaction(db, txn_id)
+    return undated
+
+
+def _pass(entry, occurrence: datetime, undated: Mapping[date, Transaction]) -> None:
+    """``_advance`` past an ``occurrence``, and date the payment it was paid by
+    (``undated_payments``)."""
+    if occurrence.date() in undated:
+        undated[occurrence.date()].occurrence_date = occurrence
+    _advance(entry, occurrence)
 
 
 def transactions_by_id(db: Session, ids: Iterable[int]) -> Dict[int, Transaction]:
@@ -1143,8 +1189,8 @@ def refuse_held_elsewhere(db: Session, entry, actor: User, days: Collection[date
 
 def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,
                       occurrence: datetime,
-                      elsewhere: Optional[Mapping[date, Optional[Transaction]]] = None
-                      ) -> Recorded:
+                      elsewhere: Optional[Mapping[date, Optional[Transaction]]] = None,
+                      undated: Optional[Mapping[date, Transaction]] = None) -> Recorded:
     """Record ``occurrence`` of ``entry`` once, without committing.
 
     The caller holds the owner's budget lock and then the entry lock, and has
@@ -1161,8 +1207,11 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
     A day in ``elsewhere`` (``paid_elsewhere``) is paid on another account: nothing is
     recorded and a pending linked row stays as it is. The outcome is ``already_posted``
     with that payment, or with no transaction at all when ``actor`` can read none of its
-    payments. It is a 409 when Charged, without ``advance``, and on a capped entry: moving
-    one on for a payment its count leaves out would end it a payment early.
+    payments. It is a 409 when Charged and without ``advance``.
+
+    A plan (``is_plan``) uses up one of its payments for such a day as for any other.
+    ``undated`` are the payments that a passed day gives its date to (``lock_payments``); a
+    caller that has locked nothing leaves it out.
     """
     from app.routers.transactions import apply_transaction_update
 
@@ -1173,8 +1222,10 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
             status_code=409,
             detail="This occurrence has more than one linked transaction; "
                    "resolve them on the Activity page")
+    if undated is None:
+        undated = lock_payments(db, entry, {occurrence.date()}) if is_plan(entry) else {}
     if elsewhere and occurrence.date() in elsewhere:
-        if not payload.is_posted or not payload.advance or is_capped(entry):
+        if not payload.is_posted or not payload.advance:
             raise HTTPException(status_code=409, detail="This occurrence is already recorded")
         txn = elsewhere[occurrence.date()]
         outcome = Outcome.ALREADY_POSTED
@@ -1208,7 +1259,7 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
 
     if payload.advance:
         was_active = entry.is_active
-        _advance(entry, occurrence)
+        _pass(entry, occurrence, undated)
         if was_active and not entry.is_active:
             loan_svc.transfers_stopped(db, [entry.transfer_to_account_id])
     db.flush()
@@ -1372,15 +1423,11 @@ def materialize_due(db: Session, entry, actor: User, due: List[datetime]) -> Lis
     for occ in due:
         refuse_record_date(effective_at(moved, occ))
     days = {occ.date() for occ in due}
-    pending = sorted(txn_id for _, when, txn_id, is_posted in _linked_rows(
-        db, [entry.id], occurrence_match=True)
-        if not is_posted and _naive(when).date() in days)
-    for txn_id in pending:
-        locking.lock_transaction(db, txn_id)
+    undated = lock_payments(db, entry, days)
     elsewhere = paid_elsewhere(db, entry, actor, days)
     return [record_occurrence(db, entry, actor,
                               BudgetEntryMaterialize(transaction_date=effective_at(moved, occ)),
-                              occ, elsewhere)
+                              occ, elsewhere, undated)
             for occ in due]
 
 
@@ -1452,8 +1499,7 @@ def post_plan(db: Session, entry, actor: User, through: date, held: Counter,
 
     ``planned`` are the days ``held_elsewhere`` (STU-1025), which a second payment would
     pay twice. A recorder gives the entry's creator's, whoever starts the run. A list gives its
-    reader's own, so only the creator is told. None for a capped entry, whose count of
-    payments left would take the date as still to pay.
+    reader's own, so only the creator is told.
     """
     from app.services.forecast import unrecorded_occurrences
 
@@ -1515,6 +1561,14 @@ class EntryPosting:
         return sum(1 for item in self.recorded if item.outcome != Outcome.ALREADY_POSTED)
 
 
+def unheld_walk(db: Session, entry, through: date) -> List[datetime]:
+    """``due_walk`` up to the first day for which the entry's creator has a payment
+    ``held_elsewhere``: what a review records."""
+    walk = due_walk(db, entry, through)
+    held = held_elsewhere(db, entry, db.get(User, entry.user_id), {occ.date() for occ in walk})
+    return [occ for occ in walk if not held or occ.date() < min(held)]
+
+
 def _post_entry_due(db: Session, entry, actor: User, through: date, *,
                     hold_duplicates: bool) -> EntryPosting:
     """Record ``entry``'s walk through ``through`` as ``actor``, without committing.
@@ -1523,18 +1577,14 @@ def _post_entry_due(db: Session, entry, actor: User, through: date, *,
     checked the entry. With ``hold_duplicates`` the walk is ``post_plan``'s
     (cut before the first month held or planned, empty behind any other blocker);
     without it (the review, which has just resolved this entry's candidates)
-    it is the uncut ``due_walk``. Every pending row linked to a day of the
-    ``due_walk`` is locked first, in ascending id, as ``materialize_due`` does,
-    and then a cash entry's account, so the plan reads its balance under the
-    lock. No ``transaction_date`` is passed: a new row is dated on its effective
+    it is ``unheld_walk``'s. The rows that the ``due_walk`` posts or dates are locked
+    first (``lock_payments``), as ``materialize_due`` does, and then a cash entry's
+    account, so the plan reads its balance under the lock. No ``transaction_date`` is passed: a new row is dated on its effective
     date and a linked pending row keeps its own date. A 409 or 400 from
     ``record_occurrence`` is left to the caller, which rolls back.
 
-    On an open-ended entry a day paid on another account (``paid_elsewhere``) is passed
-    without being recorded. A capped entry keeps the schedule's own rule: see
-    ``record_occurrence``.
-
-    On an open-ended entry the walk also stops before a day the creator has
+    A day paid on another account (``paid_elsewhere``) is passed without being recorded, and
+    uses up one of a plan's payments. The walk stops before a day the creator has
     ``held_elsewhere``, asked for them under the lock that every change of their payments
     takes. Only they are told: for another actor the blocker is the one their own list
     gives, read before anything is recorded.
@@ -1543,24 +1593,22 @@ def _post_entry_due(db: Session, entry, actor: User, through: date, *,
 
     walk = due_walk(db, entry, through)
     days = {occ.date() for occ in walk}
-    pending = sorted(txn_id for _, when, txn_id, is_posted in _linked_rows(
-        db, [entry.id], occurrence_match=True)
-        if not is_posted and _naive(when).date() in days)
-    for txn_id in pending:
-        locking.lock_transaction(db, txn_id)
-    elsewhere = {} if is_capped(entry) else paid_elsewhere(db, entry, actor, days)
+    undated = lock_payments(db, entry, days)
+    elsewhere = paid_elsewhere(db, entry, actor, days)
     blocker = None
     if hold_duplicates:
         if not is_card_installment(entry, db.get(Account, entry.account_id)):
             locking.lock_accounts(db, [entry.account_id])
-        planned = (set() if is_capped(entry)
-                   else held_elsewhere(db, entry, db.get(User, entry.user_id), days))
+        planned = held_elsewhere(db, entry, db.get(User, entry.user_id), days)
         held, access = held_occurrences(db, [entry], through), RecordAccess(db, actor)
         plan = post_plan(db, entry, actor, through, held, access, elsewhere, planned)
         walk, blocker = plan.walk, plan.blocker
         if blocker == "planned_payment" and actor.id != entry.user_id:
             blocker = post_plan(db, entry, actor, through, held, access).blocker
-    recorded = [record_occurrence(db, entry, actor, BudgetEntryMaterialize(), occ, elsewhere)
+    else:
+        walk = unheld_walk(db, entry, through)
+    recorded = [record_occurrence(db, entry, actor, BudgetEntryMaterialize(), occ, elsewhere,
+                                  undated)
                 for occ in walk]
     return EntryPosting(blocker=blocker, recorded=recorded)
 

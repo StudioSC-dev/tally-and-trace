@@ -90,8 +90,7 @@ changed since the list was read.
   - Post all due moves the schedule past it. The payment is in `results` as `already_posted`, or left out of them, and of
     what is stored for the key, when the caller can't read it.
   - Mark paid is a 200 `already_posted` that moves the schedule on. With `advance` false it is a 409 "This occurrence is
-    already recorded", and so it is for an entry with a last payment when the payment is on another account than the
-    entry's.
+    already recorded".
   - Charged is a 409 "This occurrence is already recorded".
   - When the caller can't read the payment, Mark paid and Charged are the `due_changed` above, without that date.
 - **The amount's currency** (STU-1023): `amount_currency` on Mark paid says what `amount` is in. It must be the currency of
@@ -113,9 +112,9 @@ changed since the list was read.
   - Post all due is a 409 "You already have a payment for Oct 5 on another account. Mark these dates paid one at a time."
     when any due date has one. None of the dates is recorded.
   - Nothing is stored, so the same key records once the held payment is gone.
-  - Autopay asks nobody, so it waits (STU-1025), unless the bill has a last payment. Whoever starts the run, the dates
-    before that one are paid, and it and the later ones stay due until the held payment is posted, moved, untied or
-    deleted, or a second one is recorded with Mark paid. The reason, `planned_payment`, is told only to the person who
+  - Autopay asks nobody, so it waits (STU-1025), and so does the review of a card installment. Whoever starts the run,
+    the dates before that one are paid, and it and the later ones stay due until the held payment is posted, moved,
+    untied or deleted, or a second one is recorded with Mark paid. The reason, `planned_payment`, is told only to the person who
     holds the payment. Anyone else who starts the run gets the number of payments posted, and the reason that their own
     list gives.
 - **The same key again**, for Mark paid and Post all due, is a 404 once the caller can no longer read a payment in the

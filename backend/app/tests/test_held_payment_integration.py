@@ -27,7 +27,7 @@ from app.tests.test_paid_elsewhere_integration import (
     _autopay_on, _balance, _bill_account, _next, _press, _results, _rows, _shared_card)
 from app.tests.test_recurring_missed_integration import (
     REF, _account, _card, _debit, _entry, _put, _snapshot, pin_clock)
-from app.tests.test_settlement_autopay_integration import TOKEN, _flag, _job
+from app.tests.test_settlement_autopay_integration import TOKEN, _job
 
 pytestmark = [pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable"),
               pytest.mark.usefixtures("legacy_card_installments")]
@@ -1173,36 +1173,6 @@ def test_a_varying_bill_on_autopay(home):
     assert _reason(_daily(home), water)[:2] == (2, None)
     assert _due_dates(home, water) == [(home["joint"], day) for day in (FIRST, HELD, THIRD)]
     assert _balance(home, home["joint"]) == 7_000
-
-
-@pytest.mark.parametrize("posted", [False, True], ids=["held", "posted"])
-@pytest.mark.parametrize("bill", ["cash", "card_installment", "card_installment_at_review"])
-def test_a_plan_with_a_last_payment_is_unchanged(home, bill, posted):
-    """Its count of payments left doesn't know the payment, so every date is still recorded."""
-    capped = {"end_mode": "after_occurrences", "max_occurrences": 6}
-    if bill == "cash":
-        water = _weekly(home, **capped)
-        payment = _hold(home, water, HELD, posted=posted)
-        assert _due_row(home, water)["block_reason"] is None
-        assert _reason(_daily(home), water)[:2] == (3, None)
-        account, days = home["joint"], [FIRST, HELD, THIRD]
-    else:
-        account = _shared_card(home)
-        water = _water(home, "2026-08-05", account, **capped)
-        payment = _hold(home, water, "2026-09-05", posted=posted)
-        days = ["2026-08-05", "2026-09-05", OCT]
-        if bill == "card_installment":
-            _flag(home["db"], water, reviewed=True)
-            assert _reason(_daily(home), water)[:2] == (3, None)
-        else:
-            r = home["client"].get(f"{API}/budget-entries/{water}/auto-post-review",
-                                   headers=home["a"]["headers"])
-            r = _press(home, "a", f"{water}/auto-post-review", {
-                k: r.json()[k] for k in ("entry_version", "review_token")})
-            assert r.status_code == 200, r.text
-    assert [row for row in _due_dates(home, water) if row[0] == account] == [
-        (account, day) for day in days]
-    assert _payment(home, payment)[3] is posted
 
 
 def test_the_row_names_the_held_payment(home):

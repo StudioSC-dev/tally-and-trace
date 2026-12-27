@@ -1634,8 +1634,7 @@ def materialize_budget_entry(
       ``posting.paid_elsewhere``; a pending linked row then stays as it is): nothing is
       recorded. When the caller can read that payment it is the answer and the schedule moves
       on (200, ``already_posted``), or a 409 "This occurrence is already recorded" with
-      ``advance`` False, for an entry with a last payment and with ``is_posted`` False. When
-      they can't, it is a 409 ``due_changed`` with what is still unpaid, which leaves the day
+      ``advance`` False or with ``is_posted`` False. When they can't, it is a 409 ``due_changed`` with what is still unpaid, which leaves the day
       out and doesn't mention a payment.
 
     - A payment the caller holds (not posted) on another account than a shared bill's, which
@@ -2068,7 +2067,7 @@ def _apply_review(db: Session, entry: BudgetEntry, caller: User, today: date, *,
 
     if (entry.installment_reviewed_at is not None and entry.auto_post_enabled
             and _links_stand(db, entry, links)
-            and not posting.due_walk(db, entry, today)):
+            and not posting.unheld_walk(db, entry, today)):
         return ReviewApplied(replayed=True, outcomes=[])
     _refuse_paused_or_ended(entry)
     block = auto_post_block(entry, db.get(Account, entry.account_id))
@@ -2087,8 +2086,9 @@ def _apply_review(db: Session, entry: BudgetEntry, caller: User, today: date, *,
     pending = {txn_id for _, when, txn_id, is_posted in _linked_rows(
         db, [entry.id], occurrence_match=True)
         if not is_posted and _naive(when).date() in walk_days}
+    undated = {txn.id for txn in posting.undated_payments(db, entry, walk_days).values()}
     locked = {}
-    for txn_id in sorted(pending | {link.transaction_id for link in links}):
+    for txn_id in sorted(pending | undated | {link.transaction_id for link in links}):
         locked[txn_id] = locking.lock_transaction(db, txn_id)
     _refuse_invalid_links(state, links)
 
@@ -2131,14 +2131,15 @@ def review_auto_post(
     1. The creator's owner lock, then the entry, refreshed
        (``_lock_entry_to_post``); the caller needs ``can_edit`` on it (404).
     2. A retry of a review already applied (reviewed and on, every link
-       already pointing at this entry and month, nothing left to walk) is a
-       200 ``replayed`` and writes nothing.
+       already pointing at this entry and month, nothing left to walk before a date the
+       creator holds a payment for on another account) is a 200 ``replayed`` and writes
+       nothing.
     3. A paused or ended entry is a 409; one that can't auto-post a 400.
     4. ``entry_version`` and ``review_token`` must match the review recomputed
        under the locks (``posting.review_state``), else 409: a change to the
        entry, a missed month, a candidate, the Manila day or the caller.
-    5. The link rows and the pending rows linked to a walked month are locked
-       in ascending id.
+    5. The link rows, the pending rows linked to a walked month and the payments that get
+       its date (``posting.undated_payments``) are locked in ascending id.
     6. Each link must name a candidate of a missed month with no linked row,
        each row and month once (422).
     7. Reviewed and on. Each link row is linked to the entry and month
@@ -2150,7 +2151,8 @@ def review_auto_post(
        row it creates for the creator. The session is flushed, then every
        month of the walk is recorded as the caller (a linked posted row only
        advances, a linked pending row is posted keeping its date, any other
-       month gets a new row on its day).
+       month gets a new row on its day), but for one paid on another account
+       (``posting.paid_elsewhere``), up to one held there (``posting.held_elsewhere``).
 
     Steps 2 to 7 are ``_apply_review``. A review that was applied is
     committed, and the response is built from the entry read back after the
