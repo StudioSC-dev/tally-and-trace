@@ -32,7 +32,7 @@ world = close_day.world
 mcp_client = transport.mcp_client
 mcp_on = transport.mcp_on
 
-REFUND = pytest.mark.parametrize("posted", [False], ids=["held"])
+REFUND = pytest.mark.parametrize("posted", [False, True], ids=["held", "posted"])
 CAPPED = {"end_mode": "after_occurrences", "max_occurrences": 6}
 
 

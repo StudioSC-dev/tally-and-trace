@@ -76,10 +76,10 @@ changed since the list was read.
   Only a posted row that pays it counts: a transfer needs one between the same two accounts. A payment the caller can't
   read is a `due_changed` that leaves the day out and doesn't mention it.
 - **A refund is no payment** (STU-1027). A refund is money coming in that is tied to an expense, a recurring transfer
-  included. One that isn't posted yet stands for none of the expense's dates: Autopay, each press, the due lists and the
-  forecast treat the date as if the refund weren't there. It keeps its tie, and stays in Due and Activity as money to
-  post. Two things still see it: Pay from without a confirmation is refused by any row tied to the date, and Undo of a
-  payment by any tied row that changed since.
+  included. Posted or not, it stands for none of the expense's dates: Autopay, each press, the due lists and the forecast
+  treat the date as if the refund weren't there. It keeps its tie, and one that isn't posted stays in Due and Activity as
+  money to post. Two things still see it: Pay from without a confirmation is refused by any row tied to the date, and
+  Undo of a payment by any tied row that changed since.
 - **The order:** the access check, the repeated key, already paid, `stale_copy`, then `due_changed`. So a repeat with the
   same key gets its first answer even though that payment changed the marker.
 - **Refused:** `{"detail": {"code": "due_changed", "message", "source", "source_id", "name", "currency", "items":

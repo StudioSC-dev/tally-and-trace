@@ -2040,7 +2040,7 @@ def linked_transactions(db: Session, entry_ids, *, occurrence_match: bool = Fals
     entry is a stale reference (left by the entity era; the same-owner rule
     allows no new one) and stands for nothing.
 
-    A refund tied to an expense (``is_refund``) that isn't posted yet pays none of its
+    A refund tied to an expense (``is_refund``), posted or not, pays none of its
     occurrences, so it stands for none, on any account (STU-1027). It keeps its tie.
 
     For an entry touching no shared account the creator's row counts on
@@ -2164,7 +2164,7 @@ def _linked_rows(db: Session, entry_ids, occurrence_match: bool = False,
         return kind != TransactionType.TRANSFER and account == entry_account
 
     def counts(row) -> bool:
-        if is_refund(row[12], row[2]) and not row[11]:
+        if is_refund(row[12], row[2]):
             return False
         if occurrence_match and row[9]:  # materialised: only on the entry's account(s)
             return row[6] is None or on_entry_accounts(row)
