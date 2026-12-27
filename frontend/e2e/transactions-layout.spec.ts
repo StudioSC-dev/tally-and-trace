@@ -126,7 +126,8 @@ test('the due list is always open, and leads with what is to pay', async ({ page
   await openPlans(page)
   const section = dueSection(page)
   await expect(section.getByRole('heading', { level: 2 })).toHaveText('Due list')
-  await expect(section.getByRole('button', { name: /^(Show|Hide)/ })).toHaveCount(0)
+  // The filter's own label on a phone is "Show", and its field opens a list.
+  await expect(section.getByRole('button', { name: /^(Show|Hide)/ }).and(page.locator(':not([data-select])'))).toHaveCount(0)
   await expect(page.getByTestId('to-pay')).toHaveText(/^To pay by Mar 15/)
   const firstDue = page.getByTestId('due-panel-due').getByTestId('due-row').first()
   await expect(firstDue).toBeVisible()
