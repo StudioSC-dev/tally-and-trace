@@ -206,7 +206,11 @@ const schedule = (where: string, open: (page: Page, account?: string) => Promise
   const kind = (id: string) => part(`[data-testid="${prefix}-${id}"]`)
   const weekly = async (page: Page): Promise<Locator> => {
     const form = await open(page)
+    // A window that changes its width scrolls to what has the focus. The boxes were recorded with it where it was
+    // before the cadence was chosen.
+    const had = await page.evaluateHandle(() => document.activeElement as HTMLElement)
     await chooseIn(form.locator('[data-field="cadence"]'), 'weekly')
+    await had.evaluate((el) => el.focus({ preventScroll: true }))
     return form
   }
   const ending = async (page: Page): Promise<Locator> => {
@@ -477,7 +481,13 @@ export const FORM_SAVES: readonly FormSave[] = [
       await chooseIn(fieldAfter(form, 'Link to budget (optional)'), { label: 'No linked envelope' })
     }),
   },
-  { ...recurring('autopay', (form) => chooseIn(form.getByTestId('recurring-settlement'), 'autopay')) },
+  {
+    ...recurring('autopay', async (form) => {
+      // After the save the app asks what autopay would post. An answer that fails leaves it at the one request.
+      await form.page().route(/\/budget-entries\/\d+\/auto-post-preview$/, (route) => route.fulfill({ status: 500, json: {} }))
+      await chooseIn(form.getByTestId('recurring-settlement'), 'autopay')
+    }),
+  },
   {
     name: 'savings goal, another currency',
     pr: 'B',
