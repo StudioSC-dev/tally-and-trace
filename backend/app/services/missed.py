@@ -157,8 +157,8 @@ def blocker_state(blocker: Optional[str]) -> str:
     """A ``post_plan`` or ``loan_plan`` blocker as a state: ``unreviewed``, ``off``
     (reviewed, auto-post off), ``blocked`` (reviewed and on, but
     ``blocked:<reason>`` or ``creator_no_access``), ``held`` (a due month is held
-    by a duplicate or, on a cash entry or a loan, its funds; on a loan, a planned
-    payment or a final amount to enter) or ``on``. ``caller_no_access`` leaves the
+    by a duplicate or, on a cash entry or a loan, its funds or a planned payment;
+    on a loan, a final amount to enter) or ``on``. ``caller_no_access`` leaves the
     state ``on``: it only empties the caller's ``postable``.
     """
     if blocker == "unreviewed":
@@ -412,6 +412,23 @@ def _autopay_due_loans(ctx: RequestContext) -> List[dict]:
     return out
 
 
+def _planned_payments(ctx: RequestContext, entries: Iterable[BudgetEntry]
+                      ) -> Dict[int, Dict[date, List[Transaction]]]:
+    """``{entry id: {due day: payments}}`` that the caller holds on another account
+    (``posting.held_payments``), of the open-ended ``entries`` they made: nobody else is told
+    of one, and autopay of a capped entry doesn't wait for it."""
+    own = [e for e in entries if e.user_id == ctx.uid and not is_capped(e)]
+    if not own:
+        return {}
+    due = fc.unrecorded_occurrences(ctx.db, own, ctx.today)
+    wanted = {(entry_id, occ.date()) for entry_id, days in due.items() for occ in days}
+    out: Dict[int, Dict[date, List[Transaction]]] = defaultdict(dict)
+    for (entry_id, day), txns in posting_svc.held_payments(
+            ctx.db, own, ctx.redactor, wanted).items():
+        out[entry_id][day] = txns
+    return out
+
+
 def autopay_due(ctx: RequestContext) -> List[dict]:
     """The snapshot's ``autopay_due`` key: one row per autopay cash entry the
     caller can edit, in a view not Limited, with an occurrence due through
@@ -421,7 +438,8 @@ def autopay_due(ctx: RequestContext) -> List[dict]:
     ``oldest`` the first due occurrence's effective date, ``state`` its
     ``installment_state`` and ``block_reason`` ``posting.blocker_reason``
     (``insufficient_funds``, ``possible_duplicate`` and the rest), ``account_name``
-    the account a notice names. A held row stays until it posts. Card installments
+    the account a notice names. ``planned_payment`` is told only to the entry's creator, who
+    holds that payment (``_planned_payments``). A held row stays until it posts. Card installments
     stay in ``installment_auto_post``. Not filtered by tag, as that list is not.
     """
     db, user, redactor, today = ctx.db, ctx.user, ctx.redactor, ctx.today
@@ -433,10 +451,12 @@ def autopay_due(ctx: RequestContext) -> List[dict]:
                and auto_posts(e, access.account(e.account_id))
                and access.permissions(e)["can_edit"]]
     held = held_occurrences(db, entries, today) if entries else Counter()
+    planned = _planned_payments(ctx, entries)
     forced = load_entry_overrides(db, [e.id for e in entries])
     out = _autopay_due_loans(ctx)
     for entry in entries:
-        plan = post_plan(db, entry, user, today, held, access)
+        plan = post_plan(db, entry, user, today, held, access,
+                         planned=planned.get(entry.id, ()))
         if not plan.due:
             continue
         account = access.account(entry.account_id)

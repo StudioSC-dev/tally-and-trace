@@ -6,8 +6,11 @@ with it must be in dollars.
 
 The second half is a payment held on another account, which the schedule of a bill on a shared
 account doesn't count. Mark paid, Charged and "Post all N due" would record the date again, so
-they refuse until the person says that they want a second payment. Skips without a database.
+they refuse until the person says that they want a second payment. Autopay asks nobody, so it
+waits for that payment, and tells only the person who holds it (STU-1025). Skips without a
+database.
 """
+import json
 import re
 import uuid
 from contextlib import contextmanager
@@ -21,9 +24,10 @@ from app.tests.conftest import API, hh_tag_share, sw_db_reachable, sw_post, sw_s
 from app.tests.test_balance_locking_integration import _race, engine, holder  # noqa: F401
 from app.tests.test_materialize_undo_integration import in_order  # noqa: F401
 from app.tests.test_paid_elsewhere_integration import (
-    _balance, _bill_account, _next, _press, _results, _rows, _shared_card)
+    _autopay_on, _balance, _bill_account, _next, _press, _results, _rows, _shared_card)
 from app.tests.test_recurring_missed_integration import (
-    REF, _account, _card, _debit, _entry, _put, pin_clock)
+    REF, _account, _card, _debit, _entry, _put, _snapshot, pin_clock)
+from app.tests.test_settlement_autopay_integration import TOKEN, _flag, _job
 
 pytestmark = [pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable"),
               pytest.mark.usefixtures("legacy_card_installments")]
@@ -834,3 +838,375 @@ def test_a_second_payment_beside_a_refund(home, press):
     else:
         assert (r.status_code, r.json()["id"]) == (200, refund), r.text
         assert rows == {refund: True, held: False}
+
+
+# --- Autopay waits for a payment held on another account --------------------------------------
+#
+# "Water" is 1,000 a week on the shared account, on autopay, with October 1, 8 and 15 due. Its
+# maker holds a payment for the 8th on their private account, tied to it by hand.
+
+FIRST, HELD, THIRD, NEXT = "2026-10-01", "2026-10-08", "2026-10-15", "2026-10-22"
+
+
+def _weekly(home, first=FIRST, account=None, who="a", **extra) -> int:
+    water = _water(home, first, account, who, cadence="weekly", **extra)
+    _autopay_on(home, water)
+    return water
+
+
+def _started(home, who, trigger="button") -> dict:
+    """The reply of the run ``who`` starts: "Post now", or the page's own as it opens."""
+    r = _press(home, who, "post-due-installments", {"trigger": trigger})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _daily(home, **params) -> dict:
+    from app.core.config import settings
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(settings, "JOB_TOKEN", TOKEN)
+        return _job(home["client"], **params)
+
+
+def _reason(body, entry_id) -> tuple:
+    """``(posted, its reason, every reason counted)`` of a run's reply about one bill. The daily
+    job's names no bill, so its reason is the one it counts."""
+    if "entries" not in body:
+        (reason, counted), = body["skipped"].items() or [(None, 0)]
+        assert counted == (reason is not None)
+        return body["posted"], reason, body["skipped"]
+    line, = [line for line in body["entries"] if line["entry_id"] == entry_id]
+    return line["posted"], line["skipped_reason"], body["skipped"]
+
+
+def _due_row(home, entry_id, who="a") -> dict:
+    row, = [row for row in _snapshot(home["client"], home[who])["autopay_due"]
+            if row["source_id"] == entry_id] or [None]
+    return row
+
+
+def _due_dates(home, entry_id) -> list:
+    """``(account, day)`` of the bill's posted payments, by day."""
+    return sorted(((account, day) for _, account, day, posted in _rows(home, entry_id) if posted),
+                  key=lambda row: row[1])
+
+
+def _spent(home) -> float:
+    """What the owner's Utilities budget has used."""
+    r = home["client"].get(f"{API}/allocations/", headers=home["a"]["headers"])
+    assert r.status_code == 200, r.text
+    budget, = [row for row in r.json()["items"] if row["name"] == "Utilities"]
+    return float(budget["current_amount"])
+
+
+RUNS = {
+    "job": lambda home, _: _daily(home),
+    "maker_opens_the_page": lambda home, _: _started(home, "a", "page_open"),
+    "maker_posts_now": lambda home, _: _started(home, "a"),
+    "editor_opens_the_page": lambda home, _: _started(home, "b", "page_open"),
+    "editor_posts_now": lambda home, _: _started(home, "b"),
+    "turned_on_by_maker": lambda home, water: _turned_on(home, water, "a"),
+    "turned_on_by_editor": lambda home, water: _turned_on(home, water, "b"),
+}
+
+
+def _turned_on(home, water, who) -> None:
+    r = _press(home, who, f"{water}/auto-post", {"enabled": True, "expected_due": 3})
+    assert r.status_code == 200, r.text
+    assert r.json()["auto_post_enabled"] is True
+
+
+@pytest.mark.parametrize("start", RUNS)
+def test_autopay_waits_for_a_payment_held_elsewhere(home, start):
+    """The date before it is paid. It and the one after wait, whoever starts the run."""
+    water = _weekly(home)
+    if start.startswith("turned_on"):
+        home["db"].execute(text("UPDATE budget_entries SET auto_post_enabled = FALSE "
+                                "WHERE id = :e"), {"e": water})
+        home["db"].commit()
+    held = _hold(home, water, HELD)
+    payment = [row for row in _stored(home)["transactions"] if row[0] == held]
+    assert len(payment) == 1 and _spent(home) == 0
+
+    RUNS[start](home, water)
+
+    assert _due_dates(home, water) == [(home["joint"], FIRST)]
+    assert _next(home, water) == HELD
+    assert [row for row in _stored(home)["transactions"] if row[0] == held] == payment
+    assert (_balance(home, home["joint"]), _balance(home, home["a_private"])) == (9_000, 5_000)
+    assert _spent(home) == 1_000
+    after = _stored(home)
+    _daily(home, dry_run=True)
+    _daily(home)
+    for who in "ab":
+        _started(home, who)
+    assert _stored(home) == after
+
+
+@MAKER
+def test_the_maker_sees_why_autopay_waits(home, who):
+    """Whether they own the shared account or are an editor of it."""
+    water = _weekly(home, who=who)
+    _hold(home, water, HELD, who=who)
+
+    def seen():
+        row = _due_row(home, water, who)
+        return row["state"], row["block_reason"], row["due_count"], row["postable_count"]
+
+    assert seen() == ("held", "planned_payment", 3, 1)
+    assert _reason(_started(home, who), water) == (1, "planned_payment", {"planned_payment": 1})
+    assert seen() == ("held", "planned_payment", 2, 0)
+    assert _reason(_daily(home), water) == (0, "planned_payment", {"planned_payment": 1})
+    assert _due_dates(home, water) == [(home["joint"], FIRST)]
+
+
+def _look_alike(home, day) -> int:
+    """A payment on the shared account that looks like the one of ``day``, tied to no bill."""
+    return _debit(home["client"], home["a"], home["joint"], day, "Something", posted=True)
+
+
+@pytest.mark.parametrize("who", ["b", "d"], ids=["editor", "admin_who_sees_the_account"])
+@pytest.mark.parametrize("case, posted, reason", [
+    ("only_held", 1, None), ("possible_duplicate", 1, "possible_duplicate"),
+    ("cannot_pay_all", 1, "insufficient_funds"),
+    ("paid_privately", 0, "insufficient_funds")])
+def test_only_the_maker_sees_why_autopay_waits(home, who, case, posted, reason):
+    """Anyone else's row and reply are what they would be if nothing was held."""
+    if who == "d":
+        sw_share(home["db"], home["a_private"], home["d"]["id"], "admin", home["a"]["id"])
+    # The shared account's 10,000 covers two payments of 4,000, not the three that are listed.
+    water = _weekly(home, amount=1_000 if case in ("only_held", "possible_duplicate") else 4_000)
+    if case == "possible_duplicate":
+        _look_alike(home, "2026-10-16")
+    elif case == "paid_privately":
+        _hold(home, water, FIRST, posted=True)
+    before = _due_row(home, water, who)
+    assert (before["state"], before["block_reason"], before["due_count"]) == (
+        "on" if reason is None else "held", reason, 3)
+
+    _hold(home, water, HELD)
+
+    assert _due_row(home, water, who) == before
+    assert _due_row(home, water, "a")["block_reason"] == "planned_payment"
+    assert _due_row(home, water, "v") is _due_row(home, water, "s") is None
+
+    body = _started(home, who)
+
+    assert _reason(body, water) == (posted, reason, {} if reason is None else {reason: 1})
+    assert "planned" not in json.dumps(body)
+    assert _next(home, water) == HELD
+    after = _due_row(home, water, who)
+    assert "blocking_payment" not in after and after["block_reason"] != "planned_payment"
+    if case == "only_held":
+        assert (after["state"], after["block_reason"], after["postable_count"]) == ("on", None, 2)
+
+
+@pytest.mark.parametrize("who", ["b", "d"], ids=["editor", "admin"])
+def test_only_the_maker_sees_why_autopay_waits_beside_a_like_bill(home, who):
+    plain, water = _weekly(home), _weekly(home)
+    _hold(home, water, HELD)
+    rows = [_due_row(home, bill, who) for bill in (plain, water)]
+    assert [row.pop("source_id") for row in rows] == [plain, water]
+    assert rows[0] == rows[1]
+
+
+ENDS = {
+    # What the maker does: (the dates paid after the next run, by the bill's account or the
+    # held payment's; the next date; whether the bill still waits).
+    "posted": (["joint", "held", "joint"], NEXT),
+    "moved": (["joint", "joint"], THIRD),
+    "untied": (["joint", "joint", "joint"], NEXT),
+    "deleted": (["joint", "joint", "joint"], NEXT),
+    "account_closed": (["joint"], HELD),
+    "second_payment": (["joint", "joint", "joint"], NEXT),
+}
+
+
+@pytest.mark.parametrize("change", ENDS)
+def test_what_ends_the_wait(home, change):
+    client, a = home["client"], home["a"]
+    savings = _account(client, a, "Savings", balance=5_000)
+    water = _weekly(home)
+    held = _hold(home, water, HELD, savings, category_id=home["utilities"])
+    _daily(home)
+    assert _due_dates(home, water) == [(home["joint"], FIRST)]
+
+    if change == "deleted":
+        _delete(home, held)
+    elif change == "account_closed":
+        r = client.put(f"{API}/accounts/{savings}", json={"is_active": False},
+                       headers=a["headers"])
+        assert r.status_code == 200, r.text
+    elif change == "second_payment":
+        _created(_mark(home, water, 1_000, day=HELD, second_payment=True))
+    else:
+        body = {"posted": {"is_posted": True}, "untied": {"budget_entry_id": None},
+                "moved": {"transaction_date": f"{THIRD}T00:00:00"}}[change]
+        r = client.put(f"{API}/transactions/{held}", json=body, headers=a["headers"])
+        assert r.status_code == 200, r.text
+    _daily(home)
+
+    accounts, day = ENDS[change]
+    assert _due_dates(home, water) == [
+        (savings if on == "held" else home["joint"], paid)
+        for on, paid in zip(accounts, (FIRST, HELD, THIRD))]
+    assert _next(home, water) == day
+    joint = accounts.count("joint")
+    assert _balance(home, home["joint"]) == 10_000 - 1_000 * joint
+    assert _balance(home, savings) == (4_000 if change == "posted" else 5_000)
+    assert _spent(home) == 1_000 * len(accounts)
+    row = _due_row(home, water)
+    if day == NEXT:
+        assert row is None
+    else:
+        assert (row["block_reason"], row["postable_count"]) == ("planned_payment", 0)
+    if change in ("second_payment", "account_closed", "moved"):
+        assert _payment(home, held) == (savings, 1_000, "PHP", False)
+
+
+def test_autopay_and_a_change_at_the_same_time_another_run(home, in_order):  # noqa: F811
+    water = _weekly(home)
+    held = _hold(home, water, HELD)
+    opened, daily = in_order(lambda: _started(home, "a", "page_open"), lambda: _daily(home))
+    assert _reason(opened, water) == (1, "planned_payment", {"planned_payment": 1})
+    assert _reason(daily, water) == (0, "planned_payment", {"planned_payment": 1})
+    assert _due_dates(home, water) == [(home["joint"], FIRST)]
+    assert _payment(home, held) == (home["a_private"], 1_000, "PHP", False)
+    assert (_next(home, water), _balance(home, home["joint"])) == (HELD, 9_000)
+
+
+@pytest.mark.parametrize("change", ["tied", "posted", "second_payment"])
+def test_autopay_and_a_change_at_the_same_time(home, in_order, change):  # noqa: F811
+    """The run waits for the change to finish, then goes by it."""
+    water = _weekly(home, HELD)
+    held = _hold(home, None if change == "tied" else water, HELD)
+
+    def posted():
+        r = home["client"].put(f"{API}/transactions/{held}", json={"is_posted": True},
+                               headers=home["a"]["headers"])
+        assert r.status_code == 200, r.text
+
+    _, body = in_order({
+        "tied": lambda: _tie(home, held, water), "posted": posted,
+        "second_payment": lambda: _created(
+            _mark(home, water, 1_000, day=HELD, second_payment=True))}[change],
+        lambda: _daily(home))
+
+    joint, private = home["joint"], home["a_private"]
+    expected = {"tied": [], "posted": [(private, HELD), (joint, THIRD)],
+                "second_payment": [(joint, HELD), (joint, THIRD)]}[change]
+    assert _due_dates(home, water) == expected
+    assert _reason(body, water)[:2] == (
+        (0, "planned_payment") if change == "tied" else (1, None))
+    assert _next(home, water) == (HELD if change == "tied" else NEXT)
+    assert _balance(home, joint) == 10_000 - 1_000 * [on for on, _ in expected].count(joint)
+    assert _balance(home, private) == (4_000 if change == "posted" else 5_000)
+
+
+@pytest.mark.parametrize("held", [
+    "on_the_bills_account", "bill_not_shared", "refund", "beside_a_posted_one",
+    "for_a_date_not_due", "on_an_account_they_lost", "by_someone_else"])
+def test_what_does_not_make_autopay_wait(home, held):
+    db = home["db"]
+    home_account = home["peso"] if held == "bill_not_shared" else home["joint"]
+    water = _weekly(home, account=home_account)
+    paid = [(home_account, day) for day in (FIRST, HELD, THIRD)]
+    if held == "on_the_bills_account":
+        # The schedule counts it, so the run posts it.
+        payment = _hold(home, water, HELD, home["joint"])
+    elif held == "bill_not_shared":
+        payment = _hold(home, water, HELD)
+        paid[1] = (home["a_private"], HELD)
+    elif held == "refund":
+        payment = _hold(home, water, HELD, transaction_type="credit")
+    elif held == "beside_a_posted_one":
+        payment = _hold(home, water, HELD)
+        _hold(home, water, HELD, posted=True)
+        paid[1] = (home["a_private"], HELD)
+    elif held == "for_a_date_not_due":
+        payment = _hold(home, water, NEXT)
+    elif held == "on_an_account_they_lost":
+        share = sw_share(db, home["b_private"], home["a"]["id"], "editor", home["b"]["id"])
+        payment = _hold(home, water, HELD, home["b_private"])
+        db.execute(text("DELETE FROM account_shares WHERE id = :s"), {"s": share})
+        db.commit()
+    else:
+        # Someone else's payment can't be tied to the bill, so it is written here.
+        payment = _hold(home, None, HELD, who="b")
+        db.execute(text("UPDATE transactions SET budget_entry_id = :e WHERE id = :t"),
+                   {"e": water, "t": payment})
+        db.commit()
+    assert _due_row(home, water)["block_reason"] is None
+
+    body = _daily(home)
+
+    posts_it = held in ("on_the_bills_account", "bill_not_shared")
+    assert _reason(body, water) == (2 if held == "beside_a_posted_one" else 3, None, {})
+    assert _due_dates(home, water) == paid
+    assert _payment(home, payment)[3] is posts_it
+    assert _next(home, water) == NEXT
+    assert _balance(home, home_account) == 10_000 - 1_000 * [on for on, _ in paid].count(
+        home_account)
+
+
+@pytest.mark.parametrize("look_alike, amount, reason, posted", [
+    ("2026-10-02", 1_000, "possible_duplicate", 0), ("2026-10-09", 1_000, "planned_payment", 1),
+    ("2026-10-16", 1_000, "planned_payment", 1), (None, 12_000, "insufficient_funds", 0),
+    (None, 6_000, "planned_payment", 1)],
+    ids=["duplicate_on_an_earlier_date", "duplicate_on_the_same_date",
+         "duplicate_on_a_later_date", "cannot_pay_an_earlier_date", "cannot_pay_the_held_date"])
+def test_the_first_date_that_waits_gives_the_reason(home, look_alike, amount, reason, posted):
+    water = _weekly(home, amount=amount)
+    if look_alike is not None:
+        _look_alike(home, look_alike)
+    balance = _balance(home, home["joint"])
+    _hold(home, water, HELD)
+    row = _due_row(home, water)
+    assert (row["state"], row["block_reason"], row["postable_count"]) == ("held", reason, posted)
+
+    assert _reason(_daily(home), water) == (posted, reason, {reason: 1})
+    assert _next(home, water) == (HELD if posted else FIRST)
+    assert _balance(home, home["joint"]) == balance - amount * posted
+
+
+def test_a_varying_bill_on_autopay(home):
+    """"Bill (amount varies)" pays its saved amount, and waits like any other."""
+    water = _weekly(home, billing_kind="bill")
+    held = _hold(home, water, HELD, amount=700)
+    assert _reason(_daily(home), water)[:2] == (1, "planned_payment")
+    assert _payment(home, held) == (home["a_private"], 700, "PHP", False)
+    _delete(home, held)
+    assert _reason(_daily(home), water)[:2] == (2, None)
+    assert _due_dates(home, water) == [(home["joint"], day) for day in (FIRST, HELD, THIRD)]
+    assert _balance(home, home["joint"]) == 7_000
+
+
+@pytest.mark.parametrize("posted", [False, True], ids=["held", "posted"])
+@pytest.mark.parametrize("bill", ["cash", "card_installment", "card_installment_at_review"])
+def test_a_plan_with_a_last_payment_is_unchanged(home, bill, posted):
+    """Its count of payments left doesn't know the payment, so every date is still recorded."""
+    capped = {"end_mode": "after_occurrences", "max_occurrences": 6}
+    if bill == "cash":
+        water = _weekly(home, **capped)
+        payment = _hold(home, water, HELD, posted=posted)
+        assert _due_row(home, water)["block_reason"] is None
+        assert _reason(_daily(home), water)[:2] == (3, None)
+        account, days = home["joint"], [FIRST, HELD, THIRD]
+    else:
+        account = _shared_card(home)
+        water = _water(home, "2026-08-05", account, **capped)
+        payment = _hold(home, water, "2026-09-05", posted=posted)
+        days = ["2026-08-05", "2026-09-05", OCT]
+        if bill == "card_installment":
+            _flag(home["db"], water, reviewed=True)
+            assert _reason(_daily(home), water)[:2] == (3, None)
+        else:
+            r = home["client"].get(f"{API}/budget-entries/{water}/auto-post-review",
+                                   headers=home["a"]["headers"])
+            r = _press(home, "a", f"{water}/auto-post-review", {
+                k: r.json()[k] for k in ("entry_version", "review_token")})
+            assert r.status_code == 200, r.text
+    assert [row for row in _due_dates(home, water) if row[0] == account] == [
+        (account, day) for day in days]
+    assert _payment(home, payment)[3] is posted
