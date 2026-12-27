@@ -1264,9 +1264,9 @@ test('the other payment buttons ask and send what they did', async ({ page }) =>
   })
   // One missed date of what is no cash bill has no amount on its row, and asks.
   for (const [what, over, name, button, body] of [
-    ['a missed income', { entry_type: 'income', kind: null, settlement: null }, /^Mark received/, 'mark-paid-submit', { ...missedSent, amount: WATER.amount }],
+    ['a missed income', { entry_type: 'income', kind: null, settlement: null }, /^Mark received/, 'mark-paid-submit', { ...missedSent, amount: WATER.amount, amount_currency: 'PHP' }],
     ['a missed transfer', { transfer_to_account_id: 13, kind: null }, /^Mark paid/, 'mark-paid-submit', missedSent],
-    ['a missed card bill', { account_id: CARD, kind: 'bill', billing_kind: 'bill' }, /^Charged/, 'mark-paid-charged', { occurrence_date: wire(LATE), transaction_date: wire(LATE), amount: WATER.amount, is_posted: false }],
+    ['a missed card bill', { account_id: CARD, kind: 'bill', billing_kind: 'bill' }, /^Charged/, 'mark-paid-charged', { occurrence_date: wire(LATE), transaction_date: wire(LATE), amount: WATER.amount, amount_currency: 'PHP', is_posted: false }],
   ] as const)
     await test.step(what, async () => {
       const server = await open(page, 'Home', lateBooks(over))
