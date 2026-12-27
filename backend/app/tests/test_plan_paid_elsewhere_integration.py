@@ -572,6 +572,41 @@ def test_the_card_of_a_month_paid_elsewhere(home, shared, paid_from):
     assert (charges(), _state(home, plan)) == ([1_500], (5, 1, OCT, True))
 
 
+def _unposted(home, card, who) -> list:
+    """The months ``(left out of the statements, of those that Post now records)``: the card's
+    total, each statement's and Home's."""
+    r = home["client"].get(f"{API}/cards/{card}/credit", headers=home[who]["headers"])
+    snapshot = home["client"].get(f"{API}/dashboard/snapshot", headers=home[who]["headers"])
+    assert (r.status_code, snapshot.status_code) == (200, 200), r.text
+    detail = r.json()
+    due, = [row for row in snapshot.json()["card_statements_due"] if row["account_id"] == card]
+    return [tuple(detail["unposted"][key] for key in ("count", "postable")), *(
+        (row["unposted_installments"], row["unposted_postable"])
+        for row in (*detail["statements"], due))]
+
+
+@pytest.mark.parametrize("who", ["a", "d"], ids=["maker", "admin"])
+def test_a_card_counts_the_months_post_now_records(home, who):
+    """July, August and September are due on closed statements, and a held payment stands for
+    August: the maker's Post now records July only. Nobody else is told that it stops there."""
+    card = _shared_card(home)
+    sw_share(home["db"], card, home["d"]["id"], "admin", home["a"]["id"])
+    _debit(home["client"], home["a"], card, "2026-06-30", "Groceries", posted=True, amount=300)
+    plan, _ = _plan(home, "card", "2026-07-05", account=card)
+    _autopay(home, plan, "card")
+    before = _unposted(home, card, who)
+    assert before == [(3, 3), (1, 1), (2, 2), (3, 3), (3, 3)]
+
+    payment = _hold(home, plan, AUG)
+    told = [(3, 1), (1, 1), (2, 1), (3, 1), (3, 1)] if who == "a" else before
+    assert _unposted(home, card, who) == told
+    _put_payment(home, payment, {"is_posted": True})
+    assert _unposted(home, card, who) == before
+    _put_payment(home, payment, {"is_posted": False})
+    assert _reason(_started(home, "a"), plan)[:2] == (1, "planned_payment")
+    assert _state(home, plan) == (5, 1, AUG, True)
+
+
 # --- AC8: what others see ---------------------------------------------------------------------
 
 VOLATILE = {"id", "entry_id", "source_id", "created_at", "updated_at"}
