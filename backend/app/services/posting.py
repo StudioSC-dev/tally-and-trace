@@ -42,6 +42,7 @@ from app.core import locking
 from app.core.access import (
     MANAGE_ROLES, RecordAccess, access_map, account_role, record_access_for, record_account_ids,
 )
+from app.core.context import context_of
 from app.core.redaction import FULL, Redactor
 from app.core.record_dates import refuse_record_date
 from app.core.tags import copy_explicit_tags
@@ -1055,6 +1056,15 @@ def paid_elsewhere(db: Session, entry, actor: User, days: Iterable[date]
             for day, paying in payments_by_day(entry, rows, linked).items() if day in open_days}
 
 
+def transactions_by_id(db: Session, ids: Iterable[int]) -> Dict[int, Transaction]:
+    """``{id: transaction}``, each read once per request."""
+    ids = list(ids)
+    ctx = context_of(db)
+    if ctx is not None:
+        return ctx.records(Transaction, ids)
+    return {t.id: t for t in db.query(Transaction).filter(Transaction.id.in_(ids))} if ids else {}
+
+
 def own_links(db: Session, entries: Iterable, uid: int,
               wanted: Collection[Tuple[int, date]]) -> Dict[int, Tuple[int, date]]:
     """``{transaction id: (entry id, day)}``: the rows on the ``wanted`` days of the
@@ -1073,26 +1083,48 @@ def own_payment(entry, txn: Transaction, redactor: Redactor) -> bool:
     return can_stand_for(entry, txn) and redactor.view(txn) == FULL
 
 
-def held_elsewhere(db: Session, entry, actor: User, days: Collection[date]) -> Set[date]:
-    """The ``days`` for which ``actor`` holds a payment of their own that the schedule doesn't
-    count, one on another account than a shared bill's (STU-1023).
+def held_payments(db: Session, entries: Iterable, redactor: Redactor,
+                  wanted: Collection[Tuple[int, date]]
+                  ) -> Dict[Tuple[int, date], List[Transaction]]:
+    """``{(entry id, day): payments}``: the ``wanted`` days of the ``entries`` for which the
+    ``redactor``'s caller holds payments of their own that the schedule doesn't count, on
+    another account than a shared bill's (STU-1023), by id. The reads don't grow with them.
 
     Nothing else may pay the day: no row that counts and ``can_stand_for`` the entry
     (``confirmed_links``), and no posted row on any account (``payments_by_day``). The held one
     is an ``own_payment``, the rule by which ``to_pay_count`` (missed.py ``dates_to_pay``)
-    takes the day off, so both say the same of it. Always empty for anyone but the entry's
+    takes the day off, so both say the same of it. Always empty for anyone but an entry's
     creator, whose rows are the only ones that count for it. The caller who writes holds the
     creator's budget lock, which every change of those rows takes."""
-    links = own_links(db, [entry], actor.id, {(entry.id, day) for day in days})
+    entries = {e.id: e for e in entries}
+    links = own_links(db, entries.values(), redactor.access.uid, wanted)
     if not links:
-        return set()
-    rows = {txn.id: txn for txn in payment_rows(db, entry, *_scheduled_within(days))}
-    linked = _linked_rows(db, [entry.id], occurrence_match=True)
-    taken = set(payments_by_day(entry, rows.values(), linked))
-    taken |= {_naive(when).date() for _, when, txn_id, _ in linked if txn_id in rows}
-    redactor = Redactor(db, actor)
-    return {day for txn_id, (_, day) in links.items()
-            if day not in taken and txn_id in rows and own_payment(entry, rows[txn_id], redactor)}
+        return {}
+    rows: Dict[int, List[Transaction]] = defaultdict(list)
+    for txn_id, txn in sorted(transactions_by_id(db, links).items()):
+        entry = entries[links[txn_id][0]]
+        if can_stand_for(entry, txn):
+            rows[entry.id].append(txn)
+    linked: Dict[int, List[tuple]] = defaultdict(list)
+    for row in _linked_rows(db, list(rows), occurrence_match=True):
+        linked[row[0]].append(row)
+    found: Dict[Tuple[int, date], List[Transaction]] = defaultdict(list)
+    for entry_id, txns in rows.items():
+        entry = entries[entry_id]
+        paying = {txn.id for txn in txns}
+        taken = set(payments_by_day(entry, txns, linked[entry_id]))
+        taken |= {_naive(when).date() for _, when, txn_id, _ in linked[entry_id]
+                  if txn_id in paying}
+        for txn in txns:
+            if links[txn.id][1] not in taken and own_payment(entry, txn, redactor):
+                found[links[txn.id]].append(txn)
+    return dict(found)
+
+
+def held_elsewhere(db: Session, entry, actor: User, days: Collection[date]) -> Set[date]:
+    """The ``days`` of ``entry`` for which ``actor`` has ``held_payments``."""
+    wanted = {(entry.id, day) for day in days}
+    return {day for _, day in held_payments(db, [entry], Redactor(db, actor), wanted)}
 
 
 def refuse_held_elsewhere(db: Session, entry, actor: User, days: Collection[date],

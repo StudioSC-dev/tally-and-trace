@@ -41,7 +41,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.context import RequestContext, context_of
+from app.core.context import RequestContext
 from app.core.access import (
     MANAGE_ROLES, VIEW_ROLES, access_map, editable_account_ids, readable_criterion,
     record_account_ids, touches_accounts,
@@ -66,15 +66,6 @@ from app.services.recurring_kinds import (
 )
 
 
-def _transactions(db: Session, ids: Iterable[int]) -> Dict[int, Transaction]:
-    """``{id: transaction}``, each read once per request."""
-    ids = list(ids)
-    ctx = context_of(db)
-    if ctx is not None:
-        return ctx.records(Transaction, ids)
-    return {t.id: t for t in db.query(Transaction).filter(Transaction.id.in_(ids))} if ids else {}
-
-
 def split_pending_links(db: Session, entries, unrecorded: Dict[int, List[datetime]],
                         redactor: Redactor) -> Dict[int, dict]:
     """``{entry id: {"unlinked_count", "oldest_unlinked", "pending_transaction_ids"}}``.
@@ -93,7 +84,7 @@ def split_pending_links(db: Session, entries, unrecorded: Dict[int, List[datetim
     entries = list(entries)
     linked = [(entry_id, when, txn_id) for entry_id, when, txn_id, is_posted in fc._linked_rows(
         db, [e.id for e in entries], occurrence_match=True) if not is_posted]
-    txns = _transactions(db, [txn_id for _, _, txn_id in linked])
+    txns = posting_svc.transactions_by_id(db, [txn_id for _, _, txn_id in linked])
     pending: Dict[tuple, List[int]] = defaultdict(list)
     for entry_id, when, txn_id in linked:
         txn = txns.get(txn_id)
@@ -128,7 +119,7 @@ def dates_to_pay(db: Session, entries, unrecorded: Dict[int, List[datetime]],
     made it, so everyone who sees it in the list counts it once; or, for an expense that is
     no transfer, a row of their own on any account, pending or posted, of the kind that pays
     the entry and in full view (``posting.own_links`` and ``own_payment``, which
-    ``posting.held_elsewhere`` asks too). The number names no row, unlike ``pending_transaction_ids``,
+    ``posting.held_payments`` asks too). The number names no row, unlike ``pending_transaction_ids``,
     and a payment on an account the caller can't see never changes it."""
     entries = {e.id: e for e in entries}
     access = redactor.access
@@ -139,7 +130,7 @@ def dates_to_pay(db: Session, entries, unrecorded: Dict[int, List[datetime]],
                    db, list(entries), occurrence_match=True) if not is_posted}
     pending = {txn_id: key for txn_id, key in counted.items() if key in missed}
     mine = posting_svc.own_links(db, entries.values(), access.uid, missed)
-    txns = _transactions(db, {**pending, **mine})
+    txns = posting_svc.transactions_by_id(db, {**pending, **mine})
     for txn in txns.values():
         access.load(record_account_ids(txn))
     stood_for = {key for txn_id, key in pending.items()
