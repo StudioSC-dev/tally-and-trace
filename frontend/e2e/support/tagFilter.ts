@@ -3,6 +3,7 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { DialogRule } from './pageRules'
+import { chooseIn, expectWords, rowsOf } from './select'
 
 /** The page's Filters button, and its window. */
 export const tagFilters = (page: Page): Locator => page.getByTestId('tag-filters-toggle').or(page.getByTestId('transactions-filters-toggle'))
@@ -24,12 +25,12 @@ export async function closeTagFilter(page: Page): Promise<void> {
 
 /** Chooses in the open window: a tag by its name, or null for all of them. */
 export async function chooseTag(page: Page, name: string | null): Promise<void> {
-  await tagField(page).selectOption({ label: name ?? 'All tags' })
+  await chooseIn(tagField(page), { label: name ?? 'All tags' })
 }
 
 /** The open field shows this tag, or all of them. */
 export const showsTag = (page: Page, name: string | null): Promise<void> =>
-  expect.poll(() => tagField(page).evaluate((field) => (field as HTMLSelectElement).selectedOptions[0]?.textContent ?? '')).toBe(name ?? 'All tags')
+  expectWords(tagField(page), name ?? 'All tags')
 
 /** Opens Filters, chooses, and closes it. */
 export async function pickTag(page: Page, name: string | null): Promise<void> {
@@ -42,15 +43,11 @@ export async function pickTag(page: Page, name: string | null): Promise<void> {
 export const hasTag = (page: Page, name: string | null): Promise<void> => (name === null ? expect(tagChip(page)).toHaveCount(0) : expect(tagChip(page)).toHaveText(name))
 
 /** What the open field offers: "All tags" and the tags in use, and the archived ones after them. */
-export const offeredTags = (page: Page): Promise<{ active: string[]; archived: string[]; archivedLast: boolean }> =>
-  tagField(page).evaluate((field) => {
-    const names = (options: Iterable<Element>): string[] => [...options].map((o) => (o.textContent ?? '').trim())
-    return {
-      active: names(field.querySelectorAll(':scope > option')),
-      archived: names(field.querySelectorAll(':scope > optgroup[label="Archived"] > option')),
-      archivedLast: field.lastElementChild?.tagName === 'OPTGROUP',
-    }
-  })
+export async function offeredTags(page: Page): Promise<{ active: string[]; archived: string[]; archivedLast: boolean }> {
+  const rows = await rowsOf(tagField(page))
+  const names = (group: string | null): string[] => rows.filter((row) => row.group === group).map((row) => row.words)
+  return { active: names(null), archived: names('Archived'), archivedLast: rows.at(-1)?.group === 'Archived' }
+}
 
 /** The window of the four pages that share one, for the page rules. */
 export const tagFilterRule = (open: (page: Page) => Promise<void>): DialogRule => ({

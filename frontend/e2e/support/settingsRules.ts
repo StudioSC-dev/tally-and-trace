@@ -8,6 +8,7 @@ import { household } from './fixtures/household'
 import { apiRoute, mockApi } from './mockApi'
 import type { ActionRule, DialogRule, RuleCase } from './pageRules'
 import { SAVE_ACTIONS, TRIP, OLD_TRIP } from './saveActions'
+import { FIELD } from './select'
 
 const named = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
@@ -32,7 +33,7 @@ const form = (name: string, show: (page: Page) => Promise<void>, main: string): 
   panel,
   close: cancel,
   form: {
-    last: (page) => panel(page).locator('form input, form select, form textarea, form .seg').last(),
+    last: (page) => panel(page).locator(`form :is(input, ${FIELD}, textarea, .seg)`).last(),
     main: (page) => panel(page).getByRole('button', { name: main, exact: true }),
   },
 })

@@ -18,6 +18,7 @@ import { openPage } from './support/dialogs'
 import { openAvatarMenu } from './support/avatarMenu'
 import { addButton } from './support/add'
 import { EVERY_PAGE, mockEveryPage } from './support/everyPage'
+import { chooseIn } from './support/select'
 
 const READY_MS = 15_000
 
@@ -651,7 +652,7 @@ const QUESTIONS: readonly Question[] = [
     open: async (page) => {
       await signedShares(page)
       await mockApi(page, [apiRoute('PATCH', '/accounts/11/shares/311', {})])
-      return () => page.getByTestId('share-row-role').selectOption('viewer')
+      return () => chooseIn(page.getByTestId('share-row-role'), 'viewer')
     },
   },
   {

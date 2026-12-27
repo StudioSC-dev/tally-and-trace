@@ -12,6 +12,7 @@ import { apiRoute, errorRoute, mockApi, queryRoute } from './mockApi'
 import type { ApiRoute } from './mockApi'
 import type { ActionRule, DialogRule, RuleCase } from './pageRules'
 import type { PageCase, PageState } from './pageStates'
+import { FIELD, chooseIn } from './select'
 import { chooseTag, openTagFilter, tagField, tagFilterRule } from './tagFilter'
 
 const OWN = household.user.id
@@ -189,7 +190,7 @@ export const ACCOUNT_LIST_RULES: readonly RuleCase[] = [
     open: openAccounts,
     dialogs: [
       tagFilterRule(openAccounts),
-      { name: 'add account', open: openAccounts, show: addForm, panel: form, close: (page) => named(form(page), 'Cancel').click(), form: { last: (page) => form(page).locator('form input, form select, form textarea, form .seg').filter({ visible: true }).last(), main: (page) => named(form(page), 'Create account') } },
+      { name: 'add account', open: openAccounts, show: addForm, panel: form, close: (page) => named(form(page), 'Cancel').click(), form: { last: (page) => form(page).locator(`form :is(input, ${FIELD}, textarea, .seg)`).filter({ visible: true }).last(), main: (page) => named(form(page), 'Create account') } },
       leave('leave an account', 'shared-with-me-leave'),
       leave('leave a Household', 'shared-with-me-household-leave'),
     ],
@@ -222,7 +223,7 @@ export const ACCOUNT_LIST_RULES: readonly RuleCase[] = [
     dialogs: [],
     menus: [{ name: 'User menu', button: avatarButton }],
     actions: [
-      pick('another Household', new RegExp(`/household/${OWN}/dashboard$`), 1, openHousehold, householdPicker, async (page) => void (await householdPicker(page).selectOption(String(OWN)))),
+      pick('another Household', new RegExp(`/household/${OWN}/dashboard$`), 1, openHousehold, householdPicker, async (page) => void (await chooseIn(householdPicker(page), String(OWN)))),
       pick('Transactions', new RegExp(`/household/${ANA}/transactions$`), 1, openHousehold, tab('Transactions')),
       pick('Upcoming', new RegExp(`/household/${ANA}/upcoming$`), 1, openHousehold, tab('Upcoming')),
       pick('Monthly', new RegExp(`/household/${ANA}/monthly$`), 1, openHousehold, tab('Monthly')),

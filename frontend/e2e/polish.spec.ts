@@ -22,6 +22,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { endDoublePress } from './support/press'
+import { FIELD } from './support/select'
 import { shot } from './support/shot'
 import { expandDue, entryRow, entryRows, onPhone, openDetails } from './support/transactions'
 
@@ -899,6 +900,6 @@ test('recurring search no match says so and offers to clear', async ({ page }) =
   })
   expect(look.own, 'the message has no ground, shadow or border').toBe('rgba(0, 0, 0, 0) | none | 0px')
   expect(look.panel, 'the panel under it').toBe(SURFACE)
-  expect(await none.locator('button, a, input, select, textarea, [role="button"]').allInnerTexts(), 'its one control').toEqual(['Clear filters'])
+  expect(await none.locator(`button, a, input, ${FIELD}, textarea, [role="button"]`).allInnerTexts(), 'its one control').toEqual(['Clear filters'])
   await shot(page, 'recurring-search-no-match')
 })

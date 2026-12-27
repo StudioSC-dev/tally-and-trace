@@ -36,6 +36,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { endDoublePress } from './support/press'
+import { FIELD } from './support/select'
 import { shot } from './support/shot'
 import { actionInside, detailsWindow, entryRow, entryRows, expandDue, filterDue, onPhone, openDetails } from './support/transactions'
 
@@ -658,7 +659,7 @@ for (const tab of DUE_TABS) {
     await page.mouse.move(0, 0)
     await shot(page, `due-tab-${tab}`)
     expect(await titles.count(), `${tab}: rows with a title opener`).toBeGreaterThan(0)
-    expect(await titles.locator('button, a, input, select, textarea').count(), `${tab}: controls inside a row title`).toBe(0)
+    expect(await titles.locator(`button, a, input, ${FIELD}, textarea`).count(), `${tab}: controls inside a row title`).toBe(0)
     expect(await page.getByTestId('due-section').locator(NESTED).count(), `${tab}: matches of ${NESTED} in the Due card`).toBe(0)
     expect(await page.locator(NESTED).count(), `${tab}: matches of ${NESTED} on the page`).toBe(0)
     const findings = await a11y(page)

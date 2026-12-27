@@ -38,6 +38,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { slowReplies } from './support/saves'
 import { editWish, wishRow } from './support/wishlist'
 import { descriptionBox, openMore } from './support/entryForm'
+import { chooseIn } from './support/select'
 
 /**
  * Every open dialog: the page modals (the shared `fixed inset-0 overflow-y-auto` overlay) and the component dialogs.
@@ -480,7 +481,7 @@ const SURFACES: Surface[] = [
     dialog: true,
     open: async (p) => {
       await openDialog(p, '/accounts', (q) => q.getByRole('button', { name: named('add account') }))
-      await top(p).locator('select').first().selectOption('credit')
+      await chooseIn(top(p).locator('#account-form-type'), 'credit')
       await top(p).getByRole('button', { name: 'Show details' }).click()
     },
   },

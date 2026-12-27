@@ -9,6 +9,7 @@ import { household } from './fixtures/household'
 import type { HouseholdData } from './fixtures/household'
 import { apiRoute, mockApi } from './mockApi'
 import { endDoublePress } from './press'
+import { chooseIn, expectValue, fieldAfter, fieldsIn } from './select'
 import { temporaryTag } from './tagsFake'
 import { editEntry } from './transactions'
 import { wishRows } from './wishlist'
@@ -95,7 +96,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
       await openFromList(page, card.name)
       await chooseAction(page, 'Edit account')
       await named(page, 'Show details').click()
-      await page.locator('label:text-is("Statement closes (day of month)") + select').selectOption('24')
+      await chooseIn(fieldAfter(page, 'Statement closes (day of month)'), '24')
       const field = await typed(page.getByPlaceholder('Enter account name'), 'Everyday card')
       const button = named(dialog(page), 'Update account')
       await button.evaluate((element) => element.setAttribute('data-under-test', ''))
@@ -103,7 +104,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
         button: page.locator('[data-under-test]'),
         ...field,
         // The step comes first; its Confirm sends the change, then the form saves.
-        picked: () => expect(page.locator('label:text-is("Statement closes (day of month)") + select')).toHaveValue('24'),
+        picked: () => expectValue(fieldAfter(page, 'Statement closes (day of month)'), '24'),
       }
     },
   },
@@ -212,7 +213,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     path: /\/budget-entries\/\d+\/auto-post$/,
     open: async (page) => {
       await openEntryEdit(page)
-      await dialog(page).getByTestId(/settlement$/).selectOption('autopay')
+      await chooseIn(dialog(page).getByTestId(/settlement$/), 'autopay')
       const button = named(dialog(page), 'Update recurring entry')
       return { button, ...(await typed(dialog(page).locator('[data-field="name"]'), 'Water')) }
     },
@@ -288,12 +289,12 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
       await openPage(page, '/settings', 'Settings')
       const open = () => named(page, 'Add category').click()
       await open()
-      await dialog(page).locator('select').selectOption('income')
+      await chooseIn(fieldsIn(dialog(page)), 'income')
       const button = () => named(dialog(page), 'Create')
       return {
         button: button(),
         ...(await typed(dialog(page).locator('input[type="text"]').first(), 'Side work')),
-        picked: () => expect(dialog(page).locator('select')).toHaveValue('income'),
+        picked: () => expectValue(fieldsIn(dialog(page)), 'income'),
         reopen: reopening(page, open, button),
       }
     },
@@ -342,9 +343,9 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
       await openShare(page)
       await dialog(page).locator('input[type="email"]').fill('lia@example.com')
       await named(dialog(page), 'Look up').click()
-      await dialog(page).getByTestId('share-role').selectOption('editor')
+      await chooseIn(dialog(page).getByTestId('share-role'), 'editor')
       const button = named(dialog(page), 'Share with Lia M.')
-      return { button, picked: () => expect(dialog(page).getByTestId('share-role')).toHaveValue('editor') }
+      return { button, picked: () => expectValue(dialog(page).getByTestId('share-role'), 'editor') }
     },
   },
   {

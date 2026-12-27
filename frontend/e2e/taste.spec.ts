@@ -11,6 +11,7 @@ import { accountDetailRoutes, household, householdViewRoutes, LONG_TAG, mockHous
 import type { HouseholdData } from './support/fixtures/household'
 import { forecastOf, planned } from './support/forecast'
 import { addRoutes, apiRoute } from './support/mockApi'
+import { FIELD } from './support/select'
 import { shot } from './support/shot'
 import { expandDue, pressAtOnce } from './support/transactions'
 import { chooseTag, closeTagFilter, openTagFilter, showsTag, tagChip, tagField, tagFilters } from './support/tagFilter'
@@ -322,7 +323,7 @@ interface Corners {
 
 /** Every visible box, sorted into its kind, with the corners that kind must have. */
 const cornersOf = (page: Page): Promise<Corners> =>
-  page.evaluate(() => {
+  page.evaluate((field) => {
     const seen: Record<string, number> = {}
     const wrong: string[] = []
     const CLEAR = 'rgba(0, 0, 0, 0)'
@@ -342,7 +343,7 @@ const cornersOf = (page: Page): Promise<Corners> =>
       const boxed = borders.every((w) => w > 0)
       const is = (selector: string): boolean => el.matches(selector)
 
-      if (is('input[type="checkbox"], input[type="radio"], option, optgroup')) continue
+      if (is('input[type="checkbox"], input[type="radio"]')) continue
       if (is('[data-testid="row"]')) {
         // The last row follows the sheet's bottom corners. The table's head and a phone's first day are over the first.
         const last = !el.nextElementSibling && !el.closest('[data-day]')?.nextElementSibling ? '11px' : '0px'
@@ -359,7 +360,7 @@ const cornersOf = (page: Page): Promise<Corners> =>
         if (Math.abs(box.width - box.height) > 1 && !bar && !is('.switch-track')) wrong.push(`round but not a circle or a bar: class="${el.getAttribute('class') ?? ''}"`)
       } else if (is('.account-mark')) check('tile', el, got, all('4px'))
       else if (is('.seg, .seg-pill')) check('selection rule', el, got, all('12px'))
-      else if (is('input, select, textarea, .input-field, .select-field, [data-account-select-trigger]')) check('field', el, got, all('0px'))
+      else if (is(`input, ${field}, textarea, .input-field, .select-field, [data-account-select-trigger]`)) check('field', el, got, all('0px'))
       else if (is('.card, .stat-card, [data-testid="list-sheet"], [data-testid="leading-figure"]')) check('panel', el, got, all('12px'))
       else if (is('.button')) check('button', el, got, all('12px'))
       else if (boxed) check('bordered box', el, got, all('12px'))
@@ -370,7 +371,7 @@ const cornersOf = (page: Page): Promise<Corners> =>
       else if (got !== all('0px')) check('nested in a border', el, got.split(' ').every((r) => r === '11px' || r === '0px') ? 'nested' : got, 'nested')
     }
     return { seen, wrong }
-  })
+  }, FIELD)
 
 for (const p of PAGES) {
   test(`one radius: ${p.name}`, async ({ page }) => {

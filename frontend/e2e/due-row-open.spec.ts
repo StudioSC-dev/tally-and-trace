@@ -22,6 +22,7 @@ import type { DuePartName, HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { endDoublePress } from './support/press'
+import { expectValue } from './support/select'
 import { shot } from './support/shot'
 import { actionInside, detailsWindow, expandDue, filterDue, gotoDue, onPhone } from './support/transactions'
 
@@ -111,7 +112,7 @@ async function expectOpened(page: Page, target: Target): Promise<void> {
       await expect(dialog).toHaveCount(1)
       await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(target.title)
       // The dialog opens on the row's occurrence, with the row's action first (the primary button).
-      await expect(dialog.getByTestId('mark-paid-occurrence')).toHaveValue(target.day)
+      await expectValue(dialog.getByTestId('mark-paid-occurrence'), target.day)
       await expect(dialog.locator('[data-testid="mark-paid-charged"], [data-testid="mark-paid-submit"]').first()).toHaveText(target.primary)
       break
     }
@@ -834,7 +835,7 @@ test('Due rows without a usable target have no opener: a missed entry with a que
   await expect(opener(row)).toHaveCount(1)
   await row.getByTestId('due-mark-paid').click()
   await endDoublePress(page)
-  await expect(recordDialog(page).getByTestId('mark-paid-occurrence')).toHaveValue('2026-02-20')
+  await expectValue(recordDialog(page).getByTestId('mark-paid-occurrence'), '2026-02-20')
   await recordDialog(page).getByTestId('mark-paid-submit').click()
   await save.reached
   await expect(recordDialog(page)).toHaveCount(0)
@@ -851,7 +852,7 @@ test('Due rows without a usable target have no opener: a recurring entry with a 
   await expect(opener(row)).toHaveCount(1)
   await row.getByTestId('due-mark-paid').click()
   await endDoublePress(page)
-  await expect(recordDialog(page).getByTestId('mark-paid-occurrence')).toHaveValue('2026-03-08')
+  await expectValue(recordDialog(page).getByTestId('mark-paid-occurrence'), '2026-03-08')
   await recordDialog(page).getByTestId('mark-paid-submit').click()
   await save.reached
   await expect(recordDialog(page)).toHaveCount(0)

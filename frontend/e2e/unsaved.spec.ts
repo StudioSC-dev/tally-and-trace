@@ -20,6 +20,7 @@ import type { SaveServer, Try } from './support/saves'
 import { SAVE_ACTIONS } from './support/saveActions'
 import { entryOf, heldInto, payServer } from './support/payments'
 import type { PayServer } from './support/payments'
+import { chooseIn, expectValue, fieldAfter, valueOf } from './support/select'
 import { pressCategory, saveButton as saveUsual, usualServer, usualWindow } from './support/usualWindow'
 import { chooseFromRow, detailsWindow, DUE_URL, editEntry, expandDue, filterDue, pastDouble, pressRowAction } from './support/transactions'
 import { ASKS, asked, discard, keepEditing, question, recordQuestions, watchWrites } from './support/unsaved'
@@ -723,10 +724,10 @@ const UNDONE: readonly [window: string, what: string, touch: (panel: Locator) =>
   }],
   ['account form', 'Loan chosen and the first type again', async (panel) => {
     const type = panel.getByLabel('Account type')
-    const first = await type.inputValue()
-    await type.selectOption('loan')
+    const first = await valueOf(type)
+    await chooseIn(type, 'loan')
     await expect(panel.getByText('Loan terms', { exact: true })).toBeVisible()
-    await type.selectOption(first)
+    await chooseIn(type, first)
   }],
   ['card payment', 'the amount written another way', (panel) => writtenAnotherWay(panel.getByTestId('card-pay-amount'))],
   ['transaction actions, posting', 'the amount written another way', async (panel) => {
@@ -809,9 +810,9 @@ test('not a change: account form, an account made a loan and its own type again'
   const questions = await recordQuestions(page)
   const panel = await openCardForm(page)
   const type = panel.getByLabel('Account type')
-  await type.selectOption('loan')
+  await chooseIn(type, 'loan')
   await expect(panel.getByText('Loan terms', { exact: true })).toBeVisible()
-  await type.selectOption('credit')
+  await chooseIn(type, 'credit')
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
   expect(await questions.titles()).toEqual([])
@@ -1626,7 +1627,7 @@ test('another window: the closing-day step goes back without a question, and Bac
   const d = caseOf('closing day')
   await d.ready(page)
   const form = page.getByRole('dialog', { name: /account/i })
-  const day = page.locator('label:text-is("Statement closes (day of month)") + select')
+  const day = fieldAfter(page, 'Statement closes (day of month)')
   const step = page.getByTestId('close-day-overlay')
   for (const way of ['Cancel', 'Escape']) {
     await openCase(page, d)
@@ -1634,7 +1635,7 @@ test('another window: the closing-day step goes back without a question, and Bac
     else await step.getByTestId('close-day-cancel').click()
     await expect(step).toHaveCount(0)
     await expect(form).toBeVisible()
-    await expect(day).toHaveValue('24')
+    await expectValue(day, '24')
   }
   expect(await questions.titles()).toEqual([])
   await openCase(page, d)
@@ -1645,7 +1646,7 @@ test('another window: the closing-day step goes back without a question, and Bac
   await keepEditing(page)
   await expect(step).toBeVisible()
   await step.getByTestId('close-day-cancel').click()
-  await expect(day).toHaveValue('24')
+  await expectValue(day, '24')
   await page.keyboard.press('Escape')
   await asked(page)
   expect(await questions.titles()).toEqual([ASKS, ASKS])

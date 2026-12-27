@@ -26,6 +26,7 @@ import type { DueFilter } from './support/transactions'
 import { avatarButton } from './support/avatarMenu'
 import { slowReplies } from './support/saves'
 import { descriptionBox } from './support/entryForm'
+import { chooseIn, expectValue } from './support/select'
 import { discard } from './support/unsaved'
 import { chooseTag, hasTag, pickTag, showsTag } from './support/tagFilter'
 
@@ -481,7 +482,7 @@ test('scrolling while it loads: a shorter list keeps the place, and leaves no ro
   left = 53
   await page.reload()
   await settled(page)
-  await page.getByTestId('transactions-pager').getByLabel(/Per page/).selectOption('50')
+  await chooseIn(page.getByTestId('transactions-pager').getByLabel(/Per page/), '50')
   await expect(page.locator('main').getByTestId('row')).toHaveCount(50)
   await page.mouse.wheel(0, 9000)
   await expect.poll(async () => (await maxScroll(page)) - (await scrollY(page))).toBe(0)
@@ -633,12 +634,12 @@ test.describe('address keeps search, filters and section', () => {
 
   test('Household', async ({ page }) => {
     await open(page, '/accounts/household')
-    await page.getByTestId('household-switcher').selectOption(String(OTHER_SHARER))
+    await chooseIn(page.getByTestId('household-switcher'), String(OTHER_SHARER))
     await page.getByTestId('household-tab-monthly').click()
     await page.getByTestId('household-monthly-from').fill('2025-11')
     await page.getByTestId('household-monthly-to').fill('2026-02')
     await survivesReload(page, async () => {
-      await expect(page.getByTestId('household-switcher')).toHaveValue(String(OTHER_SHARER))
+      await expectValue(page.getByTestId('household-switcher'), String(OTHER_SHARER))
       await expect(page.getByTestId('household-monthly-from')).toHaveValue('2025-11')
       await expect(page.getByTestId('household-monthly-to')).toHaveValue('2026-02')
     })
@@ -701,17 +702,17 @@ test.describe('address keeps search, filters and section', () => {
     await pickTag(page, TAG.name)
     await pickTag(page, null)
     const status = page.getByTestId('recurring-status')
-    await status.selectOption('active')
+    await chooseIn(status, 'active')
     await chooseAccount(page.locator('main'), 'recurring-account', 'BPI Payroll')
     await survivesReload(page, async () => {
       await expect(box).toHaveValue('rent')
-      await expect(status).toHaveValue('active')
+      await expectValue(status, 'active')
       await expect(accountTrigger(page.locator('main'), 'recurring-account')).toContainText('BPI Payroll')
       await showsRows(page, 'bills', ['Studio rent', 'Garage rent'])
       await showsRows(page, 'subscriptions', [])
     })
     await box.fill('')
-    await status.selectOption('all')
+    await chooseIn(status, 'all')
     await chooseAccount(page.locator('main'), 'recurring-account', 'All accounts')
     await pickTag(page, TAG.name)
     await survivesReload(page, async () => {
@@ -783,10 +784,10 @@ test.describe('address keeps search, filters and section', () => {
     await open(page, '/allocations', [filteredRecurring().route])
     const status = page.getByTestId('recurring-status')
     const main = page.locator('main')
-    await status.selectOption('paused')
+    await chooseIn(status, 'paused')
     await chooseAccount(main, 'recurring-account', 'HSBC Red Mastercard')
     const kept = async () => {
-      await expect(status).toHaveValue('paused')
+      await expectValue(status, 'paused')
       await expect(accountTrigger(main, 'recurring-account')).toContainText('HSBC Red Mastercard')
       await showsRows(page, 'bills', [])
       await showsRows(page, 'subscriptions', ['Music plan'])
@@ -797,7 +798,7 @@ test.describe('address keeps search, filters and section', () => {
     await kept()
 
     // Clearing one leaves the other, and clearing the last leaves nothing behind in the address.
-    await status.selectOption('all')
+    await chooseIn(status, 'all')
     await expect.poll(() => [...query(page).keys()]).toEqual(['account'])
     await showsRows(page, 'subscriptions', ['Music plan', 'Video plan'])
     await chooseAccount(main, 'recurring-account', 'All accounts')
@@ -815,11 +816,11 @@ test.describe('address keeps search, filters and section', () => {
       }),
     ])
     const status = page.getByTestId('recurring-status')
-    await expect(status).toHaveValue('active')
+    await expectValue(status, 'active')
     await expect(page.getByTestId('recurring-no-match')).toBeVisible()
     await page.getByTestId('recurring-clear-filters').click()
     await expect.poll(() => [...query(page).keys()], 'the tag stays').toEqual(['tag'])
-    await expect(status).toHaveValue('all')
+    await expectValue(status, 'all')
   })
 
   test('Forecast', async ({ page }) => {
@@ -1176,7 +1177,7 @@ test.describe('legacy links still open their views', () => {
     test(link, async ({ page }) => {
       await open(page, link)
       expect(path(page)).toBe('/accounts/household')
-      await expect(page.getByTestId('household-switcher')).toHaveValue(String(OTHER_SHARER))
+      await expectValue(page.getByTestId('household-switcher'), String(OTHER_SHARER))
     })
   }
   test('an account page number', async ({ page }) => {
@@ -1264,7 +1265,7 @@ test('unknown value falls back', async ({ page }) => {
   // The default view is someone else's Household.
   await page.goto('/accounts/household?sharer=abc&tab=nope&from=2026-99')
   await settled(page)
-  await expect(page.getByTestId('household-switcher')).toHaveValue(String(OTHER_SHARER))
+  await expectValue(page.getByTestId('household-switcher'), String(OTHER_SHARER))
   await expect(page.getByTestId('household-dashboard')).toBeVisible()
   await page.goto('/transactions?period=week&month=soon&types=%5B%22gift%22%5D&accounts=%5B424242%5D&q=a')
   await showsPeriod(page, 'Month')
@@ -1538,11 +1539,8 @@ test('Household tabs and sharers keep their own positions', async ({ page }) => 
   await open(page, '/accounts/household')
   const tab = (id: string) => page.getByTestId(`household-tab-${id}`)
   const sharer = async (id: number) => {
-    await page.getByTestId('household-switcher').evaluate((select: HTMLSelectElement, value) => {
-      // What a choice in the list does, without scrolling the list into view first.
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(select, value)
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    }, String(id))
+    // Without scrolling the field into view first.
+    await chooseIn(page.getByTestId('household-switcher'), String(id))
     await settled(page)
   }
   await scrollTo(page, 200)

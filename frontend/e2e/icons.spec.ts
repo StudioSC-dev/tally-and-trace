@@ -50,6 +50,8 @@ import { openWish, wishRows } from './support/wishlist'
 import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton, openAvatarMenu } from './support/avatarMenu'
 import { descriptionBox } from './support/entryForm'
+import { chooseIn, expectRow, rowWords, rowsOf } from './support/select'
+import { tagField } from './support/tagFilter'
 import { discard } from './support/unsaved'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -240,7 +242,7 @@ const SURFACES: Surface[] = [
       await p.getByRole('group', { name: 'Entered by' }).getByRole('button', { name: 'Only mine' }).click()
       await p.getByRole('button', { name: /^All \d+ categories/ }).click()
       await expect(p.getByRole('button', { name: 'Remove the Only mine filter' })).toBeVisible()
-      await expect(p.locator('option', { hasText: 'Japan trip' }), 'the tags are read').toBeAttached()
+      await expectRow(tagField(p), 'Japan trip', 'the tags are read')
       await expect(p.getByTestId('transactions-outline')).toHaveCount(0)
       await expect(transactionRow(p, ROW_TRANSACTION)).toBeVisible()
       await settle(p)
@@ -299,7 +301,7 @@ const SURFACES: Surface[] = [
     page: false,
     open: async (p) => {
       await openDialog(p, '/accounts', 'Accounts', (q) => q.getByRole('button', { name: 'Add account', exact: true }), 'Create account', [createAccountRoute([formAccount])])
-      await dialogOf(p).locator('select').first().selectOption('credit')
+      await chooseIn(dialogOf(p).locator('#account-form-type'), 'credit')
       await expect(dialogOf(p).getByRole('button', { name: 'Show details' })).toBeVisible()
       await settle(p)
     },
@@ -498,11 +500,11 @@ test.describe('AC2: option labels are plain words', () => {
   test('option labels are plain words', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     await openDialog(page, '/accounts', 'Accounts', (q) => q.getByRole('button', { name: 'Add account', exact: true }), 'Create account', [createAccountRoute([formAccount])])
-    const select = dialogOf(page).locator('select').first()
-    await expect(select.locator('option[value="credit"]')).toBeAttached()
+    const select = dialogOf(page).locator('#account-form-type')
+    await expectRow(select, 'Credit Card')
     await select.focus()
     await viewportShot(page, 'account-type-options')
-    const labels = await select.locator('option').allTextContents()
+    const labels = await rowWords(select)
     expect(labels, 'the account type options').toEqual(['Checking', 'Savings', 'Credit Card', 'Cash', 'E-Wallet', 'Loan'])
     expect(labels.filter((l) => !/^[A-Za-z][A-Za-z &-]*$/.test(l)), 'options that are not plain words').toEqual([])
   })
@@ -822,10 +824,10 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
   test('icon replacement preserves existing behaviour: account type values are saved', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     const api = await openDialog(page, '/accounts', 'Accounts', (q) => q.getByRole('button', { name: 'Add account', exact: true }), 'Create account', [createAccountRoute([formAccount])])
-    const select = dialogOf(page).locator('select').first()
-    const options = await select.locator('option').evaluateAll((els) => els.map((e) => `${(e as HTMLOptionElement).value}=${e.textContent}`))
+    const select = dialogOf(page).locator('#account-form-type')
+    const options = (await rowsOf(select)).map((row) => `${row.value}=${row.words}`)
     expect(options, 'each option keeps its value').toEqual(['checking=Checking', 'savings=Savings', 'credit=Credit Card', 'cash=Cash', 'e_wallet=E-Wallet', 'loan=Loan'])
-    await select.selectOption({ label: 'Savings' })
+    await chooseIn(select, { label: 'Savings' })
     await dialogOf(page).getByPlaceholder('Enter account name').fill(newAccountInput.name)
     await dialogOf(page).getByRole('button', { name: 'Create account', exact: true }).click()
     await expect.poll(() => api.bodies('POST', '/accounts/').length).toBe(1)

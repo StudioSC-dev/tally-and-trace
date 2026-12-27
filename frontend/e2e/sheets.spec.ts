@@ -16,6 +16,7 @@ import { seekMoves, stopMovesNow } from './support/moves'
 import { endDoublePress, pressAt } from './support/press'
 import { stopClock } from './support/saves'
 import { standInView } from './support/seenView'
+import { FIELD } from './support/select'
 import { asked, discard, keepEditing, question } from './support/unsaved'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
@@ -117,7 +118,7 @@ for (const d of SHEETS) {
       await expect(closeOf(panel), 'one button closes it').toHaveCount(1)
       const box = await boxOf(frameOf(panel))
       // The last control, as far as what scrolls goes.
-      const last = panel.locator('button, a[href], input, select, textarea').filter({ visible: true }).last()
+      const last = panel.locator(`button, a[href], input, ${FIELD}, textarea`).filter({ visible: true }).last()
       await scrollAll(panel, 'end')
       await expectInView(last, box, 'the last control')
       await scrollAll(panel, at)
@@ -179,7 +180,7 @@ for (const [name, fields] of [['recurring entry form', 10], ['mark paid', 3], ['
     const panel = await openCase(page, d)
     await attached(panel)
     await endMoves(page)
-    const inputs = panel.locator('input:not([type="hidden"]), select, textarea').filter({ visible: true })
+    const inputs = panel.locator(`input:not([type="hidden"]), ${FIELD}, textarea`).filter({ visible: true })
     const count = await inputs.count()
     expect(count, 'enough fields to try').toBeGreaterThanOrEqual(fields)
     for (const view of [{ height: 360, offsetTop: 0 }, { height: 360, offsetTop: 80 }]) {
@@ -407,9 +408,9 @@ for (const d of SHEETS.filter(({ name }) => name !== 'envelope history' && name 
     await scrollAll(panel, 'top')
     // A key was the last thing pressed, so whatever gets the focus shows its ring.
     await page.keyboard.press('Shift')
-    const { covered, ring } = await panel.evaluate((el) => {
+    const { covered, ring } = await panel.evaluate((el, field) => {
       const head = el.querySelector('.dialog-head')!
-      const controls = [...el.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex="0"]')]
+      const controls = [...el.querySelectorAll<HTMLElement>(`button, a[href], input, ${field}, textarea, [tabindex="0"]`)]
       const first = controls.find((one) => !head.contains(one) && one.checkVisibility({ visibilityProperty: true }) && one.tabIndex >= 0 && !one.matches(':disabled'))
       if (!first) throw new Error('no control under the head')
       first.focus({ preventScroll: true })
@@ -420,7 +421,7 @@ for (const d of SHEETS.filter(({ name }) => name !== 'envelope history' && name 
       const clips = [head.getBoundingClientRect().bottom + under]
       for (let up = first.parentElement; up && up !== el; up = up.parentElement) if (getComputedStyle(up).overflowY !== 'visible') clips.push(up.getBoundingClientRect().top + up.clientTop)
       return { covered: Math.max(...clips), ring: first.getBoundingClientRect().top - (its.outlineStyle === 'none' ? 0 : parseFloat(its.outlineWidth) + parseFloat(its.outlineOffset)) }
-    })
+    }, FIELD)
     expect(ring).toBeGreaterThanOrEqual(covered - TOL)
   })
 
@@ -1281,7 +1282,7 @@ test('drag and focus', async ({ page }) => {
   const handle = headOf(panel).locator('.sheet-handle')
   await expect(handle).toHaveAttribute('aria-hidden', 'true')
   expect(await handle.evaluate((el) => [(el as HTMLElement).tabIndex, el.querySelectorAll('*').length])).toEqual([-1, 0])
-  const stops = await panel.locator('button, input, select, textarea, a[href]').filter({ visible: true }).count()
+  const stops = await panel.locator(`button, input, ${FIELD}, textarea, a[href]`).filter({ visible: true }).count()
   for (let i = 0; i <= stops; i += 1) {
     await page.keyboard.press('Tab')
     expect(await page.evaluate(() => document.activeElement?.closest('.sheet-handle') === null)).toBe(true)

@@ -38,6 +38,7 @@ import { expectFullPageCall, expectViewportShot, spyScreenshots } from './suppor
 import type { ScreenshotCall } from './support/shotCheck'
 import { signedIn } from './support/signedIn'
 import { descriptionBox, openMore } from './support/entryForm'
+import { FIELD, chooseIn, fieldsIn } from './support/select'
 import { pressAtOnce } from './support/transactions'
 
 const user: User = {
@@ -289,7 +290,7 @@ async function openDialog(page: Page, dialog: DialogCase): Promise<Locator> {
   await trigger.click()
   const overlay = page.locator(OVERLAY).last()
   await expect(overlay).toBeVisible()
-  await expect(overlay.locator('input, select, textarea').first()).toBeVisible()
+  await expect(overlay.locator(`input, ${FIELD}, textarea`).first()).toBeVisible()
   // A sheet is still on its way up.
   await endMoves(page)
   return overlay
@@ -307,7 +308,7 @@ interface Probe {
 }
 
 /** Runs in the page. Scrolls every field into view, then the overlay to its end, and samples with elementFromPoint. */
-function probeOverlay(overlayEl: Element): Promise<Probe> {
+function probeOverlay(overlayEl: Element, field: string): Promise<Probe> {
   const frames = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
   const label = (el: Element): string =>
     (el.getAttribute('aria-label') || el.textContent || el.getAttribute('name') || el.getAttribute('placeholder') || el.tagName)
@@ -322,7 +323,7 @@ function probeOverlay(overlayEl: Element): Promise<Probe> {
     el.tagName === 'BUTTON' && (el.getAttribute('type') === 'submit' || /^(cancel|close)$/i.test(label(el)))
   // Inputs, selects and textareas, and the buttons the app uses as fields (pickers, type controls, toggles, swatches).
   const fieldsOf = (): Element[] =>
-    [...overlayEl.querySelectorAll('input:not([type="hidden"]), select, textarea, button')].filter(
+    [...overlayEl.querySelectorAll(`input:not([type="hidden"]), ${field}, textarea, button`)].filter(
       (el) => visible(el) && !isAction(el),
     )
   const actionsOf = (): HTMLButtonElement[] =>
@@ -396,7 +397,7 @@ test.describe('dialogs and the phone tab bar', () => {
     const overlay = await openDialog(page, transaction)
 
     await openMore(overlay)
-    const probe = await overlay.evaluate(probeOverlay)
+    const probe = await overlay.evaluate(probeOverlay, FIELD)
     expect.soft(probe.fieldCount, 'fields found').toBeGreaterThanOrEqual(transaction.minFields)
     expect.soft(probe.actionCount, 'action buttons found').toBeGreaterThanOrEqual(3)
     expect.soft(missingControls(probe, transaction), 'controls the probe did not scroll to').toEqual([])
@@ -423,7 +424,7 @@ test.describe('dialogs and the phone tab bar', () => {
     for (const dialog of otherDialogs) {
       const overlay = await openDialog(page, dialog)
       expect(await drawnOverBar(overlay), `${dialog.name} is drawn over the bar`).toBe(true)
-      const probe = await overlay.evaluate(probeOverlay)
+      const probe = await overlay.evaluate(probeOverlay, FIELD)
       covered[dialog.name] = [...probe.coveredFields, ...probe.coveredActions]
       missing[dialog.name] = missingControls(probe, dialog)
       short[dialog.name] = probe.fieldCount >= dialog.minFields && probe.actionCount >= 2 ? 0 : probe.fieldCount
@@ -561,7 +562,7 @@ const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
   },
   'account form': async (panel) => {
     await panel.getByPlaceholder('Enter account name').fill('Maya savings')
-    await panel.locator('#account-form-type').selectOption('savings')
+    await chooseIn(panel.locator('#account-form-type'), 'savings')
     await panel.getByRole('button', { name: 'Create account', exact: true }).click()
   },
   'allocation form': async (panel) => {
@@ -576,7 +577,7 @@ const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
   },
   'category form': async (panel) => {
     await panel.locator('input[type="text"]').first().fill('Pet care')
-    await panel.locator('select').selectOption('income')
+    await chooseIn(fieldsIn(panel), 'income')
     await panel.getByRole('button', { name: 'Create', exact: true }).click()
   },
   'wishlist item form': async (panel) => {
@@ -609,15 +610,16 @@ interface Moved {
 }
 
 const boxesOf = (panel: Locator): Promise<Box[]> =>
-  panel.evaluate((root) =>
-    [root, ...root.querySelectorAll('h2, button, a, input, select, textarea')]
+  panel.evaluate((root, field) =>
+    [root, ...root.querySelectorAll(`h2, button, a, input, ${field}, textarea`)]
       .filter((el) => (el as HTMLElement).offsetParent !== null)
       .map((el): Box => {
         // A switch is seen and pressed as the track around its checkbox.
         const box = (el.matches('input[role="switch"]') ? el.closest('label') ?? el : el).getBoundingClientRect()
-        const name = el === root ? 'the pop-up' : el.getAttribute('aria-label') ?? (el.matches('select, input, textarea') ? el.tagName : (el.textContent ?? '').trim())
+        const name = el === root ? 'the pop-up' : el.getAttribute('aria-label') ?? (el.matches(field) ? 'SELECT' : el.matches('input, textarea') ? el.tagName : (el.textContent ?? '').trim())
         return [name, Math.round(box.left), Math.round(box.top), Math.round(box.width), Math.round(box.height)]
       }),
+    FIELD,
   )
 
 test.describe('migrated dialogs keep their requests and layout', () => {

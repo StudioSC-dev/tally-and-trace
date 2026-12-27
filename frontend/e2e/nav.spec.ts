@@ -123,7 +123,7 @@ async function openEveryPage(page: Page, p: EveryPage): Promise<void> {
 
 /** What of the page's own words and controls the avatar's button covers, at the top of the page. */
 const underAvatar = (page: Page): Promise<string[]> =>
-  avatarButton(page).evaluate((avatar) => {
+  avatarButton(page).evaluate((avatar, field) => {
     const a = avatar.getBoundingClientRect()
     const covered: string[] = []
     const check = (r: DOMRect, what: string) => {
@@ -131,7 +131,7 @@ const underAvatar = (page: Page): Promise<string[]> =>
     }
     const root = document.getElementById('main-content')
     if (!root) throw new Error('no page area')
-    for (const e of root.querySelectorAll('button, a, input, select, textarea, svg, img')) check(e.getBoundingClientRect(), `${e.tagName} ${(e.textContent ?? '').trim().slice(0, 40)}`)
+    for (const e of root.querySelectorAll(`button, a, input, ${field}, textarea, svg, img`)) check(e.getBoundingClientRect(), `${e.tagName} ${(e.textContent ?? '').trim().slice(0, 40)}`)
     const words = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     for (let n = words.nextNode(); n; n = words.nextNode()) {
       if (!n.textContent?.trim()) continue

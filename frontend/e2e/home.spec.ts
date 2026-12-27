@@ -21,6 +21,7 @@ import { DUE_CHANGED, entryOf, payServer, TODAY } from './support/payments'
 import type { Debt, Entry, PayServer } from './support/payments'
 import { endDoublePress } from './support/press'
 import { recordWords, saveToast, stopClock, words } from './support/saves'
+import { FIELD, chooseIn } from './support/select'
 import { labelOf } from './support/switch'
 import { actionInside, chooseFromRow, DUE_URL, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './support/transactions'
 import type { DueFilter } from './support/transactions'
@@ -493,7 +494,7 @@ async function openPayment(page: Page, where: (typeof PLACES)[number], c: Paymen
   return server
 }
 const formText = async (page: Page): Promise<string> => (await page.getByRole('dialog').innerText()).replace(/\s+/g, ' ')
-const formValues = (page: Page): Promise<string[]> => page.getByRole('dialog').locator('input, select').evaluateAll((all) => all.map((el) => (el as HTMLInputElement).value))
+const formValues = (page: Page): Promise<string[]> => page.getByRole('dialog').locator(`input, ${FIELD}`).evaluateAll((all) => all.map((el) => el.getAttribute('data-value') ?? (el as HTMLInputElement).value))
 
 for (const c of PAYMENTS)
   test(`pays from Home: ${c.name} asks and sends what it does on Plans`, async ({ page }) => {
@@ -691,7 +692,7 @@ test('paid pulse on Home: another date than the row stands for is said on the me
   // A later date than the one its row is for, while an older one is missed.
   const server = await openToPay(page, books([{ ...rent(), days: [{ day: '2026-02-10' }, { day: '2026-04-20' }], missed: true }]))
   await pressRowAction(row(page, 'Rent'), 'due-mark-paid')
-  await page.getByTestId('mark-paid-dialog').locator('select').first().selectOption('2026-04-20')
+  await chooseIn(page.getByTestId('mark-paid-occurrence'), '2026-04-20')
   const answer = await pressHeld(page, server, submit(page))
   const reads = server.snapshotReads()
   await answer()

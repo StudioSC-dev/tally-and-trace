@@ -31,6 +31,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { slowReplies } from './support/saves'
+import { chooseIn, expectValue, rowsOf } from './support/select'
 import { shot } from './support/shot'
 import { detailsWindow, expandDue, expectDueLogo, filterDue, gotoDue, pressAtOnce } from './support/transactions'
 
@@ -1029,7 +1030,7 @@ async function startCreate(page: Page, name: string, type: Account['account_type
   const form = accountForm(page)
   await expect(form).toBeVisible()
   await form.getByPlaceholder('Enter account name').fill(name)
-  await typeSelect(page).selectOption(type)
+  await chooseIn(typeSelect(page), type)
 }
 
 async function startEdit(page: Page, name: string): Promise<void> {
@@ -1053,8 +1054,7 @@ async function reload(page: Page): Promise<void> {
 
 const NON_CASH = ['checking', 'savings', 'credit', 'e_wallet', 'loan'] as const
 const OPTIONS = ['=None', ...BANKS.map((b) => `${b.key}=${b.name}`)]
-const optionsOf = (select: Locator): Promise<string[]> =>
-  select.locator('option').evaluateAll((els) => els.map((e) => `${(e as HTMLOptionElement).value}=${e.textContent}`))
+const optionsOf = async (select: Locator): Promise<string[]> => (await rowsOf(select)).map((row) => `${row.value}=${row.words}`)
 
 test.describe('Bank form', () => {
   test('Bank options are ordered and optional for every non-cash type', async ({ page }) => {
@@ -1064,7 +1064,7 @@ test.describe('Bank form', () => {
     for (const type of NON_CASH) {
       await startCreate(page, `Blank bank ${type}`, type)
       await expect(bankSelect(page), `a Bank select for ${type}`).toBeVisible()
-      await expect(bankSelect(page), 'empty by default').toHaveValue('')
+      await expectValue(bankSelect(page), '', 'empty by default')
       expect(await optionsOf(bankSelect(page)), `the options for ${type}`).toEqual(OPTIONS)
       if (type === 'checking') await viewportShot(page, 'form-bank-options')
       await submit(page, 'Create account')
@@ -1078,7 +1078,7 @@ test.describe('Bank form', () => {
     const api = await openAccounts(page, { accounts: base })
     const NAME = 'BPI Maxi-Saver'
     await startCreate(page, NAME, 'savings')
-    await bankSelect(page).selectOption({ label: 'BPI' })
+    await chooseIn(bankSelect(page), { label: 'BPI' })
     await viewportShot(page, 'form-bank-picked')
     await submit(page, 'Create account')
     expect(api.posted().at(-1), 'the create sends the selected key').toMatchObject({ account_type: 'savings', bank: 'bpi' })
@@ -1086,8 +1086,8 @@ test.describe('Bank form', () => {
     await reload(page)
     await expectBank(cardOf(page, NAME), 'bpi')
     await startEdit(page, NAME)
-    await expect(bankSelect(page), 'prefilled on edit').toHaveValue('bpi')
-    await bankSelect(page).selectOption({ label: 'Maya' })
+    await expectValue(bankSelect(page), 'bpi', 'prefilled on edit')
+    await chooseIn(bankSelect(page), { label: 'Maya' })
     await submit(page, 'Update account')
     const [id] = api.createdIds()
     expect(api.put(id).at(-1), 'the change sends the new bank').toMatchObject({ bank: 'maya' })
@@ -1095,15 +1095,15 @@ test.describe('Bank form', () => {
     await reload(page)
     await expectBank(cardOf(page, NAME), 'maya')
     await startEdit(page, NAME)
-    await expect(bankSelect(page), 'the changed bank is prefilled').toHaveValue('maya')
-    await bankSelect(page).selectOption({ label: 'None' })
+    await expectValue(bankSelect(page), 'maya', 'the changed bank is prefilled')
+    await chooseIn(bankSelect(page), { label: 'None' })
     await submit(page, 'Update account')
     expect(api.put(id).at(-1), 'clearing sends null').toHaveProperty('bank', null)
 
     await reload(page)
     await expect(cardOf(page, NAME).locator(BANK_OR_CASH), 'no logo once cleared').toHaveCount(0)
     await startEdit(page, NAME)
-    await expect(bankSelect(page), 'the cleared value stays cleared').toHaveValue('')
+    await expectValue(bankSelect(page), '', 'the cleared value stays cleared')
     await viewportShot(page, 'form-bank-cleared')
   })
 
@@ -1111,8 +1111,8 @@ test.describe('Bank form', () => {
     const api = await openAccounts(page, { accounts: base })
     // A bank picked, then the type switched to cash: the field goes and the payload omits it.
     await startCreate(page, 'Wallet envelope', 'checking')
-    await bankSelect(page).selectOption({ label: 'BDO' })
-    await typeSelect(page).selectOption('cash')
+    await chooseIn(bankSelect(page), { label: 'BDO' })
+    await chooseIn(typeSelect(page), 'cash')
     await expect(bankSelect(page), 'no Bank select for cash').toHaveCount(0)
     await viewportShot(page, 'form-cash-no-bank')
     await submit(page, 'Create account')
@@ -1121,8 +1121,8 @@ test.describe('Bank form', () => {
 
     // An existing banked savings account changed to cash: the field goes, the update omits bank, and it saves as cash.
     await startEdit(page, bdoSavings.name)
-    await expect(bankSelect(page)).toHaveValue('bdo')
-    await typeSelect(page).selectOption('cash')
+    await expectValue(bankSelect(page), 'bdo')
+    await chooseIn(typeSelect(page), 'cash')
     await expect(bankSelect(page), 'the field hides on the switch').toHaveCount(0)
     await submit(page, 'Update account')
     expect(api.put(bdoSavings.id).at(-1)).toMatchObject({ account_type: 'cash' })
@@ -1133,7 +1133,7 @@ test.describe('Bank form', () => {
     await expect(cardOf(page, bdoSavings.name).getByTestId('account-type-tile').locator('svg[data-icon="cash"]'), 'the cash icon').toHaveCount(1)
     await expect(cardOf(page, bdoSavings.name).locator('img[data-bank]'), 'no bank logo after reload').toHaveCount(0)
     await startEdit(page, bdoSavings.name)
-    await expect(typeSelect(page)).toHaveValue('cash')
+    await expectValue(typeSelect(page), 'cash')
     await expect(bankSelect(page)).toHaveCount(0)
     await shot(page, 'form-saved-as-cash')
   })
@@ -1148,31 +1148,31 @@ test.describe('Bank form', () => {
       expect(stored?.card_network ?? null, 'the stored network').toBe(network)
       await startEdit(page, metroCard.name)
       await showCreditDetails(page)
-      await expect(bankSelect(page), 'the Bank after reload').toHaveValue(bank ?? '')
-      await expect(networkSelect(page), 'the Card network after reload').toHaveValue(network ?? '')
+      await expectValue(bankSelect(page), bank ?? '', 'the Bank after reload')
+      await expectValue(networkSelect(page), network ?? '', 'the Card network after reload')
     }
     // Changing, then clearing, Bank keeps Card network.
     await startEdit(page, metroCard.name)
-    await bankSelect(page).selectOption({ label: 'BDO' })
+    await chooseIn(bankSelect(page), { label: 'BDO' })
     await submit(page, 'Update account')
     expect(api.put(id).at(-1), 'changing Bank sends bank only').toEqual(expect.objectContaining({ bank: 'bdo' }))
     expect(api.put(id).at(-1)).not.toHaveProperty('card_network')
     await check('bdo', 'mastercard')
-    await bankSelect(page).selectOption({ label: 'None' })
+    await chooseIn(bankSelect(page), { label: 'None' })
     await submit(page, 'Update account')
     expect(api.put(id).at(-1), 'clearing Bank sends null').toHaveProperty('bank', null)
     expect(api.put(id).at(-1)).not.toHaveProperty('card_network')
     await check(null, 'mastercard')
     // With a bank set again, changing, then clearing, Card network keeps Bank.
-    await bankSelect(page).selectOption({ label: 'Security Bank' })
+    await chooseIn(bankSelect(page), { label: 'Security Bank' })
     await submit(page, 'Update account')
     await check('security_bank', 'mastercard')
-    await networkSelect(page).selectOption({ label: 'Visa' })
+    await chooseIn(networkSelect(page), { label: 'Visa' })
     await submit(page, 'Update account')
     expect(api.put(id).at(-1), 'changing Card network sends the network only').toHaveProperty('card_network', 'visa')
     expect(api.put(id).at(-1)).not.toHaveProperty('bank')
     await check('security_bank', 'visa')
-    await networkSelect(page).selectOption({ label: 'None' })
+    await chooseIn(networkSelect(page), { label: 'None' })
     await submit(page, 'Update account')
     expect(api.put(id).at(-1), 'clearing Card network sends null').toHaveProperty('card_network', null)
     expect(api.put(id).at(-1)).not.toHaveProperty('bank')
@@ -1183,14 +1183,14 @@ test.describe('Bank form', () => {
   test('A rejected Bank update keeps the draft and preserves the saved bank', async ({ page }) => {
     const api = await openAccounts(page, { accounts: base })
     await startEdit(page, bdoSavings.name)
-    await bankSelect(page).selectOption({ label: 'BPI' })
+    await chooseIn(bankSelect(page), { label: 'BPI' })
     api.refuseNextPut(bdoSavings.id)
     await accountForm(page).getByRole('button', { name: 'Update account', exact: true }).click()
     await expect.poll(() => api.put(bdoSavings.id).length, { message: 'the update went out' }).toBe(1)
     expect(api.put(bdoSavings.id).at(-1), 'it sent the selected bank').toMatchObject({ bank: 'bpi' })
     await expect(accountForm(page), 'the form stays open').toBeVisible()
     await expect(page.getByTestId('account-save-error'), 'the existing save error').toHaveText('The bank could not be saved.')
-    await expect(bankSelect(page), 'the selected bank is kept for a retry').toHaveValue('bpi')
+    await expectValue(bankSelect(page), 'bpi', 'the selected bank is kept for a retry')
     await viewportShot(page, 'form-bank-rejected')
     await reload(page)
     await expectBank(cardOf(page, bdoSavings.name), 'bdo')

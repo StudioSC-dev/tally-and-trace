@@ -1,0 +1,135 @@
+// The app's short lists (STU-999): the only place in the suite that chooses in one, reads its rows or finds its field.
+// A field is the app's own (`components/Select.tsx`) or, until the last one is replaced, the browser's select. Both have
+// the same reads and choices here, so a test doesn't say which of the two it is looking at.
+import { expect } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+
+/** Every closed field, for a sweep over a page's controls. Never the hidden select the library puts beside its own. */
+export const FIELD = ':is([data-select], select:not([data-testid="hidden-select-container"] select))'
+
+/** A row by its value, by its words or by its place in the list. */
+export type Choice = string | { label: string } | { index: number }
+
+export interface Row {
+  value: string
+  words: string
+  /** The heading it stands under. */
+  group: string | null
+  checked: boolean
+  disabled: boolean
+}
+
+/** The fields in part of a page. */
+export const fieldsIn = (scope: Page | Locator): Locator => scope.locator(FIELD)
+
+/** The field under a visible label. */
+export const fieldAfter = (scope: Page | Locator, label: string): Locator => scope.locator(`label:text-is("${label}") + ${FIELD}`)
+
+const isNative = (field: Locator): Promise<boolean> => field.evaluate((el) => el.tagName === 'SELECT')
+
+/** The list a field has open. It is drawn outside the field's window, so the field says which one is its own. */
+export async function listOf(field: Locator): Promise<Locator> {
+  await expect(field, 'the list is open').toHaveAttribute('aria-expanded', 'true')
+  await expect(field).toHaveAttribute('aria-controls', /./)
+  const list = field.page().locator(`[id="${await field.getAttribute('aria-controls')}"]`)
+  await expect(list).toBeVisible()
+  return list
+}
+
+/** Opens a list from the keyboard, so nothing is scrolled to reach the field. */
+export async function openList(field: Locator): Promise<Locator> {
+  await expect(field).toBeEnabled()
+  await field.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }))
+  await expect(field, 'the field can be reached').toBeFocused()
+  await field.page().keyboard.press('Enter')
+  return listOf(field)
+}
+
+export const expectClosed = async (field: Locator): Promise<void> => {
+  await expect(field.page().locator('[data-select-list]'), 'the list is gone').toHaveCount(0)
+}
+
+export async function closeList(field: Locator): Promise<void> {
+  await field.page().keyboard.press('Escape')
+  await expectClosed(field)
+}
+
+const rowIn = (list: Locator, choice: Choice): Locator => {
+  if (typeof choice === 'string') return list.locator(`[role="option"][data-value="${choice}"]`)
+  return 'index' in choice ? list.getByRole('option').nth(choice.index) : list.getByRole('option', { name: choice.label, exact: true })
+}
+
+/** The row of an open list. */
+export const rowOf = async (field: Locator, choice: Choice): Promise<Locator> => rowIn(await listOf(field), choice)
+
+/** Chooses a row, as a person does, without scrolling the page. */
+export async function chooseIn(field: Locator, choice: Choice): Promise<void> {
+  if (await isNative(field)) {
+    // A browser says nothing of a pick of the row that is chosen, and this call would.
+    if (typeof choice === 'string' && (await field.inputValue()) === choice) return
+    await field.selectOption(choice)
+    return
+  }
+  const list = await openList(field)
+  await rowIn(list, choice).click()
+  await expect(list, 'the list closes on a choice').toHaveCount(0)
+}
+
+/** The value a field holds. */
+export const valueOf = async (field: Locator): Promise<string> => ((await isNative(field)) ? field.inputValue() : ((await field.getAttribute('data-value')) ?? ''))
+
+/** The words a field shows. */
+export const wordsOf = (field: Locator): Promise<string> =>
+  field.evaluate((el) => {
+    const text = el instanceof HTMLSelectElement ? el.selectedOptions[0]?.textContent : el.querySelector('[data-select-words]')?.textContent
+    return (text ?? '').replace(/\s+/g, ' ').trim()
+  })
+
+export async function expectValue(field: Locator, value: string, message?: string): Promise<void> {
+  if (await isNative(field)) await expect(field, message).toHaveValue(value)
+  else await expect(field, message).toHaveAttribute('data-value', value)
+}
+
+export const expectWords = (field: Locator, words: string, message?: string): Promise<void> => expect.poll(() => wordsOf(field), { message }).toBe(words)
+
+/** Every row, top to bottom. The app's own list is opened to read them, and closed again. */
+export async function rowsOf(field: Locator): Promise<Row[]> {
+  if (await isNative(field)) {
+    return field.evaluate((el) =>
+      [...(el as HTMLSelectElement).options].map((option) => ({
+        value: option.value,
+        words: (option.textContent ?? '').replace(/\s+/g, ' ').trim(),
+        group: option.closest('optgroup')?.label ?? null,
+        checked: option.selected,
+        disabled: option.disabled,
+      })),
+    )
+  }
+  const list = await openList(field)
+  const rows = await list.getByRole('option').evaluateAll((all) =>
+    all.map((row) => {
+      const group = row.closest('[role="group"]')?.getAttribute('aria-labelledby')
+      return {
+        value: row.getAttribute('data-value') ?? '',
+        words: (row.textContent ?? '').replace(/\s+/g, ' ').trim(),
+        group: group ? (document.getElementById(group)?.textContent ?? '').trim() : null,
+        checked: row.getAttribute('aria-selected') === 'true',
+        disabled: row.getAttribute('aria-disabled') === 'true',
+      }
+    }),
+  )
+  await closeList(field)
+  return rows
+}
+
+/** The words of every row, top to bottom. */
+export const rowWords = async (field: Locator): Promise<string[]> => (await rowsOf(field)).map((row) => row.words)
+
+/** Waits until a list has a row, which may come with an answer of the server. */
+export const expectRow = (field: Locator, words: string, message?: string): Promise<void> => expect.poll(() => rowWords(field), { message }).toContain(words)
+
+/** Waits until the rows that can be chosen say these words, and no more. */
+export const expectRows = (field: Locator, words: readonly (string | RegExp)[], message?: string): Promise<void> =>
+  expect
+    .poll(async () => (await rowsOf(field)).filter((row) => !row.disabled).map((row) => row.words), { message })
+    .toEqual(words.map((word) => (typeof word === 'string' ? word : expect.stringMatching(word))))

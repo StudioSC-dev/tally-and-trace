@@ -6,6 +6,7 @@ import { chooseAccount } from './accountSelect'
 import { addButton, endMoves } from './add'
 import type { ActionRule, DialogRule, RuleCase } from './pageRules'
 import { descriptionBox } from './entryForm'
+import { FIELD } from './select'
 
 const form = (page: Page) => page.getByRole('dialog', { name: 'Add entry' })
 const save = (page: Page) => form(page).getByRole('button', { name: 'Save', exact: true })
@@ -24,7 +25,7 @@ export function withAdd(c: RuleCase): RuleCase {
     panel: form,
     close: (page) => form(page).getByRole('button', { name: 'Close', exact: true }).click(),
     form: {
-      last: (page) => form(page).locator('form input, form select, form textarea, form .seg').filter({ visible: true }).last(),
+      last: (page) => form(page).locator(`form :is(input, ${FIELD}, textarea, .seg)`).filter({ visible: true }).last(),
       main: save,
     },
   }

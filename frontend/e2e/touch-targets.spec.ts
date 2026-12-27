@@ -13,6 +13,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { dueRowRoutes, household, householdViewRoutes, mockHousehold, wishlistRoutes, withDueRowOpeners } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
+import { FIELD } from './support/select'
 import { shot } from './support/shot'
 import { labelOf, trackOf } from './support/switch'
 import { expandDue, filterDue, gotoDue } from './support/transactions'
@@ -41,7 +42,7 @@ const pageOf = (key: PageKey): PageCase => PAGES.find((p) => p.key === key) ?? P
 const TARGETS = [
   'button',
   'a[href]',
-  'select',
+  FIELD,
   'input:not([type="hidden"])',
   'textarea',
   'summary',

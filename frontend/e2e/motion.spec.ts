@@ -17,6 +17,7 @@ import { dimOf, frameOf, holdOf, pull } from './support/drag'
 import { recordWords, REFUSED, saveServer, saveToast, slowReplies, stopClock, words } from './support/saves'
 import type { Reply, SaveServer } from './support/saves'
 import { descriptionBox, openMore } from './support/entryForm'
+import { chooseIn, fieldsIn } from './support/select'
 import { discard } from './support/unsaved'
 import { chooseTag, closeTagFilter, openTagFilter, pickTag, tagField, tagFilters } from './support/tagFilter'
 import { onPhone } from './support/transactions'
@@ -959,7 +960,7 @@ test('the picture shows what was typed', async ({ page }) => {
   await form.locator('input[type="number"]').first().fill('412.5')
   await openMore(form)
   await form.getByTestId('repeat-toggle').check()
-  await form.locator('select').first().selectOption({ index: 1 })
+  await chooseIn(fieldsIn(form).first(), { index: 1 })
   // The parts a copy could lose are the ones on screen.
   await form.getByTestId('repeat-toggle').scrollIntoViewIfNeeded()
   await page.mouse.move(0, 0)

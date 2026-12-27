@@ -40,6 +40,7 @@ import { signedIn } from './support/signedIn'
 import { expandDue, filterDue, pressRowAction } from './support/transactions'
 import { slowReplies } from './support/saves'
 import { descriptionBox, openMore } from './support/entryForm'
+import { chooseIn, fieldAfter } from './support/select'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
 
@@ -569,8 +570,8 @@ test('foreign_currency_purchase_hides_toggle', async ({ page }) => {
   await expect(deferToggle(dialog)).toBeVisible()
 
   // In another currency the toggle is hidden and the choice is cleared.
-  const currency = dialog.locator('label:text-is("Currency") + select')
-  await currency.selectOption('USD')
+  const currency = fieldAfter(dialog, 'Currency')
+  await chooseIn(currency, 'USD')
   await expect(dialog.getByTestId('installment-defer')).toHaveCount(0)
   await expect(deferToggle(dialog)).toHaveCount(0)
   // Today's installment: the months fold to their summary and no deferred preview stays up.
@@ -589,9 +590,9 @@ test('foreign_currency_purchase_hides_toggle', async ({ page }) => {
   const again = await openAdd(page)
   await fillInstallment(again, { total: '9000', months: 3 })
   await again.getByTestId('posted-switch').click()
-  await again.locator('label:text-is("Currency") + select').selectOption('USD')
+  await chooseIn(fieldAfter(again, 'Currency'), 'USD')
   await expect(deferToggle(again)).toHaveCount(0)
-  await again.locator('label:text-is("Currency") + select').selectOption('PHP')
+  await chooseIn(fieldAfter(again, 'Currency'), 'PHP')
   await expect(deferToggle(again)).toBeVisible()
   await expect(deferToggle(again)).not.toBeChecked()
 })
@@ -634,7 +635,7 @@ test('preview_and_save_use_selected_close_and_card_anchor', async ({ page }) => 
   await descriptionBox(dialog).fill('Laptop')
   await pickAccount(dialog, 'Sample Visa')
   // The allocation comes with a linked recurring entry (its category too); Installment then drops the link.
-  await dialog.locator('#transaction-budget-entry').selectOption(String(LINKED_ENTRY_ID))
+  await chooseIn(dialog.locator('#transaction-budget-entry'), String(LINKED_ENTRY_ID))
   await expect(dialog.locator('[data-field="category_id"] [data-picker-value]')).toContainText('Gadgets')
   await dialog.getByTestId('tag-picker').getByRole('button', { name: 'Work', exact: true }).click()
   await openMore(dialog)

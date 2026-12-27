@@ -104,6 +104,7 @@ import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
 import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton } from './support/avatarMenu'
 import { descriptionBox, openMore } from './support/entryForm'
+import { FIELD } from './support/select'
 import { discard } from './support/unsaved'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -857,15 +858,17 @@ const onBody = (effect: Effect, popUps: (count: number) => number): Effect =>
 async function screenOf(page: Page, row?: Locator): Promise<Omit<Effect, 'requests'>> {
   const url = new URL(page.url())
   // evaluateAll reads whatever is open now and never waits, so a dialog that closes while it is read gives [].
-  const fields = await page.locator(DIALOG).evaluateAll((roots) =>
+  const fields = await page.locator(DIALOG).evaluateAll((roots, field) =>
     roots.length === 0
       ? []
-      : Array.from(roots[roots.length - 1].querySelectorAll('input:not([role="switch"]), select, textarea'))
+      : Array.from(roots[roots.length - 1].querySelectorAll(`input:not([role="switch"]), ${field}, textarea`))
           .filter((e) => (e as HTMLElement).offsetParent !== null)
           .map((e) => {
             const el = e as HTMLInputElement
+            if (el.matches(field)) return `select-one:${el.getAttribute('data-value') ?? el.value}`
             return el.type === 'checkbox' || el.type === 'radio' ? `${el.type}:${el.checked}` : `${el.type}:${el.value}`
           }),
+    FIELD,
   )
   // A row nested in another matching row counts once, as the innermost.
   const rows = row

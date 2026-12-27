@@ -13,6 +13,7 @@ import { entryRow, expandDue, onPhone, openDetails, openTransactionFilters } fro
 import { allUpcomingHousehold, household, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { openMore } from './support/entryForm'
+import { chooseIn, rowWords } from './support/select'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -280,7 +281,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
       await page.getByRole('button', { name: 'Add account', exact: true }).click()
       const dialog = overlay(page)
       await expect(dialog.getByText('Account name')).toBeVisible()
-      if (form.type) await dialog.locator('select').first().selectOption(form.type)
+      if (form.type) await chooseIn(dialog.locator('#account-form-type'), form.type)
       if (form.type === 'credit') await dialog.getByRole('button', { name: 'Show details' }).click()
       expect.soft(await visibleLabels(dialog), `the ${form.name} account form label texts`).toEqual(form.labels)
       const caps = await uppercaseIn(dialog)
@@ -495,7 +496,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
     // The Add transaction dialog's recurring-entry choices keep each entry's name, cadence and amount.
     const dialog = await openAddTransaction(page)
-    const options = await dialog.locator('select option').allInnerTexts()
+    const options = await rowWords(dialog.locator('#transaction-budget-entry'))
     for (const [name, cadence, amount] of [['Rent', 'Monthly', '₱22,000.00'], ['Palengke run', 'Weekly', '₱1,300.00'], ['Yaya salary', 'Twice a month', '₱4,500.00']]) {
       const option = options.find((o) => o.startsWith(name)) ?? ''
       expect.soft(option, `${name}'s choice keeps its cadence and amount`).toContain(`${cadence}, ${amount}`)

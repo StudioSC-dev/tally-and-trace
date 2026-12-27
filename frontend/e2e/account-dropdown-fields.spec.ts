@@ -23,6 +23,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { chooseIn, expectValue, fieldAfter } from './support/select'
 import { editEntry } from './support/transactions'
 import { editWish } from './support/wishlist'
 import { pickTag } from './support/tagFilter'
@@ -571,10 +572,10 @@ test.describe('Picking the chosen account again changes nothing', () => {
   test('Recurring Account re-picked keeps a currency set by hand', async ({ page }) => {
     const dialog = await openRecurring(page, world)
     await chooseAccount(dialog, 'account_id', 'BPI Payroll')
-    const currency = dialog.locator('select').filter({ has: page.locator('option[value="USD"]') })
-    await currency.selectOption('USD')
+    const currency = fieldAfter(dialog, 'Currency')
+    await chooseIn(currency, 'USD')
     await chooseAccount(dialog, 'account_id', 'BPI Payroll')
-    await expect(currency).toHaveValue('USD')
+    await expectValue(currency, 'USD')
   })
 
   test('Settings Main account re-picked sends no update', async ({ page }) => {
@@ -916,7 +917,7 @@ test.describe('Recurring Account clears the Day errors', () => {
     await dialog.locator('input[type="text"]').first().fill('Water delivery')
     await chooseAccount(dialog, 'account_id', 'BPI Payroll')
     await dialog.locator('input[data-field="amount"]').fill('250')
-    await dialog.locator('select[data-field="day"]').selectOption('day')
+    await chooseIn(dialog.locator('[data-field="day"]'), 'day')
     await dialog.locator('input[data-field="day_of_month"]').evaluate((el) => {
       if (el instanceof HTMLInputElement) el.value = '45'
     })

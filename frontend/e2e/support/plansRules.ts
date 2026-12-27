@@ -10,6 +10,7 @@ import { IDS, ITEMS, PLAN_TWO_CURRENCIES, outlookOf } from './fixtures/wishlistP
 import { addRoutes, apiRoute, errorRoute } from './mockApi'
 import type { ActionRule, DialogRule, RuleCase } from './pageRules'
 import type { PageCase, PageState } from './pageStates'
+import { FIELD, chooseIn } from './select'
 import { tagFilterRule } from './tagFilter'
 import { chooseFromRow, DUE_URL, entryRow, expandDue, filterDue, onPhone, openDetails, pressRowAction } from './transactions'
 import { openWish, purchase, wishRow } from './wishlist'
@@ -114,7 +115,7 @@ const RECURRING: RuleCase = {
   actions: [
     act('filter', 'GET', ANY, async (page) => (onPhone(page) ? page.getByTestId('due-filter') : page.getByTestId('due-tab-upcoming')), {
       sends: 0,
-      press: async (page) => void (onPhone(page) ? await page.getByTestId('due-filter').selectOption('upcoming') : await page.getByTestId('due-tab-upcoming').click()),
+      press: async (page) => void (onPhone(page) ? await chooseIn(page.getByTestId('due-filter'), 'upcoming') : await page.getByTestId('due-tab-upcoming').click()),
     }),
     act('open the details', 'GET', ANY, async (page) => rowOf(page, BILL).locator('button[data-row-title]'), { sends: 0 }),
     act('mark paid', 'POST', /\/budget-entries\/\d+\/materialize$/, async (page) => {
@@ -151,7 +152,7 @@ const RECURRING: RuleCase = {
       // Clear of a phone's tab bar, which would take the second press.
       await status.evaluate((element) => element.scrollIntoView({ block: 'center' }))
       return status
-    }, { sends: 0, press: async (page) => void (await page.getByTestId('recurring-status').selectOption('paused')) }),
+    }, { sends: 0, press: async (page) => void (await chooseIn(page.getByTestId('recurring-status'), 'paused')) }),
     act("record an entry's payment", 'POST', /\/budget-entries\/\d+\/materialize$/, async (page) => {
       await pressRowAction(entryRow(page, 'Netflix Standard'), 'entry-charged-button')
       return page.getByTestId('mark-paid-submit')
@@ -323,7 +324,7 @@ const onBudgets = (name: string, method: string, path: RegExp, open: ActionRule[
 const onGoals = (name: string, method: string, path: RegExp, open: ActionRule['open'], more: Partial<ActionRule> = {}): ActionRule => ({ name, method, path, open: async (page) => { await openGoals(page); return open(page) }, ...more })
 const confirming = (page: Page): Locator => page.getByTestId('confirm-dialog-confirm')
 const question = (name: string, open: DialogRule['open'], show: DialogRule['show']): DialogRule => ({ name, open, show, panel: (page) => page.getByTestId('confirm-dialog'), close: (page) => page.getByTestId('confirm-dialog-cancel').click() })
-const firstText: NonNullable<DialogRule['form']>['last'] = (page) => page.getByRole('dialog').locator('input, select, textarea, .seg').filter({ visible: true }).last()
+const firstText: NonNullable<DialogRule['form']>['last'] = (page) => page.getByRole('dialog').locator(`input, ${FIELD}, textarea, .seg`).filter({ visible: true }).last()
 const ONE = /\/allocations\/\d+$/
 
 const BUDGETS: RuleCase = {

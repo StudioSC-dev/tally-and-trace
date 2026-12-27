@@ -16,6 +16,7 @@ import { DETAILS, detailsCase, mockEntries, only, openDetails, READ_ONLY, readDe
 import { emptyHousehold, household, HOUSEHOLD_NOW, mockHousehold, viewerEmptyHousehold, withNothingDue, withOnlyInstallments, withOnlyUpcoming } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
+import { chooseIn, expectRows, rowWords } from './support/select'
 import { shot } from './support/shot'
 import { detailsWindow, filterDue, gotoDue, onPhone } from './support/transactions'
 import { chooseTag, showsTag, tagField } from './support/tagFilter'
@@ -132,7 +133,7 @@ test('the due list is always open, and leads with what is to pay', async ({ page
   // The filters are tabs from 768 px, and one picker with the same counts on a phone.
   const names = ['Due and overdue', 'Not posted yet', 'Upcoming', 'Subscriptions', 'Installments']
   const said = onPhone(page)
-    ? await section.getByTestId('due-filter').locator('option').allInnerTexts()
+    ? await rowWords(section.getByTestId('due-filter'))
     : (await section.getByRole('tab').allInnerTexts()).map((text) => text.replace(/\s+(\d+)$/, ' ($1)'))
   expect(said.map((text) => text.replace(/ \(\d+\)$/, ''))).toEqual(names)
   for (const text of said) expect(text).toMatch(/ \(\d+\)$/)
@@ -295,7 +296,7 @@ test('the due filter is one picker at 390, as wide as the list', async ({ page }
   await openPlans(page)
   await expect(dueSection(page).getByRole('tab')).toHaveCount(0)
   const picker = page.getByTestId('due-filter')
-  await expect(picker.locator('option')).toHaveCount(5)
+  await expectRows(picker, [/./, /./, /./, /./, /./])
   const [card, box] = [await boxOf(dueSection(page)), await boxOf(picker)]
   expect(box.height, 'a finger fits').toBeGreaterThanOrEqual(44)
   expect(box.width, 'the whole width but its margins').toBeGreaterThanOrEqual(card.width - 32)
@@ -536,11 +537,11 @@ test('table on desktop, rows on a phone: the pager, a row and its button', async
     await pager.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(pager).toContainText('26–50 of 60')
     await expect(listRows(page)).toHaveCount(25)
-    await pager.getByLabel('Per page').selectOption('50')
+    await chooseIn(pager.getByLabel('Per page'), '50')
     await expect(pager).toContainText('1–50 of 60')
-    await expect(pager.getByLabel('Per page').locator('option')).toHaveText(['25', '50', '100'])
+    await expectRows(pager.getByLabel('Per page'), ['25', '50', '100'])
     await expect(listRows(page)).toHaveCount(50)
-    await pager.getByLabel('Per page').selectOption('25')
+    await chooseIn(pager.getByLabel('Per page'), '25')
     // The whole row opens it, by the one button that has its name and says its type.
     const row = listRows(page).first()
     await expect(row.getByRole('button')).toHaveCount(1)
@@ -729,7 +730,7 @@ test('no total for part of a day', async ({ page }) => {
   await next.click()
   await expect.poll(() => daysOn(page)).toEqual([['Mar 10', null, 6], ['Mar 9', '−₱3.00', 3]])
   // One page for all of them: every day is whole.
-  await page.getByTestId('transactions-pager').getByLabel('Per page').selectOption('100')
+  await chooseIn(page.getByTestId('transactions-pager').getByLabel('Per page'), '100')
   await expect.poll(() => daysOn(page)).toEqual([['Today', '−₱5.00', 1], ['Yesterday', '−₱30.00', 30], ['Mar 10', '−₱25.00', 25], ['Mar 9', '−₱3.00', 3]])
   await setWidth(page, 1440)
   await expect(page.getByRole('table', { name: 'Transactions' })).toBeVisible()

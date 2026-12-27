@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { endDoublePress } from './press'
+import { chooseIn, rowsOf, valueOf, wordsOf } from './select'
 
 /** Where the due list is (STU-993): the top of Plans' Recurring tab. */
 export const DUE_URL = '/allocations?tab=recurring'
@@ -20,14 +21,18 @@ export const onPhone = (page: Page): boolean => (page.viewportSize()?.width ?? 1
 
 /** Shows one filter of the due list, by its tab or, on a phone, in its picker. */
 export async function filterDue(page: Page, filter: DueFilter): Promise<void> {
-  if (onPhone(page)) await page.getByTestId('due-filter').selectOption(FILTER_VALUES[filter])
+  if (onPhone(page)) await chooseIn(page.getByTestId('due-filter'), FILTER_VALUES[filter])
   else await page.getByTestId(`due-tab-${filter}`).click()
   await expect(page.getByTestId(`due-panel-${filter}`)).toBeVisible()
 }
 
 /** How many one filter of the due list says it has: its tab's badge, or on a phone its line in the picker. */
-export const dueCount = (page: Page, filter: DueFilter): Locator =>
-  onPhone(page) ? page.getByTestId('due-filter').locator(`option[value="${FILTER_VALUES[filter]}"]`) : page.getByTestId(`due-tab-${filter}`).locator('.badge')
+export async function dueCount(page: Page, filter: DueFilter): Promise<string> {
+  if (!onPhone(page)) return ((await page.getByTestId(`due-tab-${filter}`).locator('.badge').textContent()) ?? '').trim()
+  const field = page.getByTestId('due-filter')
+  if ((await valueOf(field)) === FILTER_VALUES[filter]) return wordsOf(field)
+  return (await rowsOf(field)).find((row) => row.value === FILTER_VALUES[filter])?.words ?? ''
+}
 
 /** Waits for the due list, going to Plans by its tab in the bar first when another page is open. The list is always open (STU-993). */
 export async function expandDue(page: Page): Promise<void> {

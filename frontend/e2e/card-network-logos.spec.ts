@@ -30,6 +30,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { slowReplies } from './support/saves'
+import { chooseIn, expectValue, rowsOf } from './support/select'
 import { shot } from './support/shot'
 import { detailsWindow, expandDue, expectDueLogo, filterDue, gotoDue, openDetails, pressAtOnce } from './support/transactions'
 import { discard } from './support/unsaved'
@@ -869,7 +870,7 @@ async function startCreate(page: Page, name: string, type: Account['account_type
   const form = accountForm(page)
   await expect(form).toBeVisible()
   await form.getByPlaceholder('Enter account name').fill(name)
-  await form.locator('select').first().selectOption(type)
+  await chooseIn(form.locator('#account-form-type'), type)
 }
 
 async function startEdit(page: Page, name: string): Promise<void> {
@@ -897,10 +898,10 @@ test.describe('Card network form', () => {
     const NAME = 'Maybank Visa Platinum'
     await startCreate(page, NAME, 'credit')
     await showCreditDetails(page)
-    await expect(networkSelect(page)).toHaveValue('')
-    const options = await networkSelect(page).locator('option').evaluateAll((els) => els.map((e) => `${(e as HTMLOptionElement).value}=${e.textContent}`))
+    await expectValue(networkSelect(page), '')
+    const options = (await rowsOf(networkSelect(page))).map((row) => `${row.value}=${row.words}`)
     expect(options).toEqual(['=None', ...NETWORKS.map((n) => `${n}=${NETWORK_NAMES[n]}`)])
-    await networkSelect(page).selectOption({ label: 'Visa' })
+    await chooseIn(networkSelect(page), { label: 'Visa' })
     await shot(page, 'form-network-picked')
     await submit(page, 'Create account')
     expect(api.posted().at(-1), 'the create sends the network').toMatchObject({ account_type: 'credit', card_network: 'visa' })
@@ -909,8 +910,8 @@ test.describe('Card network form', () => {
     await expectLogo(cardOf(page, NAME), 'visa')
     await startEdit(page, NAME)
     await showCreditDetails(page)
-    await expect(networkSelect(page), 'prefilled on edit').toHaveValue('visa')
-    await networkSelect(page).selectOption({ label: 'Mastercard' })
+    await expectValue(networkSelect(page), 'visa', 'prefilled on edit')
+    await chooseIn(networkSelect(page), { label: 'Mastercard' })
     await submit(page, 'Update account')
     const [id] = api.createdIds()
     expect(api.put(id).at(-1), 'the change sends the new network').toMatchObject({ card_network: 'mastercard' })
@@ -919,8 +920,8 @@ test.describe('Card network form', () => {
     await expectLogo(cardOf(page, NAME), 'mastercard')
     await startEdit(page, NAME)
     await showCreditDetails(page)
-    await expect(networkSelect(page)).toHaveValue('mastercard')
-    await networkSelect(page).selectOption({ label: 'None' })
+    await expectValue(networkSelect(page), 'mastercard')
+    await chooseIn(networkSelect(page), { label: 'None' })
     await submit(page, 'Update account')
     expect(api.put(id).at(-1), 'clearing sends null').toHaveProperty('card_network', null)
 
@@ -928,7 +929,7 @@ test.describe('Card network form', () => {
     await expect(logos(cardOf(page, NAME))).toHaveCount(0)
     await startEdit(page, NAME)
     await showCreditDetails(page)
-    await expect(networkSelect(page), 'the cleared value stays cleared').toHaveValue('')
+    await expectValue(networkSelect(page), '', 'the cleared value stays cleared')
   })
 
   test('Card network is optional and credit only', async ({ page }) => {
@@ -936,7 +937,7 @@ test.describe('Card network form', () => {
     // A card saved with the field left blank.
     await startCreate(page, 'Blank network card', 'credit')
     await showCreditDetails(page)
-    await expect(networkSelect(page)).toHaveValue('')
+    await expectValue(networkSelect(page), '')
     await submit(page, 'Create account')
     expect(api.posted().at(-1)).toMatchObject({ account_type: 'credit' })
     expect(api.posted().at(-1), 'a blank network is not sent').not.toHaveProperty('card_network')
@@ -944,7 +945,7 @@ test.describe('Card network form', () => {
     // Another type has no select and sends no network.
     for (const type of ['checking', 'savings', 'cash', 'e_wallet', 'loan'] as const) {
       await page.getByRole('button', { name: 'Add account', exact: true }).click()
-      await accountForm(page).locator('select').first().selectOption(type)
+      await chooseIn(accountForm(page).locator('#account-form-type'), type)
       await expect(networkSelect(page), `no select for ${type}`).toHaveCount(0)
       await accountForm(page).getByRole('button', { name: 'Cancel', exact: true }).click()
       // Checking is what it starts with.
@@ -959,8 +960,8 @@ test.describe('Card network form', () => {
     // A network picked, then the type switched away from credit: the payload omits it.
     await startCreate(page, 'Switched savings', 'credit')
     await showCreditDetails(page)
-    await networkSelect(page).selectOption({ label: 'JCB' })
-    await accountForm(page).locator('select').first().selectOption('savings')
+    await chooseIn(networkSelect(page), { label: 'JCB' })
+    await chooseIn(accountForm(page).locator('#account-form-type'), 'savings')
     await expect(networkSelect(page)).toHaveCount(0)
     await submit(page, 'Create account')
     expect(api.posted().at(-1)).toMatchObject({ account_type: 'savings' })
@@ -976,7 +977,7 @@ test.describe('Card network form', () => {
     await backToList(page)
     await startEdit(page, visa.name)
     await showCreditDetails(page)
-    await expect(networkSelect(page)).toHaveValue('visa')
+    await expectValue(networkSelect(page), 'visa')
     await submit(page, 'Update account')
     expect(api.put(visa.id).at(-1), 'an unchanged network is not sent').not.toHaveProperty('card_network')
   })
