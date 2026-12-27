@@ -553,6 +553,9 @@ const FILTERS = ['All accounts', 'All types', 'Income', 'Expense', 'Transfer', '
 /** The person's last three expenses, one press each in a new entry (STU-996). */
 const RECENT = ['Puregold weekly groceries ₱3,184.50', 'Lunch, Kanto Freestyle ₱420.00', 'Grab to Makati ₱286.00']
 
+/** A window with nothing at its top that closes it: on a phone, where it is a sheet, it has a "Close" there (STU-998). */
+const closedAtItsTop = (shows: Expected): Expected & { phone: Partial<Expected> } => ({ ...shows, phone: { buttons: ['Close', ...shows.buttons] } })
+
 /**
  * What each surface shows, in document order, once each: its headings and card titles, its dialog titles and its
  * buttons. Each list is sentence case; capitals left are proper nouns and acronyms (PHP, GCash, HSBC, MTD, Metrobank,
@@ -634,7 +637,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: ['Add', 'MS Mara Santos', ...TOOLBAR, ...MONTH_ROWS, 'Previous', '1', 'Next', ...FILTERS],
     phone: {
       headings: ['Activity', ...MONTH_DAYS, 'Filters', 'Period', 'Accounts', 'Transaction types', 'Categories', 'Entered by', 'Tag'],
-      buttons: ['MS', ...TOOLBAR_ON_A_PHONE, ...MONTH_ROWS_ON_A_PHONE, 'Previous', '1', 'Next', 'Add entry', 'Month', 'Year', ...FILTERS],
+      buttons: ['MS', ...TOOLBAR_ON_A_PHONE, ...MONTH_ROWS_ON_A_PHONE, 'Previous', '1', 'Next', 'Add entry', 'Close', 'Month', 'Year', ...FILTERS],
     },
   },
   'transactions, scheduled view': {
@@ -1504,11 +1507,11 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Create account'],
     buttons: ['Close account modal', 'Household', 'Japan trip', 'Hide details', 'None', 'Not set', 'Account active', 'Create account', 'Cancel'],
   },
-  'loan record payment form': {
+  'loan record payment form': closedAtItsTop({
     headings: ['Record payment'],
     titles: ['Record payment'],
     buttons: ['BPI Payroll Checking PHP', 'Save', 'Cancel'],
-  },
+  }),
   'edit account dialog': {
     headings: ['Edit account', 'Credit card settings'],
     titles: ['Edit account'],
@@ -1519,7 +1522,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Share BPI Payroll'],
     buttons: ['Close share dialog', 'Remove', 'Look up'],
   },
-  'add category dialog': {
+  'add category dialog': closedAtItsTop({
     headings: ['Add category'],
     titles: ['Add category'],
     buttons: [
@@ -1534,8 +1537,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Create',
       'Cancel',
     ],
-  },
-  'add tag dialog': {
+  }),
+  'add tag dialog': closedAtItsTop({
     headings: ['Add tag'],
     titles: ['Add tag'],
     buttons: [
@@ -1552,8 +1555,8 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Create',
       'Cancel',
     ],
-  },
-  'edit tag dialog': {
+  }),
+  'edit tag dialog': closedAtItsTop({
     headings: ['Edit tag'],
     titles: ['Edit tag'],
     buttons: [
@@ -1570,7 +1573,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Update',
       'Cancel',
     ],
-  },
+  }),
   'recurring entry details dialog': {
     headings: ['Netflix Standard'],
     titles: ['Netflix Standard'],
