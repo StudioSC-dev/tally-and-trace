@@ -22,6 +22,7 @@ import { downloadAuthed } from '../utils/download'
 import { AnimationsSetting } from '../components/AnimationsSetting'
 import { HouseholdShares } from '../components/HouseholdShares'
 import { SkeletonRows } from '../components/Loading'
+import { Select } from '../components/Select'
 import { Segment, Swatch } from '../components/SegmentedControl'
 import { TagKindBadge } from '../components/TagKindBadge'
 import { CustomColourInput } from '../components/CustomColourInput'
@@ -555,11 +556,14 @@ export function SettingsPage() {
                   <input type="text" value={categoryForm.name} onChange={(e) => setCategoryForm({ ...categoryForm, name: e.target.value })} className="input-field focus-ring" required />
                 </div>
                 <div>
-                  <label className="label">Type</label>
-                  <select value={categoryForm.is_expense ? 'expense' : 'income'} onChange={(e) => setCategoryForm({ ...categoryForm, is_expense: e.target.value === 'expense' })} className="select-field focus-ring">
-                    <option value="expense">Expense</option>
-                    <option value="income">Income</option>
-                  </select>
+                  <Select
+                    label="Type"
+                    labelClassName="label"
+                    value={categoryForm.is_expense ? 'expense' : 'income'}
+                    choices={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }]}
+                    onChange={(picked) => setCategoryForm({ ...categoryForm, is_expense: picked === 'expense' })}
+                    className="select-field focus-ring"
+                  />
                 </div>
                 <div>
                   <label className="label">Colour</label>
