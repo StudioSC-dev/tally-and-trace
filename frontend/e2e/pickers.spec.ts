@@ -8,9 +8,9 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
 import type { HouseholdView } from '@tally-trace/shared'
 import { openPage } from './support/dialogs'
-import { household, withDollars } from './support/fixtures/household'
+import { household, mockHousehold, withDollars } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { FORM_SAVES, LISTED, LISTS, LONG_SHARER, inCurrencies, listNamed, openHousehold, openStored, openWish, refusePayment } from './support/lists'
+import { FORM_SAVES, LISTED, LISTS, LONG_SHARER, THREE_ON_HOME, inCurrencies, listNamed, openHousehold, openStored, openWish, refusePayment } from './support/lists'
 import type { ListCase } from './support/lists'
 import { movesOf, seekMoves, stopMovesNow } from './support/moves'
 import { moved, recordMotion } from './support/pageRules'
@@ -617,6 +617,29 @@ test('the list never stays behind: another window that opens', async ({ page }) 
   expect(await switchedOff(page), 'what the window switches off').toEqual(under)
 })
 
+test('the list never stays behind: another window that opens, over Home', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  let release = (): void => undefined
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/assets\/QuickBalancesEditor-[^/]+\.js$/, async (route) => {
+    await held
+    return route.fallback()
+  })
+  await openPage(page, '/', 'Home', THREE_ON_HOME)
+  await page.getByTestId('quick-balances-edit').click()
+  const field = page.getByTestId('currency-select')
+  await openList(field)
+  release()
+  const editor = page.getByTestId('quick-balances-editor')
+  await expect(editor).toBeVisible()
+  await expect(openLists(page)).toHaveCount(0)
+  await page.getByTestId('quick-balances-close').click()
+  await expect(editor).toHaveCount(0)
+  // It had the focus when the window came.
+  await isFocused(field)
+  await expectFree(page)
+})
+
 test('the list never stays behind: the session ends', async ({ page }) => {
   // The due list on this page is read again when its tab is looked at again.
   await openPage(page, '/allocations', 'Plans', LISTED)
@@ -632,6 +655,20 @@ test('the list never stays behind: the session ends', async ({ page }) => {
 })
 
 test('the list never stays behind: another width', async ({ page }) => {
+  // Home's own list gives way to segments at 640.
+  await page.setViewportSize({ width: 639, height: 800 })
+  await openPage(page, '/', 'Home', THREE_ON_HOME)
+  const home = page.getByTestId('currency-select')
+  await openList(home)
+  await page.setViewportSize({ width: 640, height: 800 })
+  await expectFree(page)
+  await expect(home).toBeHidden()
+  const euros = page.getByTestId('currency-control').getByRole('button').nth(2)
+  const called = (await euros.textContent())!.trim()
+  await euros.click()
+  await page.setViewportSize({ width: 639, height: 800 })
+  await expectWords(home, called)
+
   // In a window, only the list goes.
   await page.setViewportSize({ width: 390, height: 844 })
   const field = (await openWish(page)).locator('#wishlist-currency')
@@ -874,6 +911,97 @@ test('a second press where a row was does nothing to what the list covered', asy
   await endDoublePress(page)
   await pressAt(page, way, at)
   await expect.poll(() => sent).toHaveLength(1)
+})
+
+/** Home with three currencies, on the narrow screen, while a file is held. */
+async function openHome(page: Page): Promise<void> {
+  await mockHousehold(page, THREE_ON_HOME)
+  await page.goto('/')
+  await expect(headingOf(page)).toHaveText('Home', { timeout: 15_000 })
+}
+/** Holds or refuses the file of the list. */
+async function listFile(page: Page): Promise<{ asked: () => number; answer: (fails?: boolean) => void }> {
+  let [asked, fails] = [0, false]
+  let release = (): void => undefined
+  let held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/assets\/Select-[^/]+\.js$/, async (route) => {
+    asked += 1
+    await held
+    return fails ? route.abort() : route.fallback()
+  })
+  return {
+    asked: () => asked,
+    answer: (failing = false) => {
+      fails = failing
+      release()
+      held = new Promise<void>((resolve) => (release = resolve))
+    },
+  }
+}
+
+for (const key of [false, true])
+  test(`home before the list is there: ${key ? 'a key' : 'a press'}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    const file = await listFile(page)
+    await openHome(page)
+    const field = page.getByTestId('currency-select')
+    await expect.poll(file.asked, 'asked for once Home is drawn').toBe(1)
+    const first = THREE_ON_HOME.snapshot.currencies[0]
+    await expectWords(field, first)
+    await expect(field).toHaveAccessibleName(`Currency ${first}`)
+    const before = await field.boundingBox()
+    if (key) {
+      await field.focus()
+      await page.keyboard.press('ArrowDown')
+    } else await pressOn(page, field)
+    await expect(openLists(page)).toHaveCount(0)
+    file.answer()
+    await expect(openLists(page), 'it opens when it comes').toBeVisible()
+    await expectWell(page, field)
+    expect(await field.boundingBox(), 'the field is where it was').toEqual(before)
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expectClosed(field)
+    await isFocused(field)
+    await expect.poll(() => valueOf(field)).toBe(THREE_ON_HOME.snapshot.currencies[1])
+  })
+
+test('home before the list is there: not pressed', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  const file = await listFile(page)
+  await openHome(page)
+  const field = page.getByTestId('currency-select')
+  await expect.poll(file.asked).toBe(1)
+  await field.focus()
+  file.answer()
+  // Its own closed field, which has the hidden select beside it.
+  await expect(page.getByTestId('hidden-select-container')).toHaveCount(1)
+  await isFocused(field)
+  await expect(openLists(page)).toHaveCount(0)
+})
+
+test('home before the list is there: the file does not load', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  const file = await listFile(page)
+  await openHome(page)
+  const field = page.getByTestId('currency-select')
+  await expect.poll(file.asked).toBe(1)
+  file.answer(true)
+  for (const times of [2, 3]) {
+    const fails = times === 2
+    await expect
+      .poll(async () => {
+        await endDoublePress(page)
+        if (file.asked() < times) await pressOn(page, field)
+        return file.asked()
+      }, 'the next press asks again')
+      .toBe(times)
+    file.answer(fails)
+    if (fails) await expect(page.getByText(/could not be loaded/).first()).toBeVisible()
+  }
+  await expect(openLists(page)).toBeVisible()
+  await closeList(field)
+  await isFocused(field)
 })
 
 // ─── The suite itself ───────────────────────────────────────────────────────────────────────────
