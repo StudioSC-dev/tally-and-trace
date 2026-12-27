@@ -178,12 +178,15 @@ def test_every_press_ignores_a_refund(home, mcp_client, mcp_on, press, beside, p
         water = _water(home, account=account,
                        **({"billing_kind": "bill"} if press == "charged" else {}))
         refund = _refund(home, water, posted) if tied else None
-        if beside != "alone":
-            _hold(home, water, account=account, posted=beside == "posted")
+        payment = (None if beside == "alone" else
+                   _hold(home, water, account=account, posted=beside == "posted"))
         before = refund and _row(home, refund)
         balance = _balance(home, account)
         answer = act(home, water, mcp_client)
         assert (refund and _row(home, refund)) == before
+        if payment:  # the same row, still tied to the bill on its account
+            assert [row for row in _rows(home, water) if row[0] != refund] == [
+                (payment, account, OCT, beside == "posted" or press != "charged")]
         seen.append((answer, [row[1:] for row in _others(home, water, refund)],
                      _balance(home, account) - balance, _next(home, water)))
 
