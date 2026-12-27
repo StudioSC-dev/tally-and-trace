@@ -41,11 +41,10 @@ export function pullSheet(middle: HTMLElement, latest: LatestDialog): () => void
   /** The dim of a sheet in its place. */
   let dark = ''
 
-  /** Draws it `down` px under its place, and its dim lighter by the same share. */
+  /** Draws it `down` px under its place, and its dim lighter by that share of the sheet, whatever is under it. */
   const draw = (down: number) => {
-    const inPlace = frame.getBoundingClientRect().top - awayBy(frame)[1]
+    const share = Math.max(0, Math.min(1, 1 - down / frame.offsetHeight))
     frame.style.translate = `0 ${down}px`
-    const share = Math.min(1, 1 - down / (dim.clientHeight - inPlace))
     dim.style.backgroundColor = `color-mix(in srgb, ${dark} ${share * 100}%, transparent)`
   }
   const inPlace = () => {

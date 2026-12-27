@@ -779,6 +779,28 @@ test('drag to close: it follows the finger, and its dim with it', async ({ page 
   expect(await topOf(panel)).toBe(top)
 })
 
+test('drag to close: the dim over a keyboard', async ({ page }) => {
+  await onPhone(page)
+  const show = await standInView(page, { height: HEIGHT, offsetTop: 0 })
+  const d = caseOf('transaction actions')
+  await d.ready(page)
+  const panel = await openCase(page, d)
+  await attached(panel)
+  await endMoves(page)
+  for (const view of [{ height: 420, offsetTop: 0 }, { height: 420, offsetTop: 80 }]) {
+    await show(view)
+    await drawn(page)
+    const { top, height, bottom } = await boxOf(frameOf(panel))
+    expect(bottom, 'it stands on the keyboard').toBeCloseTo(view.offsetTop + view.height, 0)
+    const by = Math.round(height / 2)
+    const finger = await pull(page, panel, by)
+    await expect.poll(async () => Math.abs((await topOf(panel)) - top - by)).toBeLessThanOrEqual(1)
+    expect(await dimOf(dimBehind(panel)), 'half way down, half as dark').toBeCloseTo(DIM / 2, 2)
+    await finger.lost()
+    await endMoves(page)
+  }
+})
+
 test('drag to close: not while it is busy', async ({ page }) => {
   await onPhone(page)
   const { panel, reply } = await openBusy(page, caseOf('statement dates'))
