@@ -3,8 +3,12 @@ import {
   envelopeNote,
   formatEntryDate,
   linkChoices,
+  recordedMonths,
   reviewBody,
   reviewButtonText,
+  reviewChangesNothing,
+  reviewMonthNote,
+  reviewMonthsText,
 } from '@tally-trace/shared'
 import type { InstallmentAutoPostBlock, InstallmentReview } from '@tally-trace/shared'
 import {
@@ -50,8 +54,9 @@ export interface ReviewExtra {
 /**
  * Review a card installment and turn its auto-post on (STU-343 Plan B): the months it
  * will record now, possible duplicates of each one (the creator's own unlinked charges
- * on the card) to link instead, and the notes. Anyone who can edit the entry may review
- * it. The POST carries the GET's `entry_version` and `review_token` unchanged; a 409
+ * on the card) to link instead, and the notes. The creator also reads which due months it
+ * leaves as they are, because of a payment of theirs on another account. Anyone who can
+ * edit the entry may review it. The POST carries the GET's `entry_version` and `review_token` unchanged; a 409
  * (anything changed since) says so and refetches. "Move the next date instead" opens the
  * entry's edit form in place of the dialog and comes back to a fresh review.
  */
@@ -180,16 +185,17 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
         <>
           {review.missed.length > 0 ? (
             <div className="space-y-1" data-testid="installment-review-missed">
-              <p className="text-sm text-ink">
-                These {review.missed.length} {review.missed.length === 1 ? 'month' : 'months'} will be recorded now:
-              </p>
+              <p className="text-sm text-ink">{reviewMonthsText(review)}</p>
               <ul className="list-disc pl-5 text-sm text-body">
-                {review.missed.map((month) => (
-                  <li key={month.occurrence_date} data-testid="installment-review-month" data-month={month.occurrence_date}>
-                    {formatEntryDate(month.occurrence_date)}
-                    {month.linked === 'pending' && ' · will be posted'}
-                  </li>
-                ))}
+                {review.missed.map((month) => {
+                  const note = reviewMonthNote(month)
+                  return (
+                    <li key={month.occurrence_date} data-testid="installment-review-month" data-month={month.occurrence_date}>
+                      {formatEntryDate(month.occurrence_date)}
+                      {note !== null && ` · ${note}`}
+                    </li>
+                  )
+                })}
               </ul>
             </div>
           ) : (
@@ -241,7 +247,7 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
           ))}
 
           <ul className="space-y-1 text-xs text-muted" data-testid="installment-review-notes">
-            {review.missed.length > 0 && <li data-testid="installment-review-envelope">{envelopeNote(review)}.</li>}
+            {recordedMonths(review) > 0 && <li data-testid="installment-review-envelope">{envelopeNote(review)}.</li>}
             {review.past_cycles && (
               <li data-testid="installment-review-past-cycles">Some months fall on statements that have closed.</li>
             )}
@@ -270,7 +276,7 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
       {error && <p className="text-sm text-danger" role="alert" data-testid="installment-review-error">{error}</p>}
 
       <div className="flex flex-wrap gap-2">
-        {review && review.block === null && (
+        {review && review.block === null && !reviewChangesNothing(review) && (
           <Button
             variant="primary"
             onClick={() => void handleSubmit()}
