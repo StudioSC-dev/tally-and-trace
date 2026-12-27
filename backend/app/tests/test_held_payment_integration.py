@@ -312,11 +312,11 @@ def test_which_currency_is_held(home):
     assert _said(home, posted) == ("posted", None)
     refund = water()
     _dollars(home, refund, transaction_type="credit")
-    assert _said(home, refund) == ("pending", None)
+    assert _said(home, refund) == (None, None)
 
     # A payment beside a refund: a confirmed Mark paid posts the payment, in its currency.
     held = _dollars(home, refund)
-    assert _said(home, refund) == ("ambiguous", "USD")
+    assert _said(home, refund) == ("pending", "USD")
     r = _mark(home, refund, 1_000, amount=21, amount_currency="USD")
     assert (r.status_code, r.json()["id"]) == (200, held), r.text
     assert _payment(home, held) == (home["usd"], 21, "USD", True)
@@ -353,8 +353,8 @@ def test_which_currency_is_held_when_shared(home):
     # The same with a refund beside the held one.
     _debit(client, a, home["joint"], OCT, "Water", budget_entry_id=paid,
            transaction_type="credit")
-    assert _said(home, paid) == ("ambiguous", None)
-    assert _said(home, paid, who="b") == ("ambiguous", "PHP")
+    assert _said(home, paid) == ("pending", None)
+    assert _said(home, paid, who="b") == ("pending", "PHP")
 
 
 @pytest.mark.parametrize("currency, sentence", [("PHP", IN_USD), (None, HELD_IN_USD)],
@@ -484,7 +484,6 @@ ALREADY = ("You already have a payment for Oct 5 on another account. It isn't po
 ONE_AT_A_TIME = ("You already have a payment for Oct 5 on another account. Mark these dates paid "
                  "one at a time.")
 PAY_FROM_TAKEN = "This occurrence already has a transaction; it stays on its own account"
-ACTIVITY = "This occurrence is already charged; post it on the Activity page"
 PRESSES = pytest.mark.parametrize("press", ["confirmed", "unconfirmed", "charged"])
 
 
@@ -818,26 +817,20 @@ def test_a_second_payment_from_another_account(home, field):
 
 @PRESSES
 def test_a_second_payment_beside_a_refund(home, press):
-    """A refund waits on the bill's account. It is what is linked to the date, and no payment."""
+    """A refund waits on the bill's account. It is no payment, so each press is as without it."""
     water, sent = _of_kind(home, press)
     refund = _hold(home, water, account=_bill_account(home, water), transaction_type="credit")
     held, key = _hold(home, water), str(uuid.uuid4())
     row = _occurrences(home, water)[OCT]
-    assert (row["linked"], row["held_elsewhere"]) == ("pending", True)
+    assert (row["linked"], row["held_elsewhere"]) == (None, True)
     before = _stored(home)
     _refused(home, before, _mark(home, water, key=key, **sent), 409, ALREADY)
 
     r = _mark(home, water, key=key, second_payment=True, **sent)
 
-    if press == "charged":
-        _refused(home, before, r, 409, ACTIVITY)
-        return
     rows = {row[0]: row[3] for row in _rows(home, water)}
-    if press == "confirmed":
-        assert rows == {refund: False, held: False, _created(r): True}
-    else:
-        assert (r.status_code, r.json()["id"]) == (200, refund), r.text
-        assert rows == {refund: True, held: False}
+    assert rows == {refund: False, held: False, _created(r): press != "charged"}
+    assert (r.json()["transaction_type"], r.json()["amount"]) == ("debit", 1_000)
 
 
 # --- Autopay waits for a payment held on another account --------------------------------------

@@ -243,10 +243,11 @@ def test_undo_refuses_after_a_change(home, change, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("account", ["joint", "a_private"], ids=["shared", "hidden"])
 @pytest.mark.parametrize("change", ["taken_off", "posted", "moved_to_another_day"])
-def test_undo_refuses_after_a_tied_row_changed(home, account, change):
-    """A payment that was already tied when the bill was paid."""
+@pytest.mark.parametrize("tied", ["payment", "held_refund"])
+def test_undo_refuses_after_a_tied_row_changed(home, account, change, tied):
+    """A payment or a refund that was already tied when the bill was paid."""
     water = _water(home)
-    row = _tie(home, water, account)
+    row = _tie(home, water, account, **({} if tied == "payment" else {"transaction_type": "credit"}))
     key, _ = _paid(home, "b", water)
     _edit(home, row, **{"taken_off": {"budget_entry_id": None}, "posted": {"is_posted": True},
                         "moved_to_another_day": {"transaction_date": "2026-10-13T00:00:00"}}[change])

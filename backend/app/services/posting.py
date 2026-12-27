@@ -57,7 +57,7 @@ from app.schemas.transaction import TransactionUpdate
 from app.services import loans as loan_svc
 from app.services.forecast import (
     _linked_rows, _naive, _next_occurrence, capped_distinct_days, iter_occurrences,
-    final_occurrence_day, occurrence_amount, occurrence_links,
+    final_occurrence_day, is_refund, occurrence_amount, occurrence_links,
 )
 from app.services.payment_dates import (
     CLEAR_OUT_OF_ORDER, OVERRIDE_REACH, Moved, clear_all, clear_override, effective, effective_at,
@@ -942,15 +942,14 @@ def advance_past(entry: BudgetEntry, occurrence: datetime) -> None:
 
 def can_stand_for(entry, txn: Transaction) -> bool:
     """Whether ``txn``, posted or pending, is of the kind that pays ``entry``: a transfer
-    between a recurring transfer's own two accounts, or for an expense anything but money
-    received. Any other row tied to the entry by hand is no payment of it. Income keeps the
-    schedule's rule."""
+    between a recurring transfer's own two accounts, or for an expense anything but a refund
+    (``forecast.is_refund``). Any other row tied to the entry by hand is no payment of it.
+    Income keeps the schedule's rule."""
     if entry.transfer_to_account_id is not None:
         return (txn.transaction_type == TransactionType.TRANSFER
                 and (txn.transfer_from_account_id or txn.account_id) == entry.account_id
                 and txn.transfer_to_account_id == entry.transfer_to_account_id)
-    return (entry.entry_type != BudgetEntryType.EXPENSE
-            or txn.transaction_type != TransactionType.CREDIT)
+    return not is_refund(entry.entry_type, txn.transaction_type)
 
 
 def confirmed_links(db: Session, entry, day: date) -> List[tuple]:
