@@ -839,6 +839,36 @@ def test_reconcile_gives_back_only_a_passed_date(home, kind, case):
 
 
 @BOTH
+@pytest.mark.parametrize("change", ["deleted", "untied", "finished", "edited"])
+def test_reconcile_gives_back_only_the_last_date_used(home, kind, change):
+    """August and September used two payments, and September's goes, or the form moves the plan's
+    next date on: giving August back would make the plan use September's payment twice."""
+    finished, edited = change == "finished", change == "edited"
+    plan, _ = _plan(home, kind, AUG, 2 if finished else 6)
+    august = _hold(home, plan, AUG, home["card"], posted=True)
+    if edited:
+        _app(home, plan, AUG, None)
+        _put(home["client"], home["a"], plan, {"next_occurrence": f"{OCT}T00:00:00"})
+    else:
+        september = _created(_mark(home, plan, 1_000, day=SEP))
+        if change == "untied":
+            _put_payment(home, september, {"budget_entry_id": None})
+        else:
+            _delete(home, september)
+    # The form counts the date it leaves out as paid.
+    assert _state(home, plan) == (
+        (0, 1, SEP, False) if finished else (4, 2 if edited else 1, OCT, True))
+    _row(_as_reconciler(home, home["card"]), AUG, 100)
+    before = _stored(home)
+    status, note, answer, _ = _reconcile(home, home["card"], close="2026-08-24", day=AUG)
+    refused = (f"Row {august} pays {AUG} of installment {plan}, which isn't the date directly "
+               "before its next one: giving it back would use another payment twice. Handle "
+               "this row by hand and run the dry run again")
+    assert (status, answer["detail"]["message"]) == (409, refused) and refused in note
+    assert _stored(home) == before
+
+
+@BOTH
 @pytest.mark.parametrize("left", [1, 6])
 @pytest.mark.parametrize("tied", ["by_hand", "mark_paid"])
 def test_giving_a_payment_back_needs_edit_rights_on_its_plan(home, kind, tied, left):

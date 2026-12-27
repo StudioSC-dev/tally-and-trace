@@ -947,6 +947,17 @@ def advance_past(entry: BudgetEntry, occurrence: datetime) -> None:
     _advance(entry, occurrence)
 
 
+def is_last_passed(entry, occurrence: datetime) -> bool:
+    """Whether a plan's schedule used its last payment for ``occurrence``: the date directly
+    before its next one, or the last date a plan with no payment left keeps
+    (``forecast.has_passed``). False when a later date was used too, or when the schedule was
+    edited since and no longer steps from the one to the other."""
+    upcoming = _naive(entry.next_occurrence).date()
+    if entry.max_occurrences == 0:
+        return _naive(occurrence).date() == upcoming
+    return _naive(advance_occurrence(entry, occurrence)).date() == upcoming
+
+
 def can_stand_for(entry, txn: Transaction) -> bool:
     """Whether ``txn``, posted or pending, is of the kind that pays ``entry``: a transfer
     between a recurring transfer's own two accounts, or for an expense anything but a refund
