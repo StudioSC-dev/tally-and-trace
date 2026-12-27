@@ -502,6 +502,8 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
     // The Add transaction dialog's recurring-entry choices keep each entry's name, cadence and amount.
     const dialog = await openAddTransaction(page)
+    // A list is read from its field, which is under More options.
+    await openMore(dialog)
     const options = await rowWords(dialog.locator('#transaction-budget-entry'))
     for (const [name, cadence, amount] of [['Rent', 'Monthly', '₱22,000.00'], ['Palengke run', 'Weekly', '₱1,300.00'], ['Yaya salary', 'Twice a month', '₱4,500.00']]) {
       const option = options.find((o) => o.startsWith(name)) ?? ''

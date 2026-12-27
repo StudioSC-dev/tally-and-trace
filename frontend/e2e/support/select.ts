@@ -60,8 +60,11 @@ export async function listOf(field: Locator): Promise<Locator> {
 /** Opens a list from the keyboard, so nothing is scrolled to reach the field. */
 export async function openList(field: Locator): Promise<Locator> {
   await expect(field).toBeEnabled()
-  await field.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }))
-  await expect(field, 'the field can be reached').toBeFocused()
+  // Again if need be: a window that reads its rows again puts a new field in the old one's place.
+  await expect(async () => {
+    await field.evaluate((el: HTMLElement) => el.focus({ preventScroll: true }))
+    await expect(field, 'the field can be reached').toBeFocused({ timeout: 500 })
+  }).toPass({ timeout: 5_000 })
   await field.page().keyboard.press('Enter')
   return listOf(field)
 }
