@@ -617,7 +617,8 @@ const boxesOf = (panel: Locator): Promise<Box[]> =>
         // A switch is seen and pressed as the track around its checkbox.
         const box = (el.matches('input[role="switch"]') ? el.closest('label') ?? el : el).getBoundingClientRect()
         // The name that only a screen reader has: a list's is in a label of its own.
-        const unseen = root.querySelector(`[data-select-label="unseen"][for="${el.id}"]`)?.textContent
+        const labelId = el.getAttribute('aria-labelledby')?.split(' ')[0]
+        const unseen = root.querySelector(`[data-select-label="unseen"][for="${el.id}"], [data-select-label="unseen"][id="${labelId}"]`)?.textContent
         const name = el === root ? 'the pop-up' : el.getAttribute('aria-label') ?? unseen ?? (el.matches(field) ? 'SELECT' : el.matches('input, textarea') ? el.tagName : (el.textContent ?? '').trim())
         return [name, Math.round(box.left), Math.round(box.top), Math.round(box.width), Math.round(box.height)]
       }),

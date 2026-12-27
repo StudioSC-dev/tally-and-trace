@@ -13,6 +13,23 @@ export const FIELD = '[data-select]'
  */
 export const NEW_WORDS = '[data-select], [data-select-label="unseen"]'
 
+/** The labels a reader sees: a list's is no `label` element, and the one its hidden field has is seen by no one. */
+export const seenLabels = (scope: Locator): Promise<string[]> =>
+  scope.locator('label, [data-select-label]:not([data-select-label="unseen"])').evaluateAll((els) =>
+    els
+      .filter((e) => !e.matches('.switch') && !e.closest('[data-testid="hidden-select-container"]') && e.getBoundingClientRect().width > 0)
+      .map((e) => (e as HTMLElement).innerText.trim()),
+  )
+
+/**
+ * A list's hidden field has a row that stands above the groups after them. Puts it first again, where a browser's own
+ * list had it, before the text of a page is compared with one from before. The order a reader sees is in the list.
+ */
+export const leadRowFirst = (scope: Page | Locator): Promise<void> =>
+  scope.locator('[data-testid="hidden-select-container"] option').evaluateAll((els) => {
+    for (const el of els) if (el.textContent === 'Uncategorized') el.parentElement!.insertBefore(el, el.parentElement!.children[1])
+  })
+
 /** A row by its value, by its words or by its place in the list. */
 export type Choice = string | { label: string } | { index: number }
 
