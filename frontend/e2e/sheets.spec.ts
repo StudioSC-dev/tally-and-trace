@@ -352,6 +352,35 @@ for (const name of ['transaction form', 'tag form', 'mark paid']) {
   })
 }
 
+for (const [name, comes] of [['activity filters', 'before it opens'], ['tag form', 'once it is open']] as const) {
+  test(`turning the phone: the focus of the Close that goes, ${name}, whose file comes ${comes}`, async ({ page }) => {
+    await page.setViewportSize({ width: 767, height: HEIGHT })
+    const file = comes === 'once it is open' ? await holdFile(page) : null
+    const d = caseOf(name)
+    await d.ready(page)
+    const panel = await openCase(page, d)
+    if (file) {
+      await expect.poll(file.asked).toBe(2)
+      file.letCome()
+    }
+    await attached(panel)
+    const close = panel.locator('[data-sheet-close]')
+    await close.focus()
+    await expect(close).toBeFocused()
+    // Asked before the first frame at that width is drawn. The library gives it back too, some frames later.
+    await panel.evaluate((el) => {
+      window.matchMedia('(min-width: 768px)').addEventListener('change', () => requestAnimationFrame(() => (el.dataset.focus = String(el !== document.activeElement && el.contains(document.activeElement)))))
+    })
+    await page.setViewportSize({ width: 768, height: HEIGHT })
+    await expect(close).toHaveCount(0)
+    await expect(panel, 'a control of the window has it').toHaveAttribute('data-focus', 'true')
+    const inside = (): Promise<boolean> => panel.evaluate((el) => el !== document.activeElement && el.contains(document.activeElement))
+    await drawn(page)
+    await page.keyboard.press('Tab')
+    expect(await inside(), 'and Tab stays in it').toBe(true)
+  })
+}
+
 test('turning the phone: before the browser says what is seen', async ({ page }) => {
   // The stand-in says nothing by itself, and what it said last was for a keyboard.
   const turn = (width: number): Promise<void> => page.setViewportSize({ width, height: HEIGHT })

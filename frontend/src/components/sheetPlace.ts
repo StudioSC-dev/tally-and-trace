@@ -1,6 +1,7 @@
 // Keeps a sheet (STU-998) clear of what a phone puts over it: its keyboard and the toasts. The entry form is held the same
 // way on desktop (STU-996). index.css reads the lengths that are set here (`.sheet-panel`).
 import { isWide, onWidth } from '../hooks/useTopBar'
+import { topDialog } from './openDialogs'
 import { MAX_VISIBLE_TOASTS, TOAST_ROOM_GAP_PX } from './Toast'
 
 /** The room kept between a field and the title. */
@@ -112,5 +113,27 @@ export function measureHead(place: HTMLElement): () => void {
   return () => {
     sizes.disconnect()
     words.disconnect()
+  }
+}
+
+/**
+ * The "Close" that only a phone has goes from 768px. If it had the focus, the window gets it back before that is drawn, and
+ * once all that goes with it has gone: the control that would have it can be one of them.
+ */
+export function passFocusOn(place: HTMLElement): () => void {
+  let last = document.activeElement
+  const onFocus = ({ target }: FocusEvent) => {
+    last = target as Element
+  }
+  place.addEventListener('focusin', onFocus)
+  const stop = onWidth(() => {
+    if (isWide() && last?.matches('[data-sheet-close]')) requestAnimationFrame(() => {
+      const top = topDialog()
+      if (document.activeElement === document.body && top && place.contains(top.panel)) top.focusInside()
+    })
+  })
+  return () => {
+    place.removeEventListener('focusin', onFocus)
+    stop()
   }
 }

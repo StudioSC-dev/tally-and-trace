@@ -4,7 +4,7 @@ import { isWide } from '../hooks/useTopBar'
 import { awaitSecond, watchPresses } from './doublePress'
 import { holdForPress } from './heldPress'
 import { onDialogOpened, topDialog } from './openDialogs'
-import { fitToView, keepToastRoom, measureHead } from './sheetPlace'
+import { fitToView, keepToastRoom, measureHead, passFocusOn } from './sheetPlace'
 import { pullSheet } from './sheetPull'
 import type { LatestDialog } from './sheetPull'
 
@@ -17,6 +17,6 @@ onDialogOpened(() => {
 
 /** Attaches it to an open window, whose panel is in `middle`. `atEdge` is the entry form. Returns what ends it. */
 export function attachSheet(middle: HTMLElement, atEdge: boolean, latest: LatestDialog): () => void {
-  const ends = [fitToView(middle, atEdge), keepToastRoom(middle), measureHead(middle), holdForPress(middle), pullSheet(middle, latest)]
+  const ends = [fitToView(middle, atEdge), keepToastRoom(middle), measureHead(middle), passFocusOn(middle), holdForPress(middle), pullSheet(middle, latest)]
   return () => ends.forEach((end) => end())
 }
