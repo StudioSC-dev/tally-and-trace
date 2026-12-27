@@ -2155,6 +2155,8 @@ export type InstallmentBlockReason =
   | 'no_statement_cycle'
   | 'ambiguous'
   | 'creator_no_access'
+  /** A `held` one waits for a payment that the caller holds on another account; told only to its creator. */
+  | 'planned_payment'
 
 /** Why an installment cannot be turned on at all (the review GET's `block`). */
 export type InstallmentAutoPostBlock = 'foreign_currency' | 'no_statement_cycle' | 'inactive' | 'not_installment'
@@ -2239,6 +2241,20 @@ export interface InstallmentReviewTransaction {
   description: string | null
 }
 
+/** Why the review doesn't record a due month. */
+export type InstallmentNotRecorded = 'paid_elsewhere' | 'planned_payment' | 'stays_due'
+
+/** A due month with no posted row; `linked` is "pending" when a pending row is linked. */
+export interface InstallmentReviewMonth {
+  occurrence_date: string
+  linked: 'pending' | null
+  /**
+   * Told only to the installment's creator: they paid the month from another account, hold a payment for it there, or it
+   * is after such a held one. Null when the review records it, and for anyone else. Absent from an older API.
+   */
+  not_recorded?: InstallmentNotRecorded | null
+}
+
 /** GET /budget-entries/{id}/auto-post-review. */
 export interface InstallmentReview {
   entry_id: number
@@ -2249,10 +2265,9 @@ export interface InstallmentReview {
   reviewed: boolean
   auto_post_enabled: boolean
   block: InstallmentAutoPostBlock | null
-  /** Due months with no posted row; `linked` is "pending" when a pending row is linked. */
-  missed: Array<{ occurrence_date: string; linked: 'pending' | null }>
+  missed: InstallmentReviewMonth[]
   candidates: Array<{ occurrence_date: string; transactions: InstallmentReviewTransaction[] }>
-  /** Null for an open-ended entry. */
+  /** Less the months the review passes, as the caller is told of them; null for an open-ended entry. */
   remaining_after: number | null
   /** The creator's allocation; null for everyone else. */
   envelope: { allocation_name: string } | null
@@ -2455,7 +2470,7 @@ export interface RecurringMissed {
   can_mark_paid: boolean
   /** Card installments: the auto-post state; null for any other entry. */
   auto_post: InstallmentAutoPostState | null
-  /** Why a `blocked` installment does not auto-post; null otherwise. */
+  /** Why a `blocked` installment does not auto-post, or `planned_payment` on a `held` one; null otherwise. */
   block_reason: InstallmentBlockReason | null
   /** The caller can review the installment (can edit it, and it is not yet on). */
   can_review: boolean

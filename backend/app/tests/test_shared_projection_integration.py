@@ -514,10 +514,11 @@ def test_a_private_row_never_suppresses_a_shared_occurrence(sw, sw_client, sw_db
     assert dates == [datetime(2026, 11, 25)]
 
 
-def test_a_private_row_never_counts_as_a_paid_installment_on_a_shared_account(
+def test_a_private_payment_counts_as_a_paid_installment_once_its_date_has_passed(
         sw, sw_client, sw_db):
-    """The same rule for ``occurrences_paid``, which the owner is shown on the
-    partner's installment on the joint account."""
+    """``occurrences_paid``, which the owner is shown on the partner's installment on the
+    joint account, leaves the partner's private payment out until the schedule passes its
+    date (STU-1029)."""
     from app.models.account import Account
     from app.models.budget_entry import BudgetEntry
     from app.models.transaction import Transaction
@@ -551,20 +552,16 @@ def test_a_private_row_never_counts_as_a_paid_installment_on_a_shared_account(
     assert before[0] == [(payment, date(2026, 10, 25))]
     assert before[2] == date(2026, 10, 25)
     assert (paid("a"), paid("b")) == (0, 0)
-    # It is paid all the same, so it isn't recorded a second time (STU-1018).
+    # It is paid all the same, so it isn't recorded a second time, and uses up a payment.
     r = mark_paid()
-    assert (r.status_code, r.json()["detail"]) == (409, "This occurrence is already recorded")
-    assert state() == before
-    assert (paid("a"), paid("b")) == (0, 0)
-    # On the installment's own account the payment counts, and the schedule can move on.
+    assert (r.status_code, r.headers["X-Occurrence-Outcome"]) == (200, "already_posted")
+    assert state() == (before[0], before[1], date(2026, 11, 25))
+    assert (paid("a"), paid("b")) == (1, 1)
+    # On the installment's own account it still counts once.
     r = sw_client.put(f"{API}/transactions/{payment}", headers=b["headers"],
                       json={"account_id": joint})
     assert r.status_code == 200, r.text
-    assert (paid("a"), paid("b")) == (1, 1)
-    moved = state()
-    r = mark_paid()
-    assert (r.status_code, r.headers["X-Occurrence-Outcome"]) == (200, "already_posted")
-    assert state() == (before[0], moved[1], date(2026, 11, 25))
+    assert state()[2] == date(2026, 11, 25)
     assert (paid("a"), paid("b")) == (1, 1)
 
 

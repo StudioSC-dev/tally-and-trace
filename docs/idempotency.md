@@ -75,6 +75,11 @@ changed since the list was read.
   `X-Occurrence-Outcome: already_posted`, whatever became of the schedule since.
   Only a posted row that pays it counts: a transfer needs one between the same two accounts. A payment the caller can't
   read is a `due_changed` that leaves the day out and doesn't mention it.
+- **A refund is no payment** (STU-1027). A refund is money coming in that is tied to an expense, a recurring transfer
+  included. Posted or not, it stands for none of the expense's dates: Autopay, each press, the due lists and the forecast
+  treat the date as if the refund weren't there. It keeps its tie, and one that isn't posted stays in Due and Activity as
+  money to post. Two things still see it: Pay from without a confirmation is refused by any row tied to the date, and
+  Undo of a payment by any tied row that changed since.
 - **The order:** the access check, the repeated key, already paid, `stale_copy`, then `due_changed`. So a repeat with the
   same key gets its first answer even though that payment changed the marker.
 - **Refused:** `{"detail": {"code": "due_changed", "message", "source", "source_id", "name", "currency", "items":
@@ -85,10 +90,15 @@ changed since the list was read.
   - Post all due moves the schedule past it. The payment is in `results` as `already_posted`, or left out of them, and of
     what is stored for the key, when the caller can't read it.
   - Mark paid is a 200 `already_posted` that moves the schedule on. With `advance` false it is a 409 "This occurrence is
-    already recorded", and so it is for an entry with a last payment when the payment is on another account than the
-    entry's.
+    already recorded".
   - Charged is a 409 "This occurrence is already recorded".
   - When the caller can't read the payment, Mark paid and Charged are the `due_changed` above, without that date.
+- **An expense with a last payment** (STU-1029) uses up one of its payments for each date its schedule passes, whatever
+  account paid it. So here a confirmed Mark paid of a paid date, `already_posted` too, moves the schedule on when every
+  date before it is paid. And Mark paid or Charged of a later date passes the paid ones before it in the same commit, for
+  a caller who can't read those payments as well. While one before it is unpaid or only held, it is the 409 "Record the
+  oldest unrecorded month first". Undo puts the schedule back as it was before all of them. A press that only moved the
+  schedule on has nothing to undo.
 - **The amount's currency** (STU-1023): `amount_currency` on Mark paid says what `amount` is in. It must be the currency of
   the payment the amount is recorded on: a held payment's own (`held_currency` of the date in `GET
   /budget-entries/{id}/occurrences`), or for a new one its account's, with Pay from and Charged too. Another one is a 400
@@ -108,11 +118,15 @@ changed since the list was read.
   - Post all due is a 409 "You already have a payment for Oct 5 on another account. Mark these dates paid one at a time."
     when any due date has one. None of the dates is recorded.
   - Nothing is stored, so the same key records once the held payment is gone.
-  - Autopay asks nobody, so it waits (STU-1025), unless the bill has a last payment. Whoever starts the run, the dates
-    before that one are paid, and it and the later ones stay due until the held payment is posted, moved, untied or
-    deleted, or a second one is recorded with Mark paid. The reason, `planned_payment`, is told only to the person who
+  - Autopay asks nobody, so it waits (STU-1025), and so does the review of a card installment. Whoever starts the run,
+    the dates before that one are paid, and it and the later ones stay due until the held payment is posted, moved,
+    untied or deleted, or a second one is recorded with Mark paid. The reason, `planned_payment`, is told only to the person who
     holds the payment. Anyone else who starts the run gets the number of payments posted, and the reason that their own
-    list gives.
+    list gives. The review that waits, sent again as it was, is a 409 "This installment changed since you opened the
+    review", since dates are still due: nothing is recorded, and the app reads the review again.
+  - An installment's lists give the same person `planned_payment` as its `block_reason`, and its review says why it
+    doesn't record a month (`not_recorded`): `paid_elsewhere`, `planned_payment`, or `stays_due` for one after such a
+    held payment. For anyone else both are null, and the review is as without the payment.
 - **The same key again**, for Mark paid and Post all due, is a 404 once the caller can no longer read a payment in the
   answer, however little of it the answer showed.
 - **The web app** (STU-993) sends what the person was looking at when the form opened, and never a newer marker than the

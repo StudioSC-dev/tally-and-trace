@@ -96,7 +96,7 @@ from app.core.access import (
     MANAGE_ROLES, account_role, record_access_for, viewable_account_ids, viewable_accounts,
 )
 from app.core.context import RequestContext, context_of
-from app.core.redaction import FULL, LIMITED
+from app.core.redaction import FULL, LIMITED, redactor_for
 from app.core.time import manila_today
 from app.models.account import Account, AccountType
 from app.models.budget_entry import BudgetEntry
@@ -726,7 +726,9 @@ def unposted_months(db: Session, card: Account, caller,
     on a closed one.
     One ``held_occurrences`` call (the canonical assignment). ``postable`` is
     whether the month is in ``post_plan(..., caller)``'s ``postable``: what
-    the caller's Post now would record. Computed over cycles, not recorded
+    the caller's Post now would record, so none from the first month that waits for a payment
+    the caller holds on another account (``planned_payments``). Only the entry's creator holds
+    one: for anyone else such a month counts as any other. Computed over cycles, not recorded
     statements, so it is defined on a card with no recorded statement.
     Ordered by close, day, then entry id. Counts only, never amounts; the
     callers are the managers' surfaces (``statements_due``, the credit detail).
@@ -736,7 +738,7 @@ def unposted_months(db: Session, card: Account, caller,
     month is placed on the cycle of its effective date under the actual closes.
     ``today`` is the request's day (``ctx.today``); ``manila_today()`` by default.
     """
-    from app.services.posting import post_plan
+    from app.services.posting import planned_payments, post_plan
 
     if today is None:
         today = manila_today()
@@ -754,9 +756,11 @@ def unposted_months(db: Session, card: Account, caller,
                    db, [e.id for e in entries], occurrence_match=True)
                if not is_posted}
     access = record_access_for(db, caller)
+    planned = planned_payments(db, entries, redactor_for(db, caller, access), today)
     out: List[UnpostedMonth] = []
     for entry in entries:
-        plan = post_plan(db, entry, caller, today, held, access)
+        plan = post_plan(db, entry, caller, today, held, access,
+                         planned=planned.get(entry.id, {}))
         postable = {occ.date() for occ in plan.postable}
         for occ in plan.due:
             day = occ.date()
