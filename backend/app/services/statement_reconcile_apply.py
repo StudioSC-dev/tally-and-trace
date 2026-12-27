@@ -52,7 +52,8 @@ run's, or an unbalanced diff refuses the apply (409) before anything is written.
   them) as a posted foreign create stores them;
 - ``unpost``: ``apply_transaction_update`` with ``is_posted`` False. A row linked
   to a recurring entry is also unlinked from it, as ``unpost_plan`` decides
-  (STU-761): the latest recorded payment of a capped installment is given back
+  (STU-761): the latest recorded payment of a capped installment, while the schedule
+  has passed its date, is given back
   (``_give_back``: one more payment left, ``next_occurrence`` back on its
   occurrence, a completed installment active again, auto-post off); a row of any
   other recurring entry but a transfer is unlinked with its schedule untouched;
@@ -157,6 +158,7 @@ from app.models.user import CurrencyType, User
 from app.schemas.statement_reconcile import AccountStatement, BankStatement, StatementLine
 from app.services import archive as archive_svc
 from app.services import statement_reconcile as sr
+from app.services.forecast import has_passed
 from app.services.recurring_kinds import is_capped
 from app.services.statements import (
     _card_rows, _split_card_rows, due_in_order, iter_cycles_from, load_close_overrides,
@@ -189,6 +191,9 @@ NOT_LATEST = ("Row {row} is a payment of installment {entry} but not its latest 
               "the dry run again")
 LINKED_BY_HAND = ("Row {row} was linked to installment {entry} by hand, not recorded as one "
                   "of its payments: handle this row by hand and run the dry run again")
+NOT_PASSED = ("Row {row} pays {day} of installment {entry}, which hasn't used a payment for "
+              "that date: there is nothing to give back. Handle this row by hand and run the "
+              "dry run again")
 # What unposting a row linked to a recurring entry does on a card (STU-761).
 UNRECORD, UNLINK, REFUSE = "unrecord", "unlink", "refuse"
 # A replayed apply whose transfer row has moved since (STU-832).
@@ -420,10 +425,11 @@ def unpost_plan(loaded: Loaded, txn: Transaction) -> Tuple[str, Optional[str]]:
     (STU-761): ``(UNRECORD | UNLINK | REFUSE, the refusal's reason or None)``.
 
     - A capped installment (``recurring_kinds.is_capped``), when ``txn`` was recorded
-      as one of its payments (``occurrence_date`` set) and is the only linked row on
-      its latest linked day: ``UNRECORD``, the payment is given back (``_give_back``).
+      as one of its payments (``occurrence_date`` set), is the only linked row on
+      its latest linked day, and its schedule has passed that day (``forecast.has_passed``):
+      ``UNRECORD``, the payment is given back (``_give_back``).
     - Any other row of a capped installment: refused (``LINKED_BY_HAND``,
-      ``NOT_LATEST``).
+      ``NOT_LATEST``, ``NOT_PASSED``: Undo already gave its payment back).
     - A recurring transfer, capped or not: refused (``LINKED_UNPOST``).
     - Any other recurring entry: ``UNLINK``, its schedule untouched.
     """
@@ -437,6 +443,9 @@ def unpost_plan(loaded: Loaded, txn: Transaction) -> Tuple[str, Optional[str]]:
         return REFUSE, LINKED_BY_HAND.format(row=txn.id, entry=entry.id)
     if linked.latest != (txn.id,):
         return REFUSE, NOT_LATEST.format(row=txn.id, entry=entry.id)
+    day = txn.occurrence_date.date()
+    if not has_passed(entry, day):
+        return REFUSE, NOT_PASSED.format(row=txn.id, entry=entry.id, day=day.isoformat())
     return UNRECORD, None
 
 

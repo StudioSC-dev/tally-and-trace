@@ -10,14 +10,17 @@ import pytest
 from app.tests import test_held_payment_integration as held_payment
 from app.tests.conftest import API, sw_db_reachable
 from app.tests.test_held_payment_integration import (
-    DEC, NOV, OCT, _created, _hold, _mark, _put_payment, _statements, _water)
-from app.tests.test_paid_elsewhere_integration import _shared_card
+    DEC, NOV, OCT, _created, _hold, _mark, _put_payment, _statements, _stored, _water)
+from app.tests.test_paid_elsewhere_integration import _rows, _shared_card
+from app.tests.test_recurring_missed_integration import _put
+from app.tests.test_statement_reconcile_integration import _dry, _line, _post, _row, _statement
 
 pytestmark = [pytest.mark.skipif(not sw_db_reachable(), reason="DATABASE_URL not reachable"),
               pytest.mark.usefixtures("legacy_card_installments")]
 
 home = held_payment.home
 
+SEP = "2026-09-05"
 BOTH = pytest.mark.parametrize("kind", ["cash", "card"])
 
 
@@ -49,6 +52,14 @@ def test_a_payment_made_a_refund_elsewhere_counts_no_more(home, kind):
     assert _state(home, plan) == (5, 0, NOV, True)
 
 
+def _as_reconciler(home, card) -> dict:
+    """What the reconcile tests' helpers read."""
+    return {"client": home["client"], "db": home["db"], "me": home["a"], "card": card}
+
+
+CLOSE = "2026-09-24"  # the statement that has September 5
+
+
 @BOTH
 @pytest.mark.parametrize("case", ["passed_by_hand", "passed_and_moved", "finished_and_moved"])
 def test_plans_from_before(home, kind, case):
@@ -64,6 +75,45 @@ def test_plans_from_before(home, kind, case):
         _put_payment(home, payment, {"account_id": home["a_private"]})
         assert _state(home, plan) == (
             (0, 1, OCT, False) if case == "finished_and_moved" else (5, 1, NOV, True))
+
+
+@BOTH
+def test_reconcile_gives_back_only_a_passed_date(home, kind):
+    """September's payment is on another card of the maker's, whose statement doesn't list it.
+    The plan is set back to September by hand, so September is still to pay."""
+    plan, _ = _plan(home, kind, SEP)
+    payment = _created(_mark(home, plan, 1_000, day=SEP))
+    _put_payment(home, payment, {"account_id": home["card"]})
+    world = _as_reconciler(home, home["card"])
+    _row(world, SEP, 100)
+    statement = _statement([_line(1, SEP, 100)], close=CLOSE)
+
+    def reconcile() -> tuple:
+        dry = _dry(world, statement)
+        r = _post(world, statement, False, dry["fingerprint"])
+        return r.status_code, " ".join(dry["notes"]), r.json()
+
+    def form(day, count):
+        _put(home["client"], home["a"], plan, {
+            "next_occurrence": f"{day}T00:00:00", "max_occurrences": count})
+
+    form(SEP, 6)
+    assert _state(home, plan) == (6, 0, SEP, True)
+    before = _stored(home)
+    status, note, answer = reconcile()
+    refused = (f"Row {payment} pays {SEP} of installment {plan}, which hasn't used a payment "
+               "for that date: there is nothing to give back. Handle this row by hand and "
+               "run the dry run again")
+    assert (status, answer["detail"]["message"]) == (409, refused) and refused in note
+    assert _stored(home) == before
+    form(OCT, 5)
+    assert _state(home, plan) == (5, 1, OCT, True)
+
+    status, note, _ = reconcile()
+
+    assert (status, "is given back" in note) == (200, True)
+    assert _state(home, plan) == (6, 0, SEP, True)
+    assert _rows(home, plan) == []
 
 
 # --- AC11, AC12 -------------------------------------------------------------------------------

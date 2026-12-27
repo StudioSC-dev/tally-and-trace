@@ -90,8 +90,9 @@ statement unposts a row linked to a recurring entry, the apply does one of three
 and the dry run says which in its `notes` (nothing is written by a dry run):
 
 - **The installment's latest payment is given back.** The row was recorded as one of the
-  installment's payments (Mark paid, Post due or auto-post) and no other linked row is on
-  its day or later. The row is unposted and unlinked, so the paid count drops by one; the
+  installment's payments (Mark paid, Post due or auto-post, or the schedule moved past its
+  date because of it), no other linked row is on its day or later, and the schedule is past
+  its date. The row is unposted and unlinked, so the paid count drops by one; the
   installment gets that payment back (one more left) and is due again on that payment's
   date; a completed installment is active again. Auto-post is turned off, as it is when a
   schedule edit moves the next date earlier, so the next run does not post the payment
@@ -101,8 +102,9 @@ and the dry run says which in its `notes` (nothing is written by a dry run):
   subscription) is unposted and unlinked; the entry's schedule is not changed.
 - **Refused**, with nothing written: an installment payment that is not its latest (give
   the later ones back first, or handle the row by hand); a row linked to an installment
-  by hand rather than recorded as a payment (it never used a payment up); and a row
-  linked to a recurring transfer.
+  by hand rather than recorded as a payment (it never used a payment up); a payment whose
+  date the schedule isn't past, such as after an Undo, which has given it back already; and
+  a row linked to a recurring transfer.
 
 For example (made-up figures): a 6-payment laptop plan has payments recorded on
 2026-01-24 and 2026-02-24, so 4 are left. The 2026-02-24 statement does not list the
