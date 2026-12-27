@@ -1242,7 +1242,7 @@ def list_entry_occurrences(
     entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
     if not RecordAccess(db, current_user).permissions(entry)["can_post"]:
         raise HTTPException(status_code=404, detail="Budget entry not found")
-    return posting.entry_occurrences(db, entry, include)
+    return posting.entry_occurrences(db, entry, current_user, include)
 
 
 def _occurrence_headers(outcome, occurrence: datetime, skipped: list) -> dict:
@@ -1403,6 +1403,9 @@ PAY_FROM_KIND_MESSAGE = "Pay from is only for open-ended expenses"
 PAY_FROM_ADVANCE_MESSAGE = "A payment from another account always advances the schedule"
 PAY_FROM_TAKEN_MESSAGE = "This occurrence already has a transaction; it stays on its own account"
 INACTIVE_ACCOUNT_MESSAGE = "This account is inactive"
+HELD_ELSEWHERE_ADVICE = ("It isn't posted yet, so nothing was recorded. To add a second one, use "
+                         "Mark paid in the app.")
+HELD_ELSEWHERE_DUE_ADVICE = "Mark these dates paid one at a time."
 
 
 def _payable_account(db: Session, current_user: User, entry: BudgetEntry,
@@ -1589,8 +1592,12 @@ def _recheck_mark_paid_replay(db: Session, current_user: User, entry_id: int,
                      "`due_changed`: the date or amount confirmed is not the occurrence's now, "
                      "the schedule no longer has it, or the card or loan it pays changed since "
                      "`due_marker` was read; or, with nothing confirmed, the date is not left to "
-                     "pay. Nothing was recorded; the body says what is owed now. A sentence for any other conflict",
-                     invalid=", or only part of what was confirmed was sent"),
+                     "pay. Nothing was recorded; the body says what is owed now. A sentence for any other conflict, "
+                     "such as a payment this person already holds for the date on another account, unless "
+                     "`second_payment` is true",
+                     invalid=", or only part of what was confirmed was sent",
+                     refused=", or `amount` is in another currency than the payment it is "
+                             "recorded on"),
              })
 def materialize_budget_entry(
     entry_id: int,
@@ -1629,6 +1636,12 @@ def materialize_budget_entry(
       ``advance`` False, for an entry with a last payment and with ``is_posted`` False. When
       they can't, it is a 409 ``due_changed`` with what is still unpaid, which leaves the day
       out and doesn't mention a payment.
+
+    - A payment the caller holds (not posted) on another account than a shared bill's, which
+      the schedule doesn't count either: a 409 that says so, for the entry's creator only, whose
+      payment it is, unless ``second_payment`` is true. Then the rules above apply as if it
+      weren't there (STU-1023, ``posting.held_elsewhere``). Pay from has its own refusal below,
+      with or without the field.
 
     With ``is_posted`` False (Charged, a card expense only: 400 for any other
     entry) the occurrence gets one new pending debit linked to it (201,
@@ -1675,6 +1688,11 @@ def materialize_budget_entry(
     or it is refused with a 400 "Enter the amount charged in {CUR}". A
     recurring transfer between accounts in different currencies needs
     ``received_amount``, or it is refused with a 400 "Enter the amount received".
+
+    An ``amount`` is in ``amount_currency``, which must be the currency of the account the
+    payment is recorded on, a held payment's own (400 otherwise). Sent without it, the amount
+    is read as in the currency of the entry's account, or of ``account_id``, so it is a 400 on
+    a payment held in another one (``posting.refuse_other_currency``, STU-1023).
 
     A new transaction belongs to the entry's creator (``created_by_actor`` is
     the caller) and gets the entry's explicit tags. The caller needs the write
@@ -1748,6 +1766,9 @@ def materialize_budget_entry(
                  posting.paid_elsewhere(db, entry, current_user, [occurrence.date()]))
     if None in elsewhere.values():
         raise due_confirmation.already_paid(db, current_user, entry, occurrence.date())
+    if not payload.second_payment:
+        posting.refuse_held_elsewhere(db, entry, current_user, [occurrence.date()],
+                                      HELD_ELSEWHERE_ADVICE)
     # Kept with the key for Undo (services/payment_undo.py): a posted payment of an expense.
     undoable = (isinstance(idem, Idempotency) and idem.active and payload.is_posted
                 and posting.paid_from_any_account(entry))
@@ -1832,7 +1853,12 @@ def undo_materialize(
         model=MaterializeUndone, meta={"payment": kept["payment"]})
 
 
-@router.post("/{entry_id}/materialize-due", response_model=MaterializeDueResult)
+@router.post("/{entry_id}/materialize-due", response_model=MaterializeDueResult, responses={
+    409: {"model": Refusal, "description": (
+        "Nothing was recorded. The entry is paused or ended, a due date has several "
+        "transactions or one this person can't edit, or they already hold a payment for a due "
+        "date on another account: such dates are marked paid one at a time")},
+})
 def materialize_due_budget_entry(
     entry_id: int,
     db: Session = Depends(get_db),
@@ -1849,7 +1875,8 @@ def materialize_due_budget_entry(
     account (STU-1018) is not recorded again either: the schedule moves past it, and
     it is in the results as ``already_posted`` with that payment, or left out of them
     when the caller can't read it. One commit covers them all; a 409 on any (more
-    than one row linked to an occurrence, or a pending row the caller cannot edit)
+    than one row linked to an occurrence, a pending row the caller cannot edit, or a due
+    date the caller holds a payment for on another account, ``posting.held_elsewhere``)
     leaves nothing. Nothing due is a 200 with no results.
 
     Only a non-capped subscription or cash expense in its account's currency:
@@ -1879,10 +1906,13 @@ def materialize_due_budget_entry(
         raise HTTPException(status_code=400, detail="Mark each paid with the amount charged")
     if kind not in ("subscription", "cash"):
         raise HTTPException(status_code=400, detail="Post N due is for recurring expenses")
+    due = posting.due_walk(db, entry, manila_today())
+    posting.refuse_held_elsewhere(db, entry, current_user, [occ.date() for occ in due],
+                                  HELD_ELSEWHERE_DUE_ADVICE)
 
     # A date paid on another account by a payment the caller can't read is passed in silence:
     # it is in neither the answer nor what is stored for a replay.
-    recorded = [item for item in posting.materialize_due(db, entry, current_user)
+    recorded = [item for item in posting.materialize_due(db, entry, current_user, due)
                 if item.transaction is not None]
     db.flush()
     for item in recorded:
