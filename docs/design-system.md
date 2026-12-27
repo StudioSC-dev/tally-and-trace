@@ -277,9 +277,8 @@ state rings are also drawn with `box-shadow`, and are not elevation.
 - **Accessibility:** every icon is `aria-hidden="true"`. An icon-only button or link
   carries its own `aria-label`; an icon next to a word adds nothing to its name.
 - **No emoji or glyph icons:** no emoji, and no text character standing in for an icon
-  (`⚠ ✕ ✓ ○ × ‹ › ▾ ↗`). A `<select>` option cannot hold an icon, so its label is plain
-  words. A separator that reads "to" (a transfer's accounts, a date range) is the word
-  "to".
+  (`⚠ ✕ ✓ ○ × ‹ › ▾ ↗`). A separator that reads "to" (a transfer's accounts, a date range)
+  is the word "to".
 - **Navigation:** the bar uses the same icon for a page at the top and at the bottom. The current
   page's icon differs by colour only, never by a different weight or shape. Add's icon is `add`, a plus.
 - **Exempt:** the charts (`BalanceChart` and the spending breakdown's donut), which draw their own SVG,
@@ -668,7 +667,7 @@ list, `NAV_TABS`, and only one shows at a time.
     90 days each starts with eight, then twelve more at a press (`useShowMore`), and its title says how many there are.
 - **Forecast's periods** are one strip: "30 days", "60 days", "90 days", "6 months" and "End of 2026", always this year by the
   date in the Philippines. On a phone it says "30d", "60d", "90d", "6 mo" and "End 2026" at 13px, with the full names for a screen
-  reader, and the currencies beside it are a select, so all of it is one row at 360px. A date of another year shows its year.
+  reader, and the currencies beside it are a list (`Select`), so all of it is one row at 360px. A date of another year shows its year.
 - **Account dropdown (`AccountSelect`, `frontend/src/components/AccountSelect.tsx`):**
   - Picks one account. The closed trigger is a field: an underline and no box, showing the
     chosen account as a row shows it (logo, name, bank line, currency), then a Phosphor
@@ -694,6 +693,26 @@ list, `NAV_TABS`, and only one shows at a time.
   - Hooks: `data-account-select-trigger`, `data-account-select-popup`,
     `data-account-select-sheet`, `data-account-option`, `data-account-id`,
     `data-account-group`, `data-account-group-heading`.
+- **Short list (`Select`, `frontend/src/components/Select.tsx`), STU-999:**
+  - Picks one of a few choices, in place of the browser's own select: a currency, a status, a tag. For an account use
+    `AccountSelect`, which has groups, logos and a search. For two or three choices that fit side by side use
+    `SegmentedControl`. The lists of the forms are still the browser's own until the second part of STU-999.
+  - The closed field is underlined (`select-field`) with the chosen words on one line and a caret. Words that don't fit
+    are cut, and the `title` has them whole. On touch it is at least 44px high, with 16px words. In a bar it is as wide as
+    the chosen words need.
+  - The open list is a panel with the radius and the overlay shadow, under the field, or over it when the rows don't fit
+    there and there is more room above. It is at least as wide as the field, at most 320px high, 8px from the sides, and
+    scrolls inside. Rows are 44px on touch, long words wrap, and the chosen row has the selection rule and a check. On a
+    phone it is the same list, not a sheet. It opens and closes at once, and the caret doesn't turn.
+  - A press outside or Escape closes only the list, and does nothing else. So does another address, another width, and a
+    window or question that opens. The focus goes back to the field.
+  - A value that no row has shows "Loading…" while the rows are on their way (`loading`), and "Not in this list" after
+    that. It is kept until another row is picked. Give "nothing chosen" a row of its own, with `''` as its value.
+  - The field's name is its label (`label`), and the chosen words are read after it. A filter whose visible label is
+    shorter passes it as `shownLabel`.
+  - Home asks for this file once it is drawn, so that it isn't in Home's script (`CurrencyControl`).
+  - Hooks: `data-select`, `data-value` and `data-select-words` on the field, `data-select-label`, `data-select-list`.
+    Tests go through `frontend/e2e/support/select.ts`.
 - **Account filter (`AccountMultiSelect`, `frontend/src/components/AccountMultiSelect.tsx`):**
   - Picks several accounts (Activity's Accounts filter, a savings tracker's accounts
     and a budget's accounts). The closed trigger is the same field, showing up to three
@@ -762,6 +781,7 @@ The shared components later tickets add. Each is marked planned until its ticket
 | `StatusText` | landed (STU-692) | status as a dot and a word (see above) |
 | `EmptyState` | landed (STU-692) | an empty list's message and its one action (see above) |
 | `AccountSelect` | landed (STU-818) | the account dropdown: pick one account, with bank logos (see above) |
+| `Select` | built (STU-999) | a short list to choose one of (see above) |
 | `AccountMultiSelect` | landed (STU-820) | the account filter: pick several accounts, with bank logos (see above) |
 | `Icon` | built | Phosphor Regular at 20px, `currentColor`: `frontend/src/components/Icon.tsx`, the one icon path (see Icons) |
 

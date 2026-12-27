@@ -29,6 +29,14 @@ The standalone `*.cjs` scripts are unchanged and still run by hand against a loc
 API. They are not part of `pnpm build`, the lint, or CI. Run them by hand when you
 change the auth or session code.
 
+24 of them choose in a browser's own select. The app's lists are its own now (STU-999), so those choices no longer
+work, or won't once the forms' lists are replaced too: `allocations-kinds`, `card-credit`, `closing-day`,
+`dialogs-recurring`, `dialogs-sharing`, `dialogs-transactions`, `due-and-overdue`, `installment-from-total`,
+`make-repeat`, `mark-paid-payables`, `picker-optgroups`, `pickers`, `plan-tabs`, `recurring-past-start`,
+`recurring-search`, `repeat-transaction`, `save-and-add-another`, `scheduled-view`, `settlement`, `shared-limit`,
+`smooth-allocations`, `smooth-overlay`, `transaction-description-autofill` and `weekly-cadence`. A spec chooses with
+`chooseIn` (`support/select.ts`).
+
 The entry form answers for a save whose reply comes within 400 ms (STU-1004). The scripts that check what a toast
 says call `slowReplies` (`_smooth.cjs`), which keeps every reply for longer than that.
 
