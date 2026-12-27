@@ -246,7 +246,8 @@ def test_what_is_not_a_payment_elsewhere(home, what, press):
          **({"transaction_type": "credit"} if what == "refund" else {}))
 
     if press == "post_all":
-        assert _results(_post_all(home, "a", entry)) == [
+        # The owner is asked about their own held payment first (STU-1023).
+        assert _results(_post_all(home, "b" if what == "held" else "a", entry)) == [
             ("2026-09-05", "created"), ("2026-10-05", "created")]
         assert _balance(home, home["joint"]) == 8_000
     elif press == "autopay":
