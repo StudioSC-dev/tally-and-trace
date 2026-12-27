@@ -42,6 +42,7 @@ from app.core import locking
 from app.core.access import (
     MANAGE_ROLES, RecordAccess, access_map, account_role, record_access_for, record_account_ids,
 )
+from app.core.context import context_of
 from app.core.redaction import FULL, Redactor
 from app.core.record_dates import refuse_record_date
 from app.core.tags import copy_explicit_tags
@@ -1055,6 +1056,15 @@ def paid_elsewhere(db: Session, entry, actor: User, days: Iterable[date]
             for day, paying in payments_by_day(entry, rows, linked).items() if day in open_days}
 
 
+def transactions_by_id(db: Session, ids: Iterable[int]) -> Dict[int, Transaction]:
+    """``{id: transaction}``, each read once per request."""
+    ids = list(ids)
+    ctx = context_of(db)
+    if ctx is not None:
+        return ctx.records(Transaction, ids)
+    return {t.id: t for t in db.query(Transaction).filter(Transaction.id.in_(ids))} if ids else {}
+
+
 def own_links(db: Session, entries: Iterable, uid: int,
               wanted: Collection[Tuple[int, date]]) -> Dict[int, Tuple[int, date]]:
     """``{transaction id: (entry id, day)}``: the rows on the ``wanted`` days of the
@@ -1073,32 +1083,57 @@ def own_payment(entry, txn: Transaction, redactor: Redactor) -> bool:
     return can_stand_for(entry, txn) and redactor.view(txn) == FULL
 
 
-def held_elsewhere(db: Session, entry, actor: User, days: Collection[date]) -> Set[date]:
-    """The ``days`` for which ``actor`` holds a payment of their own that the schedule doesn't
-    count, one on another account than a shared bill's (STU-1023).
+def held_payments(db: Session, entries: Iterable, redactor: Redactor,
+                  wanted: Collection[Tuple[int, date]]
+                  ) -> Dict[Tuple[int, date], List[Transaction]]:
+    """``{(entry id, day): payments}``: the ``wanted`` days of the ``entries`` for which the
+    ``redactor``'s caller holds payments of their own that the schedule doesn't count, on
+    another account than a shared bill's (STU-1023), by id. The reads don't grow with them.
 
     Nothing else may pay the day: no row that counts and ``can_stand_for`` the entry
     (``confirmed_links``), and no posted row on any account (``payments_by_day``). The held one
     is an ``own_payment``, the rule by which ``to_pay_count`` (missed.py ``dates_to_pay``)
-    takes the day off, so both say the same of it. Always empty for anyone but the entry's
+    takes the day off, so both say the same of it. Always empty for anyone but an entry's
     creator, whose rows are the only ones that count for it. The caller who writes holds the
     creator's budget lock, which every change of those rows takes."""
-    links = own_links(db, [entry], actor.id, {(entry.id, day) for day in days})
+    if not wanted:
+        return {}
+    entries = {e.id: e for e in entries}
+    links = own_links(db, entries.values(), redactor.access.uid, wanted)
     if not links:
-        return set()
-    rows = {txn.id: txn for txn in payment_rows(db, entry, *_scheduled_within(days))}
-    linked = _linked_rows(db, [entry.id], occurrence_match=True)
-    taken = set(payments_by_day(entry, rows.values(), linked))
-    taken |= {_naive(when).date() for _, when, txn_id, _ in linked if txn_id in rows}
-    redactor = Redactor(db, actor)
-    return {day for txn_id, (_, day) in links.items()
-            if day not in taken and txn_id in rows and own_payment(entry, rows[txn_id], redactor)}
+        return {}
+    rows: Dict[int, List[Transaction]] = defaultdict(list)
+    for txn_id, txn in sorted(transactions_by_id(db, links).items()):
+        entry = entries[links[txn_id][0]]
+        if can_stand_for(entry, txn):
+            rows[entry.id].append(txn)
+    linked: Dict[int, List[tuple]] = defaultdict(list)
+    for row in _linked_rows(db, list(rows), occurrence_match=True):
+        linked[row[0]].append(row)
+    found: Dict[Tuple[int, date], List[Transaction]] = defaultdict(list)
+    for entry_id, txns in rows.items():
+        entry = entries[entry_id]
+        paying = {txn.id for txn in txns}
+        taken = set(payments_by_day(entry, txns, linked[entry_id]))
+        taken |= {_naive(when).date() for _, when, txn_id, _ in linked[entry_id]
+                  if txn_id in paying}
+        for txn in txns:
+            if links[txn.id][1] not in taken and own_payment(entry, txn, redactor):
+                found[links[txn.id]].append(txn)
+    return dict(found)
+
+
+def held_elsewhere(db: Session, entry, actor: User, days: Collection[date]) -> Set[date]:
+    """The ``days`` of ``entry`` for which ``actor`` has ``held_payments``."""
+    wanted = {(entry.id, day) for day in days}
+    return {day for _, day in held_payments(db, [entry], Redactor(db, actor), wanted)}
 
 
 def refuse_held_elsewhere(db: Session, entry, actor: User, days: Collection[date],
                           advice: str) -> None:
     """A 409 for the first of ``days`` that is ``held_elsewhere``, by the date it falls on,
-    then ``advice``. Asked by the routes and not by ``record_occurrence``, which autopay uses."""
+    then ``advice``. Asked by the routes and not by ``record_occurrence``, which autopay uses:
+    it asks nobody, so its run stops before the day instead (``post_plan``)."""
     held = held_elsewhere(db, entry, actor, days)
     if held:
         when = _short(effective(_moved(db, entry), min(held)))
@@ -1359,7 +1394,7 @@ class PostPlan:
     ``walk`` is what the job, the page-open trigger and the backstop record, in
     order: the schedule from ``next_occurrence`` through ``through``
     (``due_walk``), posted-linked months included (they only advance the
-    schedule), cut before the first held month and, on a cash entry, before the
+    schedule), cut before the first month held or planned and, on a cash entry, before the
     first the balance does not cover, or empty behind any other blocker. ``due``
     (the months no posted row stands for) and ``postable``
     (the ``due`` months in ``walk``) are for counts and labels only.
@@ -1397,7 +1432,8 @@ def _funded(db: Session, entry, account: Account, walk: List[datetime],
 
 
 def post_plan(db: Session, entry, actor: User, through: date, held: Counter,
-              access: RecordAccess, elsewhere: Collection[date] = ()) -> PostPlan:
+              access: RecordAccess, elsewhere: Collection[date] = (),
+              planned: Collection[date] = ()) -> PostPlan:
     """The months ``actor`` would record for ``entry`` through ``through``, and why not.
 
     ``held`` is ``installment_duplicates.held_occurrences`` (its keys for this
@@ -1406,13 +1442,19 @@ def post_plan(db: Session, entry, actor: User, through: date, held: Counter,
     ``auto_post_off``, ``blocked:<reason>`` (``recurring_kinds.settlement_block``),
     ``blocked:ambiguous`` (a walk day with more than one linked row, which
     ``record_occurrence`` refuses), ``creator_no_access``,
-    ``caller_no_access``, ``held`` (a due month is held: the months before the
-    first held one stay in ``walk``). On a cash entry the walk is then cut by
+    ``caller_no_access``, then what holds back the first due month that waits (the
+    months before it stay in ``walk``): ``planned_payment`` for one of ``planned``,
+    else ``held``. On a cash entry the walk is then cut by
     ``_funded``, and a cut makes the blocker ``insufficient_funds``; a recorder
     holds the account lock so the balance it reads cannot move under it.
 
     A recorder also gives the days paid ``elsewhere``: nothing holds one back. A list does
     not, so what it shows never depends on a payment its reader may not be able to read.
+
+    ``planned`` are the days ``held_elsewhere`` (STU-1025), which a second payment would
+    pay twice. A recorder gives the entry's creator's, whoever starts the run. A list gives its
+    reader's own, so only the creator is told. None for a capped entry, whose count of
+    payments left would take the date as still to pay.
     """
     from app.services.forecast import unrecorded_occurrences
 
@@ -1441,18 +1483,18 @@ def post_plan(db: Session, entry, actor: User, through: date, held: Counter,
         elif not access.permissions(entry)["can_edit"]:
             blocker = "caller_no_access"
         else:
-            held_days = [occ.date() for occ in due if held[(entry.id, occ.date())]
-                         and occ.date() not in elsewhere]
-            if held_days:
-                blocker = "held"
-                first_held = min(held_days)
+            waiting = [occ.date() for occ in due if occ.date() not in elsewhere
+                       and (held[(entry.id, occ.date())] or occ.date() in planned)]
+            if waiting:
+                first_held = min(waiting)
+                blocker = "planned_payment" if first_held in planned else "held"
     if blocker is None:
         walk = full_walk
-    elif blocker == "held":
+    elif first_held is not None:
         walk = [occ for occ in full_walk if occ.date() < first_held]
     else:
         walk = []
-    if blocker in (None, "held") and not card_installment:
+    if (blocker is None or first_held is not None) and not card_installment:
         funded = _funded(db, entry, account, walk, elsewhere)
         if len(funded) < len(walk):
             walk, blocker = funded, "insufficient_funds"
@@ -1463,7 +1505,8 @@ def post_plan(db: Session, entry, actor: User, through: date, held: Counter,
 
 @dataclass
 class EntryPosting:
-    """One entry's run: the plan's blocker (None for an uncut walk) and what was recorded."""
+    """One entry's run: the plan's blocker (None for an uncut walk) as its actor may be told
+    it, and what was recorded."""
     blocker: Optional[str]
     recorded: List[Recorded]
 
@@ -1479,7 +1522,7 @@ def _post_entry_due(db: Session, entry, actor: User, through: date, *,
 
     The caller holds the creator's owner lock and then the entry lock, and has
     checked the entry. With ``hold_duplicates`` the walk is ``post_plan``'s
-    (cut before the first held month, empty behind any other blocker);
+    (cut before the first month held or planned, empty behind any other blocker);
     without it (the review, which has just resolved this entry's candidates)
     it is the uncut ``due_walk``. Every pending row linked to a day of the
     ``due_walk`` is locked first, in ascending id, as ``materialize_due`` does,
@@ -1491,6 +1534,11 @@ def _post_entry_due(db: Session, entry, actor: User, through: date, *,
     On an open-ended entry a day paid on another account (``paid_elsewhere``) is passed
     without being recorded. A capped entry keeps the schedule's own rule: see
     ``record_occurrence``.
+
+    On an open-ended entry the walk also stops before a day the creator has
+    ``held_elsewhere``, asked for them under the lock that every change of their payments
+    takes. Only they are told: for another actor the blocker is the one their own list
+    gives, read before anything is recorded.
     """
     from app.services.installment_duplicates import held_occurrences
 
@@ -1506,9 +1554,13 @@ def _post_entry_due(db: Session, entry, actor: User, through: date, *,
     if hold_duplicates:
         if not is_card_installment(entry, db.get(Account, entry.account_id)):
             locking.lock_accounts(db, [entry.account_id])
-        plan = post_plan(db, entry, actor, through, held_occurrences(db, [entry], through),
-                         RecordAccess(db, actor), elsewhere)
+        planned = (set() if is_capped(entry)
+                   else held_elsewhere(db, entry, db.get(User, entry.user_id), days))
+        held, access = held_occurrences(db, [entry], through), RecordAccess(db, actor)
+        plan = post_plan(db, entry, actor, through, held, access, elsewhere, planned)
         walk, blocker = plan.walk, plan.blocker
+        if blocker == "planned_payment" and actor.id != entry.user_id:
+            blocker = post_plan(db, entry, actor, through, held, access).blocker
     recorded = [record_occurrence(db, entry, actor, BudgetEntryMaterialize(), occ, elsewhere)
                 for occ in walk]
     return EntryPosting(blocker=blocker, recorded=recorded)
@@ -1559,8 +1611,8 @@ def turn_on_autopay(db: Session, entry, actor: User, expected_due: Optional[int]
     checked ``settlement_block``. ``expected_due`` must be the due count the
     owner confirmed (none when nothing is due), else a 409 that changes nothing;
     an occurrence outside the record dates is a 422, also before any write. The
-    run is the job's (``_post_entry_due``), so a funds or duplicate stop leaves
-    the flag on and the rest flagged. A leftover review stamp goes with it: the
+    run is the job's (``_post_entry_due``), so a funds, duplicate or planned payment
+    stop leaves the flag on and the rest flagged. A leftover review stamp goes with it: the
     job would ignore the flag otherwise (``auto_posts``).
     """
     from app.services.forecast import unrecorded_occurrences

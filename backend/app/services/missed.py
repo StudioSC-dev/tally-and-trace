@@ -41,7 +41,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.context import RequestContext, context_of
+from app.core.context import RequestContext
 from app.core.access import (
     MANAGE_ROLES, VIEW_ROLES, access_map, editable_account_ids, readable_criterion,
     record_account_ids, touches_accounts,
@@ -66,15 +66,6 @@ from app.services.recurring_kinds import (
 )
 
 
-def _transactions(db: Session, ids: Iterable[int]) -> Dict[int, Transaction]:
-    """``{id: transaction}``, each read once per request."""
-    ids = list(ids)
-    ctx = context_of(db)
-    if ctx is not None:
-        return ctx.records(Transaction, ids)
-    return {t.id: t for t in db.query(Transaction).filter(Transaction.id.in_(ids))} if ids else {}
-
-
 def split_pending_links(db: Session, entries, unrecorded: Dict[int, List[datetime]],
                         redactor: Redactor) -> Dict[int, dict]:
     """``{entry id: {"unlinked_count", "oldest_unlinked", "pending_transaction_ids"}}``.
@@ -93,7 +84,7 @@ def split_pending_links(db: Session, entries, unrecorded: Dict[int, List[datetim
     entries = list(entries)
     linked = [(entry_id, when, txn_id) for entry_id, when, txn_id, is_posted in fc._linked_rows(
         db, [e.id for e in entries], occurrence_match=True) if not is_posted]
-    txns = _transactions(db, [txn_id for _, _, txn_id in linked])
+    txns = posting_svc.transactions_by_id(db, [txn_id for _, _, txn_id in linked])
     pending: Dict[tuple, List[int]] = defaultdict(list)
     for entry_id, when, txn_id in linked:
         txn = txns.get(txn_id)
@@ -128,7 +119,7 @@ def dates_to_pay(db: Session, entries, unrecorded: Dict[int, List[datetime]],
     made it, so everyone who sees it in the list counts it once; or, for an expense that is
     no transfer, a row of their own on any account, pending or posted, of the kind that pays
     the entry and in full view (``posting.own_links`` and ``own_payment``, which
-    ``posting.held_elsewhere`` asks too). The number names no row, unlike ``pending_transaction_ids``,
+    ``posting.held_payments`` asks too). The number names no row, unlike ``pending_transaction_ids``,
     and a payment on an account the caller can't see never changes it."""
     entries = {e.id: e for e in entries}
     access = redactor.access
@@ -139,7 +130,7 @@ def dates_to_pay(db: Session, entries, unrecorded: Dict[int, List[datetime]],
                    db, list(entries), occurrence_match=True) if not is_posted}
     pending = {txn_id: key for txn_id, key in counted.items() if key in missed}
     mine = posting_svc.own_links(db, entries.values(), access.uid, missed)
-    txns = _transactions(db, {**pending, **mine})
+    txns = posting_svc.transactions_by_id(db, {**pending, **mine})
     for txn in txns.values():
         access.load(record_account_ids(txn))
     stood_for = {key for txn_id, key in pending.items()
@@ -166,8 +157,8 @@ def blocker_state(blocker: Optional[str]) -> str:
     """A ``post_plan`` or ``loan_plan`` blocker as a state: ``unreviewed``, ``off``
     (reviewed, auto-post off), ``blocked`` (reviewed and on, but
     ``blocked:<reason>`` or ``creator_no_access``), ``held`` (a due month is held
-    by a duplicate or, on a cash entry or a loan, its funds; on a loan, a planned
-    payment or a final amount to enter) or ``on``. ``caller_no_access`` leaves the
+    by a duplicate or, on a cash entry or a loan, its funds or a planned payment;
+    on a loan, a final amount to enter) or ``on``. ``caller_no_access`` leaves the
     state ``on``: it only empties the caller's ``postable``.
     """
     if blocker == "unreviewed":
@@ -348,40 +339,48 @@ def _listed_entries(ctx: RequestContext, tag_id: Optional[int],
     return [e for e in entries if access.readable(e) and redactor.view(e) != LIMITED]
 
 
+def _payment_source(txn: Transaction) -> Optional[int]:
+    """The account the money leaves."""
+    return txn.transfer_from_account_id or txn.account_id
+
+
+def _named_payment(ctx: RequestContext, txn: Transaction, others: int) -> dict:
+    """``blocking_payment``: ``txn``, which the caller can see, and how many ``others`` hold the
+    same due date. ``amount`` is the cash it moves (amount and fee) in its own ``currency``,
+    ``date`` its day."""
+    return {
+        "id": txn.id,
+        "description": txn.description or (
+            "Transfer" if txn.transaction_type == TransactionType.TRANSFER else "Payment"),
+        "amount": float(Decimal(str(txn.amount or 0)) + Decimal(str(txn.transfer_fee or 0))),
+        "currency": getattr(txn.currency, "value", txn.currency),
+        "date": txn.transaction_date.date().isoformat(),
+        "source_account_name": ctx.redactor.access.account(_payment_source(txn)).name,
+        "others": others,
+    }
+
+
 def _blocking_payment(ctx: RequestContext, loan: Account, plan: LoanPlan) -> Optional[dict]:
     """``blocking_payment`` on a loan's ``autopay_due`` row: the pending transfer
     that holds its autopay back (``posting.planned_blockers``' first), for a notice
     to name and open. Null unless the plan stops on ``planned_payment``, and null
     when the caller cannot see that row: it must be readable and its source
     account viewable. ``others`` counts the other rows that hold the same due
-    date which the caller can see. ``amount`` is the cash the row moves (amount
-    and fee) in its own ``currency``, ``date`` its day."""
+    date which the caller can see."""
     blockers = posting_svc.planned_blockers(ctx.db, loan, plan)
     if not blockers:
         return None
     redactor = ctx.redactor
     access = redactor.access
-
-    def source(txn: Transaction) -> Optional[int]:
-        return txn.transfer_from_account_id or txn.account_id
-
-    access.load(source(t) for t in blockers)
+    access.load(_payment_source(t) for t in blockers)
 
     def visible(txn: Transaction) -> bool:
-        return access.readable(txn) and redactor.can_view(source(txn))
+        return access.readable(txn) and redactor.can_view(_payment_source(txn))
 
     named = blockers[0]
     if not visible(named):
         return None
-    return {
-        "id": named.id,
-        "description": named.description or "Transfer",
-        "amount": float(Decimal(str(named.amount or 0)) + Decimal(str(named.transfer_fee or 0))),
-        "currency": getattr(named.currency, "value", named.currency),
-        "date": named.transaction_date.date().isoformat(),
-        "source_account_name": access.account(source(named)).name,
-        "others": sum(1 for t in blockers[1:] if visible(t)),
-    }
+    return _named_payment(ctx, named, sum(1 for t in blockers[1:] if visible(t)))
 
 
 def _autopay_due_loans(ctx: RequestContext) -> List[dict]:
@@ -421,6 +420,23 @@ def _autopay_due_loans(ctx: RequestContext) -> List[dict]:
     return out
 
 
+def _planned_payments(ctx: RequestContext, entries: Iterable[BudgetEntry]
+                      ) -> Dict[int, Dict[date, List[Transaction]]]:
+    """``{entry id: {due day: payments}}`` that the caller holds on another account
+    (``posting.held_payments``), of the open-ended ``entries`` they made: nobody else is told
+    of one, and autopay of a capped entry doesn't wait for it."""
+    own = [e for e in entries if e.user_id == ctx.uid and not is_capped(e)]
+    if not own:
+        return {}
+    due = fc.unrecorded_occurrences(ctx.db, own, ctx.today)
+    wanted = {(entry_id, occ.date()) for entry_id, days in due.items() for occ in days}
+    out: Dict[int, Dict[date, List[Transaction]]] = defaultdict(dict)
+    for (entry_id, day), txns in posting_svc.held_payments(
+            ctx.db, own, ctx.redactor, wanted).items():
+        out[entry_id][day] = txns
+    return out
+
+
 def autopay_due(ctx: RequestContext) -> List[dict]:
     """The snapshot's ``autopay_due`` key: one row per autopay cash entry the
     caller can edit, in a view not Limited, with an occurrence due through
@@ -430,8 +446,11 @@ def autopay_due(ctx: RequestContext) -> List[dict]:
     ``oldest`` the first due occurrence's effective date, ``state`` its
     ``installment_state`` and ``block_reason`` ``posting.blocker_reason``
     (``insufficient_funds``, ``possible_duplicate`` and the rest), ``account_name``
-    the account a notice names. A held row stays until it posts. Card installments
-    stay in ``installment_auto_post``. Not filtered by tag, as that list is not.
+    the account a notice names. ``planned_payment`` is told only to the entry's creator, who
+    holds that payment (``_planned_payments``), and only then has a bill's row
+    ``blocking_payment``: the first of those for that date, by id. A held row stays until it
+    posts. Card installments stay in ``installment_auto_post``. Not filtered by tag, as that
+    list is not.
     """
     db, user, redactor, today = ctx.db, ctx.user, ctx.redactor, ctx.today
     access = redactor.access
@@ -442,14 +461,18 @@ def autopay_due(ctx: RequestContext) -> List[dict]:
                and auto_posts(e, access.account(e.account_id))
                and access.permissions(e)["can_edit"]]
     held = held_occurrences(db, entries, today) if entries else Counter()
+    planned = _planned_payments(ctx, entries)
+    access.load(_payment_source(t) for days in planned.values() for txns in days.values()
+                for t in txns)
     forced = load_entry_overrides(db, [e.id for e in entries])
     out = _autopay_due_loans(ctx)
     for entry in entries:
-        plan = post_plan(db, entry, user, today, held, access)
+        payments = planned.get(entry.id, {})
+        plan = post_plan(db, entry, user, today, held, access, planned=payments)
         if not plan.due:
             continue
         account = access.account(entry.account_id)
-        out.append({
+        row = {
             "source": "budget_entry",
             "source_id": entry.id,
             "name": entry.name,
@@ -459,7 +482,12 @@ def autopay_due(ctx: RequestContext) -> List[dict]:
             "oldest": effective(forced.get(entry.id), plan.due[0].date()).isoformat(),
             "state": installment_state(entry, plan),
             "block_reason": posting_svc.blocker_reason(plan.blocker),
-        })
+        }
+        if plan.blocker == "planned_payment":
+            first, *others = next(payments[occ.date()] for occ in plan.due
+                                  if occ.date() in payments)
+            row["blocking_payment"] = _named_payment(ctx, first, len(others))
+        out.append(row)
     out.sort(key=lambda row: (row["oldest"], row["name"], row["source_id"]))
     return out
 

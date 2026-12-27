@@ -107,7 +107,12 @@ changed since the list was read.
     the field.
   - Post all due is a 409 "You already have a payment for Oct 5 on another account. Mark these dates paid one at a time."
     when any due date has one. None of the dates is recorded.
-  - Nothing is stored, so the same key records once the held payment is gone. Autopay doesn't ask.
+  - Nothing is stored, so the same key records once the held payment is gone.
+  - Autopay asks nobody, so it waits (STU-1025), unless the bill has a last payment. Whoever starts the run, the dates
+    before that one are paid, and it and the later ones stay due until the held payment is posted, moved, untied or
+    deleted, or a second one is recorded with Mark paid. The reason, `planned_payment`, is told only to the person who
+    holds the payment. Anyone else who starts the run gets the number of payments posted, and the reason that their own
+    list gives.
 - **The same key again**, for Mark paid and Post all due, is a 404 once the caller can no longer read a payment in the
   answer, however little of it the answer showed.
 - **The web app** (STU-993) sends what the person was looking at when the form opened, and never a newer marker than the

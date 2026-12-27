@@ -252,8 +252,12 @@ def test_what_is_not_a_payment_elsewhere(home, what, press):
         assert _balance(home, home["joint"]) == 8_000
     elif press == "autopay":
         _autopay_on(home, entry)
-        assert _run_job(home, entry) == {"entry_id": entry, "posted": 2, "skipped_reason": None}
-        assert _balance(home, home["joint"]) == 8_000
+        # It waits for the owner's held payment, whoever starts it (STU-1025).
+        assert _run_job(home, entry) == {
+            "entry_id": entry, "posted": 0 if what == "held" else 2,
+            "skipped_reason": "planned_payment" if what == "held" else None}
+        assert _balance(home, home["joint"]) == (10_000 if what == "held" else 8_000)
+        assert _next(home, entry) == ("2026-09-05" if what == "held" else "2026-11-05")
     else:
         r = _press(home, "b", f"{entry}/materialize", body)
         assert (r.status_code, r.headers["X-Occurrence-Outcome"]) == (201, "created"), r.text

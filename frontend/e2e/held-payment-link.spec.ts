@@ -1,4 +1,4 @@
-// STU-828: a loan whose autopay a planned payment holds back names that payment on the dashboard and links to it.
+// STU-828: a loan (or, since STU-1025, a bill) whose autopay a planned payment holds back names that payment on the dashboard and links to it.
 // The link goes to `/transactions?edit=<id>` (with `view=scheduled` for a payment dated after today) and opens what
 // Transactions already opens for that row: its edit form when the caller may edit it, its action dialog otherwise.
 // Transactions clears `edit` once it opens the row, so the href is read before the click. The API is faked in the
@@ -113,6 +113,40 @@ test('a planned payment dated today the caller cannot edit: the link opens its a
   await expect(actionModal(page)).toContainText('Car Insurance')
   await shot(page, 'action-dialog')
   await expect(page.getByRole('heading', { level: 2, name: 'Edit entry' })).toHaveCount(0)
+})
+
+// STU-1025: autopay of a shared bill waits for a payment that its maker holds on another account.
+test('a bill that waits for a held payment opens it', async ({ page }) => {
+  const txn: FullTransaction = {
+    ...planned(98831, '2026-03-05', EDITABLE), transaction_type: 'debit', description: 'Water from savings', amount: 1000,
+    transfer_fee: 0, transfer_from_account_id: undefined, transfer_to_account_id: undefined, loan_payment_kind: undefined, budget_entry_id: 31,
+  }
+  const waiting: AutopayDueRow[] = [{
+    source: 'budget_entry', source_id: 31, name: 'Water', account_name: 'BDO Joint household', due_count: 1, postable_count: 0,
+    oldest: '2026-03-05', state: 'held', block_reason: 'planned_payment',
+    blocking_payment: { id: txn.id, description: 'Water from savings', amount: 1000, currency: 'PHP', date: '2026-03-05', source_account_name: 'BPI Payroll', others: 0 },
+  }]
+  await mockHousehold(page, { ...household, snapshot: { ...household.snapshot, autopay_due: waiting } })
+  await addRoutes(page, [apiRoute<FullTransaction>('GET', `/transactions/${txn.id}`, txn)])
+  await page.goto('/')
+  const notice = page.getByTestId('autopay-notice')
+  await expect(notice).toHaveText(
+    "Water could not post: Water from savings (₱1,000.00 on Mar 5, from BPI Payroll) is planned as its payment. Record it, or delete it if it isn't one. Open Water from savings",
+    { timeout: 15_000 },
+  )
+  const link = notice.getByRole('link', { name: 'Open Water from savings' })
+  await expect(link).toHaveAttribute('href', `/transactions?edit=${txn.id}`)
+  await shot(page, 'bill-notice')
+
+  await link.click()
+  const form = page.locator('.modal-backdrop').filter({ has: page.getByRole('heading', { level: 2, name: 'Edit entry' }) })
+  await expect(form.locator('input[value="Water from savings"]')).toHaveCount(1, { timeout: 15_000 })
+
+  // Recorded or deleted, the payment holds nothing back and the server leaves the bill out.
+  waiting.length = 0
+  await page.goto('/')
+  await expect(page.getByTestId('due-row').first()).toBeVisible({ timeout: 15_000 })
+  await expect(notice).toHaveCount(0)
 })
 
 // STU-997: the payment's own row under Due next opens it in Activity too, on the same side of today as the line does.
