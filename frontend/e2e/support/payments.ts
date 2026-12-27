@@ -49,6 +49,8 @@ export interface Day {
   paid?: boolean
   /** Paid already, from an account the reader can't see: all they are told is that this isn't owed any more. */
   paidUnseen?: boolean
+  /** How many before it the list leaves out. */
+  omittedBefore?: number
 }
 
 export interface Entry {
@@ -379,7 +381,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
       linked: d.paid ? 'posted' : heldById(d.held) ? 'pending' : null,
       ...(own.older ? {} : { held_currency: heldCurrency(e, d), held_elsewhere: heldElsewhere(e, d) }),
       skipped_before: e.counts !== false ? unpaid(e).filter((x) => x.day < d.day).length : 0,
-      omitted_before: 0,
+      omitted_before: d.omittedBefore ?? 0,
     })),
   })
 
