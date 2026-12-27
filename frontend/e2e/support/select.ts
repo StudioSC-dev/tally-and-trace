@@ -82,6 +82,18 @@ export const valueOf = async (field: Locator): Promise<string> => (await field.g
 export const hiddenValue = (field: Locator): Promise<string | undefined> =>
   field.evaluate((el) => el.parentElement?.querySelector<HTMLSelectElement>('[data-testid="hidden-select-container"] select')?.value)
 
+/** Puts a value in the hidden select with the events a browser's own filling sends. */
+export const fillAsBrowser = (field: Locator, value: string): Promise<void> =>
+  field.evaluate((el, value) => {
+    const hidden = el.parentElement!.querySelector<HTMLSelectElement>('[data-testid="hidden-select-container"] select')!
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(hidden, value)
+    for (const type of ['input', 'change']) hidden.dispatchEvent(new Event(type, { bubbles: true }))
+  }, value)
+
+/** Every select in the page, the library's hidden ones left out. */
+export const nativeSelects = (page: Page): Promise<string[]> =>
+  page.evaluate(() => [...document.querySelectorAll('select')].filter((el) => !el.closest('[data-testid="hidden-select-container"]')).map((el) => el.outerHTML.slice(0, 120)))
+
 /** The words a field shows. */
 export const wordsOf = (field: Locator): Promise<string> =>
   field.evaluate((el) => (el.querySelector('[data-select-words]')?.textContent ?? '').replace(/\s+/g, ' ').trim())

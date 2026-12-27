@@ -91,7 +91,7 @@ export async function openEntry(page: Page, account = BANK, posted = true): Prom
   await setPosted(form, posted)
   return form
 }
-async function openRepeat(page: Page, account = BANK): Promise<Locator> {
+export async function openRepeat(page: Page, account = BANK): Promise<Locator> {
   const form = await openEntry(page, account)
   await form.getByTestId('repeat-toggle').check()
   await expect(form.getByTestId('repeat-fields')).toBeVisible()
@@ -123,7 +123,7 @@ export async function openWish(page: Page): Promise<Locator> {
   await form.locator('input[type="number"]').first().fill('900')
   return form
 }
-async function openGoal(page: Page): Promise<Locator> {
+export async function openGoal(page: Page): Promise<Locator> {
   await openPage(page, '/allocations?tab=savings', 'Plans')
   await named(page, 'Add savings goal').click()
   const form = windowOf(page)
@@ -131,14 +131,14 @@ async function openGoal(page: Page): Promise<Locator> {
   await chooseAccount(form, 'account_id', BANK)
   return form
 }
-async function openCategory(page: Page): Promise<Locator> {
+export async function openCategory(page: Page): Promise<Locator> {
   await openPage(page, '/settings', 'Settings')
   await named(page, 'Add category').click()
   const form = windowOf(page)
   await form.locator('input[type="text"]').first().fill('Side work')
   return form
 }
-async function openShare(page: Page): Promise<Locator> {
+export async function openShare(page: Page): Promise<Locator> {
   await openPage(page, '/accounts', 'Accounts')
   await openFromList(page, BANK)
   await chooseAction(page, 'Share account')
@@ -151,7 +151,7 @@ async function findPerson(page: Page): Promise<Locator> {
   await expect(form.getByTestId('share-role')).toBeVisible()
   return form
 }
-async function openSignUp(page: Page): Promise<Locator> {
+export async function openSignUp(page: Page): Promise<Locator> {
   await mockApi(page, [apiRoute<RegisterResponse>('POST', '/auth/register', { message: 'Check your email to verify your account.' }, 200)])
   await page.goto('/register')
   await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible({ timeout: 15_000 })
@@ -160,7 +160,7 @@ async function openSignUp(page: Page): Promise<Locator> {
 
 const GYM = { name: 'Gym', id: 1 } as const
 /** Mark paid with two dates to choose from, and more between them that aren't listed. */
-async function openMarkPaid(page: Page): Promise<Locator> {
+export async function openMarkPaid(page: Page): Promise<Locator> {
   await payServer(page, { debts: [], held: [], entries: [{ entry: entryOf(GYM.name, 780, '2026-02-10', { id: GYM.id }), days: [{ day: '2026-02-10' }, { day: '2026-04-10', omittedBefore: 3 }] }] })
   await page.goto(DUE_URL)
   await pressRowAction(entryRow(page, GYM.name), 'entry-mark-paid-button')

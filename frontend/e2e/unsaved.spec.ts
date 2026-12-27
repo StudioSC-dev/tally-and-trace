@@ -18,6 +18,7 @@ import { endDoublePress, pressAt } from './support/press'
 import { REFUSED, saveServer, saveToast, stopClock } from './support/saves'
 import type { SaveServer, Try } from './support/saves'
 import { SAVE_ACTIONS } from './support/saveActions'
+import { LISTED, openMarkPaid } from './support/lists'
 import { entryOf, heldInto, payServer } from './support/payments'
 import type { PayServer } from './support/payments'
 import { chooseIn, closeList, expectValue, fieldAfter, openList, valueOf } from './support/select'
@@ -698,6 +699,96 @@ test('a choice in a list: wishlist item', async ({ page }) => {
   await expect(form).toHaveCount(0)
   expect(await questions.titles()).toEqual([ASKS, ASKS])
 })
+
+/** Every other window that holds values and has a list, as it opens. */
+const CHOICES: readonly [name: string, open: (page: Page) => Promise<Locator>, field: (form: Locator) => Locator, value: string | { index: number }][] = [
+  [
+    'transaction form',
+    async (page) => {
+      await openPage(page, '/transactions', 'Activity', LISTED)
+      await addButton(page).click()
+      await openMore(entryPanel(page))
+      return page.locator('.entry-overlay')
+    },
+    (form) => form.locator('#transaction-budget-entry'),
+    '990',
+  ],
+  [
+    'recurring form',
+    async (page) => {
+      await openPage(page, '/allocations', 'Plans', LISTED)
+      await page.getByRole('button', { name: 'Add recurring entry', exact: true }).click()
+      return page.locator('.modal-backdrop').last()
+    },
+    (form) => form.locator('[data-field="cadence"]'),
+    'weekly',
+  ],
+  [
+    'savings goal',
+    async (page) => {
+      await openPage(page, '/allocations?tab=savings', 'Plans')
+      await page.getByRole('button', { name: 'Add savings goal', exact: true }).click()
+      return page.locator('.modal-backdrop').last()
+    },
+    (form) => form.locator('#allocation-currency'),
+    'USD',
+  ],
+  ['Mark paid', openMarkPaid, (form) => form.getByTestId('mark-paid-occurrence'), '2026-04-10'],
+  [
+    'account form',
+    async (page) => {
+      await openPage(page, '/accounts', 'Accounts')
+      await page.getByRole('button', { name: 'Add account', exact: true }).click()
+      return page.locator('.modal-backdrop').last()
+    },
+    (form) => form.locator('#account-form-type'),
+    'savings',
+  ],
+  [
+    'category form',
+    async (page) => {
+      await openPage(page, '/settings', 'Settings')
+      await page.getByRole('button', { name: 'Add category', exact: true }).click()
+      return page.locator('.modal-backdrop').last()
+    },
+    (form) => fieldAfter(form, 'Type'),
+    'income',
+  ],
+]
+
+for (const [name, open, fieldIn, value] of CHOICES)
+  test(`a choice in a list: ${name}`, async ({ page }) => {
+    const questions = await recordQuestions(page)
+    const close = async (form: Locator): Promise<void> => {
+      await endDoublePress(page)
+      await closers(form).first().click()
+    }
+    let form = await open(page)
+    let field = fieldIn(form)
+    const first = await valueOf(field)
+    // Opened, gone through and closed, it is no change. Nor is a pick of its own row.
+    await openList(field)
+    await page.keyboard.press('ArrowDown')
+    await closeList(field)
+    if (first !== '') await chooseIn(field, first)
+    await close(form)
+    await expect(field).toHaveCount(0)
+    expect(await questions.titles()).toEqual([])
+
+    form = await open(page)
+    field = fieldIn(form)
+    await chooseIn(field, value)
+    const picked = await valueOf(field)
+    expect(picked).not.toBe(first)
+    await close(form)
+    await asked(page)
+    await keepEditing(page)
+    await expectValue(field, picked)
+    await close(form)
+    await asked(page)
+    await discard(page)
+    await expect(field).toHaveCount(0)
+  })
 
 for (const [path, heading] of [['/', 'Home'], ['/transactions', 'Activity']] as const)
   test(`a choice in a list: Filters, ${heading}`, async ({ page }) => {
