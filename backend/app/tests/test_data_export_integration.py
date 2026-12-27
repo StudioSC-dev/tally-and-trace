@@ -214,26 +214,25 @@ def test_records_by_others_on_the_owners_accounts_are_limited(client, world):
     assert "name" not in entry and "category_id" not in entry
 
 
-def _is_time(value):
-    try:
-        datetime.fromisoformat(value)
-    except (TypeError, ValueError):
-        return False
-    return True
+# The export's fields that hold a date or a time. An account's ``due_date`` is a day of the month.
+TIMES = {
+    "archived_at", "close_date", "created_at", "cycle_month", "date", "effective_date", "end_date",
+    "ends_on", "exported_at", "installment_reviewed_at", "loan_first_payment_date",
+    "next_occurrence", "occurrence_date", "period_end", "period_start", "posting_date",
+    "purchased_at", "starts_on", "statement_close", "target_date", "transaction_date",
+    "updated_at",
+}
 
 
-def _refuse(body, figure, where="export"):
-    """No field of the export holds ``figure``, as text or as a number. A date or time
+def _refuse(body, figure):
+    """No field of the export holds ``figure``, as text or as a number. Its dates and times
     may: a record can be made at a time that holds the same digits (STU-1028)."""
-    if isinstance(body, dict):
-        for field, value in body.items():
-            _refuse(field, figure, f"the names in {where}")
-            _refuse(value, figure, f"{where}.{field}")
-    elif isinstance(body, list):
-        for i, value in enumerate(body):
-            _refuse(value, figure, f"{where}[{i}]")
-    else:
-        assert _is_time(body) or figure not in str(body), f"{where} holds {figure}"
+    def rest(row):
+        return {field: value for field, value in row.items() if field not in TIMES}
+
+    tables = {name: [rest(row) for row in value] if isinstance(value, list) else value
+              for name, value in rest(body).items()}
+    assert figure not in json.dumps({**tables, "user": rest(body["user"])})
 
 
 def test_export_includes_final_amount(client, db, world):
@@ -286,15 +285,17 @@ def test_export_includes_final_amount(client, db, world):
 
 
 def test_export_rejects_hidden_final_amount(client, world):
-    """The check above still finds the figure wherever it isn't a date or time."""
+    """The check above still finds the figure in every field that is no date or time."""
     for table, field, value in (
             ("transactions", "description", f"{OWNER_MARK} lunch, 55.55 left"),
+            ("transactions", "description", "2026-10-05T00:00:55.550000"),
+            ("allocations", "configuration", {"2026-10-05T00:00:55.550000": 1}),
             ("accounts", "balance", 55.55), ("budget_entries", "amount", "55.55")):
         body = _export(client, world["owner"]).json()
         del body["others_budget_entries"]
         _refuse(body, "55.55")
         body[table][0][field] = value
-        with pytest.raises(AssertionError, match=rf"export\.{table}\[0\]\.{field} holds 55\.55"):
+        with pytest.raises(AssertionError):
             _refuse(body, "55.55")
 
 
