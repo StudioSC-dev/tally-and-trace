@@ -1096,6 +1096,8 @@ def held_payments(db: Session, entries: Iterable, redactor: Redactor,
     takes the day off, so both say the same of it. Always empty for anyone but an entry's
     creator, whose rows are the only ones that count for it. The caller who writes holds the
     creator's budget lock, which every change of those rows takes."""
+    if not wanted:
+        return {}
     entries = {e.id: e for e in entries}
     links = own_links(db, entries.values(), redactor.access.uid, wanted)
     if not links:
