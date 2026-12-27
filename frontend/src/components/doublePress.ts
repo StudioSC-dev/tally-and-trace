@@ -20,7 +20,13 @@ let first: Press | null = null
 let last: Press | null = null
 /** Until when a press where the last one was is the second of a double one. */
 let doubleUntil = 0
-let isSecond = false
+/**
+ * The pointers whose press is dropped, each for itself: another finger beside one that is held mustn't take its release. A
+ * press by any finger is kept above, since a button answers each of them.
+ */
+const dropped = new Set<number>()
+/** The first finger down, or the mouse. A click and the mouse's own events are always its. */
+let main = -1
 
 /**
  * The second press of a double one lands on what is there now, or on what a question that closed had covered: Save, or
@@ -32,16 +38,20 @@ function onPress(event: Event): void {
     return
   }
   if (event instanceof PointerEvent && event.type === 'pointerdown') {
-    const { clientX: x, clientY: y, timeStamp: at } = event
-    isSecond = last !== null && at < doubleUntil && Math.hypot(x - last.x, y - last.y) < SAME_PLACE
-    if (!isSecond) {
+    const { clientX: x, clientY: y, timeStamp: at, pointerId } = event
+    if (event.isPrimary) main = pointerId
+    if (last !== null && at < doubleUntil && Math.hypot(x - last.x, y - last.y) < SAME_PLACE) dropped.add(pointerId)
+    else {
+      dropped.delete(pointerId)
       first = last
       last = { x, y, at }
       // Two presses after this one are the person's own.
       doubleUntil = 0
     }
   }
-  if (!isSecond || (event instanceof MouseEvent && event.type === 'click' && event.detail === 0)) return
+  const isClick = event.type === 'click'
+  const by = event instanceof PointerEvent && !isClick ? event.pointerId : main
+  if (!dropped.has(by) || (isClick && event instanceof MouseEvent && event.detail === 0)) return
   event.stopImmediatePropagation()
   event.preventDefault()
 }

@@ -12,7 +12,7 @@ import type { SheetMove } from './support/drag'
 import { household } from './support/fixtures/household'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { seekMoves, stopMovesNow } from './support/moves'
-import { pressAt } from './support/press'
+import { endDoublePress, pressAt } from './support/press'
 import { stopClock } from './support/saves'
 import { standInView } from './support/seenView'
 import { asked, discard, keepEditing, question } from './support/unsaved'
@@ -665,6 +665,45 @@ test('never blocks: a press held while it comes up', async ({ page }) => {
   expect([Math.abs(after.left - before.left), Math.abs(after.top - before.top)].every((by) => by < 1), 'it stays under the press').toBe(true)
   await page.mouse.up()
   await expect(panel, 'the press counts').toHaveCount(0)
+})
+
+test('never blocks: a press held while a question opens, and another finger beside it', async ({ page }) => {
+  await page.clock.install()
+  const { d, panel } = await openStopped(page, 'tag form')
+  await attached(panel)
+  await seekMoves(page, 260)
+  const field = d.form!.text(panel)
+  await field.fill('Bills')
+  // It goes on its way, too slowly to get anywhere before it is told to.
+  const goes = (rate: number): Promise<void> => frameOf(panel).evaluate((el, by) => el.getAnimations().forEach((move) => { move.updatePlaybackRate(by); if (by < 1) move.play() }), rate)
+  const state = (): Promise<string[]> => frameOf(panel).evaluate((el) => el.getAnimations().map((move) => move.playState))
+  await goes(0.0001)
+  await expect.poll(state).toEqual(['running'])
+  await stopClock(page)
+  const { left, top, height } = await boxOf(field)
+  const at = { x: left + 60, y: top + height / 2 }
+  const hand = await fingers(page)
+  await hand.down(at)
+  await expect.poll(state, 'it waits for the release').toEqual(['paused'])
+  // Closed by a screen reader, which presses nothing.
+  await closeOf(panel).evaluate((el) => (el as HTMLElement).click())
+  await asked(page)
+  await hand.down({ x: at.x + 15, y: at.y })
+  await hand.up()
+  await hand.up()
+  await expect.poll(state, 'it goes on').toEqual(['running'])
+  await page.clock.runFor(500)
+  expect(await frameOf(panel).evaluate((el) => (el as HTMLElement).style.position), 'nothing holds its place').toBe('')
+  await goes(1)
+  await expect.poll(state).toEqual([])
+  expect((await boxOf(frameOf(panel))).bottom, 'it is in its place').toBeCloseTo(HEIGHT, 0)
+  await page.clock.resume()
+  await keepEditing(page)
+  await endDoublePress(page)
+  await closeOf(panel).click()
+  await asked(page)
+  await discard(page)
+  await expect(panel).toHaveCount(0)
 })
 
 test('never blocks: the second press of a double one on a sheet that is coming up', async ({ page }) => {

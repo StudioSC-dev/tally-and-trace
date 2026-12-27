@@ -5,6 +5,7 @@ import type { Locator, Page, Route } from '@playwright/test'
 import type { FullBudgetEntry, SharedFullBudgetEntry } from '@tally-trace/shared'
 import { chooseAccount } from './support/accountSelect'
 import { addButton, endMoves } from './support/add'
+import { fingers } from './support/drag'
 import { entryForm, openMore } from './support/entryForm'
 import { acct } from './support/fixtures/household'
 import { homeServer } from './support/homeDue'
@@ -775,14 +776,24 @@ for (const place of DUE_PLACES)
       await page.clock.resume()
     })
 
-    for (const [way, ends] of [['mouse', false], ['finger', false], ['mouse', true], ['finger', true]] as const)
+    for (const [way, ends] of [['mouse', false], ['finger', false], ['another finger', false], ['mouse', true], ['finger', true], ['another finger', true]] as const)
       await test.step(`twice by ${way}, and the form comes under it${ends ? ', at its two ends' : ''}`, async () => {
         const server = await open(page, place, waterBooks(water({ billing_kind: 'bill' })))
         const details = await openDetails(waterRow(page, place))
         await endMoves(page)
         const at = await centreOf(details.getByTestId('due-details-due-mark-paid'))
         await stopClock(page)
-        await pressAt(page, way, at)
+        const hand = await fingers(page)
+        // While the first finger rests on the screen, the presses are those of another one.
+        if (way === 'another finger') await hand.down(await centreOf(page.getByTestId('due-details-title')))
+        const press = async (where: { x: number; y: number }): Promise<void> => {
+          if (way !== 'another finger') return pressAt(page, way, where)
+          await hand.down(where)
+          await hand.up()
+          // The browser makes no click of these. The button does so itself, after this long.
+          await page.clock.runFor(80)
+        }
+        await press(at)
         // What was read shows with the next frame. A few of them are far less than a double press takes.
         await expect.poll(() => page.clock.runFor(16).then(() => submit(page).isEnabled())).toBe(true)
         await endMoves(page)
@@ -799,12 +810,12 @@ for (const place of DUE_PLACES)
         const isOn = await submit(page).evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), second)
         expect(isOn, 'the second press is on it').toBe(true)
         if (ends) expect(second.x - at.x).toBeGreaterThan(48)
-        await pressAt(page, way, second)
+        await press(second)
         await page.clock.runFor(DOUBLE_MS)
         await expect(submit(page)).toBeEnabled()
         expect(server.tries).toHaveLength(0)
         // One alone, so the other was not sent late.
-        await pressAt(page, way, at)
+        await press(at)
         await page.clock.resume()
         await expect(form(page)).toHaveCount(0)
         await expect(toastState(page)).toHaveText('Saved')
