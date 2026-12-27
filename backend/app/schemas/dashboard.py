@@ -251,6 +251,11 @@ class MissedFields(BaseModel):
     to_pay_count: int = Field(description=(
         "Of `count`, the dates left to pay: less those a held payment on the entry's own "
         "account covers, or for a bill a payment of the caller's own on any account"))
+    amount: Nullable[float] = Field(description=(
+        "What the one date of a cash bill costs, in `currency`; null unless `unlinked_count` "
+        "and `to_pay_count` are both 1"))
+    currency: Nullable[str] = Field(description=(
+        "The bill's own currency, never converted; null when `amount` is"))
     can_mark_paid: bool
     due_marker: str = row_marker()
     # A card installment's row only.

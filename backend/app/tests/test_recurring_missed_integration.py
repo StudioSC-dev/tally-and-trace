@@ -29,7 +29,7 @@ REF = datetime(2026, 10, 18, 2, 0)
 MISSED_KEYS = {"view", "entry_id", "name", "entry_type", "kind", "plan_kind", "is_transfer", "capped",
                "account_name", "count", "oldest", "oldest_effective", "unlinked_count",
                "oldest_unlinked",
-               "pending_transaction_ids", "to_pay_count", "can_mark_paid"}
+               "pending_transaction_ids", "to_pay_count", "amount", "currency", "can_mark_paid"}
 # A card installment's row also carries its auto-post state (STU-343 Plan B).
 INSTALLMENT_KEYS = MISSED_KEYS | {"auto_post", "block_reason", "can_review"}
 
@@ -113,7 +113,7 @@ def test_rule_counts_occurrences_before_today_and_splits_pending_links(me):
         "account_name": "Checking",
         "count": 2, "oldest": "2026-08-18", "oldest_effective": "2026-08-18", "unlinked_count": 2,
         "oldest_unlinked": "2026-08-18", "pending_transaction_ids": [], "to_pay_count": 2,
-        "can_mark_paid": True}
+        "amount": None, "currency": None, "can_mark_paid": True}
 
     # A pending row linked by hand to a missed day: still missed, but not unlinked.
     pending = _debit(client, who, me.checking, "2026-08-18", "Rent Aug", budget_entry_id=rent)
@@ -197,6 +197,117 @@ def test_capped_entries_are_listed_with_their_real_months(me):
     assert [(p["occurrence_date"], p["overdue"], p["kind"], p["can_mark_paid"])
             for p in _rows(body["payables"], sofa) if p["overdue"]] == [
         ("2026-09-10", True, "cash", True), ("2026-10-10", True, "cash", True)]
+
+
+def _amounts(body):
+    return {row["entry_id"]: (row["amount"], row["currency"]) for row in body["missed"]}
+
+
+def _left(body, entry_id):
+    """``(count, unlinked_count, to_pay_count, amount, currency)`` of one missed row."""
+    row = _missed(body)[entry_id]
+    return (row["count"], row["unlinked_count"], row["to_pay_count"], row["amount"],
+            row["currency"])
+
+
+def test_one_missed_date_has_its_amount(me):
+    """AC1 (STU-1024): what that date costs, in the bill's own currency."""
+    client, who = me.client, me.who
+    endless = _entry(client, who, me.checking, "2026-10-05", "Rent", amount=9_000)
+    ending = _entry(client, who, me.checking, "2026-10-05", "Gym", amount=1_200,
+                    end_mode="on_date", end_date="2026-12-31T00:00:00")
+    capped = _entry(client, who, me.checking, "2026-10-05", "Course", amount=500,
+                    end_mode="after_occurrences", max_occurrences=3, final_amount=480)
+    last = _entry(client, who, me.checking, "2026-10-05", "Sofa", amount=800,
+                  end_mode="after_occurrences", max_occurrences=1, final_amount=433.21)
+    foreign = _entry(client, who, me.checking, "2026-10-05", "Hosting", amount=20,
+                     currency="USD")
+    # Two dates, of which a held payment stands for the first: the amount is the other's,
+    # which on a bill with two payments left is the last one's own.
+    held = _entry(client, who, me.checking, "2026-09-05", "Laptop", amount=500,
+                  end_mode="after_occurrences", max_occurrences=2, final_amount=480)
+    _debit(client, who, me.checking, "2026-09-05", "Laptop Sep", amount=500,
+           budget_entry_id=held)
+
+    body = _snapshot(client, who)
+    assert _amounts(body) == {
+        endless: (9_000, "PHP"), ending: (1_200, "PHP"), capped: (500, "PHP"),
+        last: (433.21, "PHP"), foreign: (20, "USD"), held: (480, "PHP")}
+    assert _left(body, held) == (2, 1, 1, 480, "PHP")
+
+
+def test_no_amount_unless_one_bill_date_is_left_to_pay(me):
+    """AC2 (STU-1024), the rows that aren't a bill with one date."""
+    client, who = me.client, me.who
+    savings = _account(client, who, "Savings", "savings", 0)
+    card = _card(client, who, me.checking)
+    two = _entry(client, who, me.checking, "2026-09-05", "Two dates")
+    salary = _entry(client, who, me.checking, "2026-10-05", "Salary", entry_type="income")
+    save = _entry(client, who, me.checking, "2026-10-05", "Save",
+                  transfer_to_account_id=savings)
+    phone = _entry(client, who, card, "2026-09-25", "Phone", amount=5_000,
+                   end_mode="after_occurrences", max_occurrences=12)
+
+    body = _snapshot(client, who)
+    assert {k: (r["kind"], r["unlinked_count"], r["to_pay_count"], r["amount"], r["currency"])
+            for k, r in _missed(body).items()} == {
+        two: ("cash", 2, 2, None, None),
+        salary: (None, 1, 1, None, None),
+        save: (None, 1, 1, None, None),
+        phone: ("installment", 1, 1, None, None),
+    }
+
+
+@pytest.mark.parametrize("posted", [False, True], ids=["held", "posted"])
+def test_no_amount_unless_one_bill_date_is_left_to_pay_after_a_private_payment(
+        sw, sw_client, monkeypatch, posted):
+    """AC2: A paid, or holds a payment for, the shared bill's one date from a private account."""
+    client, a = sw_client, sw["a"]
+    rent = _entry(client, a, sw["joint"], "2026-10-05", "Joint rent")
+    pin_clock(monkeypatch, REF)
+    assert _left(_snapshot(client, a), rent) == (1, 1, 1, 1_000, "PHP")
+
+    _debit(client, a, sw["a_private"], "2026-10-05", f"{PRIVATE} payment", posted=posted,
+           budget_entry_id=rent)
+
+    row = _missed(_snapshot(client, a))[rent]
+    assert (row["to_pay_count"], row["amount"], row["currency"]) == (0, None, None)
+
+
+def test_no_amount_unless_one_bill_date_is_left_to_pay_when_it_is_held(
+        sw, sw_client, monkeypatch):
+    """AC2: one date held on the bill's own account, for who holds it and for an editor."""
+    client, a, b = sw_client, sw["a"], sw["b"]
+    rent = _entry(client, a, sw["joint"], "2026-10-05", "Joint rent")
+    _debit(client, a, sw["joint"], "2026-10-05", "Rent Oct", budget_entry_id=rent)
+    pin_clock(monkeypatch, REF)
+
+    assert _left(_snapshot(client, a), rent) == (1, 0, 0, None, None)
+    assert _left(_snapshot(client, b), rent) == (1, 1, 0, None, None)
+
+    # Two dates of which one is held: whoever doesn't see it tied has two dates without a
+    # payment, though one is left to pay.
+    water = _entry(client, a, sw["joint"], "2026-09-05", "Joint water")
+    _debit(client, a, sw["joint"], "2026-09-05", "Water Sep", budget_entry_id=water)
+    assert _left(_snapshot(client, a), water) == (2, 1, 1, 1_000, "PHP")
+    assert _left(_snapshot(client, b), water) == (2, 2, 1, None, None)
+
+
+def test_who_gets_the_missed_amount(sw, sw_client, monkeypatch):
+    """AC3 (STU-1024): the people who get the row today, and no payment they can't see."""
+    client, a, b = sw_client, sw["a"], sw["b"]
+    rent = _entry(client, a, sw["joint"], "2026-10-05", "Joint rent")
+    pin_clock(monkeypatch, REF)
+
+    assert _left(_snapshot(client, a), rent) == (1, 1, 1, 1_000, "PHP")
+    before = _snapshot(client, b)["missed"]
+    assert [(r["view"], r["amount"], r["currency"]) for r in before] == [
+        ("shared_full", 1_000, "PHP")]
+    for who in (sw["v"], sw["s"]):
+        assert _snapshot(client, who)["missed"] == []
+
+    _debit(client, a, sw["a_private"], "2026-10-05", f"{PRIVATE} payment", budget_entry_id=rent)
+    assert _snapshot(client, b)["missed"] == before
 
 
 def test_exclusions(me):
