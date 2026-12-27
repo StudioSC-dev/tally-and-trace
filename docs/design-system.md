@@ -1070,6 +1070,10 @@ it is another year's). A name takes two lines at most, and is never cut on a row
   another one the field starts empty and must be filled ("Amount charged (USD)", for income "Amount received (USD)"). A
   fixed bill in its account's currency asks for nothing, and neither does a fixed foreign bill held in its own currency:
   the held amount is recorded. A typed number goes when the currency does.
+- **A date with a payment held on another account**, one that the schedule doesn't count (`held_elsewhere`), opens the form
+  on one press too. The form says "You already have a payment for this date on another account. It isn't posted yet.
+  Recording this one adds a second.", keeps its buttons, and only then sends `second_payment`. "Post all due" is away
+  while a listed due date has one.
 - **Its toast has Undo:** "Water, ₱1,000.00 from Joint account, Dec 20", as the server's answer has them. It comes with
   that answer, since the row says that the payment is on its way. While a payment or an Undo isn't confirmed, another
   press on the bill sends nothing and points to the toast. A double press counts as one: its second press does nothing on

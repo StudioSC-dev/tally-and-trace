@@ -168,7 +168,8 @@ const occurrenceLabel = (occurrence: EntryOccurrence, today: string): string => 
  * offers Mark paid and income Mark received. A same-currency expense's or income's
  * amount is prefilled and editable, and a fixed one's is sent only when it was changed (STU-1020); a foreign one asks
  * for the amount charged instead. A held payment is asked for in the currency of its own account (STU-1023), and every
- * amount is sent with its currency. A card expense offers Charged (one
+ * amount is sent with its currency. For a date that this person holds a payment for on another account the form says that
+ * this adds a second one, and only then asks the server for it. A card expense offers Charged (one
  * pending card debit, the card balance does not move) and Posted; Charged is
  * hidden once the occurrence is already linked. A capped installment offers only its oldest
  * unrecorded month. "Post all N due" posts every due occurrence at once, for a
@@ -425,6 +426,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     source !== undefined &&
     chosen === undefined &&
     !varies &&
+    !occurrences.some((o) => o.due && o.held_elsewhere) &&
     canPostAllDue({
       kind: listing.kind,
       capped: listing.capped,
@@ -478,6 +480,9 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
   const olderFirst = gone && include === goneDay
 
   const ambiguous = selected?.linked === 'ambiguous'
+  // This person holds a payment for the date on another account, which the schedule doesn't count (STU-1023). Only while
+  // the form says so may it record a second one.
+  const addsSecond = selected?.held_elsewhere === true && !askWhich
   // A reopened payment waits for the accounts as they are now, so it can't go on without them. Otherwise the entry's own
   // accounts are looked up one by one.
   const accountsError = restored ? undefined : accountsQuery.error
@@ -623,6 +628,7 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     }
     const checks = submitted !== 'charged' && shownOccurrence !== null
     if (submitted === 'charged') data.is_posted = false
+    if (addsSecond) data.second_payment = true
     if (checks) {
       if (confirmed === null) {
         setError('Choose the amount you are paying')
@@ -817,6 +823,12 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
                 setError(null)
               }}
             />
+          )}
+
+          {addsSecond && (
+            <p className="text-sm text-warn" role="status" data-testid="mark-paid-second">
+              You already have a payment for this date on another account. It isn't posted yet. Recording this one adds a second.
+            </p>
           )}
 
           {skipped && !gone && (

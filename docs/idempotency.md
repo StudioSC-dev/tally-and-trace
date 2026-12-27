@@ -118,7 +118,8 @@ changed since the list was read.
   or from Activity's Scheduled view, whose rows have none. After a
   `due_changed`, Edit reads the list again and shows `items` as "What is owed now", and the next press sends the new values
   with a new key. A payment that went with a marker is never sent again without one.
-  It sends `amount_currency` with every `amount`.
+  It sends `amount_currency` with every `amount`, and `second_payment` only from the form, while that says that the date
+  has a held payment on another account. One press never sends it.
 
 ### Undo of a Mark paid (STU-1020)
 

@@ -40,6 +40,11 @@ export interface Day {
   due?: string
   /** The held (unposted) transaction that stands for it. */
   held?: number
+  /**
+   * Another payment is held for it, on an account that the schedule doesn't count, by the reader or by someone else.
+   * Only whoever holds it is told, as `held_elsewhere` does.
+   */
+  elsewhere?: 'mine' | 'theirs'
   /** Paid already, by a transaction the reader can read. */
   paid?: boolean
   /** Paid already, from an account the reader can't see: all they are told is that this isn't owed any more. */
@@ -93,7 +98,7 @@ export interface Books {
   debts: Debt[]
   held: FullTransaction[]
   accounts?: Account[]
-  /** A server from before STU-1023, which knows nothing of the currency that a payment is held in. */
+  /** A server from before STU-1023, which knows nothing of the currency or the account that a payment is held in. */
   older?: boolean
 }
 
@@ -201,6 +206,14 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
   const heldCurrency = (e: Entry, day: Day): CurrencyCode | null => {
     const held = day.paid ? undefined : payingOf(e, day)
     return held?.permissions.can_edit ? (currencyOn(held.account_id) ?? null) : null
+  }
+  const heldElsewhere = (e: Entry, day: Day): boolean => day.elsewhere === 'mine' && !day.paid && !day.paidUnseen && payingOf(e, day) === undefined
+  /** As `refuse_held_elsewhere`. */
+  const refuseElsewhere = (e: Entry, days: readonly Day[], advice: string): Answer | null => {
+    const day = own.older ? undefined : days.find((d) => heldElsewhere(e, d))
+    if (!day) return null
+    const when = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${dueOf(day)}T00:00:00Z`))
+    return refuse(409, `You already have a payment for ${when} on another account. ${advice}`)
   }
   const face = (t: FullTransaction): number => (t.loan_payment_kind ? cents(t.amount + (t.transfer_fee ?? 0)) : (t.projected_amount ?? t.amount))
   const amountOf = (e: Entry, day: Day): number => {
@@ -358,7 +371,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
       effective_date: dueOf(d),
       due: dueOf(d) <= TODAY,
       linked: d.paid ? 'posted' : heldById(d.held) ? 'pending' : null,
-      ...(own.older ? {} : { held_currency: heldCurrency(e, d) }),
+      ...(own.older ? {} : { held_currency: heldCurrency(e, d), held_elsewhere: heldElsewhere(e, d) }),
       skipped_before: e.counts !== false ? unpaid(e).filter((x) => x.day < d.day).length : 0,
       omitted_before: 0,
     })),
@@ -467,6 +480,8 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
 
   /** Records every day that is due. */
   const materializeDue = (e: Entry): Answer => {
+    const refused = refuseElsewhere(e, unpaid(e).filter((d) => dueOf(d) <= TODAY), 'Mark these dates paid one at a time.')
+    if (refused) return refused
     const results = unpaid(e).filter((d) => dueOf(d) <= TODAY).map((day) => {
       const amount = amountOf(e, day)
       day.paid = true
@@ -498,7 +513,11 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
       headers: { 'X-Occurrence-Outcome': outcome, 'X-Occurrence-Recorded': day?.day ?? '' },
     })
     if (checked && (body.confirmed_due_date === undefined || body.confirmed_amount === undefined)) return refuse(422, 'Send confirmed_due_date and confirmed_amount together')
+    const second = (): Answer | null =>
+      day && body.second_payment !== true ? refuseElsewhere(e, [day], "It isn't posted yet, so nothing was recorded. To add a second one, use Mark paid in the app.") : null
     if (body.is_posted === false) {
+      const refused = second()
+      if (refused) return refused
       const wrong = checkCurrency(e, body)
       if (wrong) return wrong
       const amount = typeof body.amount === 'number' ? body.amount : entry.amount
@@ -523,6 +542,8 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
     if (!day) return refuse(422, 'Not an occurrence of this entry')
     const held = payingOf(e, day)
     if (held && !held.permissions.can_edit) return refuse(409, "This occurrence is recorded on a transaction you can't edit")
+    const refused = second()
+    if (refused) return refused
     const wrong = checkCurrency(e, body, held)
     if (wrong) return wrong
     if (held) {

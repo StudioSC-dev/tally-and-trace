@@ -1452,3 +1452,182 @@ test('a held payment in another currency is refused', async ({ page }) => {
     })
   }
 })
+
+const SECOND = "You already have a payment for this date on another account. It isn't posted yet. Recording this one adds a second."
+const NOTHING_RECORDED = "You already have a payment for Mar 12 on another account. It isn't posted yet, so nothing was recorded. To add a second one, use Mark paid in the app."
+const second = (page: Page): Locator => page.getByTestId('mark-paid-second')
+/** The bill, with a payment held for its date on another account. */
+const elsewhere = (who: 'mine' | 'theirs' = 'mine', entry: Entry['entry'] = water()): Partial<Books> =>
+  waterBooks(entry, { days: [{ day: WATER.day, elsewhere: who }, { day: WATER.next }] })
+
+for (const place of DUE_PLACES)
+  test(`a payment held on another account opens the form, on ${place}`, async ({ page }) => {
+    test.setTimeout(180_000)
+    await test.step('one press, then the form', async () => {
+      const server = await open(page, place, elsewhere())
+      await main(waterRow(page, place)).click()
+      await expect(second(page)).toHaveText(SECOND)
+      await expect(submit(page)).toBeEnabled()
+      await expect(saveToast(page)).toHaveCount(0)
+      expect(server.tries).toHaveLength(0)
+      await pressSubmit(page)
+      await expect(toastState(page)).toHaveText('Saved')
+      expect(bodies(server)).toEqual([{ ...PAID, second_payment: true }])
+      expect(server.recorded).toEqual([{ what: WATER.name, amount: WATER.amount }])
+    })
+
+    await test.step('for another date', async () => {
+      const server = await open(page, place, elsewhere())
+      await main(waterRow(page, place)).click()
+      await expect(second(page)).toHaveText(SECOND)
+      await dateOf(page).selectOption(WATER.next)
+      await expect(second(page)).toHaveCount(0)
+      await dateOf(page).selectOption(WATER.day)
+      await expect(second(page)).toHaveText(SECOND)
+      await dateOf(page).selectOption(WATER.next)
+      await pressSubmit(page)
+      await expect(toastState(page)).toHaveText('Saved')
+      expect(bodies(server)).toEqual([{ ...PAID, occurrence_date: wire(WATER.next), confirmed_due_date: WATER.next }])
+    })
+
+    await test.step('with an amount', async () => {
+      const server = await open(page, place, elsewhere())
+      await main(waterRow(page, place)).click()
+      await amount(page).fill('1250')
+      await pressSubmit(page)
+      await expect(toastState(page)).toHaveText('Saved')
+      expect(bodies(server)).toEqual([{ ...PAID, amount: 1250, amount_currency: 'PHP', second_payment: true }])
+    })
+
+    const EARLIER = '2026-03-10'
+    const due = (today: boolean, next: boolean): Partial<Books> =>
+      waterBooks(water({ next_occurrence: `${EARLIER}T00:00:00` }), {
+        days: [{ day: EARLIER }, { day: WATER.day, ...(today ? { elsewhere: 'mine' } : {}) }, { day: WATER.next, ...(next ? { elsewhere: 'mine' } : {}) }],
+      })
+    for (const [what, today, next, offered] of [
+      ['a later due date has it', true, false, false],
+      ['none has it', false, false, true],
+      ['only a date still to come has it', false, true, true],
+    ] as const)
+      await test.step(`Post all due, when ${what}`, async () => {
+        const server = await open(page, place, due(today, next))
+        await main(waterRow(page, place).first()).click()
+        await expect(submit(page)).toBeEnabled()
+        await expect(second(page)).toHaveCount(0)
+        await expect(postAll(page)).toHaveCount(offered ? 1 : 0)
+        if (!offered) return
+        await expect(postAll(page)).toHaveText(/^Post all 2 due/)
+        await endDoublePress(page)
+        await postAll(page).click()
+        await expect(toastState(page)).toHaveText('Saved')
+        expect(server.tries.map((t) => [t.path.split('/').at(-1), t.body])).toEqual([['materialize-due', null]])
+        expect(server.recorded).toHaveLength(2)
+      })
+  })
+
+test('a payment held on another account is said before a charge too', async ({ page }) => {
+  const entry = water({ account_id: CARD, kind: 'subscription', billing_kind: 'subscription' })
+  const server = await serverIn(page, 'All recurring entries', elsewhere('mine', entry))
+  await goTo(page, 'All recurring entries')
+  await pressRowAction(entryRow(page, WATER.name), 'entry-charged-button')
+  await expect(second(page)).toHaveText(SECOND)
+  await page.getByTestId('mark-paid-charged').click()
+  await expect(form(page)).toHaveCount(0)
+  expect(bodies(server)).toEqual([{ occurrence_date: PAID.occurrence_date, transaction_date: PAID.transaction_date, is_posted: false, second_payment: true }])
+})
+
+for (const place of DUE_PLACES)
+  test(`a payment held on another account since the read, on ${place}`, async ({ page }) => {
+    test.setTimeout(180_000)
+    const tied = ({ books }: PayServer, day = 0): void => void (books.entries[0].days[day].elsewhere = 'mine')
+    /** The refusal, then the form from Edit, which says it, and the payment from there. */
+    const thenEdit = async (server: PayServer, sent: Record<string, unknown>): Promise<void> => {
+      await expect(toastState(page)).toHaveText('Not saved')
+      await expect(toastSays(page)).toContainText(NOTHING_RECORDED)
+      expect(bodies(server)).toEqual([sent])
+      expect(server.recorded).toEqual([])
+      await saves(page, 'edit')
+      await expect(formError(page)).toContainText(NOTHING_RECORDED)
+      await expect(second(page)).toHaveText(SECOND)
+      await pressSubmit(page)
+      await expect(toastState(page)).toHaveText('Saved')
+      expect(bodies(server)).toEqual([sent, { ...sent, second_payment: true }])
+      expect(server.tries[1].key).not.toBe(server.tries[0].key)
+      expect(server.recorded).toHaveLength(1)
+    }
+
+    await test.step('one press', async () => {
+      const server = await open(page, place, waterBooks())
+      const reply = server.hold()
+      await main(waterRow(page, place)).click()
+      await expect.poll(() => server.tries.length).toBe(1)
+      tied(server)
+      await reply()
+      await thenEdit(server, PAID)
+    })
+    await test.step('a form without the sentence', async () => {
+      const server = await open(page, place, waterBooks())
+      await chooseFromRow(waterRow(page, place), 'Change amount or account')
+      await amount(page).fill('1250')
+      await expect(second(page)).toHaveCount(0)
+      tied(server)
+      await pressSubmit(page)
+      await thenEdit(server, { ...PAID, amount: 1250, amount_currency: 'PHP' })
+    })
+    await test.step('Post all due', async () => {
+      const server = await open(page, place, waterBooks(water({ next_occurrence: '2026-03-10T00:00:00' }), { days: [{ day: '2026-03-10' }, { day: WATER.day }, { day: WATER.next }] }))
+      await main(waterRow(page, place).first()).click()
+      await expect(postAll(page)).toBeVisible()
+      tied(server, 1)
+      await endDoublePress(page)
+      await postAll(page).click()
+      await expect(toastState(page)).toHaveText('Not saved')
+      await expect(toastSays(page)).toContainText('You already have a payment for Mar 12 on another account. Mark these dates paid one at a time.')
+      expect(server.recorded).toEqual([])
+      await saves(page, 'edit')
+      await expect(submit(page)).toBeEnabled()
+      await expect(postAll(page)).toHaveCount(0)
+    })
+
+    if (place !== 'Plans') return
+    await test.step('in the form that stays open, in All recurring entries', async () => {
+      const server = await serverIn(page, 'All recurring entries', waterBooks())
+      await goTo(page, 'All recurring entries')
+      await pay(page, 'All recurring entries', WATER.name)
+      await expect(amount(page)).toHaveValue('1000')
+      await expect(second(page)).toHaveCount(0)
+      tied(server)
+      await pressSubmit(page)
+      await expect(formError(page)).toHaveText(NOTHING_RECORDED)
+      await expect(second(page)).toHaveText(SECOND)
+      await pressSubmit(page)
+      await expect(form(page)).toHaveCount(0)
+      expect(bodies(server)).toEqual([PAID, { ...PAID, second_payment: true }])
+      expect(server.recorded).toHaveLength(1)
+    })
+  })
+
+test('a payment held by someone else is not told', async ({ page }) => {
+  test.setTimeout(120_000)
+  for (const place of DUE_PLACES)
+    for (const [what, books] of [
+      ['someone else', elsewhere('theirs', joint(water()))],
+      ['the reader, on an older server', { ...elsewhere(), older: true }],
+    ] as const)
+      await test.step(`held by ${what}, on ${place}`, async () => {
+        const server = await open(page, place, structuredClone(books))
+        await main(waterRow(page, place)).click()
+        await expect(toastState(page)).toHaveText('Saved')
+        await expect(form(page)).toHaveCount(0)
+        expect(bodies(server)).toEqual([PAID])
+        expect(server.recorded).toEqual([{ what: WATER.name, amount: WATER.amount }])
+
+        const asked = await open(page, place, structuredClone(books))
+        await chooseFromRow(waterRow(page, place), 'Change amount or account')
+        await expect(amount(page)).toHaveValue('1000')
+        await expect(second(page)).toHaveCount(0)
+        await pressSubmit(page)
+        await expect(toastState(page)).toHaveText('Saved')
+        expect(bodies(asked)).toEqual([PAID])
+      })
+})
