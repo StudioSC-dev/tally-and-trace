@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import event, text
 
-from app.tests.conftest import API, sw_db_reachable, sw_post, sw_share
+from app.tests.conftest import API, hh_tag_share, sw_db_reachable, sw_post, sw_share
 from app.tests.test_balance_locking_integration import _race, engine, holder  # noqa: F401
 from app.tests.test_materialize_undo_integration import in_order  # noqa: F401
 from app.tests.test_paid_elsewhere_integration import (
@@ -442,6 +442,29 @@ def test_held_payments_cost_a_fixed_number_of_reads(home, bill_on, said):
         _debit(client, a, account, f"2026-{month}-05", "Power", amount=20, currency="USD",
                budget_entry_id=many)
     (few, held_one), (more, held_many) = reads(one), reads(many)
+    assert (held_one, held_many) == (1, 5)
+    assert few == more
+
+
+def test_payments_shared_by_tag_cost_a_fixed_number_of_reads(home):
+    """The editor also reads what carries the owner's Household tag. On one date or on five, a
+    payment is held on the shared account and another is posted on the owner's private one, which
+    doesn't carry the tag. Whether it does is asked once for all of them."""
+    client, a, b = home["client"], home["a"], home["b"]
+    hh_tag_share(home["db"], a, b)
+
+    def reads(name, months):
+        bill = _entry(client, a, home["joint"], "2026-07-05", name)
+        for month in months:
+            day = f"2026-{month}-05"
+            _debit(client, a, home["joint"], day, name, budget_entry_id=bill)
+            _debit(client, a, home["a_private"], day, name, posted=True, budget_entry_id=bill)
+        with _statements() as seen:
+            rows = _occurrences(home, bill, "b")
+        return len(seen), [r["held_currency"] for r in rows.values()].count("PHP")
+
+    (few, held_one), (more, held_many) = (
+        reads("Water", ["07"]), reads("Power", ["07", "08", "09", "10", "11"]))
     assert (held_one, held_many) == (1, 5)
     assert few == more
 

@@ -976,6 +976,7 @@ def held_currencies(db: Session, entry, actor: User, days: Collection[date],
     for txn in rows.values():
         access.load(record_account_ids(txn))
     paying = payments_by_day(entry, rows.values(), linked)
+    access.load_explicit(paid for on_day in paying.values() for paid in on_day)
     standing: Dict[date, List[Transaction]] = defaultdict(list)
     for _, when, txn_id, _ in linked:
         if txn_id in rows:
