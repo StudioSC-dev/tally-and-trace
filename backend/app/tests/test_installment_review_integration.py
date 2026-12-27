@@ -160,7 +160,8 @@ def test_review_lists_a_pending_linked_month(world):
     tablet = _installment(w)
     _txn(w, "2026-07-05", is_posted=False, budget_entry_id=tablet)  # linked by its date
     body = _get(w, w["o"], tablet)
-    assert body["missed"][0] == {"occurrence_date": "2026-07-05", "linked": "pending"}
+    assert body["missed"][0] == {"occurrence_date": "2026-07-05", "linked": "pending",
+                                 "not_recorded": None}
     assert body["candidates"] == []
 
 

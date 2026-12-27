@@ -52,7 +52,8 @@ run's, or an unbalanced diff refuses the apply (409) before anything is written.
   them) as a posted foreign create stores them;
 - ``unpost``: ``apply_transaction_update`` with ``is_posted`` False. A row linked
   to a recurring entry is also unlinked from it, as ``unpost_plan`` decides
-  (STU-761): the latest recorded payment of a capped installment is given back
+  (STU-761): the latest recorded payment of a capped installment that the caller can
+  edit, for the last date the schedule has passed, is given back
   (``_give_back``: one more payment left, ``next_occurrence`` back on its
   occurrence, a completed installment active again, auto-post off); a row of any
   other recurring entry but a transfer is unlinked with its schedule untouched;
@@ -157,6 +158,8 @@ from app.models.user import CurrencyType, User
 from app.schemas.statement_reconcile import AccountStatement, BankStatement, StatementLine
 from app.services import archive as archive_svc
 from app.services import statement_reconcile as sr
+from app.services.forecast import has_passed
+from app.services.posting import is_last_passed
 from app.services.recurring_kinds import is_capped
 from app.services.statements import (
     _card_rows, _split_card_rows, due_in_order, iter_cycles_from, load_close_overrides,
@@ -189,6 +192,14 @@ NOT_LATEST = ("Row {row} is a payment of installment {entry} but not its latest 
               "the dry run again")
 LINKED_BY_HAND = ("Row {row} was linked to installment {entry} by hand, not recorded as one "
                   "of its payments: handle this row by hand and run the dry run again")
+NOT_PASSED = ("Row {row} pays {day} of installment {entry}, which hasn't used a payment for "
+              "that date: there is nothing to give back. Handle this row by hand and run the "
+              "dry run again")
+NOT_LAST_USED = ("Row {row} pays {day} of installment {entry}, which isn't the date directly "
+                 "before its next one: giving it back would use another payment twice. Handle "
+                 "this row by hand and run the dry run again")
+NOT_EDITABLE = ("Row {row} is linked to a recurring entry that you can't edit: handle this row by "
+                "hand and run the dry run again")
 # What unposting a row linked to a recurring entry does on a card (STU-761).
 UNRECORD, UNLINK, REFUSE = "unrecord", "unlink", "refuse"
 # A replayed apply whose transfer row has moved since (STU-832).
@@ -259,26 +270,32 @@ class Loaded:
 
 @dataclass
 class LinkedEntry:
-    """A recurring entry linked to a row read, and the ids of its linked rows on its
+    """A recurring entry linked to a row read, the ids of its linked rows on its
     latest linked day (``coalesce(occurrence_date, transaction_date)``, the day
-    ``forecast.linked_transactions`` gives a row; the entry owner's rows)."""
+    ``forecast.linked_transactions`` gives a row; the entry owner's rows), and whether
+    the caller can edit it."""
     entry: BudgetEntry
     latest: Tuple[int, ...]
+    can_edit: bool
 
 
-def linked_entries(db: Session, rows: Dict[int, Transaction]) -> Dict[int, LinkedEntry]:
-    """``LinkedEntry`` for every entry a row in ``rows`` is linked to."""
+def linked_entries(db: Session, user: User, rows: Dict[int, Transaction]
+                   ) -> Dict[int, LinkedEntry]:
+    """``LinkedEntry`` for every entry a row in ``rows`` is linked to, with ``user``'s
+    access as it is now."""
     ids = sorted({t.budget_entry_id for t in rows.values() if t.budget_entry_id is not None})
     out: Dict[int, LinkedEntry] = {}
     if not ids:
         return out
+    access = RecordAccess(db, user)
     for entry in db.query(BudgetEntry).filter(BudgetEntry.id.in_(ids)).order_by(BudgetEntry.id):
         days = [(txn_id, day.date()) for txn_id, day in db.query(
             Transaction.id, func.coalesce(Transaction.occurrence_date, Transaction.transaction_date))
             .filter(Transaction.budget_entry_id == entry.id,
                     Transaction.user_id == entry.user_id)]
         last = max((day for _, day in days), default=None)
-        out[entry.id] = LinkedEntry(entry, tuple(sorted(i for i, day in days if day == last)))
+        out[entry.id] = LinkedEntry(entry, tuple(sorted(i for i, day in days if day == last)),
+                                    bool(access.permissions(entry)["can_edit"]))
     return out
 
 
@@ -382,22 +399,24 @@ def load(db: Session, user: User, card: Account, statement: BankStatement, fx) -
             out.payments.append(sr.RowRecord(
                 id=row.id, kind="payment", amount=received, transaction_date=day,
                 posting_date=None, is_posted=bool(row.is_posted), updated_at=row.updated_at))
-    out.entries = linked_entries(db, out.rows)
+    out.entries = linked_entries(db, user, out.rows)
     return out
 
 
 def diff(loaded: Loaded, statement: BankStatement) -> sr.StatementDiff:
     """``diff_statement`` over ``loaded`` (read through the module, so one patch reaches
     every caller). When an ``unpost`` names a row linked to a recurring entry, the
-    fingerprint also covers what that unpost does (``unpost_plan``) and the entry's
-    figures it changes, so an apply refuses when either changed since the dry run."""
+    fingerprint also covers what that unpost does (``unpost_plan``) and, unless it is
+    refused, the entry's figures it changes, so an apply refuses when either changed since
+    the dry run."""
     result = sr.diff_statement(statement, loaded.view, loaded.cycle, loaded.candidates,
                                loaded.payments)
     covered = []
     for txn in _linked_unposts(loaded, result):
         linked = loaded.entries.get(txn.budget_entry_id)
-        covered.append([txn.id, txn.budget_entry_id, unpost_plan(loaded, txn)[0]] + (
-            [] if linked is None else [
+        outcome, _ = unpost_plan(loaded, txn)
+        covered.append([txn.id, txn.budget_entry_id, outcome] + (
+            [] if outcome == REFUSE else [
                 linked.entry.max_occurrences, bool(linked.entry.is_active),
                 bool(linked.entry.auto_post_enabled),
                 sr._canon(linked.entry.next_occurrence), sr._canon(linked.entry.updated_at)]))
@@ -420,10 +439,15 @@ def unpost_plan(loaded: Loaded, txn: Transaction) -> Tuple[str, Optional[str]]:
     (STU-761): ``(UNRECORD | UNLINK | REFUSE, the refusal's reason or None)``.
 
     - A capped installment (``recurring_kinds.is_capped``), when ``txn`` was recorded
-      as one of its payments (``occurrence_date`` set) and is the only linked row on
-      its latest linked day: ``UNRECORD``, the payment is given back (``_give_back``).
+      as one of its payments (``occurrence_date`` set), is the only linked row on
+      its latest linked day, and paid the last date the schedule has passed
+      (``posting.is_last_passed``): ``UNRECORD``, the payment is given back (``_give_back``).
     - Any other row of a capped installment: refused (``LINKED_BY_HAND``,
-      ``NOT_LATEST``).
+      ``NOT_LATEST``, ``NOT_PASSED``: Undo already gave its payment back,
+      ``NOT_LAST_USED``: a later payment was used and is gone, or the schedule was edited).
+    - Giving back a payment rewinds the entry, which takes ``can_edit`` on it, not only the
+      card: without it any row of a capped installment is refused first (``NOT_EDITABLE``),
+      in words that name no entry, date or count.
     - A recurring transfer, capped or not: refused (``LINKED_UNPOST``).
     - Any other recurring entry: ``UNLINK``, its schedule untouched.
     """
@@ -433,10 +457,17 @@ def unpost_plan(loaded: Loaded, txn: Transaction) -> Tuple[str, Optional[str]]:
     entry = linked.entry
     if not is_capped(entry):
         return UNLINK, None
+    if not linked.can_edit:
+        return REFUSE, NOT_EDITABLE.format(row=txn.id)
     if txn.occurrence_date is None:
         return REFUSE, LINKED_BY_HAND.format(row=txn.id, entry=entry.id)
     if linked.latest != (txn.id,):
         return REFUSE, NOT_LATEST.format(row=txn.id, entry=entry.id)
+    day = txn.occurrence_date.date()
+    if not has_passed(entry, day):
+        return REFUSE, NOT_PASSED.format(row=txn.id, entry=entry.id, day=day.isoformat())
+    if not is_last_passed(entry, txn.occurrence_date):
+        return REFUSE, NOT_LAST_USED.format(row=txn.id, entry=entry.id, day=day.isoformat())
     return UNRECORD, None
 
 

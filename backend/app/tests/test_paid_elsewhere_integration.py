@@ -203,7 +203,7 @@ def test_mark_paid_and_charged_on_a_date_paid_elsewhere(home, press, last_paymen
         assert r.status_code == 400  # as today: such a bill's payment always moves it on
     elif who == "b":
         _due_changed(home, r, entry, payment, ["2026-10-05", "2026-11-05"])
-    elif press == "mark_paid" and not last_payment:
+    elif press == "mark_paid":
         assert (r.status_code, r.headers["X-Occurrence-Outcome"], r.json()["id"]) == (
             200, "already_posted", payment)
         assert _next(home, entry) == "2026-10-05"
@@ -386,13 +386,13 @@ def test_a_lookalike_does_not_hold_back_a_date_paid_elsewhere(home):
     assert _next(home, water) == "2026-11-05"
 
 
-def test_autopay_of_a_bill_with_a_last_payment_keeps_its_rule(home):
-    """Passing the date would use up a payment the plan never counted."""
+def test_autopay_of_a_bill_with_a_last_payment_skips_the_date(home):
+    """Passing the date uses up one of its payments (STU-1029)."""
     water = _water(home, end_mode="after_occurrences", max_occurrences=3)
     _pay(home, water)
     _autopay_on(home, water)
-    assert _run_job(home, water)["posted"] == 2
-    assert _balance(home, home["joint"]) == 8_000
+    assert _run_job(home, water)["posted"] == 1
+    assert _balance(home, home["joint"]) == 9_000
 
 
 # --- The same key again, and two people at once ----------------------------------------------
