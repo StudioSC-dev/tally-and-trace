@@ -169,8 +169,6 @@ test('a bank bill marked as varying', async ({ page }) => {
   expect(bodies(server)[before]).toHaveProperty('repeat.billing_kind', 'bill')
 })
 
-const HELD_READ = /\/api\/v1\/transactions\/\?.*is_posted=false/
-
 test('a varying bill asks for the amount', async ({ page }) => {
   test.setTimeout(180_000)
   const dated = { occurrence_date: wire(POWER.day), transaction_date: wire(POWER.day), confirmed_due_date: POWER.day, confirmed_amount: POWER.amount }
@@ -189,15 +187,14 @@ test('a varying bill asks for the amount', async ({ page }) => {
         await amount(page).fill('1720.5')
         await pressSubmit(page)
         await expect(form(page)).toHaveCount(0)
-        expect(bodies(server)).toEqual([{ ...dated, amount: 1720.5 }])
+        expect(bodies(server)).toEqual([{ ...dated, amount: 1720.5, amount_currency: 'PHP' }])
       })
     }
   }
 
-  /** Opens the form. `cut`: the list of held payments isn't whole. */
-  const only = async (books: Partial<Books>, cut = false): Promise<PayServer> => {
+  /** Opens the form. */
+  const only = async (books: Partial<Books>): Promise<PayServer> => {
     const server = await serverIn(page, 'All recurring entries', books)
-    if (cut) await page.route(HELD_READ, (route) => route.fulfill({ json: { items: books.held, total: 1001, has_more: true } }))
     await goTo(page, 'All recurring entries')
     await pay(page, 'All recurring entries', POWER.name)
     await expect(page.getByTestId('mark-paid-date')).toBeVisible()
@@ -210,7 +207,7 @@ test('a varying bill asks for the amount', async ({ page }) => {
     await expect(amount(page)).toHaveValue('1433.21')
     await pressSubmit(page)
     await expect(form(page)).toHaveCount(0)
-    expect(bodies(server)).toEqual([{ ...dated, confirmed_amount: 1433.21, amount: 1433.21 }])
+    expect(bodies(server)).toEqual([{ ...dated, confirmed_amount: 1433.21, amount: 1433.21, amount_currency: 'PHP' }])
   })
 
   const HELD = 9601
@@ -228,137 +225,45 @@ test('a varying bill asks for the amount', async ({ page }) => {
       if (typed !== null) await amount(page).fill(String(typed))
       await pressSubmit(page)
       await expect(form(page)).toHaveCount(0)
-      expect(bodies(server)).toHaveLength(1)
-      expect(bodies(server)[0].amount).toBe(typed ?? undefined)
+      expect(bodies(server)).toEqual([{ ...dated, confirmed_amount: 1390, ...(typed === null ? {} : { amount: typed, amount_currency: 'PHP' }) }])
       expect(server.recorded).toEqual([{ what: 'Power', amount: typed ?? 1390 }])
     }
   })
 
-  await test.step('a held payment on another account, in another currency than the bill', async () => {
-    const server = await only(heldOn(bankBill(), { account_id: DOLLARS.id, amount: 24, currency: 'USD' }))
-    await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
-    await expect(amount(page)).toHaveValue('')
-    await expect(form(page).getByText(KEEPS, { exact: true })).toBeVisible()
-    await amount(page).fill('0')
-    await pressSubmit(page)
-    await expect(error).toHaveText('Enter the amount charged in USD')
-    expect(server.tries).toHaveLength(0)
-    await amount(page).fill('26')
-    await pressSubmit(page)
-    await expect(form(page)).toHaveCount(0)
-    expect(bodies(server)[0]).toMatchObject({ amount: 26, confirmed_amount: POWER.amount })
-  })
-
-  await test.step("a held payment on another account, in the bill's currency and not its account's", async () => {
-    const server = await only(heldOn(bankBill({ currency: 'USD', amount: 25 }), { account_id: DOLLARS.id, amount: 24, currency: 'USD' }))
-    await expect(amountLabel(page)).toHaveText('Amount (USD)')
-    await expect(form(page).getByText(KEEPS, { exact: true })).toBeVisible()
-    await pressSubmit(page)
-    await expect(form(page)).toHaveCount(0)
-    expect(bodies(server)[0]).not.toHaveProperty('amount')
-    expect(server.recorded).toEqual([{ what: 'Power', amount: 24 }])
-  })
-
-  // The server knows which payment stands for the date by a day of its own, and here it is not the day of the payment.
-  const early = heldOf(HELD, '2026-03-08', 'Power', 24, { account_id: DOLLARS.id, currency: 'USD' })
-  const NEXT = 9602
-  const inDollars = (entry: FullBudgetEntry, ...others: Books['held']): Partial<Books> => ({
-    accounts: [DOLLARS],
-    entries: [{ entry, days: [{ day: POWER.day, held: HELD }, { day: POWER.next, ...(others.length > 0 ? { held: NEXT } : {}) }] }],
-    held: [{ ...early, budget_entry_id: entry.id }, ...others],
-  })
   await test.step('a held payment in dollars, dated before its date', async () => {
-    const server = await only(inDollars(bankBill()))
+    const server = await only(heldOn(bankBill(), { account_id: DOLLARS.id, amount: 24, currency: 'USD', transaction_date: '2026-03-08T00:00:00' }))
     await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
     await amount(page).fill('26')
     await pressSubmit(page)
     await expect(form(page)).toHaveCount(0)
-    expect(bodies(server)).toEqual([{ ...dated, amount: 26 }])
+    expect(bodies(server)).toEqual([{ ...dated, amount: 26, amount_currency: 'USD' }])
     expect(server.recorded).toEqual([{ what: 'Power', amount: 26 }])
   })
 
   await test.step("a held payment with another currency than its account's, which is the one asked for", async () => {
-    // The bill's own currency isn't asked for either: the server reads the amount as the account's.
-    for (const [onAccount, currency, label, others] of [
-      [11, 'USD', 'Amount (PHP)', []],
-      [DOLLARS.id, 'PHP', 'Amount charged (USD)', []],
-      [DOLLARS.id, 'PHP', 'Amount charged (USD)', [{ account_id: DOLLARS.id, currency: 'USD' }]],
+    // On the peso account the bill's own currency is asked for, and may stay empty. The server then wants the figure.
+    const inPesos = heldOn(bankBill(), { amount: 80, currency: 'USD' })
+    const refuses = await only(structuredClone(inPesos))
+    await expect(amountLabel(page)).toHaveText('Amount (PHP)')
+    await pressSubmit(page)
+    await expect(error).toHaveText('Enter the amount in PHP to post this foreign purchase')
+    await expect(amountLabel(page)).toHaveText('Amount (PHP)')
+    expect(bodies(refuses)).toEqual([dated])
+    expect(refuses.recorded).toEqual([])
+
+    for (const [books, label, currency, confirmed] of [
+      [inPesos, 'Amount (PHP)', 'PHP', POWER.amount],
+      [heldOn(bankBill(), { account_id: DOLLARS.id, amount: 80 }), 'Amount charged (USD)', 'USD', 80],
     ] as const) {
-      const entry = bankBill()
-      const books = (): Partial<Books> => {
-        const { accounts, entries, held = [] } = inDollars(entry, ...others.map((over) => heldOf(NEXT, POWER.next, 'Power', 30, { ...over, budget_entry_id: entry.id })))
-        return { accounts, entries, held: [{ ...held[0], transaction_date: `${POWER.day}T00:00:00`, amount: 80, account_id: onAccount, currency }, ...held.slice(1)] }
-      }
-      const confirmed = { ...dated, confirmed_amount: currency === 'PHP' ? 80 : POWER.amount }
-      const server = await only(books())
+      const server = await only(books)
       await expect(amountLabel(page)).toHaveText(label)
       await expect(amount(page)).toHaveValue('')
       await amount(page).fill('4650')
       await pressSubmit(page)
       await expect(form(page)).toHaveCount(0)
-      expect(bodies(server)).toEqual([{ ...confirmed, amount: 4650 }])
+      expect(bodies(server)).toEqual([{ ...dated, confirmed_amount: confirmed, amount: 4650, amount_currency: currency }])
       expect(server.recorded).toEqual([{ what: 'Power', amount: 4650 }])
-
-      const refuses = await only(books())
-      await pressSubmit(page)
-      await expect(error).toHaveText(`Enter the amount in ${onAccount === 11 ? 'PHP' : 'USD'} to post this foreign purchase`)
-      await expect(amountLabel(page)).toHaveText(label)
-      expect(bodies(refuses)).toEqual([confirmed])
-      expect(refuses.recorded).toEqual([])
     }
-  })
-
-  await test.step('two held payments on accounts of one currency', async () => {
-    for (const typed of [null, 1410]) {
-      const entry = bankBill()
-      const held = [heldOf(HELD, POWER.day, 'Power', 1390, { budget_entry_id: entry.id }), heldOf(NEXT, POWER.next, 'Power', 1300, { budget_entry_id: entry.id })]
-      const server = await only({ entries: [{ entry, days: [{ day: POWER.day, held: HELD }, { day: POWER.next, held: NEXT }] }], held })
-      await expect(amountLabel(page)).toHaveText('Amount (PHP)')
-      await expect(amount(page)).toHaveValue('')
-      if (typed !== null) await amount(page).fill(String(typed))
-      await pressSubmit(page)
-      await expect(form(page)).toHaveCount(0)
-      expect(bodies(server)).toHaveLength(1)
-      expect(bodies(server)[0].amount).toBe(typed ?? undefined)
-      expect(server.recorded).toEqual([{ what: 'Power', amount: typed ?? 1390 }])
-    }
-    // Also in another currency than the bill's: untouched, the payment keeps its own.
-    const entry = bankBill()
-    const server = await only(inDollars(entry, heldOf(NEXT, POWER.next, 'Power', 30, { account_id: DOLLARS.id, currency: 'USD', budget_entry_id: entry.id })))
-    await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
-    await pressSubmit(page)
-    await expect(form(page)).toHaveCount(0)
-    expect(bodies(server)).toEqual([dated])
-    expect(server.recorded).toEqual([{ what: 'Power', amount: 24 }])
-  })
-
-  /** Nothing is asked and nothing is sent, so that the held payment keeps its 24 dollars. */
-  const keeps = async (books: Partial<Books>, cut = false): Promise<void> => {
-    const server = await only(books, cut)
-    await expect(submit(page)).toBeEnabled()
-    await expect(amount(page)).toHaveCount(0)
-    await pressSubmit(page)
-    await expect(form(page)).toHaveCount(0)
-    expect(bodies(server)).toEqual([dated])
-    expect(server.recorded).toEqual([{ what: 'Power', amount: 24 }])
-  }
-  await test.step('two held payments in two currencies, and the one on the day is for another date', async () => {
-    const entry = bankBill()
-    await keeps(inDollars(entry, heldOf(NEXT, POWER.day, 'Power', POWER.amount, { budget_entry_id: entry.id })))
-  })
-  await test.step('two held payments with one label, on accounts of two currencies', async () => {
-    const entry = bankBill()
-    await keeps(inDollars(entry, heldOf(NEXT, POWER.next, 'Power', 30, { currency: 'USD', budget_entry_id: entry.id })))
-  })
-  await test.step("a held payment on an account that isn't known", async () => {
-    const entry = bankBill()
-    await keeps({ ...inDollars(entry), held: [{ ...early, account_id: 999, budget_entry_id: entry.id }] })
-  })
-  await test.step("a held payment that isn't found", async () => {
-    // As a payment of someone else's is: which bill it pays isn't told.
-    await keeps({ ...inDollars(bankBill()), held: [{ ...early, budget_entry_id: undefined }] })
-    // One is found, and there are more held payments than were listed.
-    await keeps(inDollars(bankBill()), true)
   })
 
   await test.step('an account in another currency is asked what it was charged', async () => {
@@ -377,7 +282,7 @@ test('a varying bill asks for the amount', async ({ page }) => {
     await amount(page).fill('1455')
     await pressSubmit(page)
     await expect(form(page)).toHaveCount(0)
-    expect(bodies(server)).toEqual([{ ...dated, confirmed_amount: 25, amount: 1455 }])
+    expect(bodies(server)).toEqual([{ ...dated, confirmed_amount: 25, amount: 1455, amount_currency: 'PHP' }])
   })
 
   await test.step('the mark says nothing of an income or a transfer', async () => {
@@ -1131,7 +1036,7 @@ for (const place of DUE_PLACES)
       await expect(amount(page)).toHaveValue('1000')
       await expect(form(page).getByText(VARIES)).toHaveCount(0)
       await amount(page).fill('1250.5')
-      expect(await send(server)).toEqual({ ...PAID, amount: 1250.5 })
+      expect(await send(server)).toEqual({ ...PAID, amount: 1250.5, amount_currency: 'PHP' })
       await expect(toastState(page)).toHaveText('Saved')
       // Undo is for the one press alone.
       await expect(undo(page)).toHaveCount(0)
@@ -1148,7 +1053,7 @@ for (const place of DUE_PLACES)
       const server = await choose(waterBooks())
       await amount(page).fill('1250')
       server.books.entries[0].entry.amount = 1100
-      expect(await send(server)).toEqual({ ...PAID, amount: 1250 })
+      expect(await send(server)).toEqual({ ...PAID, amount: 1250, amount_currency: 'PHP' })
       await expect(toastState(page)).toHaveText('Not saved')
       await expect(toastSays(page)).toContainText('What is owed changed since you confirmed')
       expect(server.recorded).toEqual([])
@@ -1162,7 +1067,7 @@ for (const place of DUE_PLACES)
         await chooseAccount(form(page), 'mark-paid-pay-from', 'HSBC Red Mastercard')
         await expect(amount(page)).toHaveValue('1000')
         if (typed !== null) await amount(page).fill(String(typed))
-        expect(await send(server, page.getByTestId('mark-paid-charged'))).toEqual({ ...charge, ...(typed === null ? {} : { amount: typed }) })
+        expect(await send(server, page.getByTestId('mark-paid-charged'))).toEqual({ ...charge, ...(typed === null ? {} : { amount: typed, amount_currency: 'PHP' }) })
         expect(server.recorded).toEqual([{ what: 'Water, charged', amount: typed ?? WATER.amount }])
       }
     })
@@ -1176,7 +1081,7 @@ for (const place of DUE_PLACES)
       await amount(page).fill('1000')
       await expect(postAll(page)).toBeVisible()
       await amount(page).fill('1250')
-      expect(await send(server)).toMatchObject({ occurrence_date: wire('2026-03-10'), amount: 1250, confirmed_amount: WATER.amount })
+      expect(await send(server)).toMatchObject({ occurrence_date: wire('2026-03-10'), amount: 1250, amount_currency: 'PHP', confirmed_amount: WATER.amount })
       expect(server.recorded).toEqual([{ what: WATER.name, amount: 1250 }])
       expect(server.books.entries[0].entry.next_occurrence).toBe(`${WATER.day}T00:00:00`)
       await expect(waterRow(page, place)).toHaveCount(1)
@@ -1271,7 +1176,7 @@ test('the other payment buttons ask and send what they did', async ({ page }) =>
   await test.step('Mark received', async () => {
     const server = await open(page, 'Home', dated({ entry_type: 'income', kind: null, settlement: null }))
     await expect(main(waterRow(page, 'Home'))).toHaveAccessibleName(/^Mark received/)
-    expect(await asks(server, waterRow(page, 'Home'), submit(page))).toEqual({ ...sent, amount: WATER.amount })
+    expect(await asks(server, waterRow(page, 'Home'), submit(page))).toEqual({ ...sent, amount: WATER.amount, amount_currency: 'PHP' })
   })
   await test.step('Charged', async () => {
     const server = await serverIn(page, 'Plans', dated({ account_id: CARD, kind: 'subscription', billing_kind: 'subscription' }))
@@ -1308,4 +1213,242 @@ test('the other payment buttons ask and send what they did', async ({ page }) =>
     expect(two.tries.map(({ method, path, body }) => [method, path, body])).toEqual([['POST', `/budget-entries/${two.books.entries[0].entry.id}/materialize-due`, null]])
     expect(two.recorded).toHaveLength(2)
   })
+})
+
+// ─── A payment that is already held ─────────────────────────────────────────────────────────────
+
+/** A date still to come, so that the due list has the bill's row for it, and the one after. */
+const SOON = '2026-03-15'
+const AFTER = '2026-04-15'
+const EUROS = acct({ id: 72, name: 'Wise EUR', account_type: 'savings', balance: 700, currency: 'EUR' })
+const HELD_IN = { PHP: 11, USD: DOLLARS.id, EUR: EUROS.id } as const
+type HeldIn = keyof typeof HELD_IN
+/** A payment held for the bill on the account of that currency, by its face when that is the bill's own. */
+const heldFor = (id: number, day: string, entry: Entry['entry'], currency: HeldIn, over: Parameters<typeof heldOf>[4] = {}): Books['held'][number] =>
+  heldOf(id, day, entry.name, entry.currency === currency ? entry.amount : 24, {
+    account_id: HELD_IN[currency], currency, budget_entry_id: entry.id, ...(entry.entry_type === 'income' ? { transaction_type: 'credit' as const } : {}), ...over,
+  })
+const sentFor = (day: string, amount: number): Record<string, unknown> => ({
+  occurrence_date: wire(day), transaction_date: wire(day < TODAY ? day : TODAY), confirmed_due_date: day, confirmed_amount: amount,
+})
+const dateOf = (page: Page): Locator => page.getByTestId('mark-paid-occurrence')
+const formError = (page: Page): Locator => page.getByTestId('mark-paid-error')
+
+for (const place of ['Home', 'All recurring entries'] as const)
+  test(`a held payment is asked for in its own currency, on ${place}`, async ({ page }) => {
+    test.setTimeout(300_000)
+    const soon = (over: Partial<FullBudgetEntry>): FullBudgetEntry => bankBill({ next_occurrence: `${SOON}T00:00:00`, ...over })
+    const income = { entry_type: 'income', kind: null, billing_kind: null, settlement: null } as const
+    const dollars = { currency: 'USD', amount: 20 } as const
+    // Which payment stands for the date the server says, so nothing is looked for in the transactions.
+    const searches: string[] = []
+    page.on('request', (request) => void (/\/transactions\/\?.*limit=1000/.test(request.url()) && searches.push(request.url())))
+    const onCard = { account_id: CARD, kind: 'bill' } as const
+    const fixed = { billing_kind: null } as const
+    /** Home has no row for it. */
+    const plan = { account_id: CARD, kind: 'subscription', billing_kind: 'subscription' } as const
+    /** Opens the form of a bill for its next date, for which a payment is held. */
+    const opened = async (entry: FullBudgetEntry, currency: HeldIn): Promise<PayServer> => {
+      const server = await serverIn(page, place, {
+        accounts: [DOLLARS, EUROS], entries: [{ entry, days: [{ day: SOON, held: 9621 }, { day: AFTER }] }], held: [heldFor(9621, SOON, entry, currency)],
+      })
+      await goTo(page, place)
+      const row = rowIn(page, place, POWER.name)
+      if (place === 'Home') await main(row).click()
+      else await pressRowAction(row, entry.entry_type === 'income' ? 'entry-mark-received-button' : entry.account_id === CARD ? 'entry-posted-button' : 'entry-mark-paid-button')
+      await expect(page.getByTestId('mark-paid-date')).toBeVisible()
+      return server
+    }
+    /** Sends the form, and gives what was sent. */
+    const send = async (server: PayServer): Promise<Record<string, unknown>> => {
+      await pressSubmit(page)
+      await expect(form(page)).toHaveCount(0)
+      await expect.poll(() => server.recorded.length).toBe(1)
+      expect(bodies(server)).toHaveLength(1)
+      return bodies(server)[0]
+    }
+
+    for (const [what, over, currency, label] of [
+      ['a bill that varies', {}, 'PHP', 'Amount (PHP)'],
+      ["a card's bill", onCard, 'PHP', 'Amount (PHP)'],
+      ['income', income, 'PHP', 'Amount received (PHP)'],
+      ["a bill that varies, held in its currency and not its account's", dollars, 'USD', 'Amount (USD)'],
+    ] as const)
+      await test.step(`${what}: may stay empty`, async () => {
+        const entry = soon(over)
+        for (const typed of [null, 1410]) {
+          const server = await opened(entry, currency)
+          await expect(amountLabel(page)).toHaveText(label)
+          await expect(amount(page)).toHaveValue('')
+          await expect(form(page).getByText(KEEPS, { exact: true })).toBeVisible()
+          if (typed !== null) await amount(page).fill(String(typed))
+          expect(await send(server)).toEqual({ ...sentFor(SOON, entry.amount), ...(typed === null ? {} : { amount: typed, amount_currency: currency }) })
+          expect(server.recorded).toEqual([{ what: POWER.name, amount: typed ?? entry.amount }])
+        }
+      })
+
+    for (const [what, over, currency, label] of [
+      ['a bill that varies', {}, 'USD', 'Amount charged (USD)'],
+      ["a card's bill", onCard, 'USD', 'Amount charged (USD)'],
+      ['income', income, 'USD', 'Amount received (USD)'],
+      ["a bill that varies, held in its account's currency and not its own", dollars, 'PHP', 'Amount charged (PHP)'],
+      ["a fixed foreign bill, held in its account's currency", { ...dollars, ...fixed }, 'PHP', 'Amount charged (PHP)'],
+      ['a fixed foreign bill, held in a third currency', { ...dollars, ...fixed }, 'EUR', 'Amount charged (EUR)'],
+      ...(place === 'Home' ? [] : [["a card's subscription in dollars, held in a third currency", { ...dollars, ...plan }, 'EUR', 'Amount charged (EUR)'] as const]),
+    ] as const)
+      await test.step(`${what}, in another currency: must be filled`, async () => {
+        const entry = soon(over)
+        const server = await opened(entry, currency)
+        await expect(amountLabel(page)).toHaveText(label)
+        await expect(amount(page)).toHaveValue('')
+        await expect(form(page).getByText(KEEPS)).toHaveCount(0)
+        await expect(amount(page)).toHaveAttribute('placeholder', '0.00')
+        for (const nothing of ['', '0']) {
+          await amount(page).fill(nothing)
+          await pressSubmit(page)
+          await expect(formError(page)).toHaveText(`Enter the amount ${what === 'income' ? 'received' : 'charged'} in ${currency}`)
+        }
+        expect(server.tries).toHaveLength(0)
+        await amount(page).fill('26.5')
+        expect(await send(server)).toEqual({ ...sentFor(SOON, entry.amount), amount: 26.5, amount_currency: currency })
+        expect(server.recorded).toEqual([{ what: POWER.name, amount: 26.5 }])
+      })
+
+    for (const [what, over, currency] of [
+      ["a fixed bill in its account's currency", fixed, 'PHP'],
+      ["a fixed bill in its account's currency, held in another", fixed, 'USD'],
+      ['a fixed foreign bill, held in its own currency', { ...dollars, ...fixed }, 'USD'],
+      ...(place === 'Home' ? [] : [["a card's subscription in dollars, held in dollars", { ...dollars, ...plan }, 'USD'] as const]),
+    ] as const)
+      await test.step(`${what}: nothing is asked`, async () => {
+        const entry = soon(over)
+        const server = await opened(entry, currency)
+        await expect(submit(page)).toBeEnabled()
+        await expect(amount(page)).toHaveCount(0)
+        expect(await send(server)).toEqual(sentFor(SOON, entry.amount))
+        expect(server.recorded).toEqual([{ what: POWER.name, amount: entry.currency === currency ? entry.amount : 24 }])
+      })
+
+    await test.step('two held payments in two currencies on two dates', async () => {
+      const entry = soon({})
+      const books = (): Partial<Books> => ({
+        accounts: [DOLLARS],
+        entries: [{ entry, days: [{ day: SOON, held: 9621 }, { day: AFTER, held: 9622 }] }],
+        held: [heldFor(9621, SOON, entry, 'PHP'), heldFor(9622, AFTER, entry, 'USD')],
+      })
+      const server = await serverIn(page, place, books())
+      await goTo(page, place)
+      const row = rowIn(page, place, POWER.name).first()
+      if (place === 'Home') await main(row).click()
+      else await pressRowAction(row, 'entry-mark-paid-button')
+      await expect(amountLabel(page)).toHaveText('Amount (PHP)')
+      await amount(page).fill('1410')
+      await dateOf(page).selectOption(AFTER)
+      await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
+      await expect(amount(page)).toHaveValue('')
+      await pressSubmit(page)
+      await expect(formError(page)).toHaveText('Enter the amount charged in USD')
+      expect(server.tries).toHaveLength(0)
+      await amount(page).fill('27')
+      await dateOf(page).selectOption(SOON)
+      await expect(amountLabel(page)).toHaveText('Amount (PHP)')
+      await expect(amount(page)).toHaveValue('')
+      await dateOf(page).selectOption(AFTER)
+      await expect(amount(page)).toHaveValue('')
+      await amount(page).fill('26')
+      expect(await send(server)).toEqual({ ...sentFor(AFTER, entry.amount), amount: 26, amount_currency: 'USD' })
+      expect(server.recorded).toEqual([{ what: POWER.name, amount: 26 }])
+    })
+    expect(searches).toEqual([])
+  })
+
+const IN_DOLLARS = 'This payment is in USD. Enter the amount in USD.'
+
+test('a held payment in another currency is refused', async ({ page }) => {
+  test.setTimeout(180_000)
+  const entry = (): FullBudgetEntry => water({ billing_kind: 'bill', account_id: 11 })
+  const holds = (server: PayServer, currency: HeldIn): void => {
+    const [bill] = server.books.entries
+    server.books.held.push(heldFor(9631, WATER.day, bill.entry, currency))
+    bill.days[0].held = 9631
+  }
+  const typed = { ...PAID, amount: 1410, amount_currency: 'PHP' }
+  const again = { ...PAID, amount: 26, amount_currency: 'USD' }
+
+  await test.step('in the form', async () => {
+    const server = await serverIn(page, 'All recurring entries', { ...waterBooks(entry()), accounts: [DOLLARS] })
+    await goTo(page, 'All recurring entries')
+    await pay(page, 'All recurring entries', WATER.name)
+    await amount(page).fill('1410')
+    holds(server, 'USD')
+    await pressSubmit(page)
+    await expect(formError(page)).toHaveText(IN_DOLLARS)
+    // It has read the dates again.
+    await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
+    await expect(amount(page)).toHaveValue('')
+    expect(server.recorded).toEqual([])
+    await amount(page).fill('26')
+    await pressSubmit(page)
+    await expect(form(page)).toHaveCount(0)
+    expect(bodies(server)).toEqual([typed, again])
+    expect(server.recorded).toEqual([{ what: WATER.name, amount: 26 }])
+  })
+
+  for (const place of DUE_PLACES)
+    await test.step(`after a save in the background, on ${place}`, async () => {
+      const server = await open(page, place, { ...waterBooks(entry()), accounts: [DOLLARS] })
+      await main(waterRow(page, place)).click()
+      await expect(amount(page)).toHaveValue('1000')
+      await amount(page).fill('1410')
+      holds(server, 'USD')
+      await pressSubmit(page)
+      await expect(toastState(page)).toHaveText('Not saved')
+      await expect(toastSays(page)).toContainText(IN_DOLLARS)
+      expect(server.recorded).toEqual([])
+      await saves(page, 'edit')
+      await expect(formError(page)).toContainText(IN_DOLLARS)
+      await expect(amountLabel(page)).toHaveText('Amount charged (USD)')
+      await expect(amount(page)).toHaveValue('')
+      await amount(page).fill('26')
+      await pressSubmit(page)
+      await expect(toastState(page)).toHaveText('Saved')
+      expect(bodies(server)).toEqual([typed, again])
+      expect(server.tries[1].key).not.toBe(server.tries[0].key)
+      expect(server.recorded).toEqual([{ what: WATER.name, amount: 26 }])
+    })
+
+  /** Opens the form for a date that already has a held payment. */
+  const held = async (books: Partial<Books>, over: Partial<FullBudgetEntry>, payment: Parameters<typeof heldOf>[4] = {}): Promise<PayServer> => {
+    const own = entry()
+    const bill: FullBudgetEntry = { ...own, ...over }
+    const server = await serverIn(page, 'All recurring entries', {
+      accounts: [DOLLARS], entries: [{ entry: bill, days: [{ day: WATER.day, held: 9632 }, { day: WATER.next }] }], held: [heldFor(9632, WATER.day, bill, 'USD', payment)], ...books,
+    })
+    await goTo(page, 'All recurring entries')
+    await pay(page, 'All recurring entries', WATER.name)
+    return server
+  }
+  const REFUND = { transaction_type: 'credit' } as const
+  for (const [what, books, payment] of [['an older server', { older: true }, {}], ["a payment that isn't one of the bill", {}, REFUND]] as const) {
+    await test.step(`${what}: a bill that varies`, async () => {
+      const server = await held(books, {}, payment)
+      await expect(amountLabel(page)).toHaveText('Amount (PHP)')
+      await expect(amount(page)).toHaveValue('')
+      await expect(form(page).getByText(KEEPS, { exact: true })).toBeVisible()
+      await amount(page).fill('1410')
+      await pressSubmit(page)
+      await expect(form(page)).toHaveCount(0)
+      expect(bodies(server)).toEqual([typed])
+    })
+    await test.step(`${what}: a fixed foreign bill`, async () => {
+      const server = await held(books, { currency: 'USD', amount: 20, billing_kind: null }, payment)
+      await expect(amountLabel(page)).toHaveText('Amount charged (PHP)')
+      await pressSubmit(page)
+      await expect(formError(page)).toHaveText('Enter the amount charged in PHP')
+      await amount(page).fill('1410')
+      await pressSubmit(page)
+      await expect(form(page)).toHaveCount(0)
+      expect(bodies(server)).toEqual([{ ...typed, confirmed_amount: 20 }])
+    })
+  }
 })

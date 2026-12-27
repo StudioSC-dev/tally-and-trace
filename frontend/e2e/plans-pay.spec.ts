@@ -221,7 +221,7 @@ const PAYMENTS: Payment[] = [
     open: async (page) => (await openDue(page), await openRecord(page, 'due', BILL.name, 'due-posted')),
     line: SHOWN,
     press: pressSubmit,
-    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), amount: 1500, confirmed_due_date: BILL.day, confirmed_amount: 1500 },
+    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), amount: 1500, amount_currency: 'PHP', confirmed_due_date: BILL.day, confirmed_amount: 1500 },
     recorded: [{ what: BILL.name, amount: 1500 }],
   },
   {
@@ -230,7 +230,7 @@ const PAYMENTS: Payment[] = [
     open: async (page) => (await openDue(page), await openRecord(page, 'due', BILL.name, 'due-posted'), await page.getByTestId('mark-paid-amount').fill('1622.40')),
     line: SHOWN,
     press: pressSubmit,
-    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), amount: 1622.4, confirmed_due_date: BILL.day, confirmed_amount: 1500 },
+    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), amount: 1622.4, amount_currency: 'PHP', confirmed_due_date: BILL.day, confirmed_amount: 1500 },
     recorded: [{ what: BILL.name, amount: 1622.4 }],
   },
   {
@@ -239,7 +239,7 @@ const PAYMENTS: Payment[] = [
     open: async (page) => (await openDue(page), await openRecord(page, 'due', BILL.name, 'due-posted'), await page.getByTestId('mark-paid-amount').fill('1450')),
     line: 'Due Mar 10, $25.00',
     press: pressSubmit,
-    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), amount: 1450, confirmed_due_date: BILL.day, confirmed_amount: 25 },
+    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), amount: 1450, amount_currency: 'PHP', confirmed_due_date: BILL.day, confirmed_amount: 25 },
     recorded: [{ what: BILL.name, amount: 1450 }],
   },
   {
@@ -257,7 +257,7 @@ const PAYMENTS: Payment[] = [
     open: async (page) => (await openDue(page, 'upcoming'), await openRecord(page, 'upcoming', 'Side gig', 'upcoming-mark-received')),
     line: 'Due Mar 20, ₱5,000.00',
     press: pressSubmit,
-    body: { occurrence_date: wire('2026-03-20'), transaction_date: wire(TODAY), amount: 5000, confirmed_due_date: '2026-03-20', confirmed_amount: 5000 },
+    body: { occurrence_date: wire('2026-03-20'), transaction_date: wire(TODAY), amount: 5000, amount_currency: 'PHP', confirmed_due_date: '2026-03-20', confirmed_amount: 5000 },
     recorded: [{ what: 'Side gig', amount: 5000 }],
   },
   {
@@ -404,7 +404,7 @@ const PAYMENTS: Payment[] = [
     open: (page) => openEntry(page, BILL.name, 'entry-posted-button'),
     line: SHOWN,
     press: pressSubmit,
-    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), amount: 1500, confirmed_due_date: BILL.day, confirmed_amount: 1500 },
+    body: { occurrence_date: wire(BILL.day), transaction_date: wire(BILL.day), amount: 1500, amount_currency: 'PHP', confirmed_due_date: BILL.day, confirmed_amount: 1500 },
     recorded: [{ what: BILL.name, amount: 1500 }],
     stays: true,
   },
@@ -424,7 +424,7 @@ const PAYMENTS: Payment[] = [
     open: (page) => openScheduled(page, BILL.name, 'Posted'),
     line: 'Due Mar 20, ₱1,500.00',
     press: pressSubmit,
-    body: { occurrence_date: wire('2026-03-20'), transaction_date: wire(TODAY), amount: 1500, confirmed_due_date: '2026-03-20', confirmed_amount: 1500 },
+    body: { occurrence_date: wire('2026-03-20'), transaction_date: wire(TODAY), amount: 1500, amount_currency: 'PHP', confirmed_due_date: '2026-03-20', confirmed_amount: 1500 },
     recorded: [{ what: BILL.name, amount: 1500 }],
     stays: true,
   },
