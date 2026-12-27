@@ -123,11 +123,13 @@ describe('the planned payment that holds a bill', () => {
     expect(heldPaymentLink(bill(), '2026-10-18')).toEqual({ label: 'Open Water from savings', edit: 4321 })
   })
 
-  it('says how many more there are for the same date', () => {
-    expect(heldPaymentNotice(bill({ blocking_payment: payment({ others: 1 }) }))).toBe(
+  it('says how many more there are for the same date, and opens the one it names', () => {
+    const two = bill({ blocking_payment: payment({ others: 1 }) })
+    expect(heldPaymentNotice(two)).toBe(
       'Water could not post: Water from savings (₱1,000.00 on Oct 5, from Private) (and 1 more) is planned as its payment. ' +
         "Record it, or delete it if it isn't one.",
     )
+    expect(heldPaymentLink(two, '2026-10-18')).toEqual({ label: 'Open Water from savings', edit: 4321 })
   })
 
   it('opens one dated after today in the Scheduled view', () => {
