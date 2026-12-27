@@ -366,6 +366,19 @@ async function expectWell(page: Page, field: Locator): Promise<void> {
   expect(rows.flatMap(({ ring }) => ring ?? []), 'the ring is inside the row it is on').toEqual(['2px -2px'])
 }
 
+/** Each pick is another row than the one before, the first too, so one that is ignored is seen. */
+async function pickInTurn(page: Page, field: Locator, values: readonly string[], toBlock: () => Promise<void>): Promise<void> {
+  for (const value of values) {
+    await toBlock()
+    await chooseIn(field, value)
+    await expectValue(field, value, 'the pick is heard')
+    await openList(field)
+    await expectWell(page, field)
+    await expect(openLists(page).locator('[role="option"][aria-selected="true"]'), 'the row picked is the checked one').toHaveAttribute('data-value', value)
+    await closeList(field)
+  }
+}
+
 test('long lists on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   const field = await openHousehold(page, MANY)
@@ -401,26 +414,14 @@ for (const seen of [null, 360])
     await page.setViewportSize({ width: 360, height: 800 })
     await openPage(page, '/transactions', 'Activity', FULL)
     await openTagFilter(page)
-    /** Each pick is another row than the one before, the first too, so one that is ignored is seen. */
-    const pickInTurn = async (field: Locator, values: readonly string[], toBlock: () => Promise<void>): Promise<void> => {
-      for (const value of values) {
-        await toBlock()
-        await chooseIn(field, value)
-        await expectValue(field, value, 'the pick is heard')
-        await openList(field)
-        await expectWell(page, field)
-        await expect(openLists(page).locator('[role="option"][aria-selected="true"]'), 'the row picked is the checked one').toHaveAttribute('data-value', value)
-        await closeList(field)
-      }
-    }
     const tags = tagField(page)
-    await pickInTurn(tags, ['135', ''], () => tags.scrollIntoViewIfNeeded())
+    await pickInTurn(page, tags, ['135', ''], () => tags.scrollIntoViewIfNeeded())
     await closeTagFilter(page)
 
     const wish = await openWish(page)
     const currency = wish.locator('#wishlist-currency')
     const last = (await rowsOf(currency)).at(-1)!.value
-    for (const block of ['start', 'end'] as const) await pickInTurn(currency, [last, 'PHP'], () => currency.evaluate((el, block) => el.scrollIntoView({ block }), block))
+    for (const block of ['start', 'end'] as const) await pickInTurn(page, currency, [last, 'PHP'], () => currency.evaluate((el, block) => el.scrollIntoView({ block }), block))
   })
 
 /** Forty entries to link to. */
@@ -452,15 +453,9 @@ for (const [name, open, atLeast] of LONG)
       const field = await open(page)
       const rows = await rowsOf(field)
       expect(rows.length).toBeGreaterThanOrEqual(atLeast)
-      for (const block of ['start', 'end'] as const) {
-        await field.evaluate((el, block) => el.scrollIntoView({ block }), block)
-        for (const index of [0, rows.length - 1]) {
-          await chooseIn(field, { index })
-          await openList(field)
-          await expectWell(page, field)
-          await closeList(field)
-        }
-      }
+      const [first, last] = [rows[0].value, rows.at(-1)!.value]
+      const turns = (await valueOf(field)) === last ? [first, last] : [last, first]
+      for (const block of ['start', 'end'] as const) await pickInTurn(page, field, turns, () => field.evaluate((el, block) => el.scrollIntoView({ block }), block))
     })
 
 test('closing without choosing', async ({ page }) => {
