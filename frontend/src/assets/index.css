@@ -1499,9 +1499,10 @@ a:active > .nav-press {
 }
 
 /*
-  On a touch screen the library hides a dialog for up to 0.6 seconds as it opens, while it waits to see whether the
-  keyboard comes up (inline styles, set on the overlay and the panel). Ours shows at once.
+  On a touch screen the library hides a dialog, or the list of a `Select`, for up to 0.6 seconds as it opens, while it
+  waits to see whether the keyboard comes up (inline styles, set on the overlay and the panel). Ours shows at once.
 */
+.select-panel,
 .modal-backdrop,
 .modal-backdrop > .min-h-full > * {
   opacity: 1 !important;

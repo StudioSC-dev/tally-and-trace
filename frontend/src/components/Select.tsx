@@ -213,7 +213,7 @@ export function Select({
         <Popover
           offset={4}
           containerPadding={8}
-          className="flex w-max min-w-(--trigger-width) max-w-[min(28rem,calc(100vw-1rem))] flex-col rounded border border-line bg-surface shadow-overlay"
+          className="select-panel flex w-max min-w-(--trigger-width) max-w-[min(28rem,calc(100vw-1rem))] flex-col rounded border border-line bg-surface shadow-overlay"
           // It is a list, not a window.
           render={(props) => <div {...props} role={undefined} aria-labelledby={undefined} />}
         >

@@ -886,6 +886,26 @@ for (const list of AT_ONCE)
     expect(await page.evaluate(() => window.history.length), 'one page more at most').toBeLessThanOrEqual(visits + 1)
   })
 
+test('a list shows at once', async ({ page }) => {
+  await openPage(page, '/allocations', 'Plans', LISTED)
+  const field = page.getByTestId('recurring-sort')
+  await page.waitForLoadState('networkidle')
+  // On a touch screen the library waits for two frames, and none comes here.
+  await page.evaluate(() => {
+    window.requestAnimationFrame = () => 0
+  })
+  await pressOn(page, field)
+  const row = page.locator('[data-select-list] [role="option"][data-value="amount"]')
+  await expect(row).toHaveCount(1)
+  const seen = await row.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    return { there: el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)), opacity: getComputedStyle(el.closest('.select-panel')!).opacity }
+  })
+  expect(seen).toEqual({ there: true, opacity: '1' })
+  await pressAt(page, byFinger() ? 'finger' : 'mouse', await middleOf(row))
+  await expectClosed(field)
+})
+
 test('a second press where a row was does nothing to what the list covered', async ({ page }) => {
   await recordMotion(page)
   await page.setViewportSize({ width: 360, height: 640 })
