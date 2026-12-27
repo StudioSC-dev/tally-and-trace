@@ -481,6 +481,19 @@ def loan_row_fields(ctx: RequestContext, rows: List[dict]) -> None:
                              else None)
 
 
+def _missed_amount(entry: BudgetEntry, kind: Optional[str], links: dict, to_pay: int) -> dict:
+    """A missed row's ``amount`` and ``currency`` (STU-1024): what its one date costs, in
+    the bill's own currency, so a list can show it and pay it in one press. Both are null
+    unless the row is a cash bill with exactly one date that has no payment tied to it, and
+    that date is left to pay."""
+    # "cash" is an expense that is no transfer, on an account that is no card (``entry_kind``).
+    if kind != "cash" or links["unlinked_count"] != 1 or to_pay != 1:
+        return {"amount": None, "currency": None}
+    day = date.fromisoformat(links["oldest_unlinked"])
+    return {"amount": float(fc.occurrence_amount(entry, day)),
+            "currency": fc._code(entry.currency)}
+
+
 def recurring_missed(ctx: RequestContext, *, tag_id: Optional[int]) -> List[dict]:
     """The snapshot's ``missed`` key (see the module docstring), sorted by
     ``oldest_effective``, then name.
@@ -491,7 +504,8 @@ def recurring_missed(ctx: RequestContext, *, tag_id: Optional[int]) -> List[dict
     ``oldest`` the first: its nominal date, which Mark paid sends back, and
     ``oldest_effective`` the date to show. A pending
     linked row records nothing yet; ``split_pending_links`` adds the occurrences
-    without one, and ``to_pay_count`` is ``dates_to_pay``. With ``tag_id`` only entries carrying it effectively are kept,
+    without one, and ``to_pay_count`` is ``dates_to_pay``. ``amount`` and
+    ``currency`` are ``_missed_amount``. With ``tag_id`` only entries carrying it effectively are kept,
     as the payables are. A card installment's row also carries ``auto_post`` (its
     ``installment_state``), ``block_reason`` and ``can_review`` (the caller can
     edit and ``auto_post_block`` is None, the rule that admits an entry to
@@ -527,12 +541,13 @@ def recurring_missed(ctx: RequestContext, *, tag_id: Optional[int]) -> List[dict
             continue
         account = access.account(entry.account_id)
         info = infos.get(entry.id)
+        kind = entry_kind(entry, account)
         out.append({
             "view": redactor.view(entry),
             "entry_id": entry.id,
             "name": entry.name,
             "entry_type": entry.entry_type.value,
-            "kind": entry_kind(entry, account),
+            "kind": kind,
             "plan_kind": plan_kind(entry, account),
             "is_transfer": entry.transfer_to_account_id is not None,
             "capped": is_capped(entry),
@@ -543,6 +558,7 @@ def recurring_missed(ctx: RequestContext, *, tag_id: Optional[int]) -> List[dict
             "oldest_effective": effective(forced.get(entry.id), missed[0].date()).isoformat(),
             **links[entry.id],
             "to_pay_count": to_pay[entry.id],
+            **_missed_amount(entry, kind, links[entry.id], to_pay[entry.id]),
             "can_mark_paid": bool(access.permissions(entry)["can_post"]),
             **({"auto_post": info.state, "block_reason": info.block_reason,
                 "can_review": info.can_edit and auto_post_block(entry, account) is None}

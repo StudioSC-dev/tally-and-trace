@@ -1121,15 +1121,82 @@ test('one missed date shows its amount', async ({ page }) => {
     await expect(toastSays(page)).toHaveText(SAID.replace('Mar 12', 'Mar 10'))
     expect(bodies(one)).toEqual([{ occurrence_date: wire('2026-03-10'), transaction_date: wire('2026-03-10'), confirmed_due_date: '2026-03-10', confirmed_amount: WATER.amount }])
 
-    for (const books of [capped(['2026-02-10', '2026-03-10']), waterBooks(water({ next_occurrence: '2026-03-10T00:00:00' }), { missed: true, days: [{ day: '2026-03-10' }, { day: '2026-04-20' }] })]) {
-      const server = await open(page, place, books)
-      await expect(waterRow(page, place).getByTestId('due-name')).toBeVisible()
-      await expect(waterRow(page, place).getByTestId('due-amount')).toHaveCount(0)
-      await main(waterRow(page, place)).click()
-      await expect(form(page)).toBeVisible()
-      expect(server.tries).toHaveLength(0)
-    }
+    const server = await open(page, place, capped(['2026-02-10', '2026-03-10']))
+    await expect(waterRow(page, place).getByTestId('due-name')).toBeVisible()
+    await expect(waterRow(page, place).getByTestId('due-amount')).toHaveCount(0)
+    await main(waterRow(page, place)).click()
+    await expect(form(page)).toBeVisible()
+    expect(server.tries).toHaveLength(0)
   }
+})
+
+/** The day that was missed, for a bill without a last payment. */
+const LATE = '2026-03-10'
+const LATE_PAID = { occurrence_date: wire(LATE), transaction_date: wire(LATE), confirmed_due_date: LATE, confirmed_amount: WATER.amount }
+/** Water, one payment late, in one row of `missed`. */
+const lateBooks = (over: Partial<FullBudgetEntry> = {}, more: Partial<Entry> = {}): Partial<Books> =>
+  waterBooks(water({ next_occurrence: `${LATE}T00:00:00`, ...over }), { missed: true, days: [{ day: LATE }, { day: '2026-04-20' }], ...more })
+
+test('a late bill without a last payment is paid in one press', async ({ page }) => {
+  test.setTimeout(180_000)
+  for (const place of DUE_PLACES)
+    for (const [what, over] of [['never ends', {}], ['ends on a date', { end_mode: 'on_date', end_date: '2026-12-31T00:00:00' }]] as const)
+      await test.step(`${place}, one that ${what}`, async () => {
+        const asked = await open(page, place, lateBooks(over))
+        await chooseFromRow(waterRow(page, place), 'Change amount or account')
+        await expect(amount(page)).toHaveValue('1000')
+        await pressSubmit(page)
+        await expect(form(page)).toHaveCount(0)
+        await expect.poll(() => bodies(asked)).toEqual([LATE_PAID])
+
+        const server = await open(page, place, lateBooks(over))
+        const row = waterRow(page, place)
+        await expect(row.getByTestId('due-amount')).toHaveText('₱1,000.00')
+        await openDetails(row)
+        await expect(factOf(page, 'Amount')).toHaveText('₱1,000.00')
+        await close(page)
+        await main(row).click()
+        await expect(toastSays(page)).toHaveText(SAID.replace('Mar 12', 'Mar 10'))
+        await expect(row).toHaveCount(0)
+        await expect(form(page)).toHaveCount(0)
+        expect(bodies(server)).toEqual(bodies(asked))
+        await pressUndo(page)
+        await expect(toastState(page)).toHaveText('Deleted')
+        await expect(row.getByTestId('due-amount')).toHaveText('₱1,000.00')
+        expect(server.recorded).toEqual([])
+      })
+})
+
+test('a late bill that needs the form', async ({ page }) => {
+  test.setTimeout(240_000)
+  const cases: { what: string; books: Partial<Books>; shows: string | null; date?: string; since?: (server: PayServer) => void }[] = [
+    { what: 'a bill whose amount varies', books: lateBooks({ billing_kind: 'bill' }), shows: '₱1,000.00' },
+    { what: 'a foreign bill', books: lateBooks({ currency: 'USD', amount: 20 }), shows: '$20.00' },
+    { what: 'a moved date', books: lateBooks({}, { days: [{ day: LATE, due: '2026-03-11' }, { day: '2026-04-20' }] }), shows: '₱1,000.00', date: 'Mar 11' },
+    { what: 'two dates', books: lateBooks({ next_occurrence: '2026-02-10T00:00:00' }, { days: [{ day: '2026-02-10' }, { day: LATE }, { day: '2026-04-20' }] }), shows: null },
+    { what: 'an amount changed since', books: lateBooks(), shows: '₱1,000.00', since: ({ books }) => void (books.entries[0].entry.amount = 1100) },
+    { what: 'a server without the fields', books: lateBooks({}, { older: true }), shows: null },
+  ]
+  for (const place of DUE_PLACES)
+    for (const { what, books, shows, date, since } of cases)
+      await test.step(`${place}, ${what}`, async () => {
+        const server = await open(page, place, structuredClone(books))
+        const row = waterRow(page, place)
+        if (shows === null) await expect(row.getByTestId('due-amount')).toHaveCount(0)
+        else {
+          await expect(row.getByTestId('due-amount')).toHaveText(shows)
+          await openDetails(row)
+          await expect(factOf(page, 'Amount')).toHaveText(shows)
+          if (date !== undefined) await expect(factOf(page, 'Due')).toContainText(date)
+          await close(page)
+        }
+        if (date !== undefined) await expect(row.getByTestId('due-date')).toHaveText(date)
+        since?.(server)
+        await main(row).click()
+        await expect(form(page)).toBeVisible()
+        await expect(saveToast(page)).toHaveCount(0)
+        expect(server.tries).toHaveLength(0)
+      })
 })
 
 test('a viewer on Home has no Mark paid on the row or in its details', async ({ page }) => {
@@ -1172,6 +1239,7 @@ test('the other payment buttons ask and send what they did', async ({ page }) =>
     return bodies(server)[0]
   }
   const dated = (over: Partial<FullBudgetEntry>): Partial<Books> => waterBooks(water({ next_occurrence: `${soon}T00:00:00`, ...over }), { days: [{ day: soon }, { day: '2026-04-15' }] })
+  const missedSent = { occurrence_date: wire(LATE), transaction_date: wire(LATE), confirmed_due_date: LATE, confirmed_amount: WATER.amount }
 
   await test.step('Mark received', async () => {
     const server = await open(page, 'Home', dated({ entry_type: 'income', kind: null, settlement: null }))
@@ -1194,6 +1262,19 @@ test('the other payment buttons ask and send what they did', async ({ page }) =>
     await expect(page.getByRole('dialog')).toBeVisible()
     expect(server.tries).toHaveLength(0)
   })
+  // One missed date of what is no cash bill has no amount on its row, and asks.
+  for (const [what, over, name, button, body] of [
+    ['a missed income', { entry_type: 'income', kind: null, settlement: null }, /^Mark received/, 'mark-paid-submit', { ...missedSent, amount: WATER.amount, amount_currency: 'PHP' }],
+    ['a missed transfer', { transfer_to_account_id: 13, kind: null }, /^Mark paid/, 'mark-paid-submit', missedSent],
+    ['a missed card bill', { account_id: CARD, kind: 'bill', billing_kind: 'bill' }, /^Charged/, 'mark-paid-charged', { occurrence_date: wire(LATE), transaction_date: wire(LATE), amount: WATER.amount, amount_currency: 'PHP', is_posted: false }],
+  ] as const)
+    await test.step(what, async () => {
+      const server = await open(page, 'Home', lateBooks(over))
+      const row = waterRow(page, 'Home')
+      await expect(row.getByTestId('due-amount')).toHaveCount(0)
+      await expect(main(row)).toHaveAccessibleName(name)
+      expect(await asks(server, row, page.getByTestId(button))).toEqual(body)
+    })
   await test.step('All recurring entries', async () => {
     const one = await serverIn(page, 'All recurring entries', waterBooks())
     await goTo(page, 'All recurring entries')

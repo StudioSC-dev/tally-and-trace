@@ -1,6 +1,7 @@
 import type { DueLists, Estimate, InstallmentAutoPostState, InstallmentBlockReason, Payable, PlanKind } from '../types/api'
 import { isLimitedEvent } from '../types/api'
 import type { DueMissedDate, DueMissedRow } from './dueSection'
+import type { CurrencyCode } from './currency'
 import { formatEntryDate } from './entryDate'
 import { autoPostLabel } from './installmentReview'
 import { recurringActionsFor } from './recurringActions'
@@ -37,6 +38,9 @@ export interface MissedSource {
   oldest_effective: string | null
   unlinked_count: number
   oldest_unlinked: string | null
+  /** What that date costs, for a bill with one date left to pay; null for any other row, or when the API does not say. */
+  amount: number | null
+  currency: CurrencyCode | null
   can_mark_paid: boolean
   auto_post: InstallmentAutoPostState | null
   block_reason: InstallmentBlockReason | null
@@ -58,6 +62,8 @@ export function entryMissed(snapshot: Pick<DueLists, 'missed'>): MissedSource[] 
     oldest_effective: m.oldest_effective ?? null,
     unlinked_count: m.unlinked_count,
     oldest_unlinked: m.oldest_unlinked,
+    amount: m.amount ?? null,
+    currency: m.currency ?? null,
     can_mark_paid: m.can_mark_paid,
     auto_post: m.auto_post,
     block_reason: m.block_reason,
@@ -85,6 +91,11 @@ export function missedDates(snapshot: Pick<DueLists, 'payables'>, m: MissedSourc
   return dates.length === m.unlinked_count && dates[0]?.occurrenceDate === oldest ? dates : null
 }
 
+/** The one missed date with the amount that the server sent for it, which the payables lack for a bill without a last payment. */
+function sentDate({ unlinked_count, amount, currency }: MissedSource, occurrenceDate: string, effectiveDate: string): DueMissedDate[] | null {
+  return unlinked_count !== 1 || amount === null || currency === null ? null : [{ occurrenceDate, effectiveDate, amount, currency, estimate: {} }]
+}
+
 /** The missed row of an entry, or null while each of its missed dates has a payment waiting. */
 export function missedRow(snapshot: Pick<DueLists, 'payables' | 'auto_post_scheduled'>, m: MissedSource): DueMissedRow | null {
   if (m.unlinked_count <= 0 || m.oldest_unlinked === null) return null
@@ -103,7 +114,7 @@ export function missedRow(snapshot: Pick<DueLists, 'payables' | 'auto_post_sched
     capped: m.capped,
     accountName: m.account_name,
     count: m.unlinked_count,
-    dates: missedDates(snapshot, m, oldest),
+    dates: missedDates(snapshot, m, oldest) ?? sentDate(m, oldest, oldestEffective),
     oldest,
     oldestEffective,
     oldestEffectiveKnown: known,

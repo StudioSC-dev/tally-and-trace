@@ -64,6 +64,8 @@ export interface Entry {
   readOnly?: boolean
   /** Its days before today stand in one row, as `missed` lists them. */
   missed?: boolean
+  /** Its row in `missed` comes without an amount and a currency, as from an older server. */
+  older?: boolean
   /** It has a last payment, of this amount: then each missed day is among the payables too. */
   last?: number
   /** Its dates say how many are due, and how many stand before each, as the server's do. */
@@ -315,6 +317,9 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
       const { entry } = e
       const days = e.missed ? unpaid(e).filter((d) => dueOf(d) < TODAY && !heldById(d.held)) : []
       if (days.length === 0) return []
+      // As the server has it: only for a bill with one date, in the bill's own currency.
+      const bill = entry.entry_type === 'expense' && entry.transfer_to_account_id == null && entry.kind === 'cash'
+      const costs = bill && days.length === 1
       return [
         {
           view: 'full',
@@ -332,6 +337,7 @@ export async function payServer(page: Page, books: Books, base: HouseholdData = 
           unlinked_count: days.length,
           oldest_unlinked: days[0].day,
           pending_transaction_ids: [],
+          ...(e.older ? {} : { amount: costs ? amountOf(e, days[0]) : null, currency: costs ? entry.currency : null }),
           can_mark_paid: !e.readOnly,
           auto_post: null,
           block_reason: null,
