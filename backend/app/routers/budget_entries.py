@@ -129,8 +129,9 @@ def _attach_occurrence_counts(db: Session, entries: list) -> list:
 
     Only the transactions ``linked_transactions`` counts (services/forecast.py):
     the entry creator's, and for an entry on a shared account only those on the
-    entry's own accounts, so a row on the creator's private account changes
-    nothing another user is shown.
+    entry's own accounts. An expense's payment on another account, the creator's private
+    one too, counts once the schedule has passed its date (STU-1029): what everyone
+    is shown then says that the date is paid, and nothing about the payment.
 
     Counted in ONE grouped query rather than per row -- this feeds a list endpoint.
     ``occurrences_paid`` stays ``None`` for open-ended entries, where "n of m" is
@@ -1617,8 +1618,10 @@ def materialize_budget_entry(
     occurrences or is more than two years after Manila's today), else the
     schedule's first occurrence (``next_occurrence``, or for a semi-monthly one
     stored off its days the next scheduled day). A capped installment records
-    its oldest unrecorded month only (409 for a later one). See
-    services/posting.py ``record_occurrence``: an occurrence is recorded once.
+    its oldest unrecorded month only (409 for a later one). An expense with a last payment
+    also records a later one when every date before it is paid, on whatever account: the
+    schedule passes those first, in the same commit, and uses up a payment for each
+    (STU-1029). See services/posting.py ``record_occurrence``: an occurrence is recorded once.
 
     - No linked row: a new posted transaction (201, ``created``), dated
       ``transaction_date`` or the occurrence, through the transaction-create
@@ -1633,8 +1636,7 @@ def materialize_budget_entry(
       ``posting.paid_elsewhere``; a pending linked row then stays as it is): nothing is
       recorded. When the caller can read that payment it is the answer and the schedule moves
       on (200, ``already_posted``), or a 409 "This occurrence is already recorded" with
-      ``advance`` False, for an entry with a last payment and with ``is_posted`` False. When
-      they can't, it is a 409 ``due_changed`` with what is still unpaid, which leaves the day
+      ``advance`` False or with ``is_posted`` False. When they can't, it is a 409 ``due_changed`` with what is still unpaid, which leaves the day
       out and doesn't mention a payment.
 
     - A payment the caller holds (not posted) on another account than a shared bill's, which
@@ -1711,9 +1713,10 @@ def materialize_budget_entry(
     Confirmed on the due list (STU-982): ``occurrence_date`` with ``confirmed_due_date``
     and ``confirmed_amount``, and ``due_marker`` for a transfer into a card or loan, is
     checked before anything above (``services/due_confirmation.py``). An occurrence
-    already paid is a 200 ``already_posted`` that writes nothing, whatever became of the
-    schedule; an unpaid one that is no longer as confirmed is a 409 ``due_changed``.
-    Ignored with ``is_posted`` False.
+    already paid is a 200 ``already_posted`` that records nothing, whatever became of the
+    schedule; only an expense with a last payment moves past it, when every date before it is
+    paid too (``posting.pass_paid_dates``). An unpaid one that is no longer as confirmed is a
+    409 ``due_changed``. Ignored with ``is_posted`` False.
 
     A keyed replay (STU-832) returns the first answer only after
     ``_recheck_mark_paid_replay``'s checks; one stored before its replay metadata
@@ -1728,6 +1731,7 @@ def materialize_budget_entry(
         paid = due_confirmation.check_confirmed(db, current_user, entry, payload)
         if paid is not None:
             occurrence = datetime.combine(posting.requested_day(payload.occurrence_date), time())
+            posting.pass_paid_dates(db, entry, occurrence.date())
             recorded = posting.Recorded(paid, posting.Outcome.ALREADY_POSTED, occurrence)
             body = serialize_transaction(db, current_user, paid)
             return finish(
@@ -1989,7 +1993,8 @@ def get_auto_post_review(
     """What turning on auto-post for a card installment would record
     (services/posting.py ``review_state``): its missed months, possible
     duplicates for each one with no linked row, the remaining count after, and
-    the binding the POST sends back. Anyone who can edit the entry (owner,
+    the binding the POST sends back. The entry's creator is told which of those
+    months it leaves as they are, and why (``not_recorded``). Anyone who can edit the entry (owner,
     admin or editor on the card, its creator keeping an edit role too);
     anyone else gets 404. ``envelope`` is shown to the creator only."""
     entry = get_record_or_404(db, BudgetEntry, entry_id, current_user, "Budget entry not found")
@@ -2086,8 +2091,9 @@ def _apply_review(db: Session, entry: BudgetEntry, caller: User, today: date, *,
     pending = {txn_id for _, when, txn_id, is_posted in _linked_rows(
         db, [entry.id], occurrence_match=True)
         if not is_posted and _naive(when).date() in walk_days}
+    undated = {txn.id for txn in posting.undated_payments(db, entry, walk_days).values()}
     locked = {}
-    for txn_id in sorted(pending | {link.transaction_id for link in links}):
+    for txn_id in sorted(pending | undated | {link.transaction_id for link in links}):
         locked[txn_id] = locking.lock_transaction(db, txn_id)
     _refuse_invalid_links(state, links)
 
@@ -2131,13 +2137,14 @@ def review_auto_post(
        (``_lock_entry_to_post``); the caller needs ``can_edit`` on it (404).
     2. A retry of a review already applied (reviewed and on, every link
        already pointing at this entry and month, nothing left to walk) is a
-       200 ``replayed`` and writes nothing.
+       200 ``replayed`` and writes nothing. One that waits before a date its creator
+       holds a payment for has that date left, so its retry goes on to step 4's 409.
     3. A paused or ended entry is a 409; one that can't auto-post a 400.
     4. ``entry_version`` and ``review_token`` must match the review recomputed
        under the locks (``posting.review_state``), else 409: a change to the
        entry, a missed month, a candidate, the Manila day or the caller.
-    5. The link rows and the pending rows linked to a walked month are locked
-       in ascending id.
+    5. The link rows, the pending rows linked to a walked month and the payments that get
+       its date (``posting.undated_payments``) are locked in ascending id.
     6. Each link must name a candidate of a missed month with no linked row,
        each row and month once (422).
     7. Reviewed and on. Each link row is linked to the entry and month
@@ -2149,7 +2156,8 @@ def review_auto_post(
        row it creates for the creator. The session is flushed, then every
        month of the walk is recorded as the caller (a linked posted row only
        advances, a linked pending row is posted keeping its date, any other
-       month gets a new row on its day).
+       month gets a new row on its day), but for one paid on another account
+       (``posting.paid_elsewhere``), up to one held there (``posting.held_elsewhere``).
 
     Steps 2 to 7 are ``_apply_review``. A review that was applied is
     committed, and the response is built from the entry read back after the

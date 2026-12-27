@@ -321,7 +321,7 @@
     "name": "Installment 2",
     "next_occurrence": "2026-11-15T00:00:00Z",
     "next_occurrence_amount": 3300.0,
-    "occurrences_paid": 16,
+    "occurrences_paid": 12,
     "occurrences_paid_offset": 0,
     "overflow_account_id": null,
     "permissions": {

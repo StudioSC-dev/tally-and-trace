@@ -10,7 +10,8 @@ only moves the schedule on, a pending one is posted through the same update
 path as ``PUT /transactions/{id}`` (``apply_transaction_update``). Only an
 occurrence with no linked row gets a new transaction. One the projection's rule
 finds no posted row for may still be paid on another account
-(``paid_elsewhere``): it is not recorded again either (STU-1018).
+(``paid_elsewhere``): it is not recorded again either (STU-1018), and a plan, an expense
+with a number of payments left, uses one of them up for it (STU-1029).
 
 Charged (``is_posted`` False, a card expense only, checked by the router)
 records the occurrence as one new pending debit linked to it, and refuses an
@@ -57,7 +58,7 @@ from app.schemas.transaction import TransactionUpdate
 from app.services import loans as loan_svc
 from app.services.forecast import (
     _linked_rows, _naive, _next_occurrence, capped_distinct_days, iter_occurrences,
-    final_occurrence_day, occurrence_amount, occurrence_links,
+    final_occurrence_day, is_refund, occurrence_amount, occurrence_links,
 )
 from app.services.payment_dates import (
     CLEAR_OUT_OF_ORDER, OVERRIDE_REACH, Moved, clear_all, clear_override, effective, effective_at,
@@ -198,7 +199,9 @@ def resolve_occurrence(db: Session, entry, requested: Optional[datetime]
     calendar day against the schedule from ``next_occurrence``: no match (a
     day before it, or an off-day ``next_occurrence``, included) is a 422; on a
     capped entry anything but the schedule's first occurrence is a 409, since
-    its months are counted down in order. ``skipped`` is every occurrence in
+    its months are counted down in order; for a plan (``is_plan``) only while one before
+    it isn't paid (``plan_payments``): ``record_occurrence`` passes the paid ones, so
+    nothing is skipped. ``skipped`` is every occurrence in
     ``[next_occurrence, occurrence)`` that no posted linked row stands for,
     complete however many there are.
     """
@@ -211,7 +214,11 @@ def resolve_occurrence(db: Session, entry, requested: Optional[datetime]
     if match is None:
         raise HTTPException(status_code=422, detail="Not an occurrence of this schedule")
     if is_capped(entry) and match != walk[0]:
-        raise HTTPException(status_code=409, detail="Record the oldest unrecorded month first")
+        earlier = {occ.date() for occ in walk if occ < match}
+        if earlier - plan_payments(db, entry, earlier).keys():
+            raise HTTPException(status_code=409,
+                                detail="Record the oldest unrecorded month first")
+        return match, []
     # ``unrecorded_occurrences``' rule over the complete walk: each posted
     # linked row stands for one occurrence on its day.
     posted = Counter(_naive(when).date() for _, when, _, is_posted in _linked_rows(
@@ -940,17 +947,27 @@ def advance_past(entry: BudgetEntry, occurrence: datetime) -> None:
     _advance(entry, occurrence)
 
 
+def is_last_passed(entry, occurrence: datetime) -> bool:
+    """Whether a plan's schedule used its last payment for ``occurrence``: the date directly
+    before its next one, or the last date a plan with no payment left keeps
+    (``forecast.has_passed``). False when a later date was used too, or when the schedule was
+    edited since and no longer steps from the one to the other."""
+    upcoming = _naive(entry.next_occurrence).date()
+    if entry.max_occurrences == 0:
+        return _naive(occurrence).date() == upcoming
+    return _naive(advance_occurrence(entry, occurrence)).date() == upcoming
+
+
 def can_stand_for(entry, txn: Transaction) -> bool:
     """Whether ``txn``, posted or pending, is of the kind that pays ``entry``: a transfer
-    between a recurring transfer's own two accounts, or for an expense anything but money
-    received. Any other row tied to the entry by hand is no payment of it. Income keeps the
-    schedule's rule."""
+    between a recurring transfer's own two accounts, or for an expense anything but a refund
+    (``forecast.is_refund``). Any other row tied to the entry by hand is no payment of it.
+    Income keeps the schedule's rule."""
     if entry.transfer_to_account_id is not None:
         return (txn.transaction_type == TransactionType.TRANSFER
                 and (txn.transfer_from_account_id or txn.account_id) == entry.account_id
                 and txn.transfer_to_account_id == entry.transfer_to_account_id)
-    return (entry.entry_type != BudgetEntryType.EXPENSE
-            or txn.transaction_type != TransactionType.CREDIT)
+    return not is_refund(entry.entry_type, txn.transaction_type)
 
 
 def confirmed_links(db: Session, entry, day: date) -> List[tuple]:
@@ -992,6 +1009,12 @@ def paid_from_any_account(entry) -> bool:
     """Whether a payment of ``entry`` counts whatever account it sits on: an expense that is
     no transfer. A transfer is paid between its own two accounts, and income on its own."""
     return entry.entry_type == BudgetEntryType.EXPENSE and entry.transfer_to_account_id is None
+
+
+def is_plan(entry) -> bool:
+    """Whether ``entry`` is a plan: an expense with a number of payments left, a cash bill or a
+    card installment. A payment uses one of them up whatever account it sits on (STU-1029)."""
+    return is_capped(entry) and paid_from_any_account(entry)
 
 
 def payment_rows(db: Session, entry, *criteria) -> List[Transaction]:
@@ -1054,6 +1077,63 @@ def paid_elsewhere(db: Session, entry, actor: User, days: Iterable[date]
     access = RecordAccess(db, actor)
     return {day: next((txn for txn in paying if access.readable(txn)), None)
             for day, paying in payments_by_day(entry, rows, linked).items() if day in open_days}
+
+
+def plan_payments(db: Session, entry, days: Collection[date]) -> Dict[date, List[Transaction]]:
+    """``payments_by_day`` of the ``days`` of a plan. Empty for any other entry."""
+    if not days or not is_plan(entry):
+        return {}
+    rows = payment_rows(db, entry, Transaction.is_posted.is_(True), *_scheduled_within(days))
+    linked = _linked_rows(db, [entry.id], occurrence_match=True)
+    return {day: paying for day, paying in payments_by_day(entry, rows, linked).items()
+            if day in days}
+
+
+def undated_payments(db: Session, entry, days: Collection[date]) -> Dict[date, Transaction]:
+    """The first payment (``plan_payments``) of each of ``days`` that has no
+    ``occurrence_date``: it gets that day once the plan has passed it. With it a new
+    ``transaction_date`` can't make the payment stand for another date too."""
+    return {day: paying[0] for day, paying in plan_payments(db, entry, days).items()
+            if paying[0].occurrence_date is None}
+
+
+def lock_payments(db: Session, entry, days: Collection[date]) -> Dict[date, Transaction]:
+    """Lock the pending rows linked to ``days`` of ``entry`` and its ``undated_payments``, which
+    are returned, in ascending id. The caller holds the owner's and the entry's locks, and
+    locks accounts only after this."""
+    undated = undated_payments(db, entry, days)
+    ids = {txn_id for _, when, txn_id, is_posted in _linked_rows(
+        db, [entry.id], occurrence_match=True)
+        if not is_posted and _naive(when).date() in days}
+    for txn_id in sorted(ids | {txn.id for txn in undated.values()}):
+        locking.lock_transaction(db, txn_id)
+    return undated
+
+
+def _pass(entry, occurrence: datetime, undated: Mapping[date, Transaction]) -> None:
+    """``_advance`` past an ``occurrence``, and date the payment it was paid by
+    (``undated_payments``)."""
+    if occurrence.date() in undated:
+        undated[occurrence.date()].occurrence_date = occurrence
+    _advance(entry, occurrence)
+
+
+def pass_paid_dates(db: Session, entry, day: date) -> None:
+    """Move a plan past ``day``, which is paid (a confirmed Mark paid, which records nothing
+    then), and past every date before it, without committing. Changes nothing when one of them
+    isn't paid, or when ``day`` is no date the plan still has ahead."""
+    if not (is_plan(entry) and entry.is_active and entry.max_occurrences > 0):
+        return
+    walk = schedule_walk(entry, day)
+    days = {occ.date() for occ in walk}
+    if day not in days or days - plan_payments(db, entry, days).keys():
+        return
+    undated = lock_payments(db, entry, days)
+    for occ in walk:
+        _pass(entry, occ, undated)
+    db.flush()
+    for txn in undated.values():
+        db.refresh(txn)
 
 
 def transactions_by_id(db: Session, ids: Iterable[int]) -> Dict[int, Transaction]:
@@ -1123,6 +1203,23 @@ def held_payments(db: Session, entries: Iterable, redactor: Redactor,
     return dict(found)
 
 
+def planned_payments(db: Session, entries: Iterable, redactor: Redactor, today: date
+                     ) -> Dict[int, Dict[date, List[Transaction]]]:
+    """``{entry id: {due day: payments}}`` that the caller holds on another account
+    (``held_payments``), of the ``entries`` they made: nobody else is told of one."""
+    from app.services.forecast import unrecorded_occurrences
+
+    own = [e for e in entries if e.user_id == redactor.access.uid]
+    if not own:
+        return {}
+    due = unrecorded_occurrences(db, own, today)
+    wanted = {(entry_id, occ.date()) for entry_id, days in due.items() for occ in days}
+    found: Dict[int, Dict[date, List[Transaction]]] = defaultdict(dict)
+    for (entry_id, day), txns in held_payments(db, own, redactor, wanted).items():
+        found[entry_id][day] = txns
+    return found
+
+
 def held_elsewhere(db: Session, entry, actor: User, days: Collection[date]) -> Set[date]:
     """The ``days`` of ``entry`` for which ``actor`` has ``held_payments``."""
     wanted = {(entry.id, day) for day in days}
@@ -1144,8 +1241,8 @@ def refuse_held_elsewhere(db: Session, entry, actor: User, days: Collection[date
 
 def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,
                       occurrence: datetime,
-                      elsewhere: Optional[Mapping[date, Optional[Transaction]]] = None
-                      ) -> Recorded:
+                      elsewhere: Optional[Mapping[date, Optional[Transaction]]] = None,
+                      undated: Optional[Mapping[date, Transaction]] = None) -> Recorded:
     """Record ``occurrence`` of ``entry`` once, without committing.
 
     The caller holds the owner's budget lock and then the entry lock, and has
@@ -1162,8 +1259,12 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
     A day in ``elsewhere`` (``paid_elsewhere``) is paid on another account: nothing is
     recorded and a pending linked row stays as it is. The outcome is ``already_posted``
     with that payment, or with no transaction at all when ``actor`` can read none of its
-    payments. It is a 409 when Charged, without ``advance``, and on a capped entry: moving
-    one on for a payment its count leaves out would end it a payment early.
+    payments. It is a 409 when Charged and without ``advance``.
+
+    A plan (``is_plan``) uses up one of its payments for such a day as for any other. Dates
+    before ``occurrence`` are paid (``resolve_occurrence``), and it passes them in the same
+    step, after everything that can refuse. ``undated`` are the payments that a passed day
+    gives its date to (``lock_payments``); a caller that has locked nothing leaves it out.
     """
     from app.routers.transactions import apply_transaction_update
 
@@ -1174,8 +1275,13 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
             status_code=409,
             detail="This occurrence has more than one linked transaction; "
                    "resolve them on the Activity page")
+    passed = [occ for occ in schedule_walk(entry, occurrence.date())
+              if occ < occurrence] if is_plan(entry) else []
+    if undated is None:
+        undated = lock_payments(db, entry, {
+            occ.date() for occ in (*passed, occurrence)}) if is_plan(entry) else {}
     if elsewhere and occurrence.date() in elsewhere:
-        if not payload.is_posted or not payload.advance or is_capped(entry):
+        if not payload.is_posted or not payload.advance:
             raise HTTPException(status_code=409, detail="This occurrence is already recorded")
         txn = elsewhere[occurrence.date()]
         outcome = Outcome.ALREADY_POSTED
@@ -1209,7 +1315,8 @@ def record_occurrence(db: Session, entry, actor: User, payload: BudgetEntryMater
 
     if payload.advance:
         was_active = entry.is_active
-        _advance(entry, occurrence)
+        for occ in (*passed, occurrence):
+            _pass(entry, occ, undated)
         if was_active and not entry.is_active:
             loan_svc.transfers_stopped(db, [entry.transfer_to_account_id])
     db.flush()
@@ -1253,6 +1360,11 @@ OCCURRENCES_FIRST = 30   # the first occurrences from next_occurrence always lis
 OCCURRENCES_AROUND = 31  # and every one within this many days of today
 
 
+def _leading(walk: List[datetime], paid: Collection[date]) -> int:
+    """How many of ``walk``'s occurrences come before the first that isn't ``paid``."""
+    return next((i for i, occ in enumerate(walk) if occ.date() not in paid), len(walk))
+
+
 def entry_occurrences(db: Session, entry, actor: User, include: Optional[date]) -> dict:
     """The occurrences Mark paid offers ``actor`` (``GET /budget-entries/{id}/occurrences``).
 
@@ -1262,7 +1374,9 @@ def entry_occurrences(db: Session, entry, actor: User, include: Optional[date]) 
     occurrence of the schedule from ``next_occurrence``, or more than two years
     ahead: ``refuse_far_occurrence``); ``omitted`` counts the
     walked ones left out. A capped entry lists only the walk's first
-    occurrence, its oldest unrecorded month. ``due_unposted`` counts due occurrences no posted
+    occurrence, its oldest unrecorded month, and a plan also those after it up to the first
+    that isn't paid (``plan_payments``), since Mark paid passes the paid ones; none of them
+    counts as skipped. ``due_unposted`` counts due occurrences no posted
     row stands for, and ``oldest_due`` / ``latest_due`` are the first and last
     of them (None when there are none), from the whole walk, listed or not;
     each occurrence's ``skipped_before`` counts the unrecorded ones before it.
@@ -1291,6 +1405,12 @@ def entry_occurrences(db: Session, entry, actor: User, include: Optional[date]) 
         walk = schedule_walk(entry, through)
     if include is not None and include not in {occ.date() for occ in walk}:
         raise HTTPException(status_code=422, detail="Not an occurrence of this schedule")
+    paid = plan_payments(db, entry, {occ.date() for occ in walk})
+    if paid and len(paid) == len(walk):
+        # The first unpaid one is further ahead.
+        ahead = schedule_walk(entry, today + OCCURRENCE_HORIZON)
+        paid = plan_payments(db, entry, {occ.date() for occ in ahead})
+        walk = ahead[:_leading(ahead, paid) + 1]
 
     links = defaultdict(list)
     linked_rows = _linked_rows(db, [entry.id], occurrence_match=True)
@@ -1325,7 +1445,9 @@ def entry_occurrences(db: Session, entry, actor: User, include: Optional[date]) 
 
     capped = is_capped(entry)
     if capped:
-        kept = [0] if rows else []
+        kept = list(range(len(rows)))[:_leading(walk, paid) + 1]
+        for i in kept:
+            rows[i]["skipped_before"] = 0
     else:
         kept = [i for i, r in enumerate(rows)
                 if i < OCCURRENCES_FIRST
@@ -1373,15 +1495,11 @@ def materialize_due(db: Session, entry, actor: User, due: List[datetime]) -> Lis
     for occ in due:
         refuse_record_date(effective_at(moved, occ))
     days = {occ.date() for occ in due}
-    pending = sorted(txn_id for _, when, txn_id, is_posted in _linked_rows(
-        db, [entry.id], occurrence_match=True)
-        if not is_posted and _naive(when).date() in days)
-    for txn_id in pending:
-        locking.lock_transaction(db, txn_id)
+    undated = lock_payments(db, entry, days)
     elsewhere = paid_elsewhere(db, entry, actor, days)
     return [record_occurrence(db, entry, actor,
                               BudgetEntryMaterialize(transaction_date=effective_at(moved, occ)),
-                              occ, elsewhere)
+                              occ, elsewhere, undated)
             for occ in due]
 
 
@@ -1453,8 +1571,7 @@ def post_plan(db: Session, entry, actor: User, through: date, held: Counter,
 
     ``planned`` are the days ``held_elsewhere`` (STU-1025), which a second payment would
     pay twice. A recorder gives the entry's creator's, whoever starts the run. A list gives its
-    reader's own, so only the creator is told. None for a capped entry, whose count of
-    payments left would take the date as still to pay.
+    reader's own, so only the creator is told.
     """
     from app.services.forecast import unrecorded_occurrences
 
@@ -1516,6 +1633,14 @@ class EntryPosting:
         return sum(1 for item in self.recorded if item.outcome != Outcome.ALREADY_POSTED)
 
 
+def unheld_walk(db: Session, entry, through: date) -> List[datetime]:
+    """``due_walk`` up to the first day for which the entry's creator has a payment
+    ``held_elsewhere``: what a review records."""
+    walk = due_walk(db, entry, through)
+    held = held_elsewhere(db, entry, db.get(User, entry.user_id), {occ.date() for occ in walk})
+    return [occ for occ in walk if not held or occ.date() < min(held)]
+
+
 def _post_entry_due(db: Session, entry, actor: User, through: date, *,
                     hold_duplicates: bool) -> EntryPosting:
     """Record ``entry``'s walk through ``through`` as ``actor``, without committing.
@@ -1524,18 +1649,14 @@ def _post_entry_due(db: Session, entry, actor: User, through: date, *,
     checked the entry. With ``hold_duplicates`` the walk is ``post_plan``'s
     (cut before the first month held or planned, empty behind any other blocker);
     without it (the review, which has just resolved this entry's candidates)
-    it is the uncut ``due_walk``. Every pending row linked to a day of the
-    ``due_walk`` is locked first, in ascending id, as ``materialize_due`` does,
-    and then a cash entry's account, so the plan reads its balance under the
-    lock. No ``transaction_date`` is passed: a new row is dated on its effective
+    it is ``unheld_walk``'s. The rows that the ``due_walk`` posts or dates are locked
+    first (``lock_payments``), as ``materialize_due`` does, and then a cash entry's
+    account, so the plan reads its balance under the lock. No ``transaction_date`` is passed: a new row is dated on its effective
     date and a linked pending row keeps its own date. A 409 or 400 from
     ``record_occurrence`` is left to the caller, which rolls back.
 
-    On an open-ended entry a day paid on another account (``paid_elsewhere``) is passed
-    without being recorded. A capped entry keeps the schedule's own rule: see
-    ``record_occurrence``.
-
-    On an open-ended entry the walk also stops before a day the creator has
+    A day paid on another account (``paid_elsewhere``) is passed without being recorded, and
+    uses up one of a plan's payments. The walk stops before a day the creator has
     ``held_elsewhere``, asked for them under the lock that every change of their payments
     takes. Only they are told: for another actor the blocker is the one their own list
     gives, read before anything is recorded.
@@ -1544,24 +1665,22 @@ def _post_entry_due(db: Session, entry, actor: User, through: date, *,
 
     walk = due_walk(db, entry, through)
     days = {occ.date() for occ in walk}
-    pending = sorted(txn_id for _, when, txn_id, is_posted in _linked_rows(
-        db, [entry.id], occurrence_match=True)
-        if not is_posted and _naive(when).date() in days)
-    for txn_id in pending:
-        locking.lock_transaction(db, txn_id)
-    elsewhere = {} if is_capped(entry) else paid_elsewhere(db, entry, actor, days)
+    undated = lock_payments(db, entry, days)
+    elsewhere = paid_elsewhere(db, entry, actor, days)
     blocker = None
     if hold_duplicates:
         if not is_card_installment(entry, db.get(Account, entry.account_id)):
             locking.lock_accounts(db, [entry.account_id])
-        planned = (set() if is_capped(entry)
-                   else held_elsewhere(db, entry, db.get(User, entry.user_id), days))
+        planned = held_elsewhere(db, entry, db.get(User, entry.user_id), days)
         held, access = held_occurrences(db, [entry], through), RecordAccess(db, actor)
         plan = post_plan(db, entry, actor, through, held, access, elsewhere, planned)
         walk, blocker = plan.walk, plan.blocker
         if blocker == "planned_payment" and actor.id != entry.user_id:
             blocker = post_plan(db, entry, actor, through, held, access).blocker
-    recorded = [record_occurrence(db, entry, actor, BudgetEntryMaterialize(), occ, elsewhere)
+    else:
+        walk = unheld_walk(db, entry, through)
+    recorded = [record_occurrence(db, entry, actor, BudgetEntryMaterialize(), occ, elsewhere,
+                                  undated)
                 for occ in walk]
     return EntryPosting(blocker=blocker, recorded=recorded)
 
@@ -2147,6 +2266,22 @@ def review_token(payload: dict) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def _not_recorded(db: Session, entry, caller: User, walk: List[datetime],
+                  missed: Collection[date]) -> Dict[date, str]:
+    """``{day: reason}``: the ``missed`` days of the ``walk`` that a review leaves as they are,
+    as its ``caller`` may be told: ``paid_elsewhere`` with a payment they can read,
+    ``planned_payment`` for one they hold there (``held_elsewhere``), and ``stays_due`` after
+    the first of those. Empty for anyone but the entry's creator."""
+    if caller.id != entry.user_id or not missed:
+        return {}
+    paid = {day for day, txn in paid_elsewhere(db, entry, caller, missed).items()
+            if txn is not None}
+    held = held_elsewhere(db, entry, caller, {occ.date() for occ in walk})
+    return {day: "paid_elsewhere" if day in paid else
+            "planned_payment" if day in held else "stays_due"
+            for day in missed if day in paid or (held and day >= min(held))}
+
+
 def review_state(db: Session, entry, caller: User, today: date) -> ReviewState:
     """What the installment review shows ``caller`` for ``entry`` on Manila's ``today``.
 
@@ -2155,23 +2290,27 @@ def review_state(db: Session, entry, caller: User, today: date) -> ReviewState:
 
     - ``missed``: the due months no posted row stands for
       (``unrecorded_occurrences`` through ``today``), each with ``linked``
-      "pending" when a pending row is linked to it.
+      "pending" when a pending row is linked to it, and with ``not_recorded``
+      (``_not_recorded``) when the review won't record it. Only the entry's creator is told,
+      and only for them do the three below follow it: anyone else's review doesn't differ
+      from that of an entry without such a payment.
     - ``candidates``: for each missed month with no linked row, its possible
       duplicates (``installment_duplicates.duplicate_candidates``: the
       creator's own unlinked debits of the amount on the card within three
-      days), kept only when ``caller`` reads the row (each is checked). No
-      row's entry, category or allocation is returned.
+      days), kept only when ``caller`` reads the row (each is checked), and
+      only for a month that is recorded. No row's entry, category or allocation is
+      returned.
     - ``remaining_after``: ``max_occurrences`` less the whole walk through
       ``today`` (``due_walk``, posted-linked months included, since the review
-      advances past them); None for an open-ended entry.
+      advances past them), up to the first month that waits; None for an open-ended entry.
     - ``envelope``: the entry's allocation name for its creator only
       (allocations are creator-private), else None.
-    - ``past_cycles``: some missed month's statement cycle, read on its effective
+    - ``past_cycles``: some recorded month's statement cycle, read on its effective
       date, closed before ``today``.
     - ``review_token``: ``review_token`` over ``today``, the caller, the
       entry's stored state and version, its forced dates, each missed month with
-      its linked rows and each candidate with its version, so a change to any of
-      them, another caller or another Manila day gives another token.
+      its linked rows and why it isn't recorded, and each candidate with its version, so
+      a change to any of them, another caller or another Manila day gives another token.
     """
     from app.models.allocation import Allocation
     from app.services.forecast import unrecorded_occurrences
@@ -2190,15 +2329,20 @@ def review_state(db: Session, entry, caller: User, today: date) -> ReviewState:
         if day in missed_days:
             linked[day].append(db.get(Transaction, txn_id))
     linked = dict(linked)
+    walk = due_walk(db, entry, today)
+    left = _not_recorded(db, entry, caller, walk, missed_days)
     access = RecordAccess(db, caller)
     candidates = {}
     for day, rows in duplicate_candidates(
-            db, entry, [occ for occ in missed if occ.date() not in linked], moved).items():
+            db, entry, [occ for occ in missed
+                        if occ.date() not in linked and occ.date() not in left], moved).items():
         readable = [txn for txn in rows if access.readable(txn)]
         if readable:
             candidates[day] = readable
 
-    walk = due_walk(db, entry, today)
+    waits = [day for day, reason in left.items() if reason != "paid_elsewhere"]
+    if waits:
+        walk = [occ for occ in walk if occ.date() < min(waits)]
     remaining_after = (entry.max_occurrences - len(walk)
                        if is_capped(entry) and entry.max_occurrences is not None else None)
     envelope = None
@@ -2210,6 +2354,8 @@ def review_state(db: Session, entry, caller: User, today: date) -> ReviewState:
     if card is not None:
         closes = _closes_of(db, card)
         for occ in missed:
+            if occ.date() in left:
+                continue
             close = statement_close(card, effective(moved, occ.date()), closes=closes)
             if close is not None and close < today:
                 past_cycles = True
@@ -2241,6 +2387,7 @@ def review_state(db: Session, entry, caller: User, today: date) -> ReviewState:
                         _naive(txn.transaction_date).isoformat(), bool(txn.is_posted),
                         txn.budget_entry_id]
                        for day in sorted(candidates) for txn in candidates[day]],
+        "not_recorded": [[day.isoformat(), left[day]] for day in sorted(left)],
     }
     token = review_token(binding)
     body = {
@@ -2255,7 +2402,8 @@ def review_state(db: Session, entry, caller: User, today: date) -> ReviewState:
         "missed": [{"occurrence_date": occ.date(),
                     "linked": "pending" if any(not txn.is_posted
                                                for txn in linked.get(occ.date(), []))
-                    else None}
+                    else None,
+                    "not_recorded": left.get(occ.date())}
                    for occ in missed],
         "candidates": [{"occurrence_date": day,
                         "transactions": [{"id": txn.id, "date": _naive(txn.transaction_date).date(),

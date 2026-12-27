@@ -44,6 +44,18 @@ const closeOf = (panel: Locator): Locator => headOf(panel).getByRole('button', {
 /** Waits for the file that has the rest of a sheet, which comes after the page. */
 const attached = (panel: Locator): Promise<void> => expect.poll(() => panel.evaluate((el) => el.closest<HTMLElement>('.min-h-full')?.style.getPropertyValue('--view') ?? '')).not.toBe('')
 
+/**
+ * Waits until a window that was a sheet stands where it does from 768px. The browser says that the width has changed a moment
+ * after it has, and until then the window keeps the height it was held at as a sheet.
+ */
+const letGo = async (page: Page, panel: Locator): Promise<void> => {
+  await expect.poll(() => panel.evaluate((el) => el.closest<HTMLElement>('.min-h-full')?.style.height)).toBe('')
+  await drawn(page)
+}
+
+/** Waits for what the window reads as it opens: until it is here the window is lower. */
+const loaded = (panel: Locator): Promise<void> => expect(panel.locator('[role="status"][aria-label^="Loading"], [role="status"]:has-text("Loading")')).toHaveCount(0)
+
 /** Loses that file as the page asks for it, and keeps it from a window that asks again until it is let go of. Call it before the page opens. */
 async function holdFile(page: Page): Promise<{ asked: () => number; letCome: () => void }> {
   let [asked, letCome] = [0, (): void => undefined]
@@ -87,6 +99,7 @@ for (const d of DIALOGS) {
     await page.setViewportSize({ width: 360, height: HEIGHT })
     await d.ready(page)
     const panel = await openCase(page, d)
+    await loaded(panel)
     for (const width of [360, 767]) {
       await page.setViewportSize({ width, height: HEIGHT })
       await endMoves(page)
@@ -114,6 +127,7 @@ for (const d of SHEETS) {
     await d.ready(page)
     for (const at of ['top', 'end'] as const) {
       const panel = await openCase(page, d)
+      await loaded(panel)
       await endMoves(page)
       await expect(closeOf(panel), 'one button closes it').toHaveCount(1)
       const box = await boxOf(frameOf(panel))
@@ -1215,6 +1229,7 @@ test('one finger: a mouse, and none from 768px', async ({ page }) => {
   await endMoves(page)
   await page.setViewportSize({ width: 768, height: HEIGHT })
   await expect(headOf(panel).locator('.sheet-handle')).toBeHidden()
+  await letGo(page, panel)
   const place = await boxOf(frameOf(panel))
   await drag(140, async () => expect(await boxOf(frameOf(panel))).toEqual(place))
   await expect(panel).toBeVisible()

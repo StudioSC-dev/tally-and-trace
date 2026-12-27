@@ -1166,16 +1166,18 @@ def test_charging_a_bill_to_a_card_works_as_before(book):
     entry = book.entry(account=book.card, billing_kind="bill")
     r = book.mark_paid(entry, amount=1, is_posted=False)  # not what is confirmed
     assert r.status_code == 201 and r.json()["is_posted"] is False, r.text
-    # A credit tied to the occurrence refuses a charge, confirmed or not.
-    entry = book.entry(account=book.card, billing_kind="bill")
-    _linked(book, entry, book.card, "credit")
-    before = book.state()
-    for r in (book.mark_paid(entry, is_posted=False),
-              book.send("POST", f"/budget-entries/{entry}/materialize",
-                        {"occurrence_date": "2026-11-10T00:00:00", "is_posted": False})):
-        assert (r.status_code, r.json()) == (
-            409, {"detail": "This occurrence is already recorded"})
-    assert book.state() == before
+    # A refund tied to the occurrence is no payment: the charge is recorded, confirmed or not.
+    for confirmed in (True, False):
+        entry = book.entry(account=book.card, billing_kind="bill")
+        refund = _linked(book, entry, book.card, "credit")
+        row = book.get(f"/transactions/{refund}")
+        r = (book.mark_paid(entry, is_posted=False) if confirmed else
+             book.send("POST", f"/budget-entries/{entry}/materialize",
+                       {"occurrence_date": "2026-11-10T00:00:00", "is_posted": False}))
+        assert r.status_code == 201, r.text
+        assert (r.json()["is_posted"], r.json()["transaction_type"], r.json()["amount"]) == (
+            False, "debit", 300)
+        assert book.get(f"/transactions/{refund}") == row
 
 
 @pytest.mark.parametrize("posted", [True, False])

@@ -1,6 +1,15 @@
 import { describe, it, expect } from 'vitest'
-import type { InstallmentBlockReason, InstallmentReview } from '../types/api'
-import { autoPostLabel, envelopeNote, linkChoices, reviewBody, reviewButtonText } from './installmentReview'
+import type { InstallmentBlockReason, InstallmentNotRecorded, InstallmentReview } from '../types/api'
+import {
+  autoPostLabel,
+  envelopeNote,
+  linkChoices,
+  reviewBody,
+  reviewButtonText,
+  reviewChangesNothing,
+  reviewMonthNote,
+  reviewMonthsText,
+} from './installmentReview'
 
 function review(over: Partial<InstallmentReview> = {}): InstallmentReview {
   return {
@@ -38,7 +47,17 @@ function review(over: Partial<InstallmentReview> = {}): InstallmentReview {
   }
 }
 
+/** Due months from August on, each with why the review doesn't record it. */
+const months = (...reasons: Array<InstallmentNotRecorded | null>): InstallmentReview['missed'] =>
+  reasons.map((not_recorded, i) => ({ occurrence_date: `2026-${String(8 + i).padStart(2, '0')}-05`, linked: null, not_recorded }))
+
 describe('autoPostLabel', () => {
+  it('an installment that waits for a planned payment', () => {
+    for (const scheduled of [true, false]) {
+      expect(autoPostLabel('held', scheduled, 'planned_payment')).toBe('Planned payment waiting')
+      expect(autoPostLabel('held', scheduled, null)).toBe('Possible duplicate · Review')
+    }
+  })
   it('words each state', () => {
     expect(autoPostLabel('unreviewed', true, null)).toBe('Review to auto-post')
     expect(autoPostLabel('held', true, null)).toBe('Possible duplicate · Review')
@@ -106,6 +125,44 @@ describe('reviewButtonText', () => {
   })
   it('only turns auto-post on when nothing is missed', () => {
     expect(reviewButtonText(review({ missed: [] }))).toBe('Turn on auto-post')
+  })
+})
+
+describe('a review that leaves a month as it is', () => {
+  it('says what happens to each month', () => {
+    expect(months(null, 'paid_elsewhere', 'planned_payment').map(reviewMonthNote)).toEqual([
+      null,
+      'already paid from another account',
+      'waits for your planned payment',
+    ])
+    expect(reviewMonthNote({ occurrence_date: '2026-08-05', linked: 'pending', not_recorded: 'stays_due' })).toBe('stays due')
+    // An older API sends no reason.
+    expect(review().missed.map(reviewMonthNote)).toEqual([null, 'will be posted'])
+  })
+  it('counts only the months it records', () => {
+    const said = (...reasons: Array<InstallmentNotRecorded | null>) => {
+      const missed = months(...reasons)
+      return [reviewMonthsText({ missed }), reviewButtonText({ missed })]
+    }
+    expect(said(null, null)).toEqual(['These 2 months will be recorded now:', 'Record 2 months and turn on auto-post'])
+    expect(said(null)).toEqual(['These 1 month will be recorded now:', 'Record 1 month and turn on auto-post'])
+    expect(said(null, 'planned_payment', 'stays_due')).toEqual([
+      '1 of these 3 months will be recorded now:',
+      'Record 1 month and turn on auto-post',
+    ])
+    expect(said('planned_payment', 'stays_due')).toEqual([
+      'None of these 2 months will be recorded now:',
+      'Turn on auto-post',
+    ])
+    expect(said('planned_payment')).toEqual(["This month won't be recorded now:", 'Turn on auto-post'])
+  })
+  it('changes nothing only when it is on and the first month waits', () => {
+    const on = { reviewed: true, auto_post_enabled: true }
+    expect(reviewChangesNothing(review({ ...on, missed: months('planned_payment', 'stays_due') }))).toBe(true)
+    expect(reviewChangesNothing(review({ ...on, missed: months('paid_elsewhere', 'planned_payment') }))).toBe(false)
+    expect(reviewChangesNothing(review({ ...on, missed: [] }))).toBe(false)
+    expect(reviewChangesNothing(review({ missed: months('planned_payment') }))).toBe(false)
+    expect(reviewChangesNothing(review({ ...on, auto_post_enabled: false, missed: months('planned_payment') }))).toBe(false)
   })
 })
 
