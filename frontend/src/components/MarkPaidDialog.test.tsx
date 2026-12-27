@@ -4,14 +4,25 @@
 // which is enough to read which occurrence it asks for and what it lists.
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { EntryOccurrence, EntryOccurrences, FullBudgetEntry } from '@tally-trace/shared'
+import type { BudgetEntryMaterializeInput, EntryOccurrence, EntryOccurrences, FullBudgetEntry } from '@tally-trace/shared'
 
 const asked: Array<{ id: number; include?: string }> = []
 let listing: EntryOccurrences | undefined
+const sent = vi.fn<(request: { id: number; data: BudgetEntryMaterializeInput }) => { unwrap: () => Promise<{ outcome: string }> }>(
+  () => ({ unwrap: async () => ({ outcome: 'created' }) }),
+)
+/** The buttons of the last render, by test id: a press calls what the form gave them. */
+const buttons = new Map<string, () => void>()
 
 const query = <T,>(data: T) => ({ data, currentData: data, error: undefined, isLoading: false, isFetching: false })
 
 vi.mock('./Dialog', () => ({ Dialog: ({ children }: { children: unknown }) => children }))
+vi.mock('./Button', () => ({
+  Button: ({ onClick, 'data-testid': id = '' }: { onClick: () => void; 'data-testid'?: string }) => {
+    buttons.set(id, onClick)
+    return null
+  },
+}))
 vi.mock('react-redux', () => ({ useDispatch: () => () => undefined }))
 vi.mock('@tanstack/react-router', () => ({ Link: () => null, useRouter: () => undefined }))
 vi.mock('../store/outbox', () => ({ outboxActions: {} }))
@@ -25,7 +36,7 @@ vi.mock('../store/api', () => ({
   useGetAccountsQuery: () => query({ items: [{ id: 1, name: 'Checking', currency: 'PHP', account_type: 'checking', permissions: { can_add_transactions: true } }] }),
   useGetAccountQuery: () => query(undefined),
   useGetDashboardDueQuery: () => query(undefined),
-  useMaterializeBudgetEntryMutation: () => [vi.fn(), { isLoading: false }],
+  useMaterializeBudgetEntryMutation: () => [sent, { isLoading: false }],
   useMaterializeDueBudgetEntryMutation: () => [vi.fn(), { isLoading: false }],
 }))
 
@@ -54,6 +65,7 @@ const page = (occurrences: EntryOccurrence[]): EntryOccurrences => ({
 
 function render(next: string, extra: Partial<FullBudgetEntry> = {}): string {
   asked.length = 0
+  buttons.clear()
   const e = entry(next, extra)
   return renderToStaticMarkup(
     <MarkPaidDialog entryId={9} name="Rent" occurrenceDate={next.slice(0, 10)} entry={e} action="mark_paid" onClose={() => undefined} />,
@@ -61,6 +73,28 @@ function render(next: string, extra: Partial<FullBudgetEntry> = {}): string {
 }
 
 describe('MarkPaidDialog', () => {
+  // October is paid and the person can't see by what: the list has it and November, and November is sent.
+  it('a plan offers the date after a paid one', () => {
+    const plan: Partial<FullBudgetEntry> = {
+      cadence: 'monthly', end_mode: 'after_occurrences', max_occurrences: 6, next_occurrence: '2026-10-05T00:00:00Z',
+    }
+    const days = (...all: string[]): EntryOccurrences => ({ ...page(all.map(occurrence)), capped: true })
+
+    listing = days('2026-10-05')
+    expect(render('2026-10-05T00:00:00Z', plan)).toMatch(/<select[^>]* disabled=""/)
+
+    listing = days('2026-10-05', '2026-11-05')
+    const html = render('2026-11-05T00:00:00Z', plan)
+    expect(html).not.toMatch(/<select[^>]* disabled=""/)
+    expect(html).toContain('<option value="2026-10-05">')
+    expect(html).toContain('<option value="2026-11-05" selected="">')
+    expect(html).not.toContain('data-testid="mark-paid-skipped"')
+    buttons.get('mark-paid-submit')?.()
+    expect(sent.mock.calls.map(([{ id, data }]) => [id, data.occurrence_date, data.confirmed_due_date])).toEqual([
+      [9, '2026-11-05T00:00:00Z', '2026-11-05'],
+    ])
+  })
+
   // Days 1/15 stored on Dec 26, 40 days out: the dialog asks for Jan 1, the first walked occurrence, and opens on it.
   it('first_walked_occurrence_displayed', () => {
     listing = page([occurrence('2027-01-01'), occurrence('2027-01-15')])
