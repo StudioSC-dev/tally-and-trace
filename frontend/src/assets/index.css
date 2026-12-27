@@ -1285,6 +1285,8 @@ a:active > .nav-press {
     min-height: 0;
     align-items: flex-end;
     pointer-events: none;
+    /* What is drawn under the sheet, or on its way up, is nothing to scroll to. */
+    overflow: clip;
   }
 
   /* What takes a press beside the sheet, so that the content can still be scrolled and pinched larger. */
