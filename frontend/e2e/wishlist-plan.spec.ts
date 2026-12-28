@@ -428,6 +428,15 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     expect(api.requests().filter((r) => r.includes('/readiness'))).toEqual([])
   })
 
+  test("an item's outlook is asked for once, as it opens, and none before", async ({ page }) => {
+    const api = await open(page, PLAN_OK)
+    const asked = (): string[] => api.requests().filter((request) => request.endsWith('/outlook'))
+    expect(asked(), 'with the list alone').toEqual([])
+    await expect((await openItem(page, IDS.desk)).getByTestId('budget-badge')).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    expect(asked()).toEqual([`GET ${outlookPath(IDS.desk)}`])
+  })
+
   test('AC6: the outlook table\'s last column is the API\'s net difference for the month', async ({ page }) => {
     const phone = ITEM_BY_ID(IDS.phone)
     await open(page, PLAN_WITH_INSTALLMENT, [], [apiRoute<WishlistOutlook>('GET', outlookPath(phone.id), outlookOf(phone, 20000))])
