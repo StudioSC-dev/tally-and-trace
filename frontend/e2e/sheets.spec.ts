@@ -470,6 +470,8 @@ const dimBehind = (panel: Locator): Locator => panel.locator('xpath=ancestor::*[
 const picture = (page: Page): Locator => page.locator('[data-form-picture]')
 const kinds = (moves: SheetMove[]): [string, number, string][] => moves.map(({ on, ms, easing }) => [on, ms, easing])
 const topOf = async (panel: Locator): Promise<number> => (await boxOf(frameOf(panel))).top
+/** Waits until the sheet is back at `top`. The page can hear that the finger has gone after the call that sent it returns. */
+const backAt = (page: Page, panel: Locator, top: number): Promise<void> => expect.poll(async () => { await endMoves(page); return topOf(panel) }, 'it is back in its place').toBe(top)
 /** How far down a move goes, from its first frame to its last, in px. */
 const downBy = ({ frames }: SheetMove): number[] => frames.map(({ translate }) => Number(/^\S+ ([-\d.]+)px$/.exec(translate)?.[1] ?? 0))
 
@@ -961,7 +963,7 @@ test('drag to close: the dim over a keyboard', async ({ page }) => {
     await expect.poll(async () => Math.abs((await topOf(panel)) - top - by)).toBeLessThanOrEqual(1)
     expect(await dimOf(dimBehind(panel)), 'half way down, half as dark').toBeCloseTo(DIM / 2, 2)
     await finger.lost()
-    await endMoves(page)
+    await backAt(page, panel, top)
   }
 })
 
@@ -1048,7 +1050,7 @@ async function pullTitle(page: Page, panel: Locator, by: number): Promise<{ scro
   await drawn(page)
   const moved = (await topOf(panel)) - sheet
   await finger.up()
-  await endMoves(page)
+  await backAt(page, panel, sheet)
   return { scrolled: (await title.evaluate((el) => el.scrollTop)) - from, moved }
 }
 /** The one window that is open, by whatever name: a title is what names it. */
@@ -1139,9 +1141,8 @@ test('one finger: a second one, a lost one and a question', async ({ page }) => 
   await two.to({ y: at.y + 90 })
   await expect.poll(down, 'the first one still leads').toBeCloseTo(90, 0)
   await two.up()
-  await endMoves(page)
+  await backAt(page, panel, top)
   await expect(panel).toBeVisible()
-  expect(await down()).toBe(0)
 
   // The phone takes it, far down.
   const lost = await pull(page, panel, 250)
@@ -1198,8 +1199,7 @@ test('one finger: caught on its way', async ({ page }) => {
   const again = await pull(page, panel, 25)
   await expect.poll(async () => Math.abs((await topOf(panel)) - top - back - 25)).toBeLessThanOrEqual(1)
   await again.up()
-  await endMoves(page)
-  expect(await topOf(panel)).toBeCloseTo(top, 0)
+  await expect.poll(async () => { await endMoves(page); return topOf(panel) }, 'it is back in its place').toBeCloseTo(top, 0)
   await expect(panel).toBeVisible()
 })
 
@@ -1219,8 +1219,7 @@ test('one finger: a mouse, and none from 768px', async ({ page }) => {
   }
   const top = await topOf(panel)
   await drag(100, async () => expect(await topOf(panel)).toBeCloseTo(top + 100, 0))
-  await endMoves(page)
-  expect(await topOf(panel)).toBe(top)
+  await backAt(page, panel, top)
   await drag(140)
   await expect(panel).toHaveCount(0)
   await endMoves(page)
@@ -1275,9 +1274,10 @@ test('drag and focus', async ({ page }) => {
     Object.assign(window, { __lost: lost })
     document.addEventListener('focusout', (event) => lost.push((event.target as Element).tagName), true)
   })
+  const top = await topOf(panel)
   const finger = await pull(page, panel, 100)
   await finger.up()
-  await endMoves(page)
+  await backAt(page, panel, top)
   // A mouse, and a tap on the handle, which is no drag.
   const at = await holdOf(panel)
   await page.mouse.move(at.x, at.y)
@@ -1285,7 +1285,7 @@ test('drag and focus', async ({ page }) => {
   await page.mouse.move(at.x, at.y + 60, { steps: 3 })
   await page.waitForTimeout(120)
   await page.mouse.up()
-  await endMoves(page)
+  await backAt(page, panel, top)
   const tap = await fingers(page)
   await tap.down(at)
   await tap.up()
