@@ -1841,9 +1841,13 @@ const looks = (form: Locator): Promise<Array<Record<string, string>>> =>
           line: el === document.activeElement ? 'focused' : s.borderBottomColor,
           background: s.backgroundColor,
           corners: s.borderRadius,
+          off: el.matches(':disabled') ? 'off' : 'on',
         }
       }),
   )
+
+/** A posting date that can't be changed keeps the fill that says so. */
+const greyed = (f: Record<string, string>): boolean => f.field === 'posting-date' && f.off === 'off'
 
 /** Every field is drawn as the account form's are: one line at the bottom, no background, square corners. The focused one's ring has the one radius. */
 const oneKind = async (form: Locator): Promise<void> => {
@@ -1858,7 +1862,7 @@ const oneKind = async (form: Locator): Promise<void> => {
     .poll(async () => {
       const all = await looks(form)
       expect(all.length, 'fields are on screen').toBeGreaterThan(0)
-      return all.filter((f) => f.lines !== '0px 0px 1px 0px' || (f.line !== line && f.line !== 'focused') || f.background !== 'rgba(0, 0, 0, 0)' || (f.line !== 'focused' && f.corners !== '0px'))
+      return all.filter((f) => f.lines !== '0px 0px 1px 0px' || (f.line !== line && f.line !== 'focused') || (!greyed(f) && f.background !== 'rgba(0, 0, 0, 0)') || (f.line !== 'focused' && f.corners !== '0px'))
     })
     .toEqual([])
 }

@@ -997,7 +997,9 @@ test('the picture shows what was typed', async ({ page }) => {
   // The parts a copy could lose are the ones on screen.
   await form.getByTestId('repeat-toggle').scrollIntoViewIfNeeded()
   await page.mouse.move(0, 0)
-  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  // A field with the focus has a darker line, which a copy has not. The window takes back a focus that is only dropped.
+  await page.evaluate(() => (document.activeElement as HTMLElement).closest<HTMLElement>('[role="dialog"]')?.focus())
+  await expect(fieldsIn(form).first()).not.toBeFocused()
   await letGo(page)
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))))
   const { left, top, width, height } = await formLook(page, 'form')
