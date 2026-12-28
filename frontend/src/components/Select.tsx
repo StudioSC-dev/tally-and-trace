@@ -8,6 +8,8 @@ import { Label } from 'react-aria-components/Label'
 import { ListBox, ListBoxItem, ListBoxSection } from 'react-aria-components/ListBox'
 import { Popover } from 'react-aria-components/Popover'
 import { Select as AriaSelect } from 'react-aria-components/Select'
+import { listPlace } from '../utils/listPlace'
+import type { ListPlace } from '../utils/listPlace'
 import { withSelection } from '../utils/selection'
 import { awaitSecond } from './doublePress'
 import { Icon } from './Icon'
@@ -76,9 +78,9 @@ function keyed(choices: SelectProps['choices']): { heading?: string; rows: Row[]
 
 /**
  * What an open list does to the page around it: Escape closes only the list and Tab does nothing, the toasts wait, and
- * the list goes with the address, the width, and for a window.
+ * the list goes with the address, the width, and for a window. A change of what is seen's height places it anew.
  */
-function WhileOpen({ close }: { close: () => void }) {
+function WhileOpen({ close, place }: { close: () => void; place: () => void }) {
   const href = useRouterState({ select: (s) => s.location.href })
   const openedAt = useRef(href)
   useEffect(() => {
@@ -94,6 +96,7 @@ function WhileOpen({ close }: { close: () => void }) {
     }
     const onResize = () => {
       if (window.innerWidth !== width) close()
+      else place()
     }
     // Before Back and Forward are answered, which may ask a question, the list is gone and the field has the focus.
     openList.close = () => flushSync(close)
@@ -103,14 +106,17 @@ function WhileOpen({ close }: { close: () => void }) {
     toasts?.setAttribute('inert', '')
     document.addEventListener('keydown', onKey, { capture: true })
     window.addEventListener('resize', onResize)
+    // A keyboard that comes up takes height from what is seen, and says so only here.
+    window.visualViewport?.addEventListener('resize', onResize)
     return () => {
       openList.close = undefined
       forget()
       toasts?.removeAttribute('inert')
       document.removeEventListener('keydown', onKey, { capture: true })
       window.removeEventListener('resize', onResize)
+      window.visualViewport?.removeEventListener('resize', onResize)
     }
-  }, [close])
+  }, [close, place])
   return null
 }
 
@@ -118,7 +124,8 @@ const ROW = 'account-option flex min-h-9 cursor-pointer items-center gap-3 px-3 
 
 /**
  * A short list to choose one of, on React Aria (STU-999): a closed field with the chosen words, and a panel with every row
- * under it, or over it where there is more room. It opens and closes at once, on a phone too. For an account there is
+ * under it, or over it where there is more room (`utils/listPlace`, which also keeps it off a form's Save bar). It opens
+ * and closes at once, on a phone too. For an account there is
  * `AccountSelect`, which has groups, logos and a search.
  */
 export function Select({
@@ -155,6 +162,28 @@ export function Select({
   }, [isShown, field])
   const groups = keyed(choices)
   const rows = groups.flatMap((group) => group.rows)
+  const list = useRef<HTMLDivElement | null>(null)
+  const [at, setAt] = useState<ListPlace>({ placement: 'bottom start', maxHeight: 320 })
+  const place = useCallback(() => {
+    const button = field.current
+    if (!button || !list.current) return
+    const top = window.visualViewport?.offsetTop ?? 0
+    const height = window.visualViewport?.height ?? window.innerHeight
+    const bar = button.closest('[role="dialog"]')?.querySelector('[data-entry-buttons]')
+    // The panel's own edge is 1px over the list and 1px under it.
+    const next = listPlace(button.getBoundingClientRect(), { top, bottom: top + height }, bar?.getBoundingClientRect().top, list.current.scrollHeight + 2)
+    setAt((now) => (now.placement === next.placement && now.maxHeight === next.maxHeight ? now : next))
+  }, [field])
+  // Placed as the list comes into the page, before it is painted.
+  const placeList = useCallback(
+    (node: HTMLDivElement | null) => {
+      list.current = node
+      place()
+    },
+    [place],
+  )
+  // And again when the rows that were on their way arrive.
+  useLayoutEffect(place, [place, rows.length])
   const chosen = rows.find((row) => row.value === value)
   const words = chosen?.label ?? (loading ? 'Loading…' : 'Not in this list')
   const rowOf = (row: Row) => (
@@ -214,13 +243,16 @@ export function Select({
           <Icon name="caret-down" />
         </Button>
         <Popover
+          placement={at.placement}
+          maxHeight={at.maxHeight}
+          shouldFlip={false}
           offset={4}
           containerPadding={8}
           className="select-panel flex w-max min-w-(--trigger-width) max-w-[min(28rem,calc(100vw-1rem))] flex-col rounded border border-line bg-surface shadow-overlay"
           // It is a list, not a window.
           render={(props) => <div {...props} role={undefined} aria-labelledby={undefined} />}
         >
-          <ListBox data-select-list="" className="max-h-79.5 min-h-0 overflow-y-auto overscroll-contain py-1 outline-hidden">
+          <ListBox ref={placeList} data-select-list="" className="max-h-79.5 min-h-0 overflow-y-auto overscroll-contain py-1 outline-hidden">
             {groups.map((group) =>
               group.heading === undefined ? (
                 group.rows.map(rowOf)
@@ -235,7 +267,7 @@ export function Select({
         </Popover>
       </AriaSelect>
       {/* Not among the library's own parts, all of which it keeps a second, unseen copy of. */}
-      {isShown && <WhileOpen close={close} />}
+      {isShown && <WhileOpen close={close} place={place} />}
     </>
   )
 }
