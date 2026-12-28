@@ -1,7 +1,7 @@
 // STU-1032: what went wrong and what is being deleted, in plain words, and one word for one thing.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { Allocation } from '@tally-trace/shared'
+import type { Allocation, FullBudgetEntry } from '@tally-trace/shared'
 import { chooseAction } from './support/accountPage'
 import { chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
@@ -685,7 +685,7 @@ test('income, transfers and totals keep their meaning', async ({ page }) => {
 test('income of nothing has no sign', async ({ page }) => {
   const usd = { estimated: true, original_amount: 0, original_currency: 'USD', rate: 58, rate_as_of: '2026-03-11' } as const
   const salary = household.occurrences.find((o) => o.name === 'Payroll')!
-  const pay = household.entries.find((entry) => entry.name === 'Payroll')!
+  const pay = household.entries.find((entry): entry is FullBudgetEntry => entry.view !== 'limited' && entry.name === 'Payroll')!
   const swapped = (items: typeof household.occurrences) => items.map((o) => (o === salary ? { ...o, name: 'Volunteer day', amount: 0 } : o))
   const upcoming = household.due.upcoming_occurrences!
   const data: HouseholdData = {
