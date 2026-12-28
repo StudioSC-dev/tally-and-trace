@@ -682,7 +682,7 @@ for (const [actions, edit, title, close] of [
 test('migrated dialogs use the shared dialog', () => {
   const read = (file: string): string => fs.readFileSync(`${SRC}${file}`, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
   const using = (pattern: RegExp): string[] => sourceFiles().filter((f) => pattern.test(read(f))).map((f) => f.replace('components/', '')).sort()
-  // A question only names its role, and the page moves look for what is open.
+  // A question only names its role, and the page moves look for what is open, as `Select.tsx` looks for the window it stands in (STU-1031).
   // The account lists, the short lists (STU-999), category picker, suggestions, forecast chart and its table, and tour keep their own, and dragging a goal is cancelled by Escape.
   // `TransactionFormModal.tsx` names it, and Tab, only to let them through to the dialog while a save is under way (STU-1004).
   const lists = ['AccountMultiSelect.tsx', 'AccountSelect.tsx']
@@ -692,7 +692,7 @@ test('migrated dialogs use the shared dialog', () => {
   // are saved (STU-992), as the quick balances' editor does (STU-997), and `BudgetCard.tsx` and `DueNext.tsx` what is inside a card or a list that is closing (STU-993, STU-997).
   expect(using(/\binert\b/), 'switch off what is behind').toEqual(['Dialog.tsx', 'QuickBalancesEditor.tsx', 'Select.tsx', 'account/accountMove.ts', 'accountOverlay.ts', 'forecast/UsualWindow.tsx', 'home/DueNext.tsx', 'plans/BudgetCard.tsx', 'windowMoves.ts'])
   expect(using(/createPortal/), 'draw outside their page').toEqual([...lists, 'Toast.tsx'])
-  expect(using(/aria-modal|role="(alert)?dialog"/), 'are a dialog of their own').toEqual(['AccountListParts.tsx', 'AccountMultiSelect.tsx', 'ConfirmDialog.tsx', 'onboarding/OnboardingFlow.tsx', 'store/pageMoves.ts'].sort())
+  expect(using(/aria-modal|role="(alert)?dialog"/), 'are a dialog of their own').toEqual(['AccountListParts.tsx', 'AccountMultiSelect.tsx', 'ConfirmDialog.tsx', 'onboarding/OnboardingFlow.tsx', 'Select.tsx', 'store/pageMoves.ts'].sort())
   expect(using(/modal-backdrop|fixed inset-0[^`'"]*bg-scrim/), 'draw the dark area').toEqual(['Dialog.tsx'])
   expect(using(/['"]Tab['"]/), 'keep Tab in').toEqual([...lists, 'Dialog.tsx', 'Select.tsx', 'accountOverlay.ts', 'onboarding/OnboardingFlow.tsx', 'transactions/TransactionFormModal.tsx'].sort())
   // The rules for pop-ups drawn inside their page are gone.
