@@ -753,7 +753,7 @@ const DIALOGS: Surface[] = [
     key: 'allocation-actions',
     dialog: true,
     open: (p) => openDialog(p, '/allocations?tab=savings', 'Plans', (q) => goalRow(q, GOAL).getByTestId('goal-name'), GOAL),
-    migrated: ['Pause allocation', 'Edit allocation', 'Delete allocation'],
+    migrated: ['Pause allocation', 'Edit allocation', 'Delete savings goal'],
   },
   {
     key: 'due-details',

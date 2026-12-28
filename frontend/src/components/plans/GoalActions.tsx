@@ -103,7 +103,7 @@ export function GoalActions({ goal, flow, accountsById, categoriesById, onClose,
         </Button>
         <Button variant="danger" onClick={onDelete} className="flex min-h-11 py-2.5 sm:col-span-2">
           <Icon name="delete" />
-          Delete allocation
+          Delete savings goal
         </Button>
       </div>
     </Dialog>

@@ -1,8 +1,11 @@
 // STU-1032: what went wrong and what is being deleted, in plain words, and one word for one thing.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import { accountDetailRoutes, household, householdViewRoutes, mockHousehold } from './support/fixtures/household'
-import { addRoutes, mockApi } from './support/mockApi'
+import { chooseAction } from './support/accountPage'
+import { openBudget, openGoal } from './support/budgets'
+import { accountDetailRoutes, household, householdViewRoutes, mockHousehold, rankedGoals } from './support/fixtures/household'
+import type { HouseholdData } from './support/fixtures/household'
+import { addRoutes, mockApi, sequenceRoute } from './support/mockApi'
 import { shot } from './support/shot'
 
 test.use({ locale: 'en-US' })
@@ -124,4 +127,82 @@ for (const read of READS) {
     await expect(read.content(page)).toBeVisible()
     await expect(failed).toHaveCount(0)
   })
+}
+
+// ─── What is being deleted ────────────────────────────────────────────────────────────────────────
+
+const LONG = 'Emergency money for the whole family and every cousin in Cebu, Davao and Baguio'
+
+interface Deleting {
+  thing: 'account' | 'budget' | 'savings goal'
+  /** The one that is deleted, with its name as the fixtures have it. */
+  id: number
+  name: string
+  url: string
+  path: string
+  /** Gets to the press that asks. */
+  ask: (page: Page, name: string) => Promise<void>
+}
+
+const CHECKING = household.accounts.find((account) => account.name === 'BPI Payroll')!
+const BUDGET = household.allocations.find((one) => one.allocation_type === 'budget' && one.is_active)!
+const GOAL = rankedGoals(household.allocations)[0]!
+
+const DELETING: readonly Deleting[] = [
+  { thing: 'account', id: CHECKING.id, name: CHECKING.name, url: `/accounts/${CHECKING.id}`, path: `/accounts/${CHECKING.id}`, ask: (page) => chooseAction(page, 'Delete account') },
+  {
+    thing: 'budget', id: BUDGET.id, name: BUDGET.name, url: '/allocations?tab=budgets', path: `/allocations/${BUDGET.id}`,
+    ask: async (page, name) => (await openBudget(page, name)).getByTestId('budget-delete').click(),
+  },
+  {
+    thing: 'savings goal', id: GOAL.id, name: GOAL.name, url: '/allocations?tab=savings', path: `/allocations/${GOAL.id}`,
+    // Its actions stay open behind the question.
+    ask: async (page, name) => {
+      const actions = page.getByTestId('goal-actions')
+      if ((await actions.count()) === 0) await openGoal(page, name)
+      await actions.getByRole('button', { name: 'Delete savings goal' }).click()
+    },
+  },
+]
+
+/** The household with the one that is deleted under `name`. */
+function renamed(one: Deleting, name: string): HouseholdData {
+  const rename = <T extends { id: number; name: string }>(rows: T[]): T[] => rows.map((row) => (row.id === one.id ? { ...row, name } : row))
+  return one.thing === 'account' ? { ...household, accounts: rename(household.accounts) } : { ...household, allocations: rename(household.allocations) }
+}
+
+for (const one of DELETING) {
+  for (const [kind, name] of [['', one.name], [', a long name', LONG]] as const) {
+    test(`the question names it: ${one.thing}${kind}`, async ({ page }) => {
+      const data = renamed(one, name)
+      const api = await mockHousehold(page, data)
+      await addRoutes(page, [
+        ...accountDetailRoutes(data, CHECKING.id),
+        sequenceRoute<{ detail?: string }>('DELETE', one.path, [{ status: 409, body: { detail: 'Still in use by a made-up rule' } }, { body: {} }]),
+      ])
+      await page.goto(one.url)
+      await one.ask(page, name)
+      const question = page.getByTestId('confirm-dialog')
+      await expect(question.getByTestId('confirm-dialog-title')).toHaveText(`Delete ${name}?`)
+      await expect(question.getByTestId('confirm-dialog-message')).toHaveText(`Are you sure you want to delete ${name}?`)
+      await expect(question.getByTestId('confirm-dialog-confirm')).toHaveText(`Delete ${one.thing}`)
+      await expect(question).not.toContainText(/allocation|envelope/i)
+      expect(await question.evaluate((box) => [box, ...box.querySelectorAll('h2, p')].filter((el) => el.scrollWidth > el.clientWidth + 1).length), 'nothing is cut').toBe(0)
+      await shot(page, `delete-${one.thing.replace(' ', '-')}${kind ? '-long' : ''}`)
+
+      await question.getByTestId('confirm-dialog-cancel').click()
+      await expect(question).toHaveCount(0)
+      expect(api.count('DELETE', one.path)).toBe(0)
+
+      await one.ask(page, name)
+      await question.getByTestId('confirm-dialog-confirm').click()
+      await expect(question.getByTestId('confirm-dialog-error')).toHaveText('Still in use by a made-up rule')
+      await expect(question.getByTestId('confirm-dialog-title')).toHaveText(`Delete ${name}?`)
+      expect(api.count('DELETE', one.path)).toBe(1)
+
+      await question.getByTestId('confirm-dialog-confirm').click()
+      await expect(question).toHaveCount(0)
+      expect(api.requests().filter((request) => request.startsWith('DELETE'))).toEqual([`DELETE ${one.path}`, `DELETE ${one.path}`])
+    })
+  }
 }

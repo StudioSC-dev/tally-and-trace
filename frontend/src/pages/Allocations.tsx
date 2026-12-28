@@ -1010,14 +1010,15 @@ export function AllocationsPage() {
     setIsCreateModalOpen(true)
   }
 
-  const handleDelete = async (allocationId: number): Promise<boolean> => {
+  const handleDelete = async (allocation: Allocation): Promise<boolean> => {
+    const thing = allocation.allocation_type === 'budget' ? 'budget' : 'savings goal'
     // The delete runs from the dialog, so a refusal stays there with the server's reason.
     const deleted = await askConfirm({
-      title: 'Delete allocation?',
-      message: 'Are you sure you want to delete this allocation?',
-      confirmLabel: 'Delete allocation',
-      action: () => deleteAllocation(allocationId).unwrap(),
-      errorFallback: 'Could not delete the allocation. Please try again.',
+      title: `Delete ${allocation.name}?`,
+      message: `Are you sure you want to delete ${allocation.name}?`,
+      confirmLabel: `Delete ${thing}`,
+      action: () => deleteAllocation(allocation.id).unwrap(),
+      errorFallback: `Could not delete the ${thing}. Please try again.`,
     })
     if (deleted) void loadAllocations(true, true)
     return deleted

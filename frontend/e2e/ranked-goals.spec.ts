@@ -433,7 +433,7 @@ test.describe('ranked savings goals (STU-787)', () => {
   test('AC5: a deleted goal leaves the section', async ({ page }) => {
     await open(page)
     await rowOf(page, GIFTS.name).getByTestId('goal-name').click()
-    await page.getByRole('button', { name: 'Delete allocation' }).click()
+    await page.getByRole('button', { name: 'Delete savings goal' }).click()
     await page.getByTestId('confirm-dialog-confirm').click()
     await expect(rows(page)).toHaveCount(START.length - 1)
     expect(await namesOf(page)).toEqual(START_NAMES.filter((n) => n !== GIFTS.name))

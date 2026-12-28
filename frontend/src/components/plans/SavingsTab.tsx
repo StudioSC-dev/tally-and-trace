@@ -28,7 +28,7 @@ interface SavingsTabProps extends AllocationNames {
   onToggleActive: (goal: Allocation) => Promise<Allocation | null>
   onEdit: (goal: Allocation) => void
   /** Settles with whether it was deleted. */
-  onDelete: (id: number) => Promise<boolean>
+  onDelete: (goal: Allocation) => Promise<boolean>
 }
 
 /** The Savings tab of Plans: what is saved of all targets, the goals in their order, and the paused ones below. */
@@ -111,7 +111,7 @@ export function SavingsTab({ goals: others, list, accountsSettled, onCreate, onT
             setOpened(null)
             onEdit(shown)
           }}
-          onDelete={() => void onDelete(shown.id).then((deleted) => deleted && setOpened(null))}
+          onDelete={() => void onDelete(shown).then((deleted) => deleted && setOpened(null))}
         />
       )}
     </>

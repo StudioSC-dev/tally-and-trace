@@ -22,7 +22,7 @@ export interface BudgetActions {
   /** Settles once it is saved or refused. */
   onToggleActive: (budget: Allocation) => Promise<unknown>
   onEdit: (budget: Allocation) => void
-  onDelete: (id: number) => void
+  onDelete: (budget: Allocation) => void
 }
 
 interface Props extends AllocationNames, BudgetActions {
@@ -151,7 +151,7 @@ export function BudgetCard({ budget, accountsById, categories, categoriesById, r
               {budget.is_active ? 'Pause' : 'Resume'}
             </Button>
             <Button variant="secondary" aria-label={`Edit ${budget.name}`} data-testid="budget-edit" onClick={() => onEdit(budget)}>Edit</Button>
-            <Button variant="danger" aria-label={`Delete ${budget.name}`} data-testid="budget-delete" onClick={() => onDelete(budget.id)}>Delete</Button>
+            <Button variant="danger" aria-label={`Delete ${budget.name}`} data-testid="budget-delete" onClick={() => onDelete(budget)}>Delete</Button>
           </div>
         </div>
       )}

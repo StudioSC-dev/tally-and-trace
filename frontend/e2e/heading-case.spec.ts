@@ -1463,7 +1463,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'savings tracker actions dialog': {
     headings: ['Emergency fund'],
     titles: ['Emergency fund'],
-    buttons: ['Close allocation actions modal', 'Pause allocation', 'Edit allocation', 'Delete allocation'],
+    buttons: ['Close allocation actions modal', 'Pause allocation', 'Edit allocation', 'Delete savings goal'],
   },
   'edit allocation dialog': {
     headings: ['Edit allocation'],

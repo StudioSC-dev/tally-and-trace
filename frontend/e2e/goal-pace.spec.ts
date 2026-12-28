@@ -278,7 +278,7 @@ test.describe('goal pace and underfunded flag (STU-790)', () => {
     await expect(flags(page)).toHaveCount(2)
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBe(1)
     await row(page, LAPTOP).getByTestId('goal-name').click()
-    await page.getByRole('button', { name: 'Delete allocation' }).click()
+    await page.getByRole('button', { name: 'Delete savings goal' }).click()
     await page.getByTestId('confirm-dialog-confirm').click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(row(page, LAPTOP)).toHaveCount(0)
