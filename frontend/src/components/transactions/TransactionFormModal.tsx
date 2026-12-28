@@ -124,6 +124,7 @@ export function TransactionFormModal({ dialogs, recent, returnFocus }: {
     transferDestinationOptions,
     transferDestinationGroups,
     matchingBudgetEntries,
+    budgetEntriesLoading,
     selectedBudgetEntry,
     visibleCategories,
     editFormHint,
@@ -597,7 +598,8 @@ export function TransactionFormModal({ dialogs, recent, returnFocus }: {
 
               {type !== 'transfer' && !repeatActive && !installmentActive && !(editingTransaction && isSharedFull(editingTransaction)) && (
                 <div className="flex flex-col gap-3">
-                  {matchingBudgetEntries.length === 0 ? (
+                  {/* A link that is stored is sent again with a save, so it shows even where no row can be offered. */}
+                  {matchingBudgetEntries.length === 0 && !formData.budget_entry_id && !editingTransaction?.budget_entry_id ? (
                     <>
                       <span className="label">Recurring entry</span>
                       {linkNote}
@@ -611,6 +613,7 @@ export function TransactionFormModal({ dialogs, recent, returnFocus }: {
                       id="transaction-budget-entry"
                       className="select-field focus-ring"
                       value={String(formData.budget_entry_id ?? '')}
+                      loading={budgetEntriesLoading}
                       choices={[
                         { value: '', label: 'None' },
                         ...matchingBudgetEntries.map((entry) => ({

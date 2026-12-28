@@ -433,7 +433,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     { skip: !isAuthenticated }
   )
   const { data: categoriesData, isLoading: isCategoriesLoading } = useGetCategoriesQuery({ is_active: true }, { skip: !isAuthenticated })
-  const { data: budgetEntriesData } = useGetBudgetEntriesQuery({ is_active: true, limit: 200 }, { skip: !isAuthenticated })
+  const { data: budgetEntriesData, isFetching: budgetEntriesLoading } = useGetBudgetEntriesQuery({ is_active: true, limit: 200 }, { skip: !isAuthenticated })
   const accounts = useMemo(() => accountsData?.items ?? [], [accountsData])
   const categories = useMemo(() => categoriesData ?? [], [categoriesData])
   const outbox = useSelector((state: RootState) => state.outbox)
@@ -2728,6 +2728,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     transferDestinationOptions,
     transferDestinationGroups,
     matchingBudgetEntries,
+    budgetEntriesLoading,
     selectedBudgetEntry,
     visibleCategories,
     editFormHint,

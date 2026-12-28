@@ -6,15 +6,17 @@ import { fileURLToPath } from 'node:url'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
-import type { HouseholdView } from '@tally-trace/shared'
+import type { FullBudgetEntry, HouseholdView } from '@tally-trace/shared'
 import { chooseAction, openFromList } from './support/accountPage'
 import { chooseAccount } from './support/accountSelect'
-import { addButton } from './support/add'
+import { addButton, endMoves } from './support/add'
 import { openPage } from './support/dialogs'
-import { entryPanel, openMore, saveButton } from './support/entryForm'
+import { entryPanel, openEdit, openMore, saveButton } from './support/entryForm'
+import { mockEnvelopes } from './support/envelopes'
+import { addRoutes, apiRoute } from './support/mockApi'
 import { household, housingLoan, minimumDuePreset, mockHousehold, withDollars, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { FORM_SAVES, LISTED, LISTS, LONG_SHARER, THREE_ON_HOME, inCurrencies, listNamed, openGoal, openHousehold, openRecurring, openRepeat, openShare, openSignUp, openStored, openWish, refusePayment } from './support/lists'
+import { FORM_SAVES, LISTED, LISTS, LONG_ENTRY, LONG_SHARER, THREE_ON_HOME, inCurrencies, listNamed, openGoal, openHousehold, openRecurring, openRepeat, openShare, openSignUp, openStored, openWish, refusePayment } from './support/lists'
 import type { ListCase } from './support/lists'
 import { movesOf, seekMoves, stopMovesNow } from './support/moves'
 import { moved, recordMotion } from './support/pageRules'
@@ -27,7 +29,6 @@ import { closeTagFilter, openTagFilter, tagChip, tagField, tagFilters, tagWindow
 import { temporaryTag } from './support/tagsFake'
 import { ASKS, asked, discard, keepEditing, recordQuestions, watchWrites } from './support/unsaved'
 import { DUE_URL, editEntry } from './support/transactions'
-import { endMoves } from './support/add'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
 
@@ -290,6 +291,23 @@ const askedOf = (page: Page): string[] => {
   return asks
 }
 
+test('closed fields: a long name of a recurring entry is cut, and whole in the title', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await openPage(page, '/transactions', 'Activity', LISTED)
+  await addButton(page).click()
+  await openMore(entryPanel(page))
+  const field = page.locator('#transaction-budget-entry')
+  await endMoves(page)
+  const before = await boxOf(field)
+  await chooseIn(field, '990')
+  const words = field.locator('[data-select-words]')
+  await expect(words).toContainText(LONG_ENTRY)
+  await expect(words).toHaveAttribute('title', (await words.textContent())!)
+  expect(await words.evaluate((el) => el.scrollWidth - el.clientWidth), 'it is cut').toBeGreaterThan(0)
+  expect(Math.abs((await boxOf(field)).width - before.width), 'the field is as wide as before').toBeLessThanOrEqual(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'the page is no wider').toBe(0)
+})
+
 interface Placed {
   field: { top: number; bottom: number; left: number; width: number }
   panel: { top: number; bottom: number; left: number; right: number; width: number; height: number }
@@ -348,6 +366,19 @@ async function expectWell(page: Page, field: Locator): Promise<void> {
   expect(rows.flatMap(({ ring }) => ring ?? []), 'the ring is inside the row it is on').toEqual(['2px -2px'])
 }
 
+/** Each pick is another row than the one before, the first too, so one that is ignored is seen. */
+async function pickInTurn(page: Page, field: Locator, values: readonly string[], toBlock: () => Promise<void>): Promise<void> {
+  for (const value of values) {
+    await toBlock()
+    await chooseIn(field, value)
+    await expectValue(field, value, 'the pick is heard')
+    await openList(field)
+    await expectWell(page, field)
+    await expect(openLists(page).locator('[role="option"][aria-selected="true"]'), 'the row picked is the checked one').toHaveAttribute('data-value', value)
+    await closeList(field)
+  }
+}
+
 test('long lists on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
   const field = await openHousehold(page, MANY)
@@ -384,26 +415,13 @@ for (const seen of [null, 360])
     await openPage(page, '/transactions', 'Activity', FULL)
     await openTagFilter(page)
     const tags = tagField(page)
-    await tags.scrollIntoViewIfNeeded()
-    for (const chosen of ['', '135']) {
-      await chooseIn(tags, chosen)
-      await openList(tags)
-      await expectWell(page, tags)
-      await closeList(tags)
-    }
+    await pickInTurn(page, tags, ['135', ''], () => tags.scrollIntoViewIfNeeded())
     await closeTagFilter(page)
 
     const wish = await openWish(page)
     const currency = wish.locator('#wishlist-currency')
-    for (const block of ['start', 'end'] as const) {
-      await currency.evaluate((el, block) => el.scrollIntoView({ block }), block)
-      for (const chosen of ['PHP', { index: (await rowsOf(currency)).length - 1 }]) {
-        await chooseIn(currency, chosen)
-        await openList(currency)
-        await expectWell(page, currency)
-        await closeList(currency)
-      }
-    }
+    const last = (await rowsOf(currency)).at(-1)!.value
+    for (const block of ['start', 'end'] as const) await pickInTurn(page, currency, [last, 'PHP'], () => currency.evaluate((el, block) => el.scrollIntoView({ block }), block))
   })
 
 /** Forty entries to link to. */
@@ -435,15 +453,9 @@ for (const [name, open, atLeast] of LONG)
       const field = await open(page)
       const rows = await rowsOf(field)
       expect(rows.length).toBeGreaterThanOrEqual(atLeast)
-      for (const block of ['start', 'end'] as const) {
-        await field.evaluate((el, block) => el.scrollIntoView({ block }), block)
-        for (const index of [0, rows.length - 1]) {
-          await chooseIn(field, { index })
-          await openList(field)
-          await expectWell(page, field)
-          await closeList(field)
-        }
-      }
+      const [first, last] = [rows[0].value, rows.at(-1)!.value]
+      const turns = (await valueOf(field)) === last ? [first, last] : [last, first]
+      for (const block of ['start', 'end'] as const) await pickInTurn(page, field, turns, () => field.evaluate((el, block) => el.scrollIntoView({ block }), block))
     })
 
 test('closing without choosing', async ({ page }) => {
@@ -1253,6 +1265,149 @@ for (const missing of MISSING)
     await expect.poll(() => sent.length).toBeGreaterThan(0)
     opened.sent(sent[0])
     opened.release()
+  })
+
+const RIDE = household.transactions.find((t) => t.view !== 'limited' && t.description === 'Grab to Makati')!
+const LINK = household.entries.find((e) => e.view === 'full' && e.entry_type === 'expense') as FullBudgetEntry
+const NO_ENTRIES = 'No recurring entries of this type yet.'
+/** The reads of the recurring entries there are. */
+const ENTRIES = /\/api\/v1\/budget-entries\/?(\?.*)?$/
+
+/**
+ * A spending that is linked to `linked`, open to be changed. Every page waits for the first read of the entries before a
+ * row can be opened, so `held` is the second one: the page kept rows without the linked entry and is reading them again.
+ * `of the type` leaves no entry that could be linked to a spending.
+ */
+async function openLinked(page: Page, rows: Rows | 'none of the type' | 'held, none of the type', linked: number): Promise<{ form: Locator; field: Locator; sent: unknown[]; release: () => void }> {
+  const transactions = household.transactions.map((t) => (t.id === RIDE.id ? { ...t, budget_entry_id: linked } : t))
+  const entries = rows.endsWith('none of the type')
+    ? household.entries.filter((e) => e.entry_type !== 'expense')
+    : rows === 'held' ? household.entries.filter((e) => e.id !== linked) : household.entries
+  await openPage(page, '/transactions', 'Activity', { ...household, transactions, entries })
+  const row = transactions.find((t) => t.id === RIDE.id)!
+  await addRoutes(page, [apiRoute('GET', `/transactions/${RIDE.id}`, row), apiRoute('PUT', `/transactions/${RIDE.id}`, row)])
+  const sent: unknown[] = []
+  page.on('request', (request) => void (request.method() === 'PUT' && sent.push(request.postDataJSON())))
+  let release = (): void => undefined
+  let form: Locator
+  if (rows.startsWith('held')) {
+    await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+    await page.waitForLoadState('networkidle')
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(ENTRIES, async (route) => {
+      await held
+      return route.fulfill({ json: { items: household.entries, total: household.entries.length, page: 1, page_size: 200, has_more: false } })
+    })
+    await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
+    await page.locator(`[data-transaction-id="${RIDE.id}"]`).getByTestId('row-open').first().click()
+    await page.getByTestId('transaction-details-overlay').getByRole('button', { name: /^Edit/ }).first().click()
+    form = entryPanel(page)
+  } else {
+    release = await rowsAre(page, rows === 'failed' ? 'failed' : 'lacking', ENTRIES)
+    form = await openEdit(page, RIDE.id)
+  }
+  await openMore(form)
+  return { form, field: form.locator('#transaction-budget-entry'), sent, release }
+}
+
+for (const rows of ['held', 'held, none of the type', 'failed', 'lacking', 'none of the type'] as const) {
+  const linked = rows === 'lacking' ? 999 : LINK.id
+  const words = rows.startsWith('held') ? 'Loading…' : 'Not in this list'
+  test(`not in the list: recurring entry of an entry, ${rows}`, async ({ page }) => {
+    const { form, field, sent, release } = await openLinked(page, rows, linked)
+    await expectWords(field, words)
+    await expectValue(field, String(linked))
+    const offered = await rowsOf(field)
+    expect(offered.filter((row) => row.checked), 'no row is checked').toEqual([])
+    expect(offered[0].words).toBe('None')
+    await expect(form.getByText(NO_ENTRIES)).toHaveCount(0)
+    await form.locator('#transaction-description').fill('Grab home')
+    await saveButton(form).click()
+    await expect.poll(() => sent.length).toBeGreaterThan(0)
+    expect(sent[0]).toMatchObject({ description: 'Grab home', budget_entry_id: linked })
+    release()
+  })
+
+  test(`not in the list: recurring entry of an entry, ${rows}, and then None`, async ({ page }) => {
+    const { form, field, sent, release } = await openLinked(page, rows, linked)
+    await expectWords(field, words)
+    await chooseIn(field, { label: 'None' })
+    await expectWords(field, 'None')
+    await saveButton(form).click()
+    await expect.poll(() => sent.length).toBeGreaterThan(0)
+    // As None has always been sent: the key is left out.
+    expect(sent[0]).not.toHaveProperty('budget_entry_id')
+    release()
+  })
+}
+
+test('not in the list: recurring entry of an entry, held until it comes', async ({ page }) => {
+  const { field, release } = await openLinked(page, 'held', LINK.id)
+  await expectWords(field, 'Loading…')
+  release()
+  await expect.poll(() => wordsOf(field)).toContain(LINK.name)
+})
+
+test('not in the list: recurring entry of an entry, none to link and none linked', async ({ page }) => {
+  await openPage(page, '/transactions', 'Activity', { ...household, entries: [] })
+  await addButton(page).click()
+  await openMore(entryPanel(page))
+  await expect(entryPanel(page).getByText(NO_ENTRIES)).toBeVisible()
+  await expect(entryPanel(page).locator('#transaction-budget-entry')).toHaveCount(0)
+})
+
+// Rows the page has kept, read again: a value that only the new read holds is on its way, not missing.
+const CATEGORIES = /\/api\/v1\/categories\/?(\?.*)?$/
+const KEPT = household.categories.find((one) => one.is_expense)!
+for (const [value, fails] of [['the new one', false], ['the new one', true], ['a kept one', false]] as const)
+  test(`not in the list: category, ${value} while the kept rows are read again${fails ? ', and the read fails' : ''}`, async ({ page }) => {
+    const id = value === 'a kept one' ? KEPT.id : 999
+    await payServer(page, { debts: [], held: [], entries: [{ entry: entryOf('Water', 700, '2026-03-20', { category_id: id }), days: [{ day: '2026-03-20' }] }] })
+    await page.goto(DUE_URL)
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
+    await page.waitForLoadState('networkidle')
+    let release = (): void => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(CATEGORIES, async (route) => {
+      await held
+      return fails ? route.fulfill({ status: 500, json: { detail: 'Made-up failure' } }) : route.fulfill({ json: [...household.categories, { ...KEPT, id: 999, name: 'Added elsewhere' }] })
+    })
+    await page.getByRole('link', { name: 'Plans', exact: true }).filter({ visible: true }).first().click()
+    await page.getByRole('button', { name: 'Recurring', exact: true }).click()
+    await editEntry(page, 'Water')
+    const field = fieldAfter(page.locator('.modal-backdrop').last(), 'Category')
+    await expectWords(field, value === 'a kept one' ? KEPT.name : 'Loading…')
+    release()
+    await expectWords(field, value === 'a kept one' ? KEPT.name : fails ? 'Not in this list' : 'Added elsewhere')
+  })
+
+for (const fails of [false, true])
+  test(`not in the list: linked budget, on the next page that is on its way${fails ? ', and the read fails' : ''}`, async ({ page }) => {
+    await payServer(page, { debts: [], held: [], entries: [{ entry: entryOf('Water', 700, '2026-03-20', { allocation_id: 715 }), days: [{ day: '2026-03-20' }] }] })
+    const envelopes = await mockEnvelopes(page)
+    let release = (): void => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(
+      (url) => url.pathname === '/api/v1/allocations/' && url.searchParams.get('offset') === '10',
+      async (route) => {
+        await held
+        return fails ? route.fulfill({ status: 500, json: { detail: 'Made-up failure' } }) : route.fallback()
+      },
+    )
+    await page.goto(DUE_URL)
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('button', { name: 'Budgets', exact: true }).click()
+    const second = page.waitForRequest((request) => request.url().includes('offset=10'))
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+    await second
+    await page.getByRole('button', { name: 'Recurring', exact: true }).click()
+    await editEntry(page, 'Water')
+    const field = fieldAfter(page.locator('.modal-backdrop').last(), 'Link to budget (optional)')
+    await expectWords(field, 'Loading…')
+    release()
+    await expectWords(field, fails ? 'Not in this list' : 'Envelope 16')
+    expect(envelopes.asked).toContain('10 from 0')
   })
 
 test('sign-up: a value the browser fills in is shown and sent', async ({ page }) => {

@@ -491,6 +491,8 @@ for (const d of DIALOGS) {
     await expect(page.locator(d.overlay)).toHaveCount(1)
     await expect(d.starts === 'panel' ? panel : d.starts(panel), 'focus goes in').toBeFocused()
 
+    // Counted once everything is in: what arrives between the two rounds would make them differ.
+    await d.loaded?.(panel)
     const forward = await goRound(page, panel, 'Tab')
     expect(await goRound(page, panel, 'Shift+Tab'), 'both ways make the same stops').toBe(forward)
 
