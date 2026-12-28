@@ -21,6 +21,7 @@ import type { Category, Tag } from '../store/api'
 import { downloadAuthed } from '../utils/download'
 import { AnimationsSetting } from '../components/AnimationsSetting'
 import { HouseholdShares } from '../components/HouseholdShares'
+import { LoadFailed } from '../components/Kept'
 import { SkeletonRows } from '../components/Loading'
 import { Select } from '../components/Select'
 import { Segment, Swatch } from '../components/SegmentedControl'
@@ -383,7 +384,7 @@ export function SettingsPage() {
         </div>
         {categories === undefined ? (
           categoriesPhase === 'error' ? (
-            <p role="alert" data-testid="categories-error" className="p-4 sm:p-6 text-sm text-danger">Could not load categories.</p>
+            <LoadFailed message="Could not load categories." onRetry={() => void categoriesQuery.refetch()} retrying={categoriesQuery.isFetching} testId="categories-error" className="p-4 sm:p-6" />
           ) : (
             <div data-testid="categories-pending" aria-busy="true" className="p-4 sm:p-6">
               <SkeletonRows rows={3} />
@@ -426,7 +427,7 @@ export function SettingsPage() {
         {tagListError && <p role="alert" className="px-4 sm:px-6 pt-3 text-sm text-danger">{tagListError}</p>}
         {tags === undefined ? (
           tagsPhase === 'error' ? (
-            <p role="alert" data-testid="tags-error" className="p-4 sm:p-6 text-sm text-danger">Could not load tags.</p>
+            <LoadFailed message="Could not load tags." onRetry={() => void tagsQuery.refetch()} retrying={tagsQuery.isFetching} testId="tags-error" className="p-4 sm:p-6" />
           ) : (
             <div data-testid="tags-pending" aria-busy="true" className="p-4 sm:p-6">
               <SkeletonRows rows={3} />

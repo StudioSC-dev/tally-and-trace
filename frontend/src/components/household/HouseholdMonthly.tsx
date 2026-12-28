@@ -2,7 +2,6 @@ import { LoadFailed, Outline, RefreshNotice } from '../Kept'
 import { useHouseholdKept } from './useHouseholdKept'
 import { useState } from 'react'
 import { useGetHouseholdMonthlyQuery } from '../../store/api'
-import { apiErrorMessage } from '../../utils/apiError'
 import { MonthKindBadge, MonthLines } from './MonthLines'
 import { formatMonth, shiftMonth, thisMonth } from './format'
 
@@ -82,7 +81,7 @@ export function HouseholdMonthlyTab({ sharerId, from: chosenFrom, to: chosenTo, 
       {!rangeError && view.phase === 'pending' && <Outline label="Loading the monthly totals" rows={4} />}
       {!rangeError && view.phase === 'error' && (
         <LoadFailed
-          message={apiErrorMessage(query.error) || 'Could not load the monthly totals.'}
+          message="Could not load the monthly totals."
           onRetry={view.retry}
           retrying={view.retrying}
         />
