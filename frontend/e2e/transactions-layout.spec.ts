@@ -212,6 +212,37 @@ test('filters are one toolbar row', async ({ page }) => {
   expect(box.height, `the toolbar's height (${box.height})`).toBeLessThanOrEqual(onPhone(page) ? 2 * BAR_MAX : BAR_MAX)
 })
 
+// STU-1038: the month's and the year's arrows have the height of the buttons beside them.
+test('arrows are as tall as Filters', async ({ page }) => {
+  const phone = onPhone(page)
+  if (phone) await page.setViewportSize({ width: 360, height: 740 })
+  await open(page)
+  const arrows = (period: 'month' | 'year'): Locator[] =>
+    ['previous', 'next'].map((way) => page.getByRole('button', { name: `View ${way} ${period}` }))
+  if (phone) {
+    for (const arrow of arrows('month')) {
+      const { width, height } = await boxOf(arrow)
+      expect({ width, height }).toEqual({ width: 44, height: 44 })
+    }
+    return
+  }
+  for (const width of [768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const period of ['month', 'year'] as const) {
+      await page.getByTestId(`period-${period}`).click()
+      await expect(arrows(period)[1], `the next ${period} is not there yet`).toBeDisabled()
+      const filters = await boxOf(filtersButton(page))
+      for (const [i, arrow] of arrows(period).entries()) {
+        const box = await boxOf(arrow)
+        const where = `${period} arrow ${i + 1} at ${width}px`
+        expect(Math.abs(box.height - filters.height), `${where}: height ${box.height}, Filters ${filters.height}`).toBeLessThanOrEqual(0.5)
+        expect(Math.abs(box.y - filters.y), `${where}: top ${box.y}, Filters ${filters.y}`).toBeLessThanOrEqual(0.5)
+        expect(Math.abs(box.y + box.height - (filters.y + filters.height)), `${where}: bottom`).toBeLessThanOrEqual(0.5)
+      }
+    }
+  }
+})
+
 // ─── AC5 ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 test('every filter is still reachable', async ({ page }) => {
