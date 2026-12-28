@@ -31,6 +31,7 @@ import { actionsButton, accountCard, choicesIn, choose, chooseAction, openStatem
 import { apiRoute, errorRoute, queryRoute, sequenceRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { expandDue } from './support/transactions'
+import { BALANCE, sameFigures } from './support/fitted'
 
 const HOUSEHOLD_TAG: TagRef = { id: 41, name: 'Household', color: '#5B7553', is_system: true }
 const TYPES = { checking: 'Checking', savings: 'Savings', credit: 'Credit card', loan: 'Loan', e_wallet: 'E-wallet', cash: 'Cash' } as const
@@ -931,3 +932,11 @@ test.describe('loan payments', () => {
     await expect(page.getByTestId('loan-extra-reason')).toHaveText('Extra principal is not available on a fixed loan.')
   })
 })
+
+// STU-1031: motion off changes no figure's size, and in the billions every amount is whole.
+for (const big of [false, true])
+  test(`figures fit with motion off: an account's balance${big ? ', in the billions' : ''}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'on the phone')
+    test.setTimeout(240_000)
+    await sameFigures(page, BALANCE, big)
+  })

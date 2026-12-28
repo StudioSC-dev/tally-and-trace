@@ -15,6 +15,7 @@ import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { shot } from './support/shot'
 import { hasTag, pickTag } from './support/tagFilter'
+import { CREDIT_LINE, NET_WORTH, sameFigures } from './support/fitted'
 
 /** How long the first render may take: the preview server is cold on a spec's first visit. */
 const READY_MS = 15_000
@@ -1389,3 +1390,19 @@ test.describe('Account card behaviour', () => {
     await expect(cardOf(group, 'BPI Rewards').getByTestId('account-description')).toHaveText('Online shopping')
   })
 })
+
+// STU-1031: motion off changes no figure's size, and in the billions every amount is whole.
+for (const big of [false, true])
+  test(`figures fit with motion off: Net worth, Have and Owe${big ? ', in the billions' : ''}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'on the phone')
+    test.setTimeout(240_000)
+    await sameFigures(page, NET_WORTH, big)
+  })
+
+// STU-1031: motion off changes no figure's size, and in the billions every amount is whole.
+for (const big of [false, true])
+  test(`figures fit with motion off: the credit line on Accounts${big ? ', in the billions' : ''}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'on the phone')
+    test.setTimeout(240_000)
+    await sameFigures(page, CREDIT_LINE, big)
+  })

@@ -17,6 +17,11 @@ import { shot } from './support/shot'
 import { descriptionBox } from './support/entryForm'
 import { dueOnHome, payableOf } from './support/homeDue'
 import { pickTag } from './support/tagFilter'
+import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { BALANCE, CREDIT_LINE, DETAILS, FORECAST, HOME, MODES, NET_WORTH, WIDTHS, expectMode, figuresIn, setMode } from './support/fitted'
+import type { Figure as Fitted, Panel } from './support/fitted'
+import { LAYOUT_PARTS, layoutOf } from './support/layoutParts'
 
 /** How long a page may take to first render: the dev server compiles each route on its first visit. */
 const READY_MS = 15_000
@@ -1165,3 +1170,92 @@ test('the tour names the new lead', async ({ page }) => {
   await expect(bubble.getByRole('heading', { name: 'Current liquidity', exact: true })).toBeVisible()
   await expect(bubble).toContainText('See the money you can use now and your net worth, with the money in, money out and net for the selected period.')
 })
+
+// ─── STU-1031 ───────────────────────────────────────────────────────────────────────────────────
+
+/** Holds the period's totals back from here on, so that their places are drawn waiting first. `release` lets them in. */
+async function holdTotals(page: Page): Promise<() => Promise<void>> {
+  let let_go: () => void = () => undefined
+  const held = new Promise<void>((resolve) => (let_go = resolve))
+  const isTotals = (url: URL): boolean => url.pathname.startsWith('/api/v1/transactions/summary')
+  const handler = async (route: Route): Promise<void> => {
+    await held
+    await route.fallback()
+  }
+  await page.route(isTotals, handler)
+  return async () => {
+    await expect(page.getByTestId('period-income-pending')).toBeVisible({ timeout: READY_MS })
+    let_go()
+    await expect(page.getByTestId('period-net-flow')).toBeVisible()
+    await page.unroute(isTotals, handler)
+  }
+}
+
+test('amounts keep their size with motion off', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'on the phone')
+  test.setTimeout(240_000)
+  await HOME.prepare(page, false)
+  /** The totals as they land in their places, which is when they were measured mid-change. */
+  const arrive = async (how: 'on a load' | 'from Accounts'): Promise<Fitted[]> => {
+    if (how === 'from Accounts') {
+      await page.goto('/accounts')
+      await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible({ timeout: READY_MS })
+      await page.waitForLoadState('networkidle')
+    }
+    const release = await holdTotals(page)
+    if (how === 'on a load') await page.goto('/')
+    else await page.getByRole('link', { name: 'Home', exact: true }).filter({ visible: true }).click()
+    await release()
+    await page.waitForLoadState('networkidle')
+    return figuresIn(page, HOME.scope)
+  }
+  await page.goto('/')
+  for (const size of WIDTHS) {
+    await page.setViewportSize(size)
+    let moving: Fitted[] | undefined
+    for (const mode of MODES) {
+      await setMode(page, mode)
+      for (const how of ['on a load', 'from Accounts'] as const)
+        for (let time = 1; time <= 10; time++) {
+          const figures = await arrive(how)
+          await expectMode(page, mode)
+          expect(figures).toHaveLength(3)
+          moving ??= figures
+          expect(figures, `${mode} at ${size.width}, ${how}, time ${time}`).toEqual(moving)
+        }
+    }
+  }
+})
+
+/** Sizes and places measured before STU-1031's fix. `FIT_RECORD=1` with `-g "motion-on|layout stays"` writes them again. */
+const BEFORE = fileURLToPath(new URL('./dashboard-leading.baseline.json', import.meta.url))
+const RECORD = process.env.FIT_RECORD === '1'
+function sameAsBefore(key: string, now: unknown): void {
+  const all = (fs.existsSync(BEFORE) ? JSON.parse(fs.readFileSync(BEFORE, 'utf8')) : {}) as Record<string, unknown>
+  if (RECORD) fs.writeFileSync(BEFORE, `${JSON.stringify({ ...all, [key]: now }, null, 1)}\n`)
+  else expect(now, key).toEqual(all[key])
+}
+
+const PANELS: Panel[] = [HOME, NET_WORTH, CREDIT_LINE, BALANCE, FORECAST, DETAILS]
+for (const panel of PANELS)
+  test(`motion-on sizes stay the same: ${panel.name}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'on the phone')
+    test.setTimeout(90_000)
+    for (const big of panel === HOME ? [false] : [false, true]) {
+      const open = await panel.prepare(page, big)
+      for (const size of WIDTHS) {
+        await page.setViewportSize(size)
+        await open()
+        sameAsBefore(`${panel.name} at ${size.width}${big ? ', in the billions' : ''}`, await figuresIn(page, panel.scope))
+      }
+    }
+  })
+
+for (const part of LAYOUT_PARTS)
+  for (const width of [768, 1440]) {
+    test(`layout stays the same: ${part.name} at ${width}`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'desktop', 'each width once')
+      await page.setViewportSize({ width, height: 900 })
+      sameAsBefore(`layout of ${part.name} at ${width}`, await layoutOf(page, part))
+    })
+  }

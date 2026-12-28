@@ -20,6 +20,7 @@ import type { UsualServer } from './support/usualWindow'
 import { both, daily, DATA, day, FINE, inDollars, on, pair, RENT, SALARY, SENTENCES, SHORT, spread, TODAY, whole, withDollars, withItems } from './support/usualCases'
 import type { Estimate } from './support/usualCases'
 import { pickTag } from './support/tagFilter'
+import { FORECAST, sameFigures } from './support/fitted'
 
 const saved = (mode: EstimateMode): EstimateSettings => ({ mode, adjust: 0, categories_left_out: [], entries: [] })
 const settingsRoute = apiRoute<EstimateSettings>('PATCH', '/forecast/estimate-settings', saved('default'))
@@ -2088,3 +2089,11 @@ test.describe('window states', () => {
     await expect(page.getByTestId('usual-category-amount')).toHaveText(['about $45'])
   })
 })
+
+// STU-1031: motion off changes no figure's size, and in the billions every amount is whole.
+for (const big of [false, true])
+  test(`figures fit with motion off: Forecast's figures${big ? ', in the billions' : ''}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'on the phone')
+    test.setTimeout(240_000)
+    await sameFigures(page, FORECAST, big)
+  })
