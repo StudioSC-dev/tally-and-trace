@@ -3362,7 +3362,7 @@
           },
           {
             "name": "View previous month",
-            "height": 30,
+            "height": 38,
             "icons": 1,
             "variant": "secondary",
             "selection": false,
@@ -3371,7 +3371,7 @@
           },
           {
             "name": "View next month",
-            "height": 30,
+            "height": 38,
             "icons": 1,
             "variant": "secondary",
             "selection": false,
