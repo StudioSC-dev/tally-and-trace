@@ -78,6 +78,11 @@ function PasswordField({ id, label, value, errors, onChange, children }: Passwor
 
 export function ResetPasswordPage() {
   const { token } = useSearch({ from: '/reset-password' })
+  // Another link is another form: nothing typed, shown or on its way is carried over.
+  return <ResetForm key={token ?? ''} token={token} />
+}
+
+function ResetForm({ token }: { token?: string }) {
   const navigate = useNavigate()
   const { isAuthenticated, logout } = useAuth()
   const [password, setPassword] = useState('')
@@ -86,14 +91,14 @@ export function ResetPasswordPage() {
   const [confirmError, setConfirmError] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  /** The link the server refused. */
-  const [refused, setRefused] = useState<string>()
+  /** The server refused the link. */
+  const [refused, setRefused] = useState(false)
   // A second press or Enter while a request is out sends nothing.
   const busy = useRef(false)
   // Gone elsewhere while the request was out: the answer moves the reader nowhere.
   const here = useRef(true)
   const heading = useRef<HTMLHeadingElement>(null)
-  const dead = !token || refused === token
+  const dead = !token || refused
 
   useEffect(() => {
     here.current = true
@@ -103,7 +108,7 @@ export function ResetPasswordPage() {
   }, [])
 
   useEffect(() => {
-    if (refused !== undefined) heading.current?.focus()
+    if (refused) heading.current?.focus()
   }, [refused])
 
   // The reset signs the person out everywhere, so a browser still signed in is signed out, as Sign out does it.
@@ -136,7 +141,7 @@ export function ResetPasswordPage() {
     busy.current = false
     setSaving(false)
     const forPassword = reply.status === 422 ? messagesFor(reply.detail, 'new_password') : []
-    if (reply.status === 400 || (reply.status === 422 && messagesFor(reply.detail, 'token').length > 0)) setRefused(token)
+    if (reply.status === 400 || (reply.status === 422 && messagesFor(reply.detail, 'token').length > 0)) setRefused(true)
     else if (forPassword.length > 0) setPasswordErrors(forPassword)
     else setError(reply.status === 429 ? TOO_MANY : reply.status === null ? NO_CONNECTION : FAILED)
   }

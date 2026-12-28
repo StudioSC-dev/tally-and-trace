@@ -76,6 +76,10 @@ async function settled(page: Page): Promise<void> {
 /** What this browser keeps of a session. */
 const storedSession = (page: Page) => page.evaluate(() => ['access_token', 'refresh_token', 'user'].map((key) => localStorage.getItem(key)))
 
+/** The whole of the address after the site's own name. */
+const wholeAddress = (page: Page) => page.url().replace(new URL(page.url()).origin, '')
+/** A move inside the app, as a link to `address` would make it. */
+const moveTo = (page: Page, address: string) => page.evaluate((to) => window.history.pushState({}, '', to), address)
 test('from sign in to forgot password', async ({ page }) => {
   await fake(page)
   await page.goto('/login')
@@ -414,7 +418,7 @@ test('nothing private is left behind', async ({ page }) => {
   await page.route('**/assets/ResetPassword-*.js', async (route) => {
     const response = await route.fetch()
     const code = await response.text()
-    const spoiled = code.replace('function ResetPasswordPage() {', 'function ResetPasswordPage() { if (window.breakPage) throw new Error("the page itself broke");')
+    const spoiled = code.replace(/function ResetForm\([^)]*\) \{/, '$& if (window.breakPage) throw new Error("the page itself broke");')
     expect(spoiled, 'the error was put in').not.toBe(code)
     await route.fulfill({ response, body: spoiled })
   })
@@ -672,3 +676,59 @@ test('resending the verification email still works', async ({ page }) => {
   await expect(page.getByText('Verification email sent.')).toBeVisible()
   expect(api.bodies('POST', '/auth/resend-verification')).toEqual([{ email: user.email }])
 })
+
+/** The app has had the answer and done what it does at once. */
+async function answered(page: Page, release: () => void): Promise<void> {
+  const reply = page.waitForResponse('**/api/v1/auth/reset-password')
+  release()
+  await (await reply).finished()
+  await settled(page)
+}
+
+const LINK_A = '/reset-password?token=made-up-link-a'
+const LINK_B = '/reset-password?token=made-up-link-b'
+
+async function expectFresh(page: Page): Promise<void> {
+  await expect(passwordField(page)).toHaveValue('')
+  await expect(confirmField(page)).toHaveValue('')
+  await expect(passwordField(page)).toHaveAttribute('type', 'password')
+  await expect(saveButton(page)).toBeEnabled()
+  await expect(page.getByText('Password requirements:')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+}
+
+test('another link starts empty', async ({ page }) => {
+  await fake(page)
+  await page.goto(LINK_A)
+  await fillPasswords(page, GOOD)
+  await page.getByRole('button', { name: 'Show password' }).first().click()
+  await moveTo(page, LINK_B)
+  await expectFresh(page)
+})
+
+for (const { how, first } of [
+  { how: 'refused', first: { status: 400, body: { detail: 'Invalid or expired token' } } },
+  { how: 'saved', first: { status: 200 } },
+]) {
+  test(`a late answer for the first link does nothing to the second: ${how}`, async ({ page }) => {
+    await fake(page)
+    const sent = await answer(page, 'reset-password', [first, { status: 200 }], true)
+    await page.goto(LINK_A)
+    await fillPasswords(page, GOOD)
+    await saveButton(page).click()
+    await moveTo(page, LINK_B)
+    await expectFresh(page)
+    await answered(page, sent.release)
+    await expect(heading(page, 'Choose a new password')).toBeVisible()
+    expect(wholeAddress(page)).toBe(LINK_B)
+    await expectFresh(page)
+
+    await fillPasswords(page, GOOD)
+    await saveButton(page).click()
+    await expect(page.getByText(CHANGED)).toBeVisible()
+    expect(sent.bodies).toEqual([
+      { token: 'made-up-link-a', new_password: GOOD },
+      { token: 'made-up-link-b', new_password: GOOD },
+    ])
+  })
+}
