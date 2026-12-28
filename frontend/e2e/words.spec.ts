@@ -6,14 +6,14 @@ import { chooseAction } from './support/accountPage'
 import { chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
 import { openBudget, openGoal } from './support/budgets'
-import { accountDetailRoutes, dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlistRoutes, mockHousehold, noEnvelopesHousehold, rankedGoals, withDueRows, withUnpostedRide } from './support/fixtures/household'
+import { accountDetailRoutes, dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlistRoutes, mockHousehold, noEnvelopesHousehold, rankedGoals, withDueRows, withUnpostedRide, withZeroTimelineEvent, ZERO_EVENT_NAME } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, mockApi, sequenceRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { amountBox, descriptionBox, entryForm, openMore, saveButton, setPosted } from './support/entryForm'
 import { homeDue } from './support/homeDue'
 import { shot } from './support/shot'
-import { DUE_URL, expandDue } from './support/transactions'
+import { DUE_URL, entryRow, expandDue, filterDue } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -552,4 +552,91 @@ test('overdue is said once: the due list', async ({ page }) => {
   await overdueOnce(pending, '2 days overdue')
   await expect(pending.getByTestId('due-pending-state')).toHaveText('Pending')
   await shot(page, 'overdue-once-due-list')
+})
+
+// ─── Which amounts have a sign ────────────────────────────────────────────────────────────────────
+
+/** The amount of the row named `name` on a tab of the due list. */
+async function dueAmount(page: Page, tab: 'upcoming' | 'subscriptions', name: string): Promise<Locator> {
+  await filterDue(page, tab)
+  const row = page.getByTestId(`due-panel-${tab}`).getByTestId('due-row').filter({ has: page.getByTestId('due-name').getByText(name, { exact: true }) })
+  return row.getByTestId('due-amount').first()
+}
+const listedAmount = (page: Page, name: string): Locator => entryRow(page, name).getByTestId('due-amount')
+
+async function openRecurringTab(page: Page, data: HouseholdData): Promise<void> {
+  await mockHousehold(page, data)
+  await addRoutes(page, dueRowRoutes(data))
+  await page.goto(DUE_URL)
+  await expandDue(page)
+}
+
+/** `data` with every event of its forecast passed through `change`. */
+function withEvents(data: HouseholdData, change: (event: Event, index: number) => Event): HouseholdData {
+  const { timeline } = data
+  const rows = timeline.by_currency.map((row) => ({ ...row, events: row.events.map(change) }))
+  return { ...data, timeline: { ...timeline, events: timeline.events.map(change), by_currency: rows } }
+}
+type Event = HouseholdData['timeline']['events'][number]
+
+test('money out is ink', async ({ page }) => {
+  // One balance below zero, and one event of nothing.
+  const data = withEvents(withZeroTimelineEvent(household), (event, i) => (i === 2 ? { ...event, running_balance: -500 } : event))
+  await mockHousehold(page, data)
+  await page.goto('/forecast')
+  const rows = page.locator('tr').filter({ has: page.getByTestId('timeline-amount') })
+  const cellOf = (name: string): Locator => rows.filter({ has: page.getByTestId('timeline-name').getByText(name, { exact: true }) }).first().getByTestId('timeline-amount').locator('..')
+  await expect(cellOf('Rent')).toHaveText('−₱22,000.00', { timeout: READY_MS })
+  await expect(cellOf('Rent')).toHaveClass(/text-ink/)
+  await expect(cellOf('Payroll')).toHaveText('+₱41,250.00')
+  await expect(cellOf('Payroll')).toHaveClass(/text-ok/)
+  await expect(cellOf(ZERO_EVENT_NAME)).toHaveText('₱0.00')
+  await expect(cellOf(ZERO_EVENT_NAME)).toHaveClass(/text-ink/)
+  await expect(page.getByTestId('timeline-balance').filter({ hasText: '−₱500.00' })).toHaveClass(/text-danger/)
+  await expect(rows.locator('td.text-danger').filter({ has: page.getByTestId('timeline-amount') })).toHaveCount(0)
+  await shot(page, 'forecast-money-out')
+})
+
+test('the same bill, the same sign', async ({ page }) => {
+  await openRecurringTab(page, household)
+  await expect(await dueAmount(page, 'upcoming', 'Palengke run')).toHaveText('₱1,300.00')
+  await expect(await dueAmount(page, 'upcoming', 'Payroll')).toHaveText('+₱41,250.00')
+  await shot(page, 'signs-upcoming')
+  for (const [name, figure] of [['Spotify Duo', '₱239.00'], ['Netflix Standard', '₱549.00']] as const) await expect(await dueAmount(page, 'subscriptions', name)).toHaveText(figure)
+  for (const [name, figure] of [['Palengke run', '₱1,300.00'], ['Spotify Duo', '₱239.00'], ['Netflix Standard', '₱549.00'], ['Payroll', '+₱41,250.00']] as const) {
+    await expect(listedAmount(page, name), name).toHaveText(figure)
+  }
+  await shot(page, 'signs-all-recurring')
+})
+
+test('income, transfers and totals keep their meaning', async ({ page }) => {
+  // The salary paid to the yaya as a move between accounts, and the market run for nothing.
+  const changed = <T extends { name: string }>(o: T): T =>
+    o.name === 'Yaya salary' ? { ...o, is_transfer: true, transfer_to_account_name: 'BPI Payroll' } : o.name === 'Palengke run' ? { ...o, amount: 0 } : o
+  const upcoming = household.due.upcoming_occurrences!
+  const data: HouseholdData = {
+    ...household,
+    occurrences: household.occurrences.map(changed),
+    due: { ...household.due, upcoming_occurrences: { ...upcoming, items: upcoming.items.map(changed) } },
+  }
+  await openRecurringTab(page, data)
+  await expect(page.getByTestId('to-pay-total')).toHaveText('₱10,000.00')
+  await expect(await dueAmount(page, 'upcoming', 'Yaya salary')).toHaveText('₱4,500.00')
+  await expect(await dueAmount(page, 'upcoming', 'Palengke run')).toHaveText('₱0.00')
+  await expect(await dueAmount(page, 'upcoming', 'Payroll')).toHaveText('+₱41,250.00')
+
+  // Forecast's list: a move between accounts keeps its minus going out and its plus coming in.
+  await mockHousehold(page, household)
+  await page.goto('/forecast')
+  await expect(page.getByTestId('timeline-balance').first()).toHaveText('₱71,769.85', { timeout: READY_MS })
+  await expect(page.getByTestId('timeline-amount').first()).toHaveText('−₱12,480.55')
+})
+
+test('a move between accounts keeps its sign in Forecast', async ({ page }) => {
+  const data = withEvents(household, (event) => ('name' in event && ['Rent', 'Payroll'].includes(event.name) ? { ...event, type: 'transfer', name: `Move: ${event.name}` } : event))
+  await mockHousehold(page, data)
+  await page.goto('/forecast')
+  const amountOf = (name: string): Locator => page.locator('tr').filter({ hasText: name }).first().getByTestId('timeline-amount')
+  await expect(amountOf('Move: Rent')).toHaveText('−₱22,000.00', { timeout: READY_MS })
+  await expect(amountOf('Move: Payroll')).toHaveText('+₱41,250.00')
 })

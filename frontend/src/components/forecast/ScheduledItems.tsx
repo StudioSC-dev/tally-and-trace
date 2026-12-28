@@ -82,7 +82,7 @@ function ItemsTable({ events, reading, onDay, date, amount, balance, note, rows 
                 {covered !== undefined && <span className="block text-xs text-muted" data-testid="timeline-overflow-note">{covered}</span>}
               </td>
               <td role="cell" className={`${CELL} min-w-0 text-muted wrap-anywhere max-sm:order-5 max-sm:flex-1`} data-testid="timeline-account">{timelineEventAccountLabel(e)}</td>
-              <td role="cell" className={`${CELL} text-right font-medium max-sm:order-2 max-sm:max-w-3/5 ${timelineEventAmount(e) >= 0 ? 'text-ok' : 'text-danger'}`}>
+              <td role="cell" className={`${CELL} text-right font-medium max-sm:order-2 max-sm:max-w-3/5 ${timelineEventAmount(e) > 0 ? 'text-ok' : 'text-ink'}`}>
                 <span title={title} data-testid="timeline-amount">{text}</span>
               </td>
               <td role="cell" className={`${CELL} text-right font-semibold max-sm:order-6 sm:pr-6 ${e.running_balance < 0 ? 'text-danger' : 'text-ink'}`} data-testid="timeline-balance">
