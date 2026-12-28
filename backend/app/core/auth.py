@@ -110,22 +110,30 @@ def create_refresh_token(db: Session, user: User) -> str:
 
 
 def _get_valid_refresh(db: Session, token: str) -> Optional[RefreshToken]:
-    record = db.query(RefreshToken).filter(RefreshToken.token_hash == _hash_token(token)).first()
+    # populate_existing: a second look in one session reads the row as it is now.
+    record = (db.query(RefreshToken).filter(RefreshToken.token_hash == _hash_token(token))
+              .populate_existing().first())
     if not record or record.revoked_at is not None or record.expires_at < naive_utc_now():
         return None
     return record
 
 
 def rotate_refresh_token(db: Session, token: str) -> Tuple[Optional[User], Optional[str]]:
-    """Validate a refresh token, revoke it, and issue a fresh one. Returns (user, new_token)."""
+    """Validate a refresh token, revoke it, and issue a fresh one, in one transaction.
+    Returns (user, new_token).
+
+    The user's row is locked before the token is read again, the order a password reset
+    takes them in: a reset or another refresh that went first has ended this token.
+    ``FOR NO KEY UPDATE``, as in ``app.core.locking``."""
     record = _get_valid_refresh(db, token)
     if not record:
         return None, None
-    user = db.query(User).filter(User.id == record.user_id).first()
-    if not user or not user.is_active:
+    user = (db.query(User).filter(User.id == record.user_id)
+            .with_for_update(key_share=True).populate_existing().first())
+    record = _get_valid_refresh(db, token)
+    if not record or not user or not user.is_active:
         return None, None
     record.revoked_at = naive_utc_now()
-    db.commit()
     return user, create_refresh_token(db, user)
 
 
