@@ -178,7 +178,8 @@ export function BudgetEnvelopeDetail({ allocation, refresh, onClose }: Props) {
               </div>
             )}
             {!periodsQuery.isError && !periods && <SkeletonRows rows={3} />}
-            {periods && (
+            {periods?.length === 0 && <p className="text-sm text-muted">No past periods yet.</p>}
+            {periods && periods.length > 0 && (
               <ListSheet>
                 {periods.map((period) => {
                   const estimate = estimateLabel(estimateOf(period))

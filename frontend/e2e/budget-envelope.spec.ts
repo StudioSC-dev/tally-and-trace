@@ -855,6 +855,55 @@ test.describe('budget envelope detail (STU-798)', () => {
     await shot(page, 'budget-detail-periods')
   })
 
+  test('no past periods', async ({ page }) => {
+    const env = envelope({ current_amount: 0 })
+    const current = period('2031-03-01', '2031-04-01', { spent: 0, remaining: 8000, is_current: true })
+    // The periods are held, then fail, then come with none, then with only the current one.
+    let answer: 'held' | 'failed' | 'none' | 'current' = 'held'
+    let open: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => (open = resolve))
+    await openAllocations(page, {
+      list: [env],
+      routes: [
+        apiRoute<Allocation>('GET', `/allocations/${env.id}`, env),
+        queryRoute<BudgetTransactionPage>('GET', `/allocations/${env.id}/transactions`, () => countedPage([], 0, 0)),
+      ],
+    })
+    await page.route(`**/api/v1/allocations/${env.id}/periods`, async (route: Route) => {
+      if (answer === 'held') {
+        await gate
+        return route.fulfill({ status: 500, json: { detail: 'boom' } })
+      }
+      if (answer === 'failed') return route.fulfill({ status: 500, json: { detail: 'boom' } })
+      await route.fulfill({ json: answer === 'none' ? [] : [current] })
+    })
+    const card = await openBudget(page, env.name)
+    await card.getByTestId('open-budget-history').click()
+    const periods = detail(page).getByTestId('budget-periods')
+    const line = periods.getByText('No past periods yet.')
+    const rows = rowsOf(periods, 'budget-period')
+    await expect(periods).toBeVisible()
+    await expect(line, 'not while loading').toHaveCount(0)
+    answer = 'failed'
+    open()
+    await expect(periods.getByTestId('budget-periods-error')).toBeVisible()
+    await expect(line, 'not after a failed read').toHaveCount(0)
+
+    answer = 'none'
+    await periods.getByRole('button', { name: 'Retry' }).click()
+    await expect(line).toBeVisible()
+    await expect(rows).toHaveCount(0)
+    await expect(periods.getByTestId('list-sheet')).toHaveCount(0)
+    await shot(page, 'budget-detail-no-past-periods')
+
+    answer = 'current'
+    await page.getByRole('button', { name: 'Close budget history' }).click()
+    await card.getByTestId('open-budget-history').click()
+    await expect(rows).toHaveCount(1)
+    await expect(detail(page).getByTestId('budget-counted')).toBeVisible()
+    await expect(line).toHaveCount(0)
+  })
+
   test('Counted transactions follow the selected period and reconcile to spent', async ({ page }) => {
     const env = envelope({ current_amount: 2500 })
     const windows = [
