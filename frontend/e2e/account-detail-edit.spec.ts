@@ -457,7 +457,7 @@ test('limited and read-only rows have no edit', async ({ page }) => {
     await expect(actionModal(page).getByTestId('read-only-note')).toBeVisible()
     await expect(editForm(page)).toHaveCount(0)
     await shot(page, `account-no-edit-${description === 'Shared electricity' ? 'read-only' : 'limited'}`)
-    await actionModal(page).getByRole('button', { name: 'Close actions modal' }).click()
+    await actionModal(page).getByRole('button', { name: 'Close', exact: true }).click()
     await expect(actionModal(page)).toHaveCount(0)
     await expect(opener(page, description)).toBeFocused()
   }
@@ -485,7 +485,7 @@ test('destination lock disables edit', async ({ page }) => {
   await expect(actionModal(page).getByRole('button', { name: 'Delete transaction' })).toBeEnabled()
   await expect(editForm(page)).toHaveCount(0)
   await shot(page, 'account-destination-lock')
-  await actionModal(page).getByRole('button', { name: 'Close actions modal' }).click()
+  await actionModal(page).getByRole('button', { name: 'Close', exact: true }).click()
   await expect(actionModal(page)).toHaveCount(0)
 
   await opener(page, 'Transfer to closed account').click()
@@ -547,7 +547,7 @@ test('close returns focus and keeps page', async ({ page }) => {
   await page.keyboard.press('Enter')
   await expect(actionModal(page)).toHaveCount(1)
   await expectFocusKept(page, actionModal(page))
-  await actionModal(page).getByRole('button', { name: 'Close actions modal' }).click()
+  await actionModal(page).getByRole('button', { name: 'Close', exact: true }).click()
   await expect(actionModal(page)).toHaveCount(0)
   await expect(opener(page, 'Old electricity')).toBeFocused()
   expect(new URL(page.url()).searchParams.get('page')).toBe('2')

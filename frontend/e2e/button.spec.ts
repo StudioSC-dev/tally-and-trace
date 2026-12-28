@@ -318,7 +318,6 @@ interface Surface {
    */
   migrated: string[]
   /** Whether a phone's sheet has a "Close" before them, for a window with nothing at its top that closes it (STU-998). */
-  phoneClose?: boolean
   /**
    * Fills the surface's form so the named control submits a valid one: AC6 then compares a real save (its request,
    * arguments and result) rather than the form's validation.
@@ -591,7 +590,7 @@ const DIALOGS: Surface[] = [
     key: 'transaction-actions',
     dialog: true,
     open: (p) => openDialog(p, '/transactions', 'Activity', (q) => transactionRow(q, ROW_TRANSACTION), ROW_TRANSACTION),
-    migrated: ['Upload receipt', 'Mark as not posted', 'Edit transaction', 'Delete transaction'],
+    migrated: ['Close', 'Upload receipt', 'Mark as not posted', 'Edit transaction', 'Delete transaction'],
   },
   {
     key: 'transaction-delete-confirm',
@@ -639,7 +638,7 @@ const DIALOGS: Surface[] = [
     key: 'recurring-create',
     dialog: true,
     open: (p) => openDialog(p, '/allocations', 'Plans', (q) => q.getByRole('button', { name: 'Add recurring entry', exact: true }), 'Add recurring entry'),
-    migrated: ['Save recurring entry', 'Cancel'],
+    migrated: ['Close', 'Save recurring entry', 'Cancel'],
     fill: { 'Save recurring entry': fillRecurring },
     saved: { 'Save recurring entry': SAVED_ENTRY },
   },
@@ -653,7 +652,7 @@ const DIALOGS: Surface[] = [
     key: 'account-create',
     dialog: true,
     open: (p) => openDialog(p, '/accounts', 'Accounts', (q) => q.getByRole('button', { name: 'Add account', exact: true }), 'Create account', [createAccountRoute([formAccount])]),
-    migrated: ['Create account', 'Cancel'],
+    migrated: ['Close', 'Create account', 'Cancel'],
     fill: { 'Create account': fillAccount },
     saved: { 'Create account': SAVED_ACCOUNT },
   },
@@ -669,7 +668,7 @@ const DIALOGS: Surface[] = [
       await settle(p)
       return api
     },
-    migrated: ['Remove', 'Look up'],
+    migrated: ['Close', 'Remove', 'Look up'],
     fill: { 'Look up': fillShare },
   },
   {
@@ -683,7 +682,7 @@ const DIALOGS: Surface[] = [
       await settle(p)
       return api
     },
-    migrated: ['Remove', 'Look up', 'Share with Lia M.'],
+    migrated: ['Close', 'Remove', 'Look up', 'Share with Lia M.'],
     saved: { 'Share with Lia M.': SAVED_SHARE },
   },
   {
@@ -708,8 +707,7 @@ const DIALOGS: Surface[] = [
     key: 'settings-category',
     dialog: true,
     open: (p) => openDialog(p, '/settings', 'Settings', (q) => q.getByRole('button', { name: 'Add category', exact: true }), 'Add category'),
-    migrated: ['Create', 'Cancel'],
-    phoneClose: true,
+    migrated: ['Close', 'Create', 'Cancel'],
     fill: { Create: fillName },
     saved: { Create: SAVED_CATEGORY },
   },
@@ -717,8 +715,7 @@ const DIALOGS: Surface[] = [
     key: 'settings-category-edit',
     dialog: true,
     open: (p) => openDialog(p, '/settings', 'Settings', rowChoice(FIRST_CATEGORY.name, 'Edit'), 'Edit category'),
-    migrated: ['Update', 'Cancel'],
-    phoneClose: true,
+    migrated: ['Close', 'Update', 'Cancel'],
     fill: { Update: fillName },
     saved: { Update: UPDATED_CATEGORY },
   },
@@ -726,8 +723,7 @@ const DIALOGS: Surface[] = [
     key: 'settings-tag',
     dialog: true,
     open: (p) => openDialog(p, '/settings', 'Settings', (q) => q.getByRole('button', { name: 'Add tag', exact: true }), 'Add tag'),
-    migrated: ['Create', 'Cancel'],
-    phoneClose: true,
+    migrated: ['Close', 'Create', 'Cancel'],
     fill: { Create: fillName },
     saved: { Create: SAVED_TAG },
   },
@@ -735,8 +731,7 @@ const DIALOGS: Surface[] = [
     key: 'settings-tag-edit',
     dialog: true,
     open: (p) => openDialog(p, '/settings', 'Settings', rowChoice(`tag ${TRIP_TAG}`, 'Edit'), 'Edit tag'),
-    migrated: ['Update', 'Cancel'],
-    phoneClose: true,
+    migrated: ['Close', 'Update', 'Cancel'],
     fill: { Update: fillName },
     saved: { Update: UPDATED_TAG },
   },
@@ -744,7 +739,7 @@ const DIALOGS: Surface[] = [
     key: 'wishlist-item',
     dialog: true,
     open: (p) => openDialog(p, '/allocations?tab=wishlist', 'Plans', (q) => q.getByRole('button', { name: 'Add wishlist item', exact: true }), 'Add item'),
-    migrated: ['Add', 'Cancel'],
+    migrated: ['Close', 'Add', 'Cancel'],
     fill: { Add: fillWishlist },
     saved: { Add: SAVED_WISH },
   },
@@ -752,7 +747,7 @@ const DIALOGS: Surface[] = [
     key: 'allocation-create',
     dialog: true,
     open: (p) => openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.getByRole('button', { name: 'Add budget', exact: true }), 'Create budget'),
-    migrated: ['Create budget', 'Cancel'],
+    migrated: ['Close', 'Create budget', 'Cancel'],
     fill: { 'Create budget': fillAllocation },
     saved: { 'Create budget': SAVED_ALLOCATION },
   },
@@ -760,7 +755,7 @@ const DIALOGS: Surface[] = [
     key: 'allocation-actions',
     dialog: true,
     open: (p) => openDialog(p, '/allocations?tab=savings', 'Plans', (q) => goalRow(q, GOAL).getByTestId('goal-name'), GOAL),
-    migrated: ['Pause savings goal', 'Edit savings goal', 'Delete savings goal'],
+    migrated: ['Close', 'Pause savings goal', 'Edit savings goal', 'Delete savings goal'],
   },
   {
     key: 'due-details',
@@ -1304,7 +1299,7 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
       const base = recorded && isSettings(s.key) ? { controls: recorded.controls.filter((c) => !ROW_ACTION.test(c.name)), text: rowTextless(recorded.text) } : recorded
       expect(base, `the baseline has ${s.key} for ${project}`).toBeDefined()
       if (!base) return
-      expect(controls.filter((c) => c.variant !== null).map((c) => c.name), 'the migrated controls on the surface').toEqual(project === 'phone' && s.phoneClose ? ['Close', ...s.migrated] : s.migrated)
+      expect(controls.filter((c) => c.variant !== null).map((c) => c.name), 'the migrated controls on the surface').toEqual(s.migrated)
       expect(controls.map((c) => c.name), 'every button and link keeps its accessible name, in order').toEqual(base.controls.map((c) => c.name))
       const migrated = controls.flatMap((c, i) => (c.variant === null ? [] : [{ c, b: base.controls[i] }]))
       expect(migrated.map(({ c }) => `${c.name}: ${c.icons}`), 'migrated controls keep their icons').toEqual(migrated.map(({ b }) => `${b.name}: ${b.icons}`))

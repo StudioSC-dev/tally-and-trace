@@ -633,7 +633,7 @@ test('allocation header actions preserve create flows', async ({ page }) => {
   const header = page.getByTestId('page-actions')
   const tab = (label: string): Locator => page.locator('main nav').getByRole('button', { name: label, exact: true })
   const overlay = page.locator('.modal-backdrop')
-  const close = page.getByLabel(/^Close (recurring entry|budget|savings goal) form$/)
+  const close = page.getByRole('button', { name: 'Close', exact: true })
   // The household's fixed day is 2026-03-12: a monthly period runs from the first of that month to the first of the next.
   expect(HOUSEHOLD_TODAY).toBe('2026-03-12')
   const MONTH_START = '2026-03-01'
@@ -794,7 +794,7 @@ test('allocation header actions preserve create flows: an empty wishlist', async
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(overlay).toHaveCount(0)
   await first.click()
-  await page.getByLabel('Close wishlist modal').click()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(overlay).toHaveCount(0)
   await first.click()
   await overlay.click({ position: { x: 4, y: 4 } })

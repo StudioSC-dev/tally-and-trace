@@ -465,7 +465,7 @@ test('closing without choosing', async ({ page }) => {
   const form = await openWish(page)
   const field = form.locator('#wishlist-currency')
   await chooseIn(field, 'USD')
-  const leave = form.getByRole('button', { name: 'Close wishlist modal', exact: true })
+  const leave = form.getByRole('button', { name: 'Close', exact: true })
   const asks = askedOf(page)
   const name = form.locator('input[type="text"]').first()
   const before = await scrolls(page)
@@ -831,7 +831,7 @@ test('keyboard: Tab in a window that ends with a list', async ({ page }) => {
     button.removeAttribute('tabindex')
   })
   await isFocused(field)
-  const others = byFinger() ? ['Close'] : []
+  const others = ['Close']
   for (const key of ['Tab', 'Shift+Tab'])
     for (const other of [...others, null, ...others, null]) {
       await page.keyboard.press(key)
@@ -1842,7 +1842,7 @@ const looks = (form: Locator): Promise<Array<Record<string, string>>> =>
       }),
   )
 
-/** Every field is drawn as the account form's are: one line at the bottom, no background, square corners. */
+/** Every field is drawn as the account form's are: one line at the bottom, no background, square corners. The focused one's ring has the one radius. */
 const oneKind = async (form: Locator): Promise<void> => {
   const line = await form.page().evaluate(() => {
     const probe = document.body.appendChild(document.createElement('div'))
@@ -1855,7 +1855,7 @@ const oneKind = async (form: Locator): Promise<void> => {
     .poll(async () => {
       const all = await looks(form)
       expect(all.length, 'fields are on screen').toBeGreaterThan(0)
-      return all.filter((f) => f.lines !== '0px 0px 1px 0px' || (f.line !== line && f.line !== 'focused') || f.background !== 'rgba(0, 0, 0, 0)' || f.corners !== '0px')
+      return all.filter((f) => f.lines !== '0px 0px 1px 0px' || (f.line !== line && f.line !== 'focused') || f.background !== 'rgba(0, 0, 0, 0)' || (f.line !== 'focused' && f.corners !== '0px'))
     })
     .toEqual([])
 }

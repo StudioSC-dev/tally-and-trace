@@ -992,7 +992,7 @@ for (const [type, account] of EDITED)
       await endMoves(page)
       expect(await misfits(sheet), `at ${width}`).toEqual([])
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
-      await sheet.getByRole('button', { name: 'Close account modal' }).click()
+      await sheet.getByRole('button', { name: 'Close', exact: true }).click()
       await expect(sheet).toHaveCount(0)
     }
   })

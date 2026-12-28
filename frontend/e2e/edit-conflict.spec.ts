@@ -679,7 +679,7 @@ test('load the latest waits for a revert on its way', async ({ page }) => {
   server.holdNextReply()
   await revert(page)
   await expect.poll(() => server.row()?.is_posted).toBe(false)
-  await page.getByRole('button', { name: 'Close actions modal' }).click()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
   await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible()
   // The read, from before the revert, answers first.
@@ -1187,7 +1187,7 @@ async function expectActions(page: Page, names: string[], state: 'on' | 'off'): 
     else await expect(button).toBeEnabled()
   }
 }
-const closeActions = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close actions modal' }).click()
+const closeActions = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close', exact: true }).click()
 
 test('a revert being saved locks the dialog', async ({ page }) => {
   const server = await startServer(page, [row()])

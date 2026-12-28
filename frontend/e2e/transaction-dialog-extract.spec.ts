@@ -71,7 +71,7 @@ test('dashboard edit link returns on close', async ({ page }) => {
   await expect(actionModal(page).getByRole('button', { name: 'Edit transaction' })).toHaveCount(0)
   await expect(editForm(page)).toHaveCount(0)
   await shot(page, 'action-modal')
-  await actionModal(page).getByRole('button', { name: 'Close actions modal' }).click()
+  await actionModal(page).getByRole('button', { name: 'Close', exact: true }).click()
   await expect(actionModal(page)).toHaveCount(0)
   await expectDashboard(page)
 })

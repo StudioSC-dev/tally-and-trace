@@ -581,7 +581,8 @@ async function expectOwed(page: Page, items: string[], total: string): Promise<v
 /** Only Close is left, and it closes the form with nothing sent. */
 async function expectOnlyClose(page: Page, form: Locator, server: PayServer, from: 'the toast' | 'the form' = 'the toast'): Promise<void> {
   const tries = server.tries.length
-  await expect(form.getByRole('button')).toHaveText(['Close'])
+  await expect(form.getByRole('button')).toHaveCount(1)
+  await expect(form.getByRole('button')).toHaveAccessibleName('Close')
   await expect(form.locator(`input, ${FIELD}`)).toHaveCount(0)
   await form.getByRole('button', { name: 'Close' }).click()
   if (from === 'the toast') await discard(page)

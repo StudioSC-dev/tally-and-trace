@@ -2407,7 +2407,7 @@
     "beside": null
    },
    "default currency at sign-up": {
-    "height": 42,
+    "height": 40,
     "width": 262,
     "beside": null
    }
@@ -2624,7 +2624,7 @@
     "beside": null
    },
    "default currency at sign-up": {
-    "height": 42,
+    "height": 40,
     "width": 382,
     "beside": null
    }

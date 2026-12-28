@@ -351,7 +351,7 @@ test.describe('ranked savings goals (STU-787)', () => {
     await rowOf(page, EMERGENCY.name).getByTestId('goal-name').click()
     await page.getByRole('button', { name: 'Pause savings goal' }).click()
     await expect.poll(() => fake.rankedGets()).toBeGreaterThan(1)
-    await page.getByRole('button', { name: 'Close savings goal actions' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(rows(page)).toHaveCount(START.length)
     await handleOf(page, JAPAN.name).evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }))
     const start = await handleOf(page, JAPAN.name).boundingBox()
@@ -425,7 +425,7 @@ test.describe('ranked savings goals (STU-787)', () => {
     await page.getByRole('button', { name: 'Pause savings goal' }).click()
     await expect(rows(page)).toHaveCount(START.length - 1)
     expect(await namesOf(page)).toEqual(START_NAMES.filter((n) => n !== JAPAN.name))
-    await page.getByRole('button', { name: 'Close savings goal actions' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     // Paused, it is in the paged list below, no longer ranked.
     await expect(page.getByTestId('ranked-goals').getByText(JAPAN.name, { exact: true })).toHaveCount(0)
     await expect(page.locator('main').getByText(JAPAN.name, { exact: true })).toHaveCount(1)

@@ -240,7 +240,7 @@ const otherDialogs: DialogCase[] = [
     name: 'recurring',
     route: '/allocations',
     trigger: (p) => p.getByRole('button', { name: 'Add recurring entry' }),
-    controls: ['Close recurring entry form', 'Expense', 'Income', 'Keep running', 'On date', 'After runs', 'Active'],
+    controls: ['Close', 'Expense', 'Income', 'Keep running', 'On date', 'After runs', 'Active'],
     minFields: 18,
     fill: async (overlay) => {
       await overlay.locator('input[type="text"]').first().fill('Rent')

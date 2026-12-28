@@ -1332,7 +1332,7 @@ test('details of an entry: a name of many lines scrolls in its own place', async
   await mockEntries(page, [row])
   const panel = await openDetails(page, { row, title: LONG_NAME })
   await expect(panel.locator('[data-fit="amount"]')).toBeInViewport({ ratio: 1 })
-  await expect(panel.getByRole('button', { name: 'Close actions modal' })).toBeInViewport({ ratio: 1 })
+  await expect(panel.getByRole('button', { name: 'Close', exact: true })).toBeInViewport({ ratio: 1 })
   const title = panel.getByRole('heading', { level: 2 })
   expect(await title.evaluate((el) => ((el.scrollTop = el.scrollHeight), el.scrollTop))).toBeGreaterThan(0)
 })

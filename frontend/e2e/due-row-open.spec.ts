@@ -137,7 +137,7 @@ async function dismiss(page: Page, target: Target, tab: Tab): Promise<void> {
       await details(page).getByRole('button', { name: 'Close', exact: true }).click()
       break
     case 'modal':
-      await page.getByRole('button', { name: 'Close actions modal' }).click()
+      await page.getByRole('button', { name: 'Close', exact: true }).click()
       break
     case 'record':
       await recordDialog(page).getByRole('button', { name: 'Close', exact: true }).click()

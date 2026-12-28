@@ -99,7 +99,7 @@ const HELD: readonly { what: string; open: (page: Page) => Promise<() => Promise
 const DOES: Readonly<Record<string, (page: Page) => Locator>> = {
   'Edit transaction': (page) => page.getByRole('heading', { name: 'Edit entry' }),
   'Delete transaction': (page) => page.getByTestId('confirm-dialog'),
-  'Close actions modal': (page) => page.locator('body:not(:has([data-testid="transaction-details"]))'),
+  'Close': (page) => page.locator('body:not(:has([data-testid="transaction-details"]))'),
 }
 
 /** A press on `button`, near its corner, by mouse or finger. */
@@ -235,7 +235,7 @@ for (const way of ['mouse', 'finger'] as const) {
     await expect(named(page, 'Saving…')).toHaveCount(1)
     expect(await scrolls(page)).toBe('the part between')
     await endMoves(page)
-    const button = named(page, 'Close actions modal')
+    const button = named(page, 'Close')
     const before = await placeOf(button)
     const letGo = await pressOn(page, way, button)
     answer()
@@ -268,7 +268,7 @@ for (const way of ['mouse', 'finger'] as const) {
     expect(await placeOf(button), 'there is more room without the toast, or less with it').not.toEqual(before)
     // The place it has when it is opened anew.
     const after = await placeOf(button)
-    await named(page, 'Close actions modal').click()
+    await named(page, 'Close').click()
     await openRow(page, SHORT.id)
     await endMoves(page)
     expect(await placeOf(button)).toEqual(after)

@@ -1856,7 +1856,7 @@ for (const cause of ['the switch', 'the device']) {
     }
     let panel = await openCase(page, d)
     await nothing('opened')
-    await panel.getByRole('button', { name: 'Close actions modal' }).click()
+    await panel.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(panel).toHaveCount(0)
     await nothing('closed by its button')
 
