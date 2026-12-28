@@ -48,6 +48,14 @@ const budgetForm = async (page: Page): Promise<Locator> => {
   return openCase(page, dialog)
 }
 
+// A schedule ends on "Keep running" until picked, so each other end's field needs its own case.
+const ending = async (form: Locator, choice: 'On date' | 'After runs'): Promise<Locator> => {
+  await form.getByRole('button', { name: choice, exact: true }).click()
+  const input = choice === 'On date' ? form.locator('label:text-is("End after") + input') : form.locator('[data-field="max_occurrences"]')
+  await expect(input).toBeVisible()
+  return form
+}
+
 export const MORE_FORMS: readonly FormShown[] = [
   {
     name: 'entry, more options and not posted',
@@ -77,6 +85,8 @@ export const MORE_FORMS: readonly FormShown[] = [
       return { message: form.getByTestId('repeat-error-cadence'), field: form.locator('[data-field="cadence"]') }
     },
   },
+  { name: 'entry, repeat to a date', open: async (page) => ending(await openRepeat(page), 'On date') },
+  { name: 'entry, repeat a number of times', open: async (page) => ending(await openRepeat(page), 'After runs') },
   {
     name: 'entry, installment',
     open: async (page) => {
@@ -113,6 +123,8 @@ export const MORE_FORMS: readonly FormShown[] = [
       return { message: form.getByTestId('field-error-day'), field: form.locator('[data-field="day"]') }
     },
   },
+  { name: 'recurring entry, ends on a date', open: async (page) => ending(await openRecurring(page), 'On date') },
+  { name: 'recurring entry, ends after runs', open: async (page) => ending(await openRecurring(page), 'After runs') },
   { name: 'budget', open: budgetForm },
   {
     name: 'savings goal, one account',

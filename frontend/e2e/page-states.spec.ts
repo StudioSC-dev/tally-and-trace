@@ -723,8 +723,9 @@ for (const c of CASES)
     const blocks = page.locator('div[aria-hidden="true"]:is(.bg-line, .bg-line-strong, [class*="bg-spine-mark"]):empty')
     // These two say they are loading in words, with no grey block.
     if (!['accounts, one tag', 'usual spending window with every list'].includes(c.name)) await expect(blocks.first()).toBeVisible()
-    const square = await blocks.evaluateAll((all) =>
-      all.filter((el) => el.getBoundingClientRect().width > 0 && !['12px', '3.35544e+07px'].includes(getComputedStyle(el).borderRadius)).map((el) => el.className),
+    // No block in these outlines is a bar or a dot that is fully round, so each has the one radius.
+    const others = await blocks.evaluateAll((all) =>
+      all.filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).borderRadius !== '12px').map((el) => el.className),
     )
-    expect(square).toEqual([])
+    expect(others).toEqual([])
   })

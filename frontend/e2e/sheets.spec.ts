@@ -383,10 +383,11 @@ for (const d of SHEETS) {
       await turn(width)
       await drawn(page)
       await expect(x, `at ${width}px`).toBeFocused()
-    }
-    for (const key of ['Shift+Tab', 'Tab', 'Tab']) {
-      await page.keyboard.press(key)
-      expect(await panel.evaluate((el) => el.contains(document.activeElement)), `${key} stays in it`).toBe(true)
+      for (const key of ['Shift+Tab', 'Tab', 'Tab']) {
+        await page.keyboard.press(key)
+        expect(await panel.evaluate((el) => el.contains(document.activeElement)), `${key} stays in it at ${width}px`).toBe(true)
+      }
+      await x.focus()
     }
   })
 }
