@@ -9,6 +9,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
+from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -477,6 +478,7 @@ def deactivate_current_user(
     db.commit()
 
     revoke_all_refresh_tokens(db, current_user)
+    db.commit()
     _clear_refresh_cookie(response)
 
     logger.info("Account deactivated for user id=%s", current_user.id)
@@ -672,13 +674,33 @@ def reset_password(payload: PasswordResetConfirm, request: Request, db: Session 
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Token has expired")
 
         user = token.user
+        token_id = token.id
         ev.user_id = user.id
+        # Hashed first: the UPDATE takes the user's row, on which a sign-in, a refresh and a
+        # reset take turns, and it is held to the end of the transaction.
         user.password_hash = get_password_hash(payload.new_password)
         user.updated_at = utc_now()
-        db.query(EmailToken).filter(
-            EmailToken.user_id == user.id,
-            EmailToken.token_type == EmailTokenType.RESET_PASSWORD,
-        ).delete()
+        db.flush()
+        # The link is judged again now that the row is held. One statement removes all of
+        # the person's links, in the order ``_create_email_token`` does.
+        removed = dict(db.execute(
+            delete(EmailToken).where(
+                EmailToken.user_id == user.id,
+                EmailToken.token_type == EmailTokenType.RESET_PASSWORD,
+            ).returning(EmailToken.id, EmailToken.expires_at)
+            .execution_options(synchronize_session=False)
+        ).tuples().all())
+        expires_at = removed.get(token_id)
+        if expires_at is None or expires_at < utc_now():
+            db.rollback()
+            ev.user_id = None  # as for any bad link, the line names nobody
+            if expires_at is None:
+                ev.set("invalid_token")
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                    detail="Invalid or expired token")
+            ev.set("expired_token")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Token has expired")
+        revoke_all_refresh_tokens(db, user)
         db.commit()
 
         ev.set("ok", event="reset_ok")

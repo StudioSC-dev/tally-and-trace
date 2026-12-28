@@ -145,11 +145,11 @@ def revoke_refresh_token(db: Session, token: str) -> None:
 
 
 def revoke_all_refresh_tokens(db: Session, user: User) -> int:
-    """Revoke every outstanding refresh token for a user. Returns the number revoked."""
-    revoked = (
+    """Revoke every outstanding refresh token for a user. Returns the number revoked.
+
+    The caller commits, so a password reset ends them with the change of password."""
+    return (
         db.query(RefreshToken)
         .filter(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
         .update({RefreshToken.revoked_at: naive_utc_now()}, synchronize_session=False)
     )
-    db.commit()
-    return revoked
