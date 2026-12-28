@@ -221,7 +221,7 @@ const schedule = (where: string, open: (page: Page, account?: string) => Promise
   }
   const list = { pr: 'B', in: 'form' } as const
   return [
-    { ...list, name: `cadence, ${where}`, label: 'Cadence', called: 'Cadence', open: inForm(open, part('[data-field="cadence"]')), other: 'quarterly' },
+    { ...list, name: `cadence, ${where}`, label: 'Repeats', called: 'Repeats', open: inForm(open, part('[data-field="cadence"]')), other: 'quarterly' },
     { ...list, name: `day, ${where}`, label: 'Day', called: 'Day', open: inForm(open, part('[data-field="day"]')), other: { index: prefix === 'repeat' ? 0 : 2 } },
     { ...list, name: `day of week, ${where}`, label: 'Day of week', called: 'Day of week', open: inForm(weekly, part('[data-testid="weekday-select"]')), other: { index: prefix === 'repeat' ? 0 : 5 } },
     { ...list, name: `kind on a card, ${where}`, label: 'Kind', called: 'Kind', open: inForm((page) => open(page, CARD), kind('kind')), other: 'bill' },
@@ -478,7 +478,7 @@ export const FORM_SAVES: readonly FormSave[] = [
       await chooseIn(fieldAfter(form, 'Category'), { index: 3 })
       await chooseIn(fieldAfter(form, 'Link to budget (optional)'), { index: 2 })
       await chooseIn(fieldAfter(form, 'Category'), { label: 'Uncategorized' })
-      await chooseIn(fieldAfter(form, 'Link to budget (optional)'), { label: 'No linked envelope' })
+      await chooseIn(fieldAfter(form, 'Link to budget (optional)'), { label: 'No linked budget' })
     }),
   },
   {
@@ -494,7 +494,7 @@ export const FORM_SAVES: readonly FormSave[] = [
     save: async (page) => {
       const form = await openGoal(page)
       await chooseIn(form.locator('#allocation-currency'), 'USD')
-      await press(form, 'Create savings tracker')
+      await press(form, 'Create savings goal')
     },
   },
   {

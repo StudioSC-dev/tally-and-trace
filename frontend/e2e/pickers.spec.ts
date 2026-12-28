@@ -1066,7 +1066,7 @@ test('errors: a refused currency of a savings goal', async ({ page }) => {
   )
   const field = form.locator('#allocation-currency')
   await chooseIn(field, 'USD')
-  await form.getByRole('button', { name: 'Create savings tracker', exact: true }).click()
+  await form.getByRole('button', { name: 'Create savings goal', exact: true }).click()
   await expect(form.getByText('Made-up refusal of the currency')).toBeVisible()
   await isFocused(field)
   await expectValue(field, 'USD')

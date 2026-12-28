@@ -197,12 +197,12 @@ async function drag(page: Page, from: string, onto: string, half: 'top' | 'botto
 /** Adds a savings goal through the create form. */
 async function createGoal(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: 'Add savings goal' }).click()
-  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Create savings tracker' }) })
+  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Create savings goal' }) })
   await form.locator('[data-field="name"]').fill(name)
   const savingsAccount = household.accounts.find((a) => a.account_type === 'savings' && a.my_role === 'owner')
   if (!savingsAccount) throw new Error('the household has no savings account of its own')
   await chooseAccount(form, 'account_id', savingsAccount.name)
-  await form.getByRole('button', { name: 'Create savings tracker' }).click()
+  await form.getByRole('button', { name: 'Create savings goal' }).click()
 }
 
 test.describe('ranked savings goals (STU-787)', () => {
@@ -235,8 +235,8 @@ test.describe('ranked savings goals (STU-787)', () => {
     await open(page)
     await expect(page.getByText('No savings or goal envelopes yet', { exact: false })).toHaveCount(0)
     await expect(page.getByText('No paused or other savings goals. Your active goals are in the ranked list above.')).toBeVisible()
-    // The footer counts what the paged list loaded against what it holds: the five budgets, never the ranked five.
-    await expect(page.getByText(/^Showing \d+ of \d+ envelopes$/)).toHaveText('Showing 5 of 5 envelopes')
+    // The footer counts this tab's rows of the paged list: none here, the five budgets and the ranked five aside.
+    await expect(page.getByTestId('allocations-count')).toHaveCount(0)
   })
 
   test('AC2: the paged list pages on with ranked=false, and the footer counts the same rows it shows', async ({ page }) => {
@@ -249,7 +249,8 @@ test.describe('ranked savings goals (STU-787)', () => {
       expect(q.get('ranked')).toBe('false')
       expect(q.get('limit')).toBe('10')
     }
-    await expect(page.getByText(/^Showing \d+ of \d+ envelopes$/)).toHaveText('Showing 13 of 13 envelopes')
+    // The 5 budgets on the same pages are not this tab's rows.
+    await expect(page.getByTestId('allocations-count')).toHaveText('Showing 8 of 8 savings goals')
     for (let i = 1; i <= 8; i += 1) await expect(page.locator('main').getByText(`Paused goal ${i}`, { exact: true })).toHaveCount(1)
   })
 
@@ -348,9 +349,9 @@ test.describe('ranked savings goals (STU-787)', () => {
     // Pausing Emergency fund drops it from the ranked list; the refresh is held while Japan trip is picked up.
     const refresh = fake.holdNextRankedGet()
     await rowOf(page, EMERGENCY.name).getByTestId('goal-name').click()
-    await page.getByRole('button', { name: 'Pause allocation' }).click()
+    await page.getByRole('button', { name: 'Pause savings goal' }).click()
     await expect.poll(() => fake.rankedGets()).toBeGreaterThan(1)
-    await page.getByRole('button', { name: 'Close allocation actions modal' }).click()
+    await page.getByRole('button', { name: 'Close savings goal actions' }).click()
     await expect(rows(page)).toHaveCount(START.length)
     await handleOf(page, JAPAN.name).evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }))
     const start = await handleOf(page, JAPAN.name).boundingBox()
@@ -421,10 +422,10 @@ test.describe('ranked savings goals (STU-787)', () => {
   test('AC5: a deactivated goal leaves the section and joins the paged list', async ({ page }) => {
     await open(page)
     await rowOf(page, JAPAN.name).getByTestId('goal-name').click()
-    await page.getByRole('button', { name: 'Pause allocation' }).click()
+    await page.getByRole('button', { name: 'Pause savings goal' }).click()
     await expect(rows(page)).toHaveCount(START.length - 1)
     expect(await namesOf(page)).toEqual(START_NAMES.filter((n) => n !== JAPAN.name))
-    await page.getByRole('button', { name: 'Close allocation actions modal' }).click()
+    await page.getByRole('button', { name: 'Close savings goal actions' }).click()
     // Paused, it is in the paged list below, no longer ranked.
     await expect(page.getByTestId('ranked-goals').getByText(JAPAN.name, { exact: true })).toHaveCount(0)
     await expect(page.locator('main').getByText(JAPAN.name, { exact: true })).toHaveCount(1)

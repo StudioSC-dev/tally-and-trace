@@ -1,11 +1,15 @@
 // STU-1032: what went wrong and what is being deleted, in plain words, and one word for one thing.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import type { Allocation } from '@tally-trace/shared'
 import { chooseAction } from './support/accountPage'
+import { chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
 import { openBudget, openGoal } from './support/budgets'
-import { accountDetailRoutes, household, householdViewRoutes, mockHousehold, rankedGoals } from './support/fixtures/household'
+import { accountDetailRoutes, dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlistRoutes, mockHousehold, noEnvelopesHousehold, rankedGoals } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { addRoutes, mockApi, sequenceRoute } from './support/mockApi'
+import { addRoutes, errorRoute, mockApi, sequenceRoute } from './support/mockApi'
+import { entryForm, openMore, saveButton } from './support/entryForm'
 import { shot } from './support/shot'
 
 test.use({ locale: 'en-US' })
@@ -205,4 +209,261 @@ for (const one of DELETING) {
       expect(api.requests().filter((request) => request.startsWith('DELETE'))).toEqual([`DELETE ${one.path}`, `DELETE ${one.path}`])
     })
   }
+}
+
+// ─── One word for one thing ───────────────────────────────────────────────────────────────────────
+
+const OLD_WORDS = /envelope|tracker|allocation|cadence/i
+
+/** Every line the page says: what shows, what a screen reader hears, and the choices of its fields. */
+const saidOn = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const ATTRIBUTES = ['aria-label', 'aria-description', 'aria-valuetext', 'placeholder', 'title', 'alt']
+    const said = [
+      document.body.innerText,
+      ...Array.from(document.querySelectorAll('option'), (option) => option.textContent),
+      ...Array.from(document.querySelectorAll(ATTRIBUTES.map((name) => `[${name}]`).join(',')), (el) => ATTRIBUTES.map((name) => el.getAttribute(name) ?? '').join('\n')),
+    ]
+    return said.join('\n').split('\n').filter((line) => line.trim() !== '')
+  })
+
+async function noOldWords(page: Page, where: string): Promise<void> {
+  expect((await saidOn(page)).filter((line) => OLD_WORDS.test(line)), where).toEqual([])
+}
+
+const top = (page: Page): Locator => page.getByRole('dialog').last()
+const press = (page: Page, name: string | RegExp): Promise<void> => page.getByRole('button', { name, exact: true }).first().click()
+
+async function closeTop(page: Page): Promise<void> {
+  const before = await page.getByRole('dialog').count()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(before - 1)
+}
+
+const refused = (method: 'POST' | 'PUT', path: string) => errorRoute(method, path, 422, 'Made-up refusal')
+
+interface PlansForm {
+  tab: 'budgets' | 'savings'
+  noun: string
+  add: string
+  addFirst: string
+  submit: string
+}
+
+for (const { tab, noun, add, addFirst, submit } of [
+  { tab: 'budgets', noun: 'budget', add: 'Add budget', addFirst: 'Set a budget', submit: 'Create budget' },
+  { tab: 'savings', noun: 'savings goal', add: 'Add savings goal', addFirst: 'Add a goal', submit: 'Create savings goal' },
+] satisfies PlansForm[]) {
+  const title = tab === 'budgets' ? 'Budgets' : 'Savings'
+
+  test(`one word for one thing: Plans ${title}`, async ({ page }) => {
+    await mockHousehold(page, household)
+    await addRoutes(page, [refused('POST', '/allocations/')])
+    await page.goto(`/allocations?tab=${tab}`)
+    if (tab === 'budgets') {
+      await openBudget(page, 'Dining out')
+      await noOldWords(page, 'a card, open')
+      await page.getByTestId('open-budget-history').click()
+      await expect(top(page)).toBeVisible()
+      await noOldWords(page, 'its past periods')
+      await closeTop(page)
+      await page.getByTestId('budget-edit').click()
+    } else {
+      await openGoal(page, 'Emergency fund')
+      await noOldWords(page, 'what a goal offers')
+      await press(page, 'Edit savings goal')
+    }
+    await expect(page.getByRole('heading', { name: `Edit ${noun}` })).toBeVisible()
+    await noOldWords(page, 'the form for one that is there')
+    await page.goto(`/allocations?tab=${tab}`)
+    await press(page, add)
+    await expect(page.getByRole('heading', { name: `Create ${noun}` })).toBeVisible()
+    await noOldWords(page, 'the empty form')
+    await press(page, submit)
+    await noOldWords(page, 'a form that is not valid')
+    await top(page).locator('[data-field="name"]').fill('House fund')
+    if (tab === 'budgets') await press(page, submit)
+    else {
+      await chooseAccount(top(page), 'account_id', 'BPI Payroll')
+      await press(page, submit)
+    }
+    await noOldWords(page, 'what is still missing, or the refusal')
+    await expect(top(page)).toBeVisible()
+  })
+
+  test(`one word for one thing: Plans ${title}, with none`, async ({ page }) => {
+    await mockHousehold(page, noEnvelopesHousehold)
+    await page.goto(`/allocations?tab=${tab}`)
+    await expect(page.getByRole('button', { name: addFirst, exact: true })).toBeVisible({ timeout: READY_MS })
+    await noOldWords(page, 'no records')
+    await press(page, addFirst)
+    await expect(page.getByRole('heading', { name: `Create ${noun}` })).toBeVisible()
+    await noOldWords(page, 'the first one')
+  })
+
+  test(`one word for one thing: Plans ${title}, not loaded`, async ({ page }) => {
+    await mockHousehold(page, household)
+    await addRoutes(page, [errorRoute('GET', '/allocations/', 500, 'boom'), errorRoute('GET', '/allocations/ranked', 500, 'boom')])
+    await page.goto(`/allocations?tab=${tab}`)
+    await expect(page.getByRole('button', { name: /^(Try again|Retry)$/ }).first()).toBeVisible({ timeout: READY_MS })
+    await noOldWords(page, 'a failed load')
+  })
+}
+
+test('one word for one thing: Plans Recurring', async ({ page }) => {
+  await mockHousehold(page, household)
+  await addRoutes(page, [...householdDialogRoutes(household), ...dueRowRoutes(household), refused('POST', '/budget-entries/')])
+  await page.goto('/allocations?tab=recurring')
+  await expect(page.getByTestId('to-pay-total')).toBeVisible({ timeout: READY_MS })
+  await noOldWords(page, 'the list')
+  await page.getByRole('button', { name: /^Netflix Standard/ }).first().click()
+  await expect(top(page)).toBeVisible()
+  await noOldWords(page, 'the details of an entry')
+  await closeTop(page)
+  await press(page, 'Add recurring entry')
+  await expect(page.getByRole('heading', { name: 'Add recurring entry' })).toBeVisible()
+  await noOldWords(page, 'the empty form')
+  const submit = top(page).locator('button[type="submit"]')
+  await submit.click()
+  await noOldWords(page, 'a form that is not valid')
+  await top(page).locator('input[type="text"]').first().fill('Rent')
+  await top(page).locator('[data-field="amount"] input, input[data-field="amount"], input[type="number"]').first().fill('100')
+  await submit.click()
+  await noOldWords(page, 'what is still missing, or the refusal')
+})
+
+test('one word for one thing: Plans Wishlist', async ({ page }) => {
+  await mockHousehold(page, household)
+  await addRoutes(page, [...householdWishlistRoutes(), refused('POST', '/wishlist/')])
+  await page.goto('/allocations?tab=wishlist')
+  await expect(page.getByTestId('wishlist-panel')).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByText('Work laptop').first()).toBeVisible()
+  await noOldWords(page, 'the list')
+  await press(page, 'Add wishlist item')
+  await expect(top(page)).toBeVisible()
+  await noOldWords(page, 'the form')
+  await top(page).locator('button[type="submit"]').click()
+  await noOldWords(page, 'a form that is not valid')
+})
+
+test('one word for one thing: Home', async ({ page }) => {
+  await mockHousehold(page, household)
+  await page.goto('/')
+  await expect(page.getByTestId('envelopes')).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByTestId('due-next')).toBeVisible()
+  await noOldWords(page, 'with records')
+})
+
+test('one word for one thing: Home, with none and not loaded', async ({ page }) => {
+  await mockHousehold(page, noEnvelopesHousehold)
+  await page.goto('/')
+  await expect(page.getByTestId('envelopes-none')).toBeVisible({ timeout: READY_MS })
+  await noOldWords(page, 'no records')
+  await addRoutes(page, [errorRoute('GET', '/allocations/', 500, 'boom')])
+  await page.reload()
+  await expect(page.getByTestId('envelopes-failed')).toBeVisible({ timeout: READY_MS })
+  await noOldWords(page, 'a failed load')
+})
+
+test('one word for one thing: Activity', async ({ page }) => {
+  await mockHousehold(page, household)
+  await addRoutes(page, [...householdDialogRoutes(household), refused('POST', '/transactions/')])
+  await page.goto('/transactions')
+  await page.getByText('Meralco February bill').first().click()
+  await expect(top(page)).toBeVisible({ timeout: READY_MS })
+  await noOldWords(page, 'the details of an entry')
+  await closeTop(page)
+  await addButton(page).click()
+  const form = entryForm(page)
+  await expect(form).toBeVisible()
+  await noOldWords(page, 'the empty form')
+  await openMore(form)
+  await form.getByTestId('repeat-toggle').check()
+  await expect(form.getByText('Repeats', { exact: true })).toBeVisible()
+  await noOldWords(page, 'an entry that repeats')
+  await saveButton(form).click()
+  await noOldWords(page, 'a form that is not valid')
+})
+
+test('one word for one thing: a recurring entry from an account', async ({ page }) => {
+  await mockHousehold(page, household)
+  await addRoutes(page, [...accountDetailRoutes(household, PAYROLL.id), ...householdDialogRoutes(household)])
+  await page.goto(`/accounts/${PAYROLL.id}`)
+  await expect(page.getByTestId('account-transactions')).toBeVisible({ timeout: READY_MS })
+  await noOldWords(page, 'the account')
+  await addButton(page).click()
+  const form = entryForm(page)
+  await openMore(form)
+  await form.getByTestId('repeat-toggle').check()
+  await expect(form.getByText('Repeats', { exact: true })).toBeVisible()
+  await noOldWords(page, 'an entry that repeats')
+})
+
+// ─── Under the rows of Budgets and Savings ────────────────────────────────────────────────────────
+
+const PAGED_GOAL = household.allocations.find((a) => a.name === 'Emergency fund')!
+const PAGED_BUDGET = household.allocations.find((a) => a.name === 'Dining out')!
+/** Three pages of the list both tabs read: 25 rows of the tab's own, and 3 of the other's on the first page. */
+function pagedRows(tab: 'budgets' | 'savings'): Allocation[] {
+  const [own, other] = tab === 'budgets' ? [PAGED_BUDGET, PAGED_GOAL] : [PAGED_GOAL, PAGED_BUDGET]
+  const rows = (sample: Allocation, from: number, count: number) => Array.from({ length: count }, (_, i): Allocation => ({ ...sample, id: from + i, name: `${sample.name} ${i + 1}` }))
+  return [...rows(other, 900, 3), ...rows(own, 700, 25)]
+}
+
+for (const [title, tab, noun] of [['Budgets', 'budgets', 'budgets'], ['Savings', 'savings', 'savings goals']] as const) {
+  test(`list footer: ${title}`, async ({ page }) => {
+    const all = pagedRows(tab)
+    let failsNext = true
+    await mockHousehold(page, household)
+    await page.route((url) => url.pathname === '/api/v1/allocations/' && url.searchParams.get('ranked') === 'false', async (route) => {
+      const query = new URL(route.request().url()).searchParams
+      const [limit, offset] = [Number(query.get('limit')), Number(query.get('offset'))]
+      if (offset > 0 && failsNext) return route.fulfill({ status: 500, json: { detail: 'boom' } })
+      await route.fulfill({ json: { items: all.slice(offset, offset + limit), total: all.length, has_more: all.length > offset + limit } })
+    })
+    await page.goto(`/allocations?tab=${tab}`)
+    const count = page.getByTestId('allocations-count')
+    const toEnd = () => page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+    // A further page that fails: what was read stays, and no count is given of a read that went wrong.
+    await expect(async () => {
+      await toEnd()
+      await expect(page.getByTestId('allocations-more-error')).toBeVisible({ timeout: 500 })
+    }).toPass({ timeout: READY_MS })
+    await expect(page.getByTestId('allocations-more-error')).toContainText(`Could not load more ${noun}.`)
+    await expect(count).toHaveCount(0)
+    failsNext = false
+    await page.getByTestId('allocations-more-retry').click()
+    await expect(async () => {
+      await toEnd()
+      await expect(count).toHaveText(`Showing 25 of 25 ${noun}`, { timeout: 500 })
+    }).toPass({ timeout: READY_MS })
+    await expect(page.getByText(/End of|Scroll for more|Loading more/)).toHaveCount(0)
+    await noOldWords(page, 'the whole list')
+    await shot(page, `list-footer-${tab}`)
+  })
+
+  test(`list footer: ${title}, more to read`, async ({ page }) => {
+    const all = pagedRows(tab)
+    await mockHousehold(page, household)
+    await page.route((url) => url.pathname === '/api/v1/allocations/' && url.searchParams.get('ranked') === 'false', async (route) => {
+      const offset = Number(new URL(route.request().url()).searchParams.get('offset'))
+      // The next page never comes, so the list stays at its first.
+      if (offset > 0) return
+      await route.fulfill({ json: { items: all.slice(0, 10), total: all.length, has_more: true } })
+    })
+    await page.goto(`/allocations?tab=${tab}`)
+    // 10 rows are read, 3 of them the other tab's.
+    await expect(page.getByTestId('allocations-count')).toHaveText(`Showing 7 ${noun}`, { timeout: READY_MS })
+  })
+
+  test(`list footer: ${title}, none and not loaded`, async ({ page }) => {
+    await mockHousehold(page, noEnvelopesHousehold)
+    await page.goto(`/allocations?tab=${tab}`)
+    await expect(page.getByRole('button', { name: tab === 'budgets' ? 'Set a budget' : 'Add a goal', exact: true })).toBeVisible({ timeout: READY_MS })
+    await expect(page.getByTestId('allocations-count')).toHaveCount(0)
+    await addRoutes(page, [errorRoute('GET', '/allocations/', 500, 'boom')])
+    await page.reload()
+    await expect(page.getByRole('button', { name: /^(Try again|Retry)$/ }).first()).toBeVisible({ timeout: READY_MS })
+    await expect(page.getByTestId('allocations-count')).toHaveCount(0)
+  })
 }

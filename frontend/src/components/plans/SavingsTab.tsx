@@ -97,7 +97,7 @@ export function SavingsTab({ goals: others, list, accountsSettled, onCreate, onT
       ) : (
         !noneAtAll && <p className="text-sm text-muted">No paused or other savings goals. Your active goals are in the ranked list above.</p>
       )}
-      <AllocationsFooter list={list} />
+      <AllocationsFooter list={list} count={others.length} noun="savings goal" />
 
       {shown && (
         <GoalActions

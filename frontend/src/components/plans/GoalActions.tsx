@@ -53,7 +53,7 @@ export function GoalActions({ goal, flow, accountsById, categoriesById, onClose,
             {!goal.is_active && <StatusText tone="muted">Paused</StatusText>}
           </p>
         </div>
-        <button onClick={onClose} className="tap-target text-muted transition-colors duration-fast hover:text-body" aria-label="Close allocation actions modal">
+        <button onClick={onClose} className="tap-target text-muted transition-colors duration-fast hover:text-body" aria-label="Close savings goal actions">
           <Icon name="close" />
         </button>
       </DialogHead>
@@ -95,11 +95,11 @@ export function GoalActions({ goal, flow, accountsById, categoriesById, onClose,
       <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Button variant="secondary" pending={pause.saving} onClick={() => void pause.save(onToggleActive)} data-testid="goal-toggle" className="flex min-h-11 py-2.5">
           <Icon name={goal.is_active ? 'pause' : 'play'} />
-          <span>{goal.is_active ? 'Pause allocation' : 'Resume allocation'}</span>
+          <span>{goal.is_active ? 'Pause savings goal' : 'Resume savings goal'}</span>
         </Button>
         <Button variant="primary" onClick={onEdit} className="flex min-h-11 py-2.5">
           <Icon name="edit" />
-          Edit allocation
+          Edit savings goal
         </Button>
         <Button variant="danger" onClick={onDelete} className="flex min-h-11 py-2.5 sm:col-span-2">
           <Icon name="delete" />

@@ -717,7 +717,7 @@ test.describe('wishlist plan and priority wording (STU-791)', () => {
     await (await openItem(page, IDS.desk)).getByRole('button', { name: 'Create savings goal', exact: true }).click()
     const form = page.locator('form').filter({ has: page.getByRole('button', { name: /^Create / }) })
     await chooseAccount(form, 'account_id', 'Metrobank Savings')
-    await form.getByRole('button', { name: 'Create savings tracker' }).click()
+    await form.getByRole('button', { name: 'Create savings goal' }).click()
     await expect.poll(() => api.count('POST', '/allocations/')).toBe(1)
     // Every read the page can have cached is read again (at the write, and on a return since STU-970), and its new
     // answer is on screen. The web has no

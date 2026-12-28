@@ -1379,7 +1379,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add recurring entry'],
     // STU-819: the Account, Overflow account and Transfer to dropdown triggers.
     buttons: [
-      'Close allocation modal',
+      'Close recurring entry form',
       'Expense',
       'Income',
       'Select account',
@@ -1399,7 +1399,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     headings: ['Edit recurring entry'],
     titles: ['Edit recurring entry'],
     buttons: [
-      'Close allocation modal',
+      'Close recurring entry form',
       'Expense',
       'Income',
       'BPI Payroll Checking PHP',
@@ -1423,10 +1423,10 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: ['Close', 'HSBC Red Mastercard Credit card PHP', 'Charged', 'Posted', 'Cancel'],
   },
   'add budget envelope dialog': {
-    headings: ['Create budget envelope'],
-    titles: ['Create budget envelope'],
+    headings: ['Create budget'],
+    titles: ['Create budget'],
     buttons: [
-      'Close allocation modal',
+      'Close budget form',
       'Dining out',
       'Groceries',
       'Health',
@@ -1441,35 +1441,35 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Quarterly',
       'Carry over to next period',
       'Active',
-      'Create budget envelope',
+      'Create budget',
       'Cancel',
     ],
   },
   'add savings tracker dialog': {
-    headings: ['Create savings tracker'],
-    titles: ['Create savings tracker'],
+    headings: ['Create savings goal'],
+    titles: ['Create savings goal'],
     buttons: [
-      'Close allocation modal',
+      'Close savings goal form',
       "Target account balance Track a single account's balance against a goal.",
       'Combined account total Watch a collection of accounts grow together.',
       'Savings transactions total Sum the transfers tagged as savings over time.',
       // STU-820: the Account field is the account dropdown.
       'Select account',
       'Active',
-      'Create savings tracker',
+      'Create savings goal',
       'Cancel',
     ],
   },
   'savings tracker actions dialog': {
     headings: ['Emergency fund'],
     titles: ['Emergency fund'],
-    buttons: ['Close allocation actions modal', 'Pause allocation', 'Edit allocation', 'Delete savings goal'],
+    buttons: ['Close savings goal actions', 'Pause savings goal', 'Edit savings goal', 'Delete savings goal'],
   },
   'edit allocation dialog': {
-    headings: ['Edit allocation'],
-    titles: ['Edit allocation'],
+    headings: ['Edit budget'],
+    titles: ['Edit budget'],
     buttons: [
-      'Close allocation modal',
+      'Close budget form',
       'Dining out',
       'Groceries',
       'Health',
@@ -1484,7 +1484,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Quarterly',
       'Carry over to next period',
       'Active',
-      'Update allocation',
+      'Update budget',
       'Cancel',
     ],
   },
@@ -1889,10 +1889,10 @@ const ACTIONS: ActionCase[] = [
   {
     name: 'Add budget',
     open: async (p) => (await openPage(p, '/allocations?tab=budgets'), p.getByRole('button', { name: 'Add budget', exact: true })),
-    effect: async (p) => expect(top(p).getByRole('heading', { name: 'Create budget envelope', exact: true }), 'the envelope form opens').toBeVisible(),
+    effect: async (p) => expect(top(p).getByRole('heading', { name: 'Create budget', exact: true }), 'the envelope form opens').toBeVisible(),
   },
   {
-    name: 'Create budget envelope',
+    name: 'Create budget',
     open: async (p) => {
       await openPage(p, '/allocations?tab=budgets')
       await p.getByRole('button', { name: 'Add budget', exact: true }).click()
@@ -1901,12 +1901,12 @@ const ACTIONS: ActionCase[] = [
       for (const amount of await top(p).locator('input[type="number"]').all()) {
         if ((await amount.inputValue()) === '') await amount.fill('3000')
       }
-      return top(p).getByRole('button', { name: 'Create budget envelope', exact: true })
+      return top(p).getByRole('button', { name: 'Create budget', exact: true })
     },
     effect: async (p) => expect.poll(() => countOf(p, 'POST', '/allocations/'), { message: 'the envelope is created' }).toBe(1),
   },
   {
-    name: 'Create savings tracker',
+    name: 'Create savings goal',
     open: async (p) => {
       await openPage(p, '/allocations?tab=savings')
       await p.getByRole('button', { name: 'Add savings goal', exact: true }).click()
@@ -1916,18 +1916,18 @@ const ACTIONS: ActionCase[] = [
       for (const amount of await top(p).locator('input[type="number"]').all()) {
         if ((await amount.inputValue()) === '') await amount.fill('3000')
       }
-      return top(p).getByRole('button', { name: 'Create savings tracker', exact: true })
+      return top(p).getByRole('button', { name: 'Create savings goal', exact: true })
     },
     effect: async (p) => expect.poll(() => countOf(p, 'POST', '/allocations/'), { message: 'the tracker is created' }).toBe(1),
   },
   {
-    name: 'Update allocation',
+    name: 'Update budget',
     open: async (p) => {
       await openPage(p, '/allocations?tab=budgets')
       await (await openBudget(p, budgetName)).getByTestId('budget-edit').click()
       // The fixture's envelopes hold no category, and an envelope needs one to save.
       await top(p).getByRole('button', { name: 'Dining out', exact: true }).click()
-      return top(p).getByRole('button', { name: 'Update allocation', exact: true })
+      return top(p).getByRole('button', { name: 'Update budget', exact: true })
     },
     effect: async (p) => expect.poll(() => countOf(p, 'PUT', `/allocations/${budgetId}`), { message: 'the allocation is updated' }).toBe(1),
   },

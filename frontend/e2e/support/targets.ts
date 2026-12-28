@@ -131,10 +131,10 @@ export const TARGETS: readonly Target[] = [
     },
   },
   closeCross('transaction actions', 'Close actions modal'),
-  closeCross('recurring entry form', 'Close allocation modal'),
+  closeCross('recurring entry form', 'Close recurring entry form'),
   closeCross('account form', 'Close account modal'),
-  closeCross('allocation form', 'Close allocation modal'),
-  closeCross('allocation actions', 'Close allocation actions modal'),
+  closeCross('allocation form', 'Close budget form'),
+  closeCross('allocation actions', 'Close savings goal actions'),
   {
     name: 'toast dismiss',
     reach: async (page) => {

@@ -576,7 +576,7 @@ export function RecurringEntryFormModal({
           <button
             onClick={held.close}
             className="tap-target text-muted hover:text-body transition-colors duration-fast"
-            aria-label="Close allocation modal"
+            aria-label="Close recurring entry form"
           >
             <Icon name="close" />
           </button>
@@ -855,7 +855,7 @@ export function RecurringEntryFormModal({
                     label="Link to budget (optional)"
                     labelClassName="block text-sm font-medium text-body"
                     value={String(subscriptionForm.allocation_id ?? 0)}
-                    choices={[{ value: '0', label: 'No linked envelope' }, ...budgetEnvelopes.map((allocation) => ({ value: String(allocation.id), label: allocation.name }))]}
+                    choices={[{ value: '0', label: 'No linked budget' }, ...budgetEnvelopes.map((allocation) => ({ value: String(allocation.id), label: allocation.name }))]}
                     loading={budgetEnvelopesLoading}
                     onChange={(picked) => setSubscriptionForm((prev) => ({ ...prev, allocation_id: parseInt(picked, 10) || undefined }))}
                     className="tap-target select-box focus-ring mt-1 w-full"

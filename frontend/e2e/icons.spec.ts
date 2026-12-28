@@ -336,7 +336,7 @@ const SURFACES: Surface[] = [
   {
     key: 'allocation create',
     page: false,
-    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.getByRole('button', { name: 'Add budget', exact: true }), 'Create budget envelope'),
+    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.getByRole('button', { name: 'Add budget', exact: true }), 'Create budget'),
     target: (p) => dialogOf(p).locator('svg[data-icon="close"], svg[data-icon="pause"]'),
   },
   {

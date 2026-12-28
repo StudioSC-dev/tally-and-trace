@@ -744,16 +744,16 @@ const DIALOGS: Surface[] = [
   {
     key: 'allocation-create',
     dialog: true,
-    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.getByRole('button', { name: 'Add budget', exact: true }), 'Create budget envelope'),
-    migrated: ['Create budget envelope', 'Cancel'],
-    fill: { 'Create budget envelope': fillAllocation },
-    saved: { 'Create budget envelope': SAVED_ALLOCATION },
+    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.getByRole('button', { name: 'Add budget', exact: true }), 'Create budget'),
+    migrated: ['Create budget', 'Cancel'],
+    fill: { 'Create budget': fillAllocation },
+    saved: { 'Create budget': SAVED_ALLOCATION },
   },
   {
     key: 'allocation-actions',
     dialog: true,
     open: (p) => openDialog(p, '/allocations?tab=savings', 'Plans', (q) => goalRow(q, GOAL).getByTestId('goal-name'), GOAL),
-    migrated: ['Pause allocation', 'Edit allocation', 'Delete savings goal'],
+    migrated: ['Pause savings goal', 'Edit savings goal', 'Delete savings goal'],
   },
   {
     key: 'due-details',

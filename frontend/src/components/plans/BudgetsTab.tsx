@@ -82,7 +82,7 @@ export function BudgetsTab({ budgets, list, accountsSettled, onCreate, ...card }
           {budgets.map((budget) => <BudgetCard key={budget.id} budget={budget} {...card} />)}
         </div>
       )}
-      <AllocationsFooter list={list} />
+      <AllocationsFooter list={list} count={budgets.length} noun="budget" />
     </>
   )
 }

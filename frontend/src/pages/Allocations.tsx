@@ -83,7 +83,6 @@ const isAllocationFieldKey = (key: string | undefined): key is AllocationFieldKe
 
 /** The app's own wording for a required field left empty; a bound such as `min` uses the browser's text. */
 const ALLOCATION_REQUIRED_COPY: Partial<Record<AllocationFieldKey, string>> = {
-  name: 'Please enter a name for this allocation.',
   account_id: 'Please choose a primary account.',
   period_start: 'Provide a start date for this budget period.',
 }
@@ -361,11 +360,9 @@ export function AllocationsPage() {
       ) ?? categories.find((category) => category.name.toLowerCase() === 'savings'),
     [categories]
   )
-  const submitButtonLabel = editingAllocation
-    ? 'Update allocation'
-    : allocationForm.allocation_type === 'budget'
-    ? 'Create budget envelope'
-    : 'Create savings tracker'
+  /** What the form is for, in the words the reader sees. */
+  const formNoun = allocationForm.allocation_type === 'budget' ? 'budget' : 'savings goal'
+  const submitButtonLabel = `${editingAllocation ? 'Update' : 'Create'} ${formNoun}`
   const accountsById = useMemo(() => {
     const map = new Map<number, Account>()
     accounts.forEach((account) => map.set(account.id, account))
@@ -688,7 +685,8 @@ export function AllocationsPage() {
         first.focus()
         return
       }
-      fail(key, (first.validity.valueMissing && ALLOCATION_REQUIRED_COPY[key]) || first.validationMessage)
+      const required = key === 'name' ? `Please enter a name for this ${formNoun}.` : ALLOCATION_REQUIRED_COPY[key]
+      fail(key, (first.validity.valueMissing && required) || first.validationMessage)
     }, 0)
   }
 
@@ -765,7 +763,7 @@ export function AllocationsPage() {
     setFormError('')
     try {
       if (!allocationForm.name.trim()) {
-        fail('name', 'Please enter a name for this allocation.')
+        fail('name', `Please enter a name for this ${formNoun}.`)
         return
       }
       if (needsSingleAccount && !allocationForm.account_id) {
@@ -773,7 +771,7 @@ export function AllocationsPage() {
         return
       }
       if (allocationForm.allocation_type === 'budget' && selectedBudgetCategoryIds.length === 0) {
-        fail('category_ids', 'Select at least one category for this budget envelope.')
+        fail('category_ids', 'Select at least one category for this budget.')
         return
       }
       if (
@@ -781,7 +779,7 @@ export function AllocationsPage() {
         allocationForm.goal_mode === 'multi_account' &&
         selectedSavingsAccountIds.length === 0
       ) {
-        fail('savings_account_ids', 'Choose at least one account to aggregate for this savings tracker.')
+        fail('savings_account_ids', 'Choose at least one account to aggregate for this savings goal.')
         return
       }
       if (
@@ -929,7 +927,7 @@ export function AllocationsPage() {
     } catch (error) {
       console.error('Error saving allocation data:', error)
       // The form stays open with what was typed; the list changes only after a save the API accepted.
-      setFormError(apiErrorMessage(error) || 'Could not save this allocation. Please try again.')
+      setFormError(apiErrorMessage(error) || `Could not save this ${formNoun}. Please try again.`)
       // A currency the server names has its field.
       if (namesCurrency(error)) document.getElementById('allocation-currency')?.focus()
     }
@@ -1198,22 +1196,18 @@ export function AllocationsPage() {
             <DialogHead className="flex items-start justify-between mb-4">
               <div className="space-y-1">
                 <h2 id={formTitleId} className="text-xl font-semibold text-ink">
-                  {editingAllocation
-                    ? 'Edit allocation'
-                    : activeTab === 'budgets'
-                    ? 'Create budget envelope'
-                    : 'Create savings tracker'}
+                  {editingAllocation ? 'Edit' : 'Create'} {formNoun}
             </h2>
                 <p className="text-sm text-muted">
                   {activeTab === 'budgets'
-                    ? 'Define how this envelope should behave and which categories it monitors.'
+                    ? 'Define how this budget should behave and which categories it monitors.'
                     : 'Outline how you want to measure progress for this savings goal.'}
                 </p>
               </div>
               <button
                 onClick={held.close}
                 className="tap-target text-muted hover:text-body transition-colors duration-fast"
-                aria-label="Close allocation modal"
+                aria-label={`Close ${formNoun} form`}
               >
                 <Icon name="close" />
               </button>
@@ -1388,7 +1382,7 @@ export function AllocationsPage() {
                       </div>
                     {renderFieldError('category_ids')}
                     <p className="mt-2 text-xs text-muted">
-                      Transactions in these categories will roll into this envelope when they post.
+                      Transactions in these categories will roll into this budget when they post.
                     </p>
                     <div className="mt-4">
                       <label className="block text-sm font-medium text-body" id="allocation-budget-accounts-label">Accounts</label>
@@ -1429,10 +1423,10 @@ export function AllocationsPage() {
                       {renderFieldError('budget_account_ids')}
                     </div>
                     <p className="mt-2 text-xs text-muted" data-testid="budget-history-note">
-                      Period history uses this envelope's current categories and accounts.
+                      Period history uses this budget's current categories and accounts.
                     </p>
                     <div className="mt-4 space-y-2">
-                      <label className="block text-sm font-medium text-body" id="allocation-cadence-label">Budget cadence</label>
+                      <label className="block text-sm font-medium text-body" id="allocation-cadence-label">Repeats</label>
                       <div className="flex flex-wrap gap-2" aria-labelledby="allocation-cadence-label" {...groupProps('period_frequency')}>
                         {budgetCadenceOptions.map((cadence) => {
                           const isSelected = allocationForm.period_frequency === cadence
@@ -1452,7 +1446,7 @@ export function AllocationsPage() {
                       </div>
                       {renderFieldError('period_frequency')}
                       <p className="text-xs text-muted">
-                        Choose how often this envelope resets so we can bucket transactions correctly.
+                        Choose how often this budget resets so we can bucket transactions correctly.
                       </p>
                     </div>
                     <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1564,7 +1558,7 @@ export function AllocationsPage() {
                       {renderFieldError('target_amount')}
                       {allocationForm.allocation_type === 'budget' ? (
                         <p className="mt-1 text-xs text-muted">
-                          The maximum amount available for this envelope before it resets. Leave it empty for no limit.
+                          The maximum amount available for this budget before it resets. Leave it empty for no limit.
                         </p>
                       ) : (
                         <p className="mt-1 text-xs text-muted">
@@ -1650,9 +1644,9 @@ export function AllocationsPage() {
               
                   <div className="flex items-center justify-between rounded border border-line px-4 py-3">
               <div>
-                      <p className="text-sm font-medium text-body">Allocation status</p>
+                      <p className="text-sm font-medium text-body">{allocationForm.allocation_type === 'budget' ? 'Budget status' : 'Savings goal status'}</p>
                       <p className="text-xs text-muted">
-                        Pause allocations to hide them from planning without losing history.
+                        Pause a {formNoun} to hide it from planning without losing history.
                       </p>
               </div>
                     <button

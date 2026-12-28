@@ -153,13 +153,13 @@ async function openAllocations(page: Page, { list, routes = [], tab = 'Budgets' 
 
 const addForm = async (page: Page): Promise<Locator> => {
   await page.getByRole('button', { name: 'Add budget' }).click()
-  await expect(page.getByRole('heading', { name: /^Create budget envelope/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Create budget/ })).toBeVisible()
   return page.locator('form').filter({ has: page.getByRole('button', { name: /^Create / }) })
 }
 
 const editForm = async (page: Page, name = 'Groceries'): Promise<Locator> => {
   await (await openBudget(page, name)).getByTestId('budget-edit').click()
-  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update allocation' }) })
+  const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update budget' }) })
   await expect(form).toBeVisible()
   return form
 }
@@ -198,7 +198,7 @@ test.describe('budget form (STU-798)', () => {
     })
     const form = await addForm(page)
     expect(await labelsOf(form)).toEqual([
-      'Name', 'Description', 'Tracked categories', 'Accounts', 'Budget cadence', 'Period start', 'Period end (optional)', 'Spending limit (optional)',
+      'Name', 'Description', 'Tracked categories', 'Accounts', 'Repeats', 'Period start', 'Period end (optional)', 'Spending limit (optional)',
     ])
     await expect(form.getByText('Amount already spent')).toHaveCount(0)
     await expect(field(form, 'current_amount')).toHaveCount(0)
@@ -207,7 +207,7 @@ test.describe('budget form (STU-798)', () => {
     await field(form, 'name').fill('Dining')
     await field(form, 'target_amount').fill('3000')
     await pickCategory(form)
-    await form.getByRole('button', { name: 'Create budget envelope' }).click()
+    await form.getByRole('button', { name: 'Create budget' }).click()
     await expect.poll(() => bodiesOf(api, 'POST', '/allocations/').length).toBe(1)
     const created = bodiesOf(api, 'POST', '/allocations/')[0]
     expect(created).not.toHaveProperty('current_amount')
@@ -218,7 +218,7 @@ test.describe('budget form (STU-798)', () => {
     const edit = await editForm(page)
     await expect(edit.getByText('Amount already spent')).toHaveCount(0)
     await expect(field(edit, 'account_id')).toHaveCount(0)
-    await edit.getByRole('button', { name: 'Update allocation' }).click()
+    await edit.getByRole('button', { name: 'Update budget' }).click()
     await expect(edit).toBeHidden()
     const puts = bodiesOf(api, 'PUT', `/allocations/${env.id}`)
     expect(puts).toHaveLength(1)
@@ -247,7 +247,7 @@ test.describe('budget form (STU-798)', () => {
     await pickCategory(form)
     await chooseAccount(form, ACCOUNTS, ['Everyday', 'Joint savings'])
     await expect(accountsShown(form)).toHaveText('2 accounts')
-    await form.getByRole('button', { name: 'Create budget envelope' }).click()
+    await form.getByRole('button', { name: 'Create budget' }).click()
     await expect.poll(() => bodiesOf(api, 'POST', '/allocations/').length).toBe(1)
     expect(bodiesOf(api, 'POST', '/allocations/')[0]).toHaveProperty('configuration.account_ids', [everyday.id, joint.id])
 
@@ -257,14 +257,14 @@ test.describe('budget form (STU-798)', () => {
     await expect(await accountCheck(edit, 'Joint savings')).toBeChecked()
     await expect(await accountCheck(edit, 'Everyday')).not.toBeChecked()
     await closeAccountList(edit, ACCOUNTS)
-    await edit.getByRole('button', { name: 'Update allocation' }).click()
+    await edit.getByRole('button', { name: 'Update budget' }).click()
     await expect(edit).toBeHidden()
     expect(bodiesOf(api, 'PUT', `/allocations/${env.id}`)[0]).toHaveProperty('configuration.account_ids', [joint.id])
 
     const again = await editForm(page)
     await clearAccounts(again, ACCOUNTS)
     await expect(accountsShown(again)).toHaveText('All accounts')
-    await again.getByRole('button', { name: 'Update allocation' }).click()
+    await again.getByRole('button', { name: 'Update budget' }).click()
     await expect(again).toBeHidden()
     const puts = bodiesOf(api, 'PUT', `/allocations/${env.id}`)
     expect(puts).toHaveLength(2)
@@ -345,7 +345,7 @@ test.describe('budget form (STU-798)', () => {
     await field(form, 'target_amount').fill('3000')
     await expect(sw).toBeChecked()
     await shot(page, 'budget-form-carry')
-    await form.getByRole('button', { name: 'Create budget envelope' }).click()
+    await form.getByRole('button', { name: 'Create budget' }).click()
     await expect.poll(() => bodiesOf(api, 'POST', '/allocations/').length).toBe(1)
     // Turned on: the request asks for carry and leaves its start to the server, which starts it this period.
     expect(bodiesOf(api, 'POST', '/allocations/')[0]).toHaveProperty('carry_over', true)
@@ -363,7 +363,7 @@ test.describe('budget form (STU-798)', () => {
     const edit = await editForm(page)
     await expect(carrySwitch(edit)).toBeChecked()
     await field(edit, 'target_amount').fill('9000')
-    await edit.getByRole('button', { name: 'Update allocation' }).click()
+    await edit.getByRole('button', { name: 'Update budget' }).click()
     await expect(edit).toBeHidden()
     await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(1)
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[0]).toHaveProperty('carry_over', true)
@@ -378,7 +378,7 @@ test.describe('budget form (STU-798)', () => {
     await expect(carrySwitch(off)).toBeChecked()
     await trackOf(carrySwitch(off)).click()
     await expect(carrySwitch(off)).not.toBeChecked()
-    await off.getByRole('button', { name: 'Update allocation' }).click()
+    await off.getByRole('button', { name: 'Update budget' }).click()
     await expect(off).toBeHidden()
     await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(2)
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[1]).toHaveProperty('carry_over', false)
@@ -391,7 +391,7 @@ test.describe('budget form (STU-798)', () => {
     await expect(carrySwitch(on)).not.toBeChecked()
     await trackOf(carrySwitch(on)).click()
     await expect(carrySwitch(on)).toBeChecked()
-    await on.getByRole('button', { name: 'Update allocation' }).click()
+    await on.getByRole('button', { name: 'Update budget' }).click()
     await expect(on).toBeHidden()
     await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(3)
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[2]).toHaveProperty('carry_over', true)
@@ -405,7 +405,7 @@ test.describe('budget form (STU-798)', () => {
     await field(cleared, 'target_amount').fill('')
     await expect(carrySwitch(cleared)).not.toBeChecked()
     await expect(carrySwitch(cleared)).toBeDisabled()
-    await cleared.getByRole('button', { name: 'Update allocation' }).click()
+    await cleared.getByRole('button', { name: 'Update budget' }).click()
     await expect(cleared).toBeHidden()
     await expect.poll(() => bodiesOf(api, 'PUT', `/allocations/${carried.id}`).length).toBe(4)
     expect(bodiesOf(api, 'PUT', `/allocations/${carried.id}`)[3]).toHaveProperty('carry_over', false)
@@ -428,7 +428,7 @@ test.describe('budget form (STU-798)', () => {
     await expect(field(edit, 'target_amount')).toHaveValue('')
     await expect(carrySwitch(edit)).not.toBeChecked()
     await expect(carrySwitch(edit)).toBeDisabled()
-    await edit.getByRole('button', { name: 'Update allocation' }).click()
+    await edit.getByRole('button', { name: 'Update budget' }).click()
     await expect(edit).toBeHidden()
     const put = bodiesOf(api, 'PUT', `/allocations/${unlimited.id}`)[0]
     expect(put).toHaveProperty('carry_over', false)
@@ -440,7 +440,7 @@ test.describe('budget form (STU-798)', () => {
     await field(again, 'target_amount').fill('1200')
     await expect(carrySwitch(again)).toBeEnabled()
     await trackOf(carrySwitch(again)).click()
-    await again.getByRole('button', { name: 'Update allocation' }).click()
+    await again.getByRole('button', { name: 'Update budget' }).click()
     await expect(again).toBeHidden()
     const second = bodiesOf(api, 'PUT', `/allocations/${unlimited.id}`)[1]
     expect(second).toHaveProperty('target_amount', 1200)
@@ -464,7 +464,7 @@ test.describe('budget form (STU-798)', () => {
     await expect(carrySwitch(edit)).toBeEnabled()
     await trackOf(carrySwitch(edit)).click()
     await expect(carrySwitch(edit)).toBeChecked()
-    await edit.getByRole('button', { name: 'Update allocation' }).click()
+    await edit.getByRole('button', { name: 'Update budget' }).click()
     await expect(edit).toBeHidden()
     const put = bodiesOf(api, 'PUT', `/allocations/${env.id}`)[0]
     expect(put).toHaveProperty('target_amount', 0)
@@ -477,7 +477,7 @@ test.describe('budget form (STU-798)', () => {
     await field(form, 'target_amount').fill('0')
     await expect(field(form, 'target_amount')).toHaveValue('0')
     await expect(carrySwitch(form)).toBeEnabled()
-    await form.getByRole('button', { name: 'Create budget envelope' }).click()
+    await form.getByRole('button', { name: 'Create budget' }).click()
     await expect.poll(() => bodiesOf(api, 'POST', '/allocations/').length).toBe(1)
     expect(bodiesOf(api, 'POST', '/allocations/')[0]).toHaveProperty('target_amount', 0)
   })
@@ -497,7 +497,7 @@ test.describe('budget form (STU-798)', () => {
     await expect(field(edit, 'target_amount')).toHaveValue('6000')
     await expect(carrySwitch(edit)).toBeEnabled()
     await field(edit, 'target_amount').fill('7500')
-    await edit.getByRole('button', { name: 'Update allocation' }).click()
+    await edit.getByRole('button', { name: 'Update budget' }).click()
     await expect(edit).toBeHidden()
     const first = bodiesOf(api, 'PUT', `/allocations/${legacy.id}`)[0]
     expect(first).toHaveProperty('target_amount', 7500)
@@ -507,7 +507,7 @@ test.describe('budget form (STU-798)', () => {
     const cleared = await editForm(page)
     await field(cleared, 'target_amount').fill('')
     await expect(carrySwitch(cleared)).toBeDisabled()
-    await cleared.getByRole('button', { name: 'Update allocation' }).click()
+    await cleared.getByRole('button', { name: 'Update budget' }).click()
     await expect(cleared).toBeHidden()
     const second = bodiesOf(api, 'PUT', `/allocations/${legacy.id}`)[1]
     expect(second).toHaveProperty('target_amount', null)
@@ -532,14 +532,14 @@ test.describe('budget form (STU-798)', () => {
     await expect(await accountCheck(edit, 'Joint savings')).toBeChecked()
     await closeAccountList(edit, ACCOUNTS)
     // Saved as it is, it keeps the archived id.
-    await edit.getByRole('button', { name: 'Update allocation' }).click()
+    await edit.getByRole('button', { name: 'Update budget' }).click()
     await expect(edit).toBeHidden()
     expect(bodiesOf(api, 'PUT', `/allocations/${env.id}`)[0]).toHaveProperty('configuration.account_ids', [joint.id, 9])
     // Removing the chip drops the id.
     const again = await editForm(page)
     await again.getByTestId('budget-inactive-accounts').getByRole('button', { name: 'Inactive account 9' }).click()
     await expect(again.getByTestId('budget-inactive-accounts')).toHaveCount(0)
-    await again.getByRole('button', { name: 'Update allocation' }).click()
+    await again.getByRole('button', { name: 'Update budget' }).click()
     await expect(again).toBeHidden()
     expect(bodiesOf(api, 'PUT', `/allocations/${env.id}`)[1]).toHaveProperty('configuration.account_ids', [joint.id])
   })
@@ -547,7 +547,7 @@ test.describe('budget form (STU-798)', () => {
   test('Form explains which settings history uses', async ({ page }) => {
     await openAllocations(page, { list: [envelope()] })
     const form = await addForm(page)
-    await expect(form.getByTestId('budget-history-note')).toHaveText("Period history uses this envelope's current categories and accounts.")
+    await expect(form.getByTestId('budget-history-note')).toHaveText("Period history uses this budget's current categories and accounts.")
     await expect(form.getByTestId('budget-history-note')).toHaveCount(1)
   })
 })
@@ -956,7 +956,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await (await openBudget(page, env.name)).getByTestId('open-budget-history').click()
     await expect(rowsOf(detail(page), 'budget-period').nth(0)).toHaveAttribute('data-start', before[0].start)
     await expect(rowsOf(detail(page), 'counted-transaction')).toHaveCount(1)
-    await page.getByRole('button', { name: 'Close envelope history' }).click()
+    await page.getByRole('button', { name: 'Close budget history' }).click()
     await expect(detail(page)).toHaveCount(0)
     const warm = calls.length
 
@@ -1044,7 +1044,7 @@ test.describe('budget envelope detail (STU-798)', () => {
       ],
     })
     await (await openBudget(page, env.name)).getByTestId('open-budget-history').click()
-    const close = page.getByRole('button', { name: 'Close envelope history' })
+    const close = page.getByRole('button', { name: 'Close budget history' })
     await expect(close).toBeFocused()
     await expect(rowsOf(detail(page), 'counted-transaction')).toHaveCount(1)
     const inside = (): Promise<boolean> => page.evaluate(() => !!document.activeElement?.closest('[data-testid="budget-detail"]'))
@@ -1093,7 +1093,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await expect(field(form, 'budget_account_ids')).toHaveCount(0)
     await chooseAccount(form, 'account_id', 'Everyday')
     await field(form, 'name').fill('Rainy day')
-    await form.getByRole('button', { name: 'Create savings tracker' }).click()
+    await form.getByRole('button', { name: 'Create savings goal' }).click()
     await expect.poll(() => bodiesOf(api, 'POST', '/allocations/').length).toBe(1)
     const body = bodiesOf(api, 'POST', '/allocations/')[0]
     expect(body).toHaveProperty('account_id', everyday.id)
@@ -1103,7 +1103,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await page.getByRole('button', { name: savingsGoal.name, exact: true }).click()
     await expect(page.getByTestId('goal-actions')).toBeVisible()
     await expect(page.getByTestId('open-budget-history')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Close allocation actions modal' }).click()
+    await page.getByRole('button', { name: 'Close savings goal actions' }).click()
     expect(api.count('GET', `/allocations/${savingsGoal.id}`)).toBe(0)
 
     // The other tabs keep their header action. Each says what it lists.
@@ -1172,7 +1172,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await expect(page.getByTestId('budget-counted')).toHaveCount(0)
     expect(api.count('GET', `/allocations/${env.id}/periods`)).toBe(0)
     expect(api.count('GET', `/allocations/${env.id}/transactions`)).toBe(0)
-    await page.getByRole('button', { name: 'Close envelope history' }).click()
+    await page.getByRole('button', { name: 'Close budget history' }).click()
 
     // 3. Periods fail: that section shows an error and no rows; the counted section waits on a window.
     await mockApi(page, [sequenceRoute<Allocation>('GET', `/allocations/${env.id}`, [{ body: env }])])
@@ -1236,7 +1236,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await pickCategory(form)
     await chooseAccount(form, ACCOUNTS, 'Joint savings')
     await trackOf(carrySwitch(form)).click()
-    await form.getByRole('button', { name: 'Create budget envelope' }).click()
+    await form.getByRole('button', { name: 'Create budget' }).click()
     await expect(form.getByTestId('allocation-form-error')).toHaveText('carry_over needs a target_amount or a monthly_target')
     await expect(form).toBeVisible()
     await expect(field(form, 'name')).toHaveValue('Dining')
@@ -1251,7 +1251,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await expect(card(page, 'Dining')).toHaveCount(0)
     await shot(page, 'budget-form-save-error')
     // Retried unchanged, the save goes through: only now does the list gain the envelope.
-    await form.getByRole('button', { name: 'Create budget envelope' }).click()
+    await form.getByRole('button', { name: 'Create budget' }).click()
     await expect(form).toBeHidden()
     await expect(cards).toHaveCount(2)
     await expect(card(page, 'Dining')).toBeVisible()
@@ -1266,7 +1266,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await field(edit, 'target_amount').fill('9000')
     await chooseAccount(edit, ACCOUNTS, 'Everyday')
     await trackOf(carrySwitch(edit)).click()
-    await edit.getByRole('button', { name: 'Update allocation' }).click()
+    await edit.getByRole('button', { name: 'Update budget' }).click()
     await expect(edit.getByTestId('allocation-form-error')).toHaveText('The server could not save this envelope')
     await expect(edit).toBeVisible()
     await expect(field(edit, 'name')).toHaveValue('Groceries and more')
@@ -1279,7 +1279,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await expect(card(page, 'Groceries and more')).toHaveCount(0)
     await expect(card(page, env.name).getByTestId('card-limit')).toHaveText('₱8,000.00')
     await shot(page, 'budget-form-edit-save-error')
-    await edit.getByRole('button', { name: 'Update allocation' }).click()
+    await edit.getByRole('button', { name: 'Update budget' }).click()
     await expect(edit).toBeHidden()
     await expect(card(page, 'Groceries and more').getByTestId('card-limit')).toHaveText('₱9,000.00')
     await expect(cards).toHaveCount(2)

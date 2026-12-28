@@ -262,7 +262,7 @@ test.describe('goal pace and underfunded flag (STU-790)', () => {
     await expect(flagOf(page, CAR)).toHaveAttribute('data-status', 'warn')
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBe(1)
     await row(page, GIFTS).getByTestId('goal-name').click()
-    await page.getByRole('button', { name: 'Pause allocation' }).click()
+    await page.getByRole('button', { name: 'Pause savings goal' }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     // The gifts no longer hold back the car: it now gets the 500 pesos left over.
     await expect(row(page, GIFTS)).toHaveCount(0)
@@ -292,12 +292,12 @@ test.describe('goal pace and underfunded flag (STU-790)', () => {
     const api = await openWithWrites(page)
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBe(1)
     await page.getByRole('button', { name: 'Add savings goal' }).click()
-    const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Create savings tracker' }) })
+    const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Create savings goal' }) })
     await form.locator('[data-field="name"]').fill('Wedding fund')
     const savingsAccount = household.accounts.find((a) => a.account_type === 'savings' && a.my_role === 'owner')
     if (!savingsAccount) throw new Error('the household has no savings account of its own')
     await chooseAccount(form, 'account_id', savingsAccount.name)
-    await form.getByRole('button', { name: 'Create savings tracker' }).click()
+    await form.getByRole('button', { name: 'Create savings goal' }).click()
     await expect.poll(() => api.count('GET', FLOW_PATH)).toBeGreaterThanOrEqual(2)
     await expect(page.getByTestId('ranked-goal')).toHaveCount(ALL.length + 1)
     // Only the new read knows the new goal: its pace and the shortfall it adds.

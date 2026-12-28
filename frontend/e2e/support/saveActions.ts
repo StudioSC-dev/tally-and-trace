@@ -119,7 +119,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
         await named(dialog(page), 'Dining out').click()
       }
       await open()
-      const button = () => named(dialog(page), 'Create budget envelope')
+      const button = () => named(dialog(page), 'Create budget')
       return {
         button: button(),
         ...(await typed(dialog(page).locator('[data-field="name"]'), 'Coffee')),
@@ -139,7 +139,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
         await (await openBudget(page, 'Dining out')).getByTestId('budget-edit').click()
       }
       await open()
-      const button = () => named(dialog(page), 'Update allocation')
+      const button = () => named(dialog(page), 'Update budget')
       return { button: button(), ...(await typed(dialog(page).locator('[data-field="name"]'), 'Eating out')), reopen: reopening(page, open, button) }
     },
   },
@@ -152,7 +152,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
       const open = () => named(page, 'Add savings goal').click()
       await open()
       await chooseAccount(dialog(page), 'account_id', 'BPI Payroll')
-      const button = () => named(dialog(page), 'Create savings tracker')
+      const button = () => named(dialog(page), 'Create savings goal')
       return {
         button: button(),
         ...(await typed(dialog(page).locator('[data-field="name"]'), 'House fund')),
@@ -168,12 +168,12 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     open: async (page) => {
       await openPage(page, '/allocations?tab=savings', 'Plans', { ...household, allocations: household.allocations.map((a) => (a.id === 61 ? { ...a, account_id: household.accounts[0].id } : a)) })
       const open = async () => {
-        await named(await openGoal(page, 'Emergency fund'), 'Edit allocation').click()
+        await named(await openGoal(page, 'Emergency fund'), 'Edit savings goal').click()
         // On a phone the form's button comes to where that one was.
         await endDoublePress(page)
       }
       await open()
-      const button = () => named(dialog(page), 'Update allocation')
+      const button = () => named(dialog(page), 'Update savings goal')
       return { button: button(), ...(await typed(dialog(page).locator('[data-field="name"]'), 'Rainy day fund')), reopen: reopening(page, open, button) }
     },
   },

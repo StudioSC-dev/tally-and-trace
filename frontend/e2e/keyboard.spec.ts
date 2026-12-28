@@ -654,7 +654,7 @@ test('dialog: Escape in a suggestions list closes the list alone', async ({ page
 
 for (const [actions, edit, title, close] of [
   ['transaction actions', 'Edit transaction', EDIT_TITLE, 'Close'],
-  ['allocation actions', 'Edit allocation', 'Edit allocation', 'Cancel'],
+  ['allocation actions', 'Edit savings goal', 'Edit savings goal', 'Cancel'],
 ] as const) {
   test(`dialog: ${edit.toLowerCase()} opens over the page and gives focus back to the row`, async ({ page }) => {
     const d = dialogCase(actions)

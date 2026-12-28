@@ -459,7 +459,7 @@ test('the documents hold the rules', () => {
   for (const part of ['Due next', 'Next 60 days', 'Quick balances', 'Budgets', 'Month end', 'Card charges']) expect(home, part).toMatch(new RegExp(`\\*\\*${part}\\*\\* (is|has) `))
   // What the lists of recurring entries and of the wishlist have put right is gone from it (STU-993).
   for (const name of ['Mark as purchased', 'Archive', 'Unarchive', 'Turn off', 'Mark purchased', 'Pause', 'Resume', 'Mark as not posted']) expect(row(10).split('|').at(-2), name).not.toContain(`"${name}`)
-  for (const words of ['so does "Mark purchased" on the wishlist', '"Turn off auto-post" says "Saving…"', 'say "Archiving…" and "Unarchiving…"', '"Pause" and "Resume" on a budget, "Pause allocation" and "Resume allocation" on a savings goal, and "Mark as not posted" say "Saving…" too']) expect(row(10)).toContain(words)
+  for (const words of ['so does "Mark purchased" on the wishlist', '"Turn off auto-post" says "Saving…"', 'say "Archiving…" and "Unarchiving…"', '"Pause" and "Resume" on a budget, "Pause savings goal" and "Resume savings goal" on a savings goal, and "Mark as not posted" say "Saving…" too']) expect(row(10)).toContain(words)
   expect(row(8)).not.toContain('"Link"')
   expect(row(9)).toContain("a wishlist row's one action")
   expect(row(9).split('|').at(-2)).toBe(' Nothing ')
