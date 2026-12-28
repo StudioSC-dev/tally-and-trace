@@ -345,7 +345,7 @@ for (const kind of EACH_KIND) {
       const inside = main === null ? ['Close', ...menu, ...opens] : ['Close', first, ...rest.filter((name) => name !== 'View account'), ...menu, 'View account']
       expect(offered.inside).toEqual(inside)
     } else if (opens === 'the review') expect(offered.inside).toEqual(expect.arrayContaining(['Charged', 'Posted', ...menu]))
-    else if (opens === 'the transaction') expect(offered.inside[0]).toBe('Close actions modal')
+    else if (opens === 'the transaction') expect(offered.inside[0]).toBe('Close')
     else expect(offered.inside).toEqual([])
 
     // Nothing is lost, and nothing is there that was not.

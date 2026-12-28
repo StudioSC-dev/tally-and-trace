@@ -8,6 +8,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { HOUSEHOLD_NOW, household, mockHousehold, noAccountsHousehold, withDollars } from './support/fixtures/household'
 import { avatarButton } from './support/avatarMenu'
+import { openPage } from './support/dialogs'
 import { MOTION } from '../src/utils/motion'
 import { FAR, FAST, LEAST } from '../src/utils/sheetDrag'
 import { addRoutes, apiRoute, errorRoute } from './support/mockApi'
@@ -645,3 +646,86 @@ test('the documents hold the rules', () => {
   expect(design).toContain('| Card or loan | "Owed" ₱6,261.75 | "Owed" ₱0.00 | "Paid ahead" ₱500.00 |')
   expect(design).toContain('**"Not in Forecast"** marks an account')
 })
+
+// ─── STU-1033: one radius ───────────────────────────────────────────────────────────────────────
+
+/** Puts the focus on a control as Tab does, so that it shows its ring. */
+const byKeyboard = async (page: Page, control: Locator): Promise<void> => {
+  await control.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(control).toBeFocused()
+}
+
+const ringOf = (control: Locator): Promise<{ ring: string; corners: string; line: boolean }> =>
+  control.evaluate((el) => {
+    const s = getComputedStyle(el)
+    return { ring: `${s.outlineStyle} ${s.outlineWidth}`, corners: s.borderRadius, line: s.borderImageSource !== 'none' }
+  })
+
+const accountWindow = async (page: Page): Promise<Locator> => {
+  await openPage(page, '/accounts', 'Accounts')
+  await page.getByRole('button', { name: 'Add account', exact: true }).click()
+  return page.getByRole('dialog', { name: 'Create account' })
+}
+
+/** A field with the focus: the ring has the one radius, and its own line is drawn straight. At rest it is square. */
+const FIELDS: ReadonlyArray<{ part: string; open: (page: Page) => Promise<Locator> }> = [
+  { part: 'text field', open: async (page) => (await accountWindow(page)).getByPlaceholder('Enter account name') },
+  { part: 'closed list', open: async (page) => (await accountWindow(page)).locator('#account-form-type') },
+  {
+    part: 'closed account list',
+    open: async (page) => {
+      await openPage(page, '/allocations', 'Plans')
+      return page.getByTestId('recurring-account')
+    },
+  },
+]
+
+for (const { part, open } of FIELDS)
+  test(`one radius: ${part}`, async ({ page }) => {
+    const field = await open(page)
+    expect((await ringOf(field)).corners, 'square at rest').toBe('0px')
+    await byKeyboard(page, field)
+    await expect.poll(() => ringOf(field)).toEqual({ ring: 'solid 2px', corners: '12px', line: true })
+  })
+
+test('one radius: choice in an open list', async ({ page }) => {
+  const form = await accountWindow(page)
+  const field = form.locator('#account-form-type')
+  await byKeyboard(page, field)
+  await openList(field)
+  const row = page.locator('[data-select-list] [role="option"]:focus')
+  await expect.poll(() => ringOf(row)).toMatchObject({ ring: 'solid 2px', corners: '12px' })
+  await closeList(field)
+
+  await openPage(page, '/allocations', 'Plans')
+  const accounts = page.getByTestId('recurring-account')
+  await byKeyboard(page, accounts)
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => ringOf(page.locator('[data-account-option].is-active'))).toMatchObject({ ring: 'solid 2px', corners: '12px' })
+})
+
+test('one radius: menu item', async ({ page }) => {
+  await openPage(page, '/', 'Home')
+  await byKeyboard(page, avatarButton(page))
+  await page.keyboard.press('Enter')
+  const item = page.locator('[role="menuitem"]:focus')
+  await expect.poll(() => ringOf(item)).toMatchObject({ ring: 'solid 2px', corners: '12px' })
+})
+
+for (const c of CASES)
+  test(`one radius: loading blocks, ${c.name}`, async ({ page }, info) => {
+    await page.setViewportSize(sizeOf(info.project.name))
+    await c.open(page, 'loading')
+    for (const [what, outline] of Object.entries(c.proof.loading(page))) await expect(outline.first(), what).toBeVisible()
+    const blocks = page.locator('div[aria-hidden="true"]:is(.bg-line, .bg-line-strong, [class*="bg-spine-mark"]):empty')
+    // These two say they are loading in words, with no grey block.
+    if (!['accounts, one tag', 'usual spending window with every list'].includes(c.name)) await expect(blocks.first()).toBeVisible()
+    // No block in these outlines is a bar or a dot that is fully round, so each has the one radius.
+    const others = await blocks.evaluateAll((all) =>
+      all.filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).borderRadius !== '12px').map((el) => el.className),
+    )
+    expect(others).toEqual([])
+  })

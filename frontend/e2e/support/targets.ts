@@ -107,8 +107,8 @@ export const TARGETS: readonly Target[] = [
       return addButton(page)
     },
   },
-  closeCross('share account', 'Close share dialog'),
-  closeCross('wishlist item form', 'Close wishlist modal'),
+  closeCross('share account', 'Close'),
+  closeCross('wishlist item form', 'Close'),
   closeCross('transaction form', 'Close'),
   {
     // The outline that holds the form's place, its file never answered.
@@ -130,11 +130,11 @@ export const TARGETS: readonly Target[] = [
       return postedSwitch(panel)
     },
   },
-  closeCross('transaction actions', 'Close actions modal'),
-  closeCross('recurring entry form', 'Close recurring entry form'),
-  closeCross('account form', 'Close account modal'),
-  closeCross('allocation form', 'Close budget form'),
-  closeCross('allocation actions', 'Close savings goal actions'),
+  closeCross('transaction actions', 'Close'),
+  closeCross('recurring entry form', 'Close'),
+  closeCross('account form', 'Close'),
+  closeCross('allocation form', 'Close'),
+  closeCross('allocation actions', 'Close'),
   {
     name: 'toast dismiss',
     reach: async (page) => {

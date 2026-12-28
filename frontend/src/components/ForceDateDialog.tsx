@@ -229,7 +229,7 @@ export function ForceDateDialog({ target, onClose, onChanged }: Props) {
       overlayTestId="force-date-overlay"
       data-testid="force-date-dialog"
     >
-      <DialogHead>
+      <DialogHead onClose={held.close} closeTestId="force-date-close">
         <div>
           <h2 id={titleId} className="text-lg font-semibold text-ink">Change date: {target.name}</h2>
           <p className="text-sm text-muted" data-testid="force-date-scheduled">
@@ -237,9 +237,6 @@ export function ForceDateDialog({ target, onClose, onChanged }: Props) {
             {forced && ` · now ${formatEntryDate(effectiveDate)}`}
           </p>
         </div>
-        <Button variant="secondary" onClick={held.close} data-testid="force-date-close">
-          {confirmation ? 'Done' : 'Close'}
-        </Button>
       </DialogHead>
 
       {cascadeDone ? (

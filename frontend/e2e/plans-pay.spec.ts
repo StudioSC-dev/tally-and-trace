@@ -581,7 +581,8 @@ async function expectOwed(page: Page, items: string[], total: string): Promise<v
 /** Only Close is left, and it closes the form with nothing sent. */
 async function expectOnlyClose(page: Page, form: Locator, server: PayServer, from: 'the toast' | 'the form' = 'the toast'): Promise<void> {
   const tries = server.tries.length
-  await expect(form.getByRole('button')).toHaveText(['Close'])
+  await expect(form.getByRole('button')).toHaveCount(1)
+  await expect(form.getByRole('button')).toHaveAccessibleName('Close')
   await expect(form.locator(`input, ${FIELD}`)).toHaveCount(0)
   await form.getByRole('button', { name: 'Close' }).click()
   if (from === 'the toast') await discard(page)
@@ -957,7 +958,8 @@ test('changed since: a held payment whose list could not be read', async ({ page
   await editFailed(page)
   const notice = page.getByTestId('held-payment-failed')
   await expect(notice).toContainText('Internal Server Error')
-  await expect(actions(page).getByRole('button'), 'nothing can be sent without the check').toHaveText(['Close', 'Try again'])
+  await expect(actions(page).getByRole('button'), 'nothing can be sent without the check').toHaveText(['', 'Try again'])
+  await expect(actions(page).getByRole('button').first()).toHaveAccessibleName('Close')
   await expect(actions(page).locator(`input, ${FIELD}`)).toHaveCount(0)
   await tryAgain(notice, () => server.dueDown(false))
   await expect(postingAmount(page)).toHaveValue('1500')

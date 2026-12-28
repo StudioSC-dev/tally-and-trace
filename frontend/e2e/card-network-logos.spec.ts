@@ -647,7 +647,7 @@ test.describe('Missing card lookup preserves the transaction row', () => {
     await rowOf(page, 9104).getByText('Lost card purchase').click()
     await expect(actionsModal(page)).toHaveCount(1)
     await shot(page, 'missing-lookup-actions')
-    await page.getByRole('button', { name: 'Close actions modal' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(actionsModal(page)).toHaveCount(0)
   })
 })
@@ -685,7 +685,7 @@ test.describe('A card logo does not outlive access to its card', () => {
       await pressAtOnce(actionsModal(page).getByRole('button', { name: 'Mark as not posted', exact: true }))
       await expect.poll(() => api.mock.count('PUT', `/transactions/${row.id}`), { message: 'the save went out' }).toBe(1)
       await expect.poll(refused, { message: 'the card is asked for again after the refresh' }).toBe(1)
-      await page.getByRole('button', { name: 'Close actions modal' }).click()
+      await page.getByRole('button', { name: 'Close', exact: true }).click()
       await page.waitForLoadState('networkidle')
 
       await expect(rowOf(page, row.id)).toContainText(groceries)
@@ -1206,7 +1206,7 @@ test.describe('Card logos preserve existing account and row behavior', () => {
     await expect(actionsModal(page)).toContainText('Shell Pasong Tamo fuel')
     await expect(logos(actionsModal(page)), 'no logo in the actions modal').toHaveCount(0)
     await shot(page, 'actions-modal')
-    await page.getByRole('button', { name: 'Close actions modal' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(actionsModal(page)).toHaveCount(0)
 
     // An unsaved row on the card stays plain.

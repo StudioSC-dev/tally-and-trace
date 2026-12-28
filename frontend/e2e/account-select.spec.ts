@@ -9,6 +9,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { Account, CardCreditDetail, CardPaymentInput, TransactionInput } from '@tally-trace/shared'
 import { accountListOf, accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { addButton } from './support/add'
+import { openPage } from './support/dialogs'
 import { acct, household, householdCreateRoutes, mockHousehold } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { apiRoute, mockApi } from './support/mockApi'
@@ -807,4 +808,93 @@ test.describe('The Recent group', () => {
     await expect(list.getByRole('option')).toHaveCount(6)
     await expect(list.locator('[data-account-group="recent"]')).toHaveCount(0)
   })
+})
+
+// ─── STU-1033: no room is kept for a logo that isn't there ──────────────────────────────────────
+
+/** How far the first words of a closed field start from its left edge. */
+const wordsAt = (trigger: Locator): Promise<number> =>
+  trigger.evaluate((field) => {
+    const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT)
+    let text = walker.nextNode()
+    while (text && text.textContent?.trim() === '') text = walker.nextNode()
+    const range = document.createRange()
+    range.selectNodeContents(text!)
+    return Math.round(range.getBoundingClientRect().x - field.getBoundingClientRect().x)
+  })
+
+/** Whether nothing of a closed field's words is cut off. */
+const whole = (trigger: Locator, words: string): Promise<boolean> =>
+  trigger.getByText(words, { exact: true }).evaluate((el) => el.scrollWidth <= el.clientWidth)
+
+/** In an open list, the names of each group start in one place. */
+async function inLine(trigger: Locator): Promise<void> {
+  const list = await accountListOf(trigger)
+  const groups = await list.locator('[data-account-group]').evaluateAll((all) =>
+    all.map((group) => [...new Set([...group.querySelectorAll('[data-account-option-name]')].map((name) => Math.round(name.getBoundingClientRect().x)))]),
+  )
+  expect(groups.length).toBeGreaterThan(1)
+  for (const places of groups) expect(places.length).toBeLessThanOrEqual(1)
+}
+
+/** Ticks accounts in a list of several, then closes it. */
+async function tick(trigger: Locator, ids: number[]): Promise<void> {
+  await trigger.click()
+  const list = await accountListOf(trigger)
+  for (const id of ids) await list.locator(`[data-account-option][data-account-id="${id}"] [data-account-check]`).first().check()
+  await trigger.page().keyboard.press('Escape')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+}
+
+const noBank = [cafeFund.id, byId(12).id]
+
+test('no gap without a logo', async ({ page }) => {
+  await openPage(page, '/allocations', 'Plans', world)
+  const filter = page.getByTestId('recurring-account')
+  await expect(filter).toContainText('All accounts')
+  expect(await wordsAt(filter), 'a leading choice').toBe(0)
+  await filter.click()
+  await inLine(filter)
+  await page.keyboard.press('Escape')
+
+  await openPage(page, '/allocations?tab=budgets', 'Plans', world)
+  await page.getByRole('button', { name: 'Add budget', exact: true }).click()
+  const budget = page.getByRole('dialog', { name: 'Create budget' })
+  const several = accountTrigger(budget, 'budget_account_ids')
+  await expect(several).toContainText('All accounts')
+  expect(await wordsAt(several), 'all of a list of several').toBe(0)
+  await tick(several, noBank)
+  await expect(several).toContainText('2 accounts')
+  expect(await wordsAt(several), 'several with no logo').toBe(0)
+
+  await openPage(page, '/allocations?tab=savings', 'Plans', world)
+  await page.getByRole('button', { name: 'Add savings goal', exact: true }).click()
+  const goal = page.getByRole('dialog', { name: 'Create savings goal' })
+  const one = accountTrigger(goal, 'account_id')
+  await expect(one).toContainText('Select account')
+  expect(await wordsAt(one), 'nothing chosen').toBe(0)
+  await chooseAccount(goal, 'account_id', cafeFund.name)
+  expect(await wordsAt(one), 'an account with no logo').toBe(0)
+  await chooseAccount(goal, 'account_id', 'Platinum, BDO')
+  await expect(one.locator('img[data-bank="bdo"]')).toBeVisible()
+  expect(await wordsAt(one), 'a logo keeps its room: 44 and the space after it').toBe(56)
+  expect(await one.locator('img[data-bank="bdo"]').evaluate((img) => Math.round(img.closest('[data-account-option-mark]')!.getBoundingClientRect().x - img.closest('button')!.getBoundingClientRect().x))).toBe(0)
+
+  await openPage(page, '/settings', 'Settings', { ...world, user: { ...world.user, main_account_id: 999 } })
+  const stored = page.getByTestId('main-account')
+  await expect(stored).toContainText('Unavailable account')
+  expect(await wordsAt(stored), 'a stored name').toBe(0)
+})
+
+test('all accounts is whole', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await openPage(page, '/allocations', 'Plans', world)
+  const filter = page.getByTestId('recurring-account')
+  await expect(filter).toContainText('All accounts')
+  await page.evaluate(() => document.fonts.ready)
+  expect(await whole(filter, 'All accounts')).toBe(true)
+  await openPage(page, '/allocations?tab=budgets', 'Plans', world)
+  await page.getByRole('button', { name: 'Add budget', exact: true }).click()
+  const several = accountTrigger(page.getByRole('dialog', { name: 'Create budget' }), 'budget_account_ids')
+  expect(await whole(several, 'All accounts')).toBe(true)
 })

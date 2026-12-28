@@ -911,7 +911,7 @@ test.describe('Out-of-scope surfaces stay free of bank logos and cash icons', ()
     await expect(actionsModal(page)).toContainText('ATM withdrawal')
     await expect(actionsModal(page).locator(ANY_MARK), 'no mark in the actions modal').toHaveCount(0)
     await viewportShot(page, 'out-of-scope-actions-modal')
-    await page.getByRole('button', { name: 'Close actions modal' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(actionsModal(page)).toHaveCount(0)
 
     // An unsaved row on a banked account stays plain.
@@ -1275,7 +1275,7 @@ test.describe('Bank logos disappear when refreshed account access ends', () => {
       await pressAtOnce(actionsModal(page).getByRole('button', { name: 'Mark as not posted', exact: true }))
       await expect.poll(() => api.mock.count('PUT', `/transactions/${row.id}`), { message: 'the save went out' }).toBe(1)
       await expect.poll(refused, { message: 'the account is asked for again after the refresh' }).toBe(1)
-      await page.getByRole('button', { name: 'Close actions modal' }).click()
+      await page.getByRole('button', { name: 'Close', exact: true }).click()
       await page.waitForLoadState('networkidle')
 
       await expect(rowOf(page, row.id)).toContainText(groceries)

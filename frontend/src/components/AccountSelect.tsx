@@ -375,7 +375,7 @@ export function AccountSelect({
           placeholder="Search accounts or banks"
           autoComplete="off"
           data-account-select-search=""
-          className="tap-target min-w-0 flex-1 bg-transparent py-1 text-sm text-ink placeholder:text-muted"
+          className="tap-target min-w-0 flex-1 bg-transparent py-1 text-sm text-ink placeholder:text-muted focus-visible:rounded"
         />
       </div>
       <p aria-live="polite" className="sr-only" data-account-select-status="">
@@ -459,12 +459,9 @@ export function AccountSelect({
         {/* The field's name is its label and what it shows, word for word. */}
         <span id={valueId} className="flex min-w-0 flex-1 items-center gap-3">
           {current ? (
-            <OptionLine option={current} ordinal={ordinalOf(current)} label={current.label} selected={false} check={false} decorative={false} />
+            <OptionLine option={current} ordinal={ordinalOf(current)} label={current.label} selected={false} check={false} decorative={false} closed />
           ) : (
-            <>
-              <span className="w-11 shrink-0" />
-              <span className={`min-w-0 flex-1 truncate text-sm ${valueText === placeholder ? 'text-muted' : 'text-ink'}`}>{valueText}</span>
-            </>
+            <span className={`min-w-0 flex-1 account-words truncate text-sm ${valueText === placeholder ? 'text-muted' : 'text-ink'}`}>{valueText}</span>
           )}
         </span>
         <span className="shrink-0 text-muted">

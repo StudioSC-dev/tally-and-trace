@@ -3,12 +3,10 @@
 // both drawn in it, so one takes the other's place without a move.
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
-import { Button } from './Button'
 import { Dialog } from './Dialog'
-import { DialogHead } from './DialogHead'
+import { CloseButton, DialogHead } from './DialogHead'
 import type { Holds } from './Dialog'
 import { ENTRY_FOOTER, measureFooter } from './entryPlace'
-import { Icon } from './Icon'
 
 type EntryPanelProps = Holds & {
   title: string
@@ -25,9 +23,7 @@ export function EntryPanel({ title, children, ...dialog }: EntryPanelProps) {
     <Dialog atEdge aria-labelledby={titleId} {...dialog}>
       <DialogHead className="flex shrink-0 items-center justify-between gap-3 py-2 pl-5 pr-2">
         <h2 id={titleId} className="text-xl font-semibold text-ink">{title}</h2>
-        <Button variant="quiet" onClick={dialog.values ? dialog.values.close : dialog.onClose} aria-label="Close" className="min-h-11 min-w-11 !p-0 text-muted">
-          <Icon name="close" />
-        </Button>
+        <CloseButton onClose={dialog.values ? dialog.values.close : dialog.onClose} />
       </DialogHead>
       {children}
     </Dialog>

@@ -14,7 +14,6 @@ import { Button } from './Button'
 import { useSaving } from '../hooks/useSaving'
 import { Dialog } from './Dialog'
 import { DialogHead } from './DialogHead'
-import { Icon } from './Icon'
 import { Select } from './Select'
 import { useUnsaved } from './unsaved'
 
@@ -161,19 +160,11 @@ export function ShareDialog({ account, onClose }: { account: Account; onClose: (
       className="p-6"
       overlayTestId="share-dialog"
     >
-      <DialogHead>
+      <DialogHead onClose={held.close}>
         <div>
           <h2 className="text-xl font-semibold text-ink">Share {account.name}</h2>
           <p className="text-sm text-muted">Choose who can see or work on this account.</p>
         </div>
-        <button
-          type="button"
-          onClick={held.close}
-          className="tap-target text-muted hover:text-body transition-colors duration-fast"
-          aria-label="Close share dialog"
-        >
-          <Icon name="close" />
-        </button>
       </DialogHead>
 
       {isLoading && <LoadingLine className="mt-4">Loading shares...</LoadingLine>}

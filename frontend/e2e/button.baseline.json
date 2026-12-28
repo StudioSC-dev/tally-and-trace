@@ -4,12 +4,13 @@
       "account-create": {
         "controls": [
           {
-            "name": "Close account modal",
-            "height": 24,
+            "name": "Close",
+            "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Household",
@@ -224,10 +225,10 @@
       "allocation-actions": {
         "controls": [
           {
-            "name": "Close savings goal actions",
-            "height": 24,
+            "name": "Close",
+            "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -265,10 +266,10 @@
       "allocation-create": {
         "controls": [
           {
-            "name": "Close budget form",
-            "height": 24,
+            "name": "Close",
+            "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -1447,11 +1448,12 @@
         "controls": [
           {
             "name": "Close",
-            "height": 38,
-            "icons": 0,
-            "variant": null,
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Save",
@@ -1462,15 +1464,15 @@
             "look": ""
           }
         ],
-        "text": "Change date: Emergency fund top-upScheduled Mar 8th, 2026CloseDate it falls onThe schedule is unchanged: this occurrence alone is due, shown and posted on this date.Save"
+        "text": "Change date: Emergency fund top-upScheduled Mar 8th, 2026Date it falls onThe schedule is unchanged: this occurrence alone is due, shown and posted on this date.Save"
       },
       "due-details": {
         "controls": [
           {
             "name": "Close",
-            "height": 38,
-            "icons": 0,
-            "variant": "secondary",
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -1512,17 +1514,18 @@
             "floored": true
           }
         ],
-        "text": "Emergency fund top-up4 days overdueCloseAmount₱10,000.00DueMar 8th, 2026KindBillRepeatsMonthly · day 8AccountBPI PayrollSettled byManualFixed or estimateFixedMark paidChange amount or accountChange dateEdit recurring entry"
+        "text": "Emergency fund top-up4 days overdueAmount₱10,000.00DueMar 8th, 2026KindBillRepeatsMonthly · day 8AccountBPI PayrollSettled byManualFixed or estimateFixedMark paidChange amount or accountChange dateEdit recurring entry"
       },
       "due-mark-paid": {
         "controls": [
           {
             "name": "Close",
-            "height": 38,
-            "icons": 0,
-            "variant": null,
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "BPI PayrollCheckingPHP",
@@ -1549,17 +1552,18 @@
             "look": ""
           }
         ],
-        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overdueDue Mar 8, ₱10,000.00Pay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onAmount (PHP)₱Mark paidCancel"
+        "text": "Mark Emergency fund top-up as paidOccurrenceMar 8th, 2026 · overdueDue Mar 8, ₱10,000.00Pay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onAmount (PHP)₱Mark paidCancel"
       },
       "due-pay": {
         "controls": [
           {
             "name": "Close",
-            "height": 38,
-            "icons": 0,
-            "variant": null,
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Pay",
@@ -1578,17 +1582,18 @@
             "look": ""
           }
         ],
-        "text": "Pay HSBC Red MastercardCloseNo closed statement yet.PayCancel"
+        "text": "Pay HSBC Red MastercardNo closed statement yet.PayCancel"
       },
       "installment-review": {
         "controls": [
           {
             "name": "Close",
-            "height": 38,
-            "icons": 0,
-            "variant": null,
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Move the next date instead",
@@ -1623,15 +1628,15 @@
             "look": ""
           }
         ],
-        "text": "Turn on auto-post for Laptop, 12 months (HSBC Red Mastercard)CloseThese 1 month will be recorded now:Feb 20th, 2026Recording past months can change budget figures for those periods.9 payments left after this.Months you paid outside the app? Move the next date insteadFrom now on these post themselves; don't type them from the statement.Record 1 month and turn on auto-postChange dateCancel"
+        "text": "Turn on auto-post for Laptop, 12 months (HSBC Red Mastercard)These 1 month will be recorded now:Feb 20th, 2026Recording past months can change budget figures for those periods.9 payments left after this.Months you paid outside the app? Move the next date insteadFrom now on these post themselves; don't type them from the statement.Record 1 month and turn on auto-postChange dateCancel"
       },
       "quick-balances-editor": {
         "controls": [
           {
             "name": "Close",
             "height": 44,
-            "icons": 0,
-            "variant": "secondary",
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -1736,15 +1741,15 @@
             "floored": true
           }
         ],
-        "text": "Quick balancesCloseChoose up to 6 accounts and put them in order.BPI PayrollCheckingHSBC Red MastercardCredit cardGCashE-walletAdd account3 of 6Save"
+        "text": "Quick balancesChoose up to 6 accounts and put them in order.BPI PayrollCheckingHSBC Red MastercardCredit cardGCashE-walletAdd account3 of 6Save"
       },
       "quick-balances-editor-pinned": {
         "controls": [
           {
             "name": "Close",
             "height": 44,
-            "icons": 0,
-            "variant": "secondary",
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -1858,15 +1863,15 @@
             "floored": true
           }
         ],
-        "text": "Quick balancesCloseChoose up to 6 accounts and put them in order.GCashE-walletHSBC Red MastercardCredit cardBPI PayrollCheckingAdd account3 of 6Reset to defaultsSave"
+        "text": "Quick balancesChoose up to 6 accounts and put them in order.GCashE-walletHSBC Red MastercardCredit cardBPI PayrollCheckingAdd account3 of 6Reset to defaultsSave"
       },
       "recurring-charged": {
         "controls": [
           {
             "name": "Close",
-            "height": 38,
-            "icons": 0,
-            "variant": "secondary",
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -1908,15 +1913,15 @@
             "floored": true
           }
         ],
-        "text": "Record Spotify DuoCloseOccurrenceApr 4th, 2026Due Apr 4, ₱239.00Pay fromHSBC Red MastercardCredit cardPHPThe entry's account. Pick another for this payment only.Charged onChargedPostedCancel"
+        "text": "Record Spotify DuoOccurrenceApr 4th, 2026Due Apr 4, ₱239.00Pay fromHSBC Red MastercardCredit cardPHPThe entry's account. Pick another for this payment only.Charged onChargedPostedCancel"
       },
       "recurring-create": {
         "controls": [
           {
-            "name": "Close recurring entry form",
-            "height": 24,
+            "name": "Close",
+            "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -2371,6 +2376,15 @@
       "settings-category": {
         "controls": [
           {
+            "name": "Close",
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
             "name": "Colour #2563eb",
             "height": 28,
             "icons": 0,
@@ -2455,6 +2469,15 @@
       },
       "settings-category-edit": {
         "controls": [
+          {
+            "name": "Close",
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
           {
             "name": "Colour #2563eb",
             "height": 28,
@@ -2551,6 +2574,15 @@
       "settings-tag": {
         "controls": [
           {
+            "name": "Close",
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
+          {
             "name": "Colour #2563eb",
             "height": 28,
             "icons": 0,
@@ -2645,6 +2677,15 @@
       },
       "settings-tag-edit": {
         "controls": [
+          {
+            "name": "Close",
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
+            "selection": false,
+            "look": "",
+            "floored": true
+          },
           {
             "name": "Colour #2563eb",
             "height": 28,
@@ -2741,12 +2782,13 @@
       "share-account": {
         "controls": [
           {
-            "name": "Close share dialog",
-            "height": 24,
+            "name": "Close",
+            "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Remove",
@@ -2770,12 +2812,13 @@
       "share-account-found": {
         "controls": [
           {
-            "name": "Close share dialog",
-            "height": 24,
+            "name": "Close",
+            "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Remove",
@@ -2808,9 +2851,9 @@
         "controls": [
           {
             "name": "Close",
-            "height": 38,
-            "icons": 0,
-            "variant": "secondary",
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -2888,15 +2931,15 @@
             "floored": false
           }
         ],
-        "text": "Spending breakdownMar 1st, 2026 to Mar 31st, 2026CloseRent: ₱22,000.00 (click to filter the list)Groceries: ₱10,990.30 (click to filter the list)Utilities: ₱6,871.65 (click to filter the list)Household help: ₱4,500.00 (click to filter the list)Transport: ₱2,936.00 (click to filter the list)Other: ₱4,523.25Total of the categories shown₱51,821.20Rent42.5%₱22,000.00Groceries21.2%₱10,990.30Utilities13.3%₱6,871.65Household help8.7%₱4,500.00Transport5.7%₱2,936.00Dining out5.3%₱2,770.00Health1.9%₱965.25Subscriptions1.5%₱788.00Uses only the date range and tag on this page; other filters don't apply.Posted spending in PHP only. The filtered list also shows unposted rows, income, transfers and other currencies for that category; set Type to Expense to narrow it.Includes spending from wallets.The filtered list also includes Household rows paid from other accounts."
+        "text": "Spending breakdownMar 1st, 2026 to Mar 31st, 2026Rent: ₱22,000.00 (click to filter the list)Groceries: ₱10,990.30 (click to filter the list)Utilities: ₱6,871.65 (click to filter the list)Household help: ₱4,500.00 (click to filter the list)Transport: ₱2,936.00 (click to filter the list)Other: ₱4,523.25Total of the categories shown₱51,821.20Rent42.5%₱22,000.00Groceries21.2%₱10,990.30Utilities13.3%₱6,871.65Household help8.7%₱4,500.00Transport5.7%₱2,936.00Dining out5.3%₱2,770.00Health1.9%₱965.25Subscriptions1.5%₱788.00Uses only the date range and tag on this page; other filters don't apply.Posted spending in PHP only. The filtered list also shows unposted rows, income, transfers and other currencies for that category; set Type to Expense to narrow it.Includes spending from wallets.The filtered list also includes Household rows paid from other accounts."
       },
       "transaction-actions": {
         "controls": [
           {
-            "name": "Close actions modal",
-            "height": 24,
+            "name": "Close",
+            "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -3591,13 +3634,13 @@
       "wishlist-item": {
         "controls": [
           {
-            "name": "Close wishlist modal",
-            "height": 24,
+            "name": "Close",
+            "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
             "look": "",
-            "floored": false
+            "floored": true
           },
           {
             "name": "No account",
@@ -3632,6 +3675,41 @@
     },
     "effects": {
       "account-create | Cancel | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/accounts",
+        "dialogs": 0,
+        "headings": [
+          "Accounts",
+          "Net worth",
+          "Bank accounts (2)",
+          "Cards and loans (1)",
+          "Wallets and cash (2)",
+          "Shared (1)"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Mine",
+          "Household",
+          "Filters",
+          "Add account",
+          "BPI PayrollCheckingPHP₱84,250.40",
+          "Metrobank SavingsSavingsPHP₱212,600.00",
+          "HSBC Red MastercardCredit cardPHPStatement closes on the 20th · due 21 days laterLimit ₱120,000.00Owed₱18,742.30",
+          "GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75",
+          "Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00",
+          "BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50"
+        ],
+        "requests": []
+      },
+      "account-create | Close | 1": {
         "fields": [],
         "rows": [],
         "url": "/accounts",
@@ -3749,7 +3827,7 @@
           "GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75",
           "Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00",
           "BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50",
-          "Close account modal",
+          "Close",
           "Household",
           "Japan trip",
           "Account active",
@@ -3793,7 +3871,49 @@
           "GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75",
           "Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00",
           "BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50",
+          "Close",
           "Show results"
+        ],
+        "requests": []
+      },
+      "allocation-actions | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/allocations?tab=savings",
+        "dialogs": 0,
+        "headings": [
+          "Plans",
+          "Savings goals"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Add savings goal",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Emergency fund",
+          "Move Emergency fund up",
+          "Move Emergency fund down",
+          "Japan trip, October",
+          "Move Japan trip, October up",
+          "Move Japan trip, October down",
+          "New laptop",
+          "Move New laptop up",
+          "Move New laptop down",
+          "Christmas gifts",
+          "Move Christmas gifts up",
+          "Move Christmas gifts down",
+          "Car maintenance",
+          "Move Car maintenance up",
+          "Move Car maintenance down"
         ],
         "requests": []
       },
@@ -3837,7 +3957,7 @@
           "Car maintenance",
           "Move Car maintenance up",
           "Move Car maintenance down",
-          "Close savings goal actions",
+          "Close",
           "Pause savings goal",
           "Edit savings goal",
           "Delete savings goal",
@@ -3892,7 +4012,7 @@
           "Car maintenance",
           "Move Car maintenance up",
           "Move Car maintenance down",
-          "Close savings goal form",
+          "Close",
           "Target account balanceTrack a single account's balance against a goal.",
           "Combined account totalWatch a collection of accounts grow together.",
           "Savings transactions totalSum the transfers tagged as savings over time.",
@@ -3942,7 +4062,7 @@
           "Car maintenance",
           "Move Car maintenance up",
           "Move Car maintenance down",
-          "Close savings goal actions",
+          "Close",
           "Pause savings goal",
           "Edit savings goal",
           "Delete savings goal"
@@ -3955,6 +4075,42 @@
         ]
       },
       "allocation-create | Cancel | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/allocations?tab=budgets",
+        "dialogs": 0,
+        "headings": [
+          "Plans",
+          "Budgets",
+          "Dining out",
+          "Groceries",
+          "Shopping",
+          "Transport",
+          "Utilities"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Add budget",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Dining out",
+          "Groceries",
+          "Shopping",
+          "Transport",
+          "Utilities"
+        ],
+        "requests": []
+      },
+      "allocation-create | Close | 1": {
         "fields": [],
         "rows": [],
         "url": "/allocations?tab=budgets",
@@ -4124,7 +4280,7 @@
           "Netflix Standard",
           "Charged",
           "More for Netflix Standard",
-          "Close recurring entry form",
+          "Close",
           "Expense",
           "Income",
           "Select account",
@@ -4411,6 +4567,7 @@
           "Netflix Standard",
           "Charged",
           "More for Netflix Standard",
+          "Close",
           "Show results"
         ],
         "requests": []
@@ -5577,7 +5734,7 @@
           "Mark purchased",
           "Rice cooker",
           "Mark purchased",
-          "Close wishlist modal",
+          "Close",
           "No account",
           "Add",
           "Cancel"
@@ -5967,6 +6124,7 @@
           "GCashE-wallet₱3,415.75",
           "5 budgets",
           "Forecast",
+          "Close",
           "Show results"
         ],
         "requests": []
@@ -6628,7 +6786,7 @@
           "GCashE-wallet₱3,415.75",
           "5 budgets",
           "Forecast",
-          "Close recurring entry form",
+          "Close",
           "Expense",
           "Income",
           "BPI PayrollCheckingPHP",
@@ -9241,6 +9399,88 @@
         ],
         "requests": []
       },
+      "recurring-create | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/allocations",
+        "dialogs": 0,
+        "headings": [
+          "Plans",
+          "Due list",
+          "All recurring entries",
+          "Income1",
+          "Bills10",
+          "Subscriptions3"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Add recurring entry",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Due and overdue2",
+          "Not posted yet0",
+          "Upcoming16",
+          "Subscriptions2",
+          "Installments0",
+          "Emergency fund top-up",
+          "Mark paid",
+          "More for Emergency fund top-up",
+          "HSBC Red Mastercard statement",
+          "Pay",
+          "Filters",
+          "All accounts",
+          "Payroll",
+          "Mark received",
+          "More for Payroll",
+          "Palengke run",
+          "Mark paid",
+          "More for Palengke run",
+          "Yaya salary",
+          "Mark paid",
+          "More for Yaya salary",
+          "Globe Postpaid",
+          "Mark paid",
+          "More for Globe Postpaid",
+          "HMO dependent add-on",
+          "Mark paid",
+          "More for HMO dependent add-on",
+          "Maynilad water",
+          "Mark paid",
+          "More for Maynilad water",
+          "Rent",
+          "Mark paid",
+          "More for Rent",
+          "Gym membership",
+          "More for Gym membership",
+          "PLDT Fibr",
+          "Mark paid",
+          "More for PLDT Fibr",
+          "Emergency fund top-up",
+          "Mark paid",
+          "More for Emergency fund top-up",
+          "Meralco",
+          "Mark paid",
+          "More for Meralco",
+          "Disney+ Premium",
+          "More for Disney+ Premium",
+          "Spotify Duo",
+          "Charged",
+          "More for Spotify Duo",
+          "Netflix Standard",
+          "Charged",
+          "More for Netflix Standard"
+        ],
+        "requests": []
+      },
       "recurring-create | Save recurring entry | 1": {
         "fields": [],
         "rows": [
@@ -9400,6 +9640,7 @@
           "Edit tag Japan trip",
           "Delete tag Japan trip",
           "Look up",
+          "Close",
           "Colour #2563eb",
           "Colour #7c3aed",
           "Colour #16a34a",
@@ -9473,6 +9714,7 @@
           "Edit tag Japan trip",
           "Delete tag Japan trip",
           "Look up",
+          "Close",
           "Colour #2563eb",
           "Colour #7c3aed",
           "Colour #16a34a",
@@ -11444,6 +11686,39 @@
         ],
         "requests": []
       },
+      "settings-category | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/settings",
+        "dialogs": 0,
+        "headings": [
+          "Settings",
+          "Cash-flow timeline",
+          "Export your data",
+          "Categories",
+          "Tags",
+          "Household sharing",
+          "People who can see your household",
+          "Add a person"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara SantosSettings is the current page",
+          "None (all cash accounts)",
+          "JSON",
+          "CSV (ZIP)",
+          "Add category",
+          "Add tag",
+          "Look up"
+        ],
+        "requests": []
+      },
       "settings-category | Create | 1": {
         "fields": [],
         "rows": [
@@ -11511,6 +11786,39 @@
         ]
       },
       "settings-category-edit | Cancel | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/settings",
+        "dialogs": 0,
+        "headings": [
+          "Settings",
+          "Cash-flow timeline",
+          "Export your data",
+          "Categories",
+          "Tags",
+          "Household sharing",
+          "People who can see your household",
+          "Add a person"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara SantosSettings is the current page",
+          "None (all cash accounts)",
+          "JSON",
+          "CSV (ZIP)",
+          "Add category",
+          "Add tag",
+          "Look up"
+        ],
+        "requests": []
+      },
+      "settings-category-edit | Close | 1": {
         "fields": [],
         "rows": [],
         "url": "/settings",
@@ -11614,6 +11922,39 @@
         ],
         "requests": []
       },
+      "settings-tag | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/settings",
+        "dialogs": 0,
+        "headings": [
+          "Settings",
+          "Cash-flow timeline",
+          "Export your data",
+          "Categories",
+          "Tags",
+          "Household sharing",
+          "People who can see your household",
+          "Add a person"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara SantosSettings is the current page",
+          "None (all cash accounts)",
+          "JSON",
+          "CSV (ZIP)",
+          "Add category",
+          "Add tag",
+          "Look up"
+        ],
+        "requests": []
+      },
       "settings-tag | Create | 1": {
         "fields": [],
         "rows": [
@@ -11685,6 +12026,39 @@
         ],
         "requests": []
       },
+      "settings-tag-edit | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/settings",
+        "dialogs": 0,
+        "headings": [
+          "Settings",
+          "Cash-flow timeline",
+          "Export your data",
+          "Categories",
+          "Tags",
+          "Household sharing",
+          "People who can see your household",
+          "Add a person"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara SantosSettings is the current page",
+          "None (all cash accounts)",
+          "JSON",
+          "CSV (ZIP)",
+          "Add category",
+          "Add tag",
+          "Look up"
+        ],
+        "requests": []
+      },
       "settings-tag-edit | Update | 1": {
         "fields": [],
         "rows": [
@@ -11723,6 +12097,42 @@
           "GET /tags/",
           "PUT /tags/42 {\"name\":\"Pet care\",\"color\":\"#a35f2a\"}"
         ]
+      },
+      "share-account | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/accounts/11",
+        "dialogs": 0,
+        "headings": [
+          "BPI Payroll",
+          "Balance",
+          "Activity"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "← Accounts",
+          "Account actions",
+          "Meralco February bill",
+          "Move to emergency fund",
+          "Logo design, Kapé Co.",
+          "PLDT Fibr",
+          "March rent",
+          "Payroll, February 16–28",
+          "Maynilad water",
+          "Globe Postpaid",
+          "Payroll, February 1–15",
+          "Previous",
+          "1",
+          "Next"
+        ],
+        "requests": []
       },
       "share-account | Look up | 1": {
         "fields": [
@@ -11764,7 +12174,7 @@
           "Previous",
           "1",
           "Next",
-          "Close share dialog",
+          "Close",
           "Remove",
           "Look up",
           "Share with Lia M."
@@ -11810,11 +12220,57 @@
           "Previous",
           "1",
           "Next",
-          "Close share dialog",
+          "Close",
           "Remove",
           "Look up",
           "Cancel",
           "Stop sharing"
+        ],
+        "requests": []
+      },
+      "share-account-found | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/accounts/11",
+        "dialogs": 4,
+        "headings": [
+          "BPI Payroll",
+          "Balance",
+          "Activity",
+          "Share BPI Payroll",
+          "People with access",
+          "Add a person",
+          "Close without saving?"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "← Accounts",
+          "Account actions",
+          "Meralco February bill",
+          "Move to emergency fund",
+          "Logo design, Kapé Co.",
+          "PLDT Fibr",
+          "March rent",
+          "Payroll, February 16–28",
+          "Maynilad water",
+          "Globe Postpaid",
+          "Payroll, February 1–15",
+          "Previous",
+          "1",
+          "Next",
+          "Close",
+          "Remove",
+          "Look up",
+          "Share with Lia M.",
+          "Keep editing",
+          "Discard changes"
         ],
         "requests": []
       },
@@ -11858,7 +12314,7 @@
           "Previous",
           "1",
           "Next",
-          "Close share dialog",
+          "Close",
           "Remove",
           "Look up",
           "Share with Lia M."
@@ -11904,7 +12360,7 @@
           "Previous",
           "1",
           "Next",
-          "Close share dialog",
+          "Close",
           "Remove",
           "Look up",
           "Share with Lia M.",
@@ -11955,7 +12411,7 @@
           "Previous",
           "1",
           "Next",
-          "Close share dialog",
+          "Close",
           "Remove",
           "Remove",
           "Look up"
@@ -11971,6 +12427,57 @@
         ]
       },
       "spending-breakdown | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/transactions",
+        "dialogs": 0,
+        "headings": [
+          "Activity"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "To date",
+          "Scheduled",
+          "Breakdown",
+          "See due list",
+          "Month",
+          "Year",
+          "View previous month",
+          "View next month",
+          "Filters",
+          "Puregold weekly groceries",
+          "Lunch, Kanto Freestyle",
+          "Grab to Makati",
+          "Mercury Drug",
+          "Meralco February bill",
+          "Palengke, Marikina market",
+          "Netflix Standard",
+          "Move to emergency fund",
+          "Dinner, Manam",
+          "Logo design, Kapé Co.",
+          "PLDT Fibr",
+          "S&R bulk run",
+          "Shell V-Power",
+          "Spotify Duo",
+          "Water refill, 4 gallons",
+          "Coffee, Yardstick",
+          "Yaya salary, Feb 16–28",
+          "Household fund, March",
+          "March rent",
+          "Previous",
+          "1",
+          "Next"
+        ],
+        "requests": []
+      },
+      "transaction-actions | Close | 1": {
         "fields": [],
         "rows": [],
         "url": "/transactions",
@@ -12071,7 +12578,7 @@
           "Previous",
           "1",
           "Next",
-          "Close actions modal",
+          "Close",
           "Upload receipt",
           "Mark as not posted",
           "Edit transaction",
@@ -12200,7 +12707,7 @@
           "Previous",
           "1",
           "Next",
-          "Close actions modal",
+          "Close",
           "Upload receipt",
           "Mark as not posted",
           "Edit transaction",
@@ -13079,7 +13586,7 @@
           "Previous",
           "1",
           "Next",
-          "Close actions modal",
+          "Close",
           "Upload receipt",
           "Mark as not posted",
           "Edit transaction",
@@ -13265,6 +13772,7 @@
           "Previous",
           "1",
           "Next",
+          "Close",
           "All accounts",
           "All types",
           "Income",
@@ -13492,6 +14000,37 @@
           "Mark purchased"
         ],
         "requests": []
+      },
+      "wishlist-item | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/allocations?tab=wishlist",
+        "dialogs": 0,
+        "headings": [
+          "Plans",
+          "Wishlist",
+          "Wants"
+        ],
+        "buttons": [
+          "₱Tally & Trace",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add",
+          "MSMara Santos",
+          "Add wishlist item",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Work laptop",
+          "Mark purchased",
+          "Rice cooker",
+          "Mark purchased"
+        ],
+        "requests": []
       }
     }
   },
@@ -13500,12 +14039,13 @@
       "account-create": {
         "controls": [
           {
-            "name": "Close account modal",
-            "height": 24,
+            "name": "Close",
+            "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Household",
@@ -13711,10 +14251,10 @@
       "allocation-actions": {
         "controls": [
           {
-            "name": "Close savings goal actions",
+            "name": "Close",
             "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -13752,10 +14292,10 @@
       "allocation-create": {
         "controls": [
           {
-            "name": "Close budget form",
+            "name": "Close",
             "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -14700,11 +15240,12 @@
         "controls": [
           {
             "name": "Close",
-            "height": 38,
-            "icons": 0,
-            "variant": null,
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Save",
@@ -14715,15 +15256,15 @@
             "look": ""
           }
         ],
-        "text": "Change date: Emergency fund top-upScheduled Mar 8th, 2026CloseDate it falls onThe schedule is unchanged: this occurrence alone is due, shown and posted on this date.Save"
+        "text": "Change date: Emergency fund top-upScheduled Mar 8th, 2026Date it falls onThe schedule is unchanged: this occurrence alone is due, shown and posted on this date.Save"
       },
       "due-details": {
         "controls": [
           {
             "name": "Close",
             "height": 44,
-            "icons": 0,
-            "variant": "secondary",
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -14765,17 +15306,18 @@
             "floored": true
           }
         ],
-        "text": "Emergency fund top-up4 days overdueCloseAmount₱10,000.00DueMar 8th, 2026KindBillRepeatsMonthly · day 8AccountBPI PayrollSettled byManualFixed or estimateFixedMark paidChange amount or accountChange dateEdit recurring entry"
+        "text": "Emergency fund top-up4 days overdueAmount₱10,000.00DueMar 8th, 2026KindBillRepeatsMonthly · day 8AccountBPI PayrollSettled byManualFixed or estimateFixedMark paidChange amount or accountChange dateEdit recurring entry"
       },
       "due-mark-paid": {
         "controls": [
           {
             "name": "Close",
-            "height": 38,
-            "icons": 0,
-            "variant": null,
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "BPI PayrollCheckingPHP",
@@ -14802,17 +15344,18 @@
             "look": ""
           }
         ],
-        "text": "Mark Emergency fund top-up as paidCloseOccurrenceMar 8th, 2026 · overdueDue Mar 8, ₱10,000.00Pay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onAmount (PHP)₱Mark paidCancel"
+        "text": "Mark Emergency fund top-up as paidOccurrenceMar 8th, 2026 · overdueDue Mar 8, ₱10,000.00Pay fromBPI PayrollCheckingPHPThe entry's account. Pick another for this payment only.Paid onAmount (PHP)₱Mark paidCancel"
       },
       "due-pay": {
         "controls": [
           {
             "name": "Close",
-            "height": 38,
-            "icons": 0,
-            "variant": null,
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Pay",
@@ -14831,17 +15374,18 @@
             "look": ""
           }
         ],
-        "text": "Pay HSBC Red MastercardCloseNo closed statement yet.PayCancel"
+        "text": "Pay HSBC Red MastercardNo closed statement yet.PayCancel"
       },
       "installment-review": {
         "controls": [
           {
             "name": "Close",
-            "height": 38,
-            "icons": 0,
-            "variant": null,
+            "height": 44,
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Move the next date instead",
@@ -14876,15 +15420,15 @@
             "look": ""
           }
         ],
-        "text": "Turn on auto-post for Laptop, 12 months (HSBC Red Mastercard)CloseThese 1 month will be recorded now:Feb 20th, 2026Recording past months can change budget figures for those periods.9 payments left after this.Months you paid outside the app? Move the next date insteadFrom now on these post themselves; don't type them from the statement.Record 1 month and turn on auto-postChange dateCancel"
+        "text": "Turn on auto-post for Laptop, 12 months (HSBC Red Mastercard)These 1 month will be recorded now:Feb 20th, 2026Recording past months can change budget figures for those periods.9 payments left after this.Months you paid outside the app? Move the next date insteadFrom now on these post themselves; don't type them from the statement.Record 1 month and turn on auto-postChange dateCancel"
       },
       "quick-balances-editor": {
         "controls": [
           {
             "name": "Close",
             "height": 44,
-            "icons": 0,
-            "variant": "secondary",
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -14989,15 +15533,15 @@
             "floored": true
           }
         ],
-        "text": "Quick balancesCloseChoose up to 6 accounts and put them in order.BPI PayrollCheckingHSBC Red MastercardCredit cardGCashE-walletAdd account3 of 6Save"
+        "text": "Quick balancesChoose up to 6 accounts and put them in order.BPI PayrollCheckingHSBC Red MastercardCredit cardGCashE-walletAdd account3 of 6Save"
       },
       "quick-balances-editor-pinned": {
         "controls": [
           {
             "name": "Close",
             "height": 44,
-            "icons": 0,
-            "variant": "secondary",
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -15111,15 +15655,15 @@
             "floored": true
           }
         ],
-        "text": "Quick balancesCloseChoose up to 6 accounts and put them in order.GCashE-walletHSBC Red MastercardCredit cardBPI PayrollCheckingAdd account3 of 6Reset to defaultsSave"
+        "text": "Quick balancesChoose up to 6 accounts and put them in order.GCashE-walletHSBC Red MastercardCredit cardBPI PayrollCheckingAdd account3 of 6Reset to defaultsSave"
       },
       "recurring-charged": {
         "controls": [
           {
             "name": "Close",
             "height": 44,
-            "icons": 0,
-            "variant": "secondary",
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -15161,15 +15705,15 @@
             "floored": true
           }
         ],
-        "text": "Record Spotify DuoCloseOccurrenceApr 4th, 2026Due Apr 4, ₱239.00Pay fromHSBC Red MastercardCredit cardPHPThe entry's account. Pick another for this payment only.Charged onChargedPostedCancel"
+        "text": "Record Spotify DuoOccurrenceApr 4th, 2026Due Apr 4, ₱239.00Pay fromHSBC Red MastercardCredit cardPHPThe entry's account. Pick another for this payment only.Charged onChargedPostedCancel"
       },
       "recurring-create": {
         "controls": [
           {
-            "name": "Close recurring entry form",
+            "name": "Close",
             "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -15618,8 +16162,8 @@
           {
             "name": "Close",
             "height": 44,
-            "icons": 0,
-            "variant": "secondary",
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -15705,15 +16249,15 @@
             "look": ""
           }
         ],
-        "text": "Add categoryCloseNameTypeExpenseIncomeColourDescription (optional)CreateCancel"
+        "text": "Add categoryNameTypeExpenseIncomeColourDescription (optional)CreateCancel"
       },
       "settings-category-edit": {
         "controls": [
           {
             "name": "Close",
             "height": 44,
-            "icons": 0,
-            "variant": "secondary",
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -15809,15 +16353,15 @@
             "floored": true
           }
         ],
-        "text": "Edit categoryCloseNameTypeExpenseIncomeColourDescription (optional)UpdateCancel"
+        "text": "Edit categoryNameTypeExpenseIncomeColourDescription (optional)UpdateCancel"
       },
       "settings-tag": {
         "controls": [
           {
             "name": "Close",
             "height": 44,
-            "icons": 0,
-            "variant": "secondary",
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -15913,15 +16457,15 @@
             "floored": true
           }
         ],
-        "text": "Add tagCloseNameColourCreateCancel"
+        "text": "Add tagNameColourCreateCancel"
       },
       "settings-tag-edit": {
         "controls": [
           {
             "name": "Close",
             "height": 44,
-            "icons": 0,
-            "variant": "secondary",
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -16017,17 +16561,18 @@
             "floored": true
           }
         ],
-        "text": "Edit tagCloseNameColourUpdateCancel"
+        "text": "Edit tagNameColourUpdateCancel"
       },
       "share-account": {
         "controls": [
           {
-            "name": "Close share dialog",
-            "height": 24,
+            "name": "Close",
+            "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Remove",
@@ -16051,12 +16596,13 @@
       "share-account-found": {
         "controls": [
           {
-            "name": "Close share dialog",
-            "height": 24,
+            "name": "Close",
+            "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Remove",
@@ -16090,8 +16636,8 @@
           {
             "name": "Close",
             "height": 44,
-            "icons": 0,
-            "variant": "secondary",
+            "icons": 1,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -16169,15 +16715,15 @@
             "floored": false
           }
         ],
-        "text": "Spending breakdownMar 1st, 2026 to Mar 31st, 2026CloseRent: ₱22,000.00 (click to filter the list)Groceries: ₱10,990.30 (click to filter the list)Utilities: ₱6,871.65 (click to filter the list)Household help: ₱4,500.00 (click to filter the list)Transport: ₱2,936.00 (click to filter the list)Other: ₱4,523.25Total of the categories shown₱51,821.20Rent42.5%₱22,000.00Groceries21.2%₱10,990.30Utilities13.3%₱6,871.65Household help8.7%₱4,500.00Transport5.7%₱2,936.00Dining out5.3%₱2,770.00Health1.9%₱965.25Subscriptions1.5%₱788.00Uses only the date range and tag on this page; other filters don't apply.Posted spending in PHP only. The filtered list also shows unposted rows, income, transfers and other currencies for that category; set Type to Expense to narrow it.Includes spending from wallets.The filtered list also includes Household rows paid from other accounts."
+        "text": "Spending breakdownMar 1st, 2026 to Mar 31st, 2026Rent: ₱22,000.00 (click to filter the list)Groceries: ₱10,990.30 (click to filter the list)Utilities: ₱6,871.65 (click to filter the list)Household help: ₱4,500.00 (click to filter the list)Transport: ₱2,936.00 (click to filter the list)Other: ₱4,523.25Total of the categories shown₱51,821.20Rent42.5%₱22,000.00Groceries21.2%₱10,990.30Utilities13.3%₱6,871.65Household help8.7%₱4,500.00Transport5.7%₱2,936.00Dining out5.3%₱2,770.00Health1.9%₱965.25Subscriptions1.5%₱788.00Uses only the date range and tag on this page; other filters don't apply.Posted spending in PHP only. The filtered list also shows unposted rows, income, transfers and other currencies for that category; set Type to Expense to narrow it.Includes spending from wallets.The filtered list also includes Household rows paid from other accounts."
       },
       "transaction-actions": {
         "controls": [
           {
-            "name": "Close actions modal",
+            "name": "Close",
             "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
             "look": "",
             "floored": true
@@ -16854,13 +17400,13 @@
       "wishlist-item": {
         "controls": [
           {
-            "name": "Close wishlist modal",
-            "height": 24,
+            "name": "Close",
+            "height": 44,
             "icons": 1,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
             "look": "",
-            "floored": false
+            "floored": true
           },
           {
             "name": "No account",
@@ -16895,6 +17441,40 @@
     },
     "effects": {
       "account-create | Cancel | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/accounts",
+        "dialogs": 0,
+        "headings": [
+          "Accounts",
+          "Net worth",
+          "Bank accounts (2)",
+          "Cards and loans (1)",
+          "Wallets and cash (2)",
+          "Shared (1)"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Mine",
+          "Household",
+          "Filters",
+          "Add account",
+          "BPI PayrollCheckingPHP₱84,250.40",
+          "Metrobank SavingsSavingsPHP₱212,600.00",
+          "HSBC Red MastercardCredit cardPHPStatement closes on the 20th · due 21 days laterLimit ₱120,000.00Owed₱18,742.30",
+          "GCashE-walletPHPNot in ForecastNot in Forecast₱3,415.75",
+          "Cash on handCashPHPNot in ForecastNot in Forecast₱1,860.00",
+          "BDO Joint householdCheckingPHPEditorShared by Jun R.₱46,380.50",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": []
+      },
+      "account-create | Close | 1": {
         "fields": [],
         "rows": [],
         "url": "/accounts",
@@ -17009,7 +17589,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close account modal",
+          "Close",
           "Household",
           "Japan trip",
           "Account active",
@@ -17057,6 +17637,46 @@
         ],
         "requests": []
       },
+      "allocation-actions | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/allocations?tab=savings",
+        "dialogs": 0,
+        "headings": [
+          "Plans",
+          "Savings goals"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Add savings goal",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Emergency fund",
+          "Move Emergency fund up",
+          "Move Emergency fund down",
+          "Japan trip, October",
+          "Move Japan trip, October up",
+          "Move Japan trip, October down",
+          "New laptop",
+          "Move New laptop up",
+          "Move New laptop down",
+          "Christmas gifts",
+          "Move Christmas gifts up",
+          "Move Christmas gifts down",
+          "Car maintenance",
+          "Move Car maintenance up",
+          "Move Car maintenance down",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": []
+      },
       "allocation-actions | Delete savings goal | 1": {
         "fields": [],
         "rows": [],
@@ -17096,7 +17716,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close savings goal actions",
+          "Close",
           "Pause savings goal",
           "Edit savings goal",
           "Delete savings goal",
@@ -17150,7 +17770,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close savings goal form",
+          "Close",
           "Target account balanceTrack a single account's balance against a goal.",
           "Combined account totalWatch a collection of accounts grow together.",
           "Savings transactions totalSum the transfers tagged as savings over time.",
@@ -17199,7 +17819,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close savings goal actions",
+          "Close",
           "Pause savings goal",
           "Edit savings goal",
           "Delete savings goal"
@@ -17212,6 +17832,41 @@
         ]
       },
       "allocation-create | Cancel | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/allocations?tab=budgets",
+        "dialogs": 0,
+        "headings": [
+          "Plans",
+          "Budgets",
+          "Dining out",
+          "Groceries",
+          "Shopping",
+          "Transport",
+          "Utilities"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Add budget",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Dining out",
+          "Groceries",
+          "Shopping",
+          "Transport",
+          "Utilities",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": []
+      },
+      "allocation-create | Close | 1": {
         "fields": [],
         "rows": [],
         "url": "/allocations?tab=budgets",
@@ -17358,7 +18013,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close recurring entry form",
+          "Close",
           "Expense",
           "Income",
           "Select account",
@@ -18496,7 +19151,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close wishlist modal",
+          "Close",
           "No account",
           "Add",
           "Cancel"
@@ -19439,7 +20094,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close recurring entry form",
+          "Close",
           "Expense",
           "Income",
           "BPI PayrollCheckingPHP",
@@ -21610,6 +22265,67 @@
         ]
       },
       "recurring-create | Cancel | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/allocations",
+        "dialogs": 0,
+        "headings": [
+          "Plans",
+          "Due list",
+          "All recurring entries",
+          "Income1",
+          "Bills10",
+          "Subscriptions3"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Add recurring entry",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Emergency fund top-up",
+          "Mark paid",
+          "HSBC Red Mastercard statement",
+          "Pay",
+          "Filters",
+          "All accounts",
+          "Payroll",
+          "Mark received",
+          "Palengke run",
+          "Mark paid",
+          "Yaya salary",
+          "Mark paid",
+          "Globe Postpaid",
+          "Mark paid",
+          "HMO dependent add-on",
+          "Mark paid",
+          "Maynilad water",
+          "Mark paid",
+          "Rent",
+          "Mark paid",
+          "Gym membership",
+          "PLDT Fibr",
+          "Mark paid",
+          "Emergency fund top-up",
+          "Mark paid",
+          "Meralco",
+          "Mark paid",
+          "Disney+ Premium",
+          "Spotify Duo",
+          "Charged",
+          "Netflix Standard",
+          "Charged",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": []
+      },
+      "recurring-create | Close | 1": {
         "fields": [],
         "rows": [],
         "url": "/allocations",
@@ -23836,6 +24552,38 @@
         ],
         "requests": []
       },
+      "settings-category | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/settings",
+        "dialogs": 0,
+        "headings": [
+          "Settings",
+          "Cash-flow timeline",
+          "Export your data",
+          "Categories",
+          "Tags",
+          "Household sharing",
+          "People who can see your household",
+          "Add a person"
+        ],
+        "buttons": [
+          "MSMara SantosSettings is the current page",
+          "None (all cash accounts)",
+          "JSON",
+          "CSV (ZIP)",
+          "Add category",
+          "Add tag",
+          "Look up",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": []
+      },
       "settings-category | Create | 1": {
         "fields": [],
         "rows": [
@@ -23902,6 +24650,38 @@
         ]
       },
       "settings-category-edit | Cancel | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/settings",
+        "dialogs": 0,
+        "headings": [
+          "Settings",
+          "Cash-flow timeline",
+          "Export your data",
+          "Categories",
+          "Tags",
+          "Household sharing",
+          "People who can see your household",
+          "Add a person"
+        ],
+        "buttons": [
+          "MSMara SantosSettings is the current page",
+          "None (all cash accounts)",
+          "JSON",
+          "CSV (ZIP)",
+          "Add category",
+          "Add tag",
+          "Look up",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": []
+      },
+      "settings-category-edit | Close | 1": {
         "fields": [],
         "rows": [],
         "url": "/settings",
@@ -24002,6 +24782,38 @@
         ],
         "requests": []
       },
+      "settings-tag | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/settings",
+        "dialogs": 0,
+        "headings": [
+          "Settings",
+          "Cash-flow timeline",
+          "Export your data",
+          "Categories",
+          "Tags",
+          "Household sharing",
+          "People who can see your household",
+          "Add a person"
+        ],
+        "buttons": [
+          "MSMara SantosSettings is the current page",
+          "None (all cash accounts)",
+          "JSON",
+          "CSV (ZIP)",
+          "Add category",
+          "Add tag",
+          "Look up",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": []
+      },
       "settings-tag | Create | 1": {
         "fields": [],
         "rows": [
@@ -24071,6 +24883,38 @@
         ],
         "requests": []
       },
+      "settings-tag-edit | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/settings",
+        "dialogs": 0,
+        "headings": [
+          "Settings",
+          "Cash-flow timeline",
+          "Export your data",
+          "Categories",
+          "Tags",
+          "Household sharing",
+          "People who can see your household",
+          "Add a person"
+        ],
+        "buttons": [
+          "MSMara SantosSettings is the current page",
+          "None (all cash accounts)",
+          "JSON",
+          "CSV (ZIP)",
+          "Add category",
+          "Add tag",
+          "Look up",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": []
+      },
       "settings-tag-edit | Update | 1": {
         "fields": [],
         "rows": [
@@ -24108,6 +24952,41 @@
           "GET /tags/",
           "PUT /tags/42 {\"name\":\"Pet care\",\"color\":\"#a35f2a\"}"
         ]
+      },
+      "share-account | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/accounts/11",
+        "dialogs": 0,
+        "headings": [
+          "BPI Payroll",
+          "Balance",
+          "Activity"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "← Accounts",
+          "Account actions",
+          "Meralco February bill",
+          "Move to emergency fund",
+          "Logo design, Kapé Co.",
+          "PLDT Fibr",
+          "March rent",
+          "Payroll, February 16–28",
+          "Maynilad water",
+          "Globe Postpaid",
+          "Payroll, February 1–15",
+          "Previous",
+          "1",
+          "Next",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": []
       },
       "share-account | Look up | 1": {
         "fields": [
@@ -24148,7 +25027,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close share dialog",
+          "Close",
           "Remove",
           "Look up",
           "Share with Lia M."
@@ -24193,11 +25072,56 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close share dialog",
+          "Close",
           "Remove",
           "Look up",
           "Cancel",
           "Stop sharing"
+        ],
+        "requests": []
+      },
+      "share-account-found | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/accounts/11",
+        "dialogs": 4,
+        "headings": [
+          "BPI Payroll",
+          "Balance",
+          "Activity",
+          "Share BPI Payroll",
+          "People with access",
+          "Add a person",
+          "Close without saving?"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "← Accounts",
+          "Account actions",
+          "Meralco February bill",
+          "Move to emergency fund",
+          "Logo design, Kapé Co.",
+          "PLDT Fibr",
+          "March rent",
+          "Payroll, February 16–28",
+          "Maynilad water",
+          "Globe Postpaid",
+          "Payroll, February 1–15",
+          "Previous",
+          "1",
+          "Next",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry",
+          "Close",
+          "Remove",
+          "Look up",
+          "Share with Lia M.",
+          "Keep editing",
+          "Discard changes"
         ],
         "requests": []
       },
@@ -24240,7 +25164,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close share dialog",
+          "Close",
           "Remove",
           "Look up",
           "Share with Lia M."
@@ -24285,7 +25209,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close share dialog",
+          "Close",
           "Remove",
           "Look up",
           "Share with Lia M.",
@@ -24335,7 +25259,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close share dialog",
+          "Close",
           "Remove",
           "Remove",
           "Look up"
@@ -24351,6 +25275,66 @@
         ]
       },
       "spending-breakdown | Close | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/transactions",
+        "dialogs": 0,
+        "headings": [
+          "Activity",
+          "Today",
+          "Yesterday",
+          "Mar 10",
+          "Mar 9",
+          "Mar 8",
+          "Mar 7",
+          "Mar 6",
+          "Mar 5",
+          "Mar 4",
+          "Mar 3",
+          "Mar 1"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "To date",
+          "Scheduled",
+          "Breakdown",
+          "See due list",
+          "View previous month",
+          "View next month",
+          "Filters",
+          "Puregold weekly groceries",
+          "Lunch, Kanto Freestyle",
+          "Grab to Makati",
+          "Mercury Drug",
+          "Meralco February bill",
+          "Palengke, Marikina market",
+          "Netflix Standard",
+          "Move to emergency fund",
+          "Dinner, Manam",
+          "Logo design, Kapé Co.",
+          "PLDT Fibr",
+          "S&R bulk run",
+          "Shell V-Power",
+          "Spotify Duo",
+          "Water refill, 4 gallons",
+          "Coffee, Yardstick",
+          "Yaya salary, Feb 16–28",
+          "Household fund, March",
+          "Show 1 more tag: Household",
+          "March rent",
+          "Previous",
+          "1",
+          "Next",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": []
+      },
+      "transaction-actions | Close | 1": {
         "fields": [],
         "rows": [],
         "url": "/transactions",
@@ -24469,7 +25453,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close actions modal",
+          "Close",
           "Upload receipt",
           "Mark as not posted",
           "Edit transaction",
@@ -24616,7 +25600,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close actions modal",
+          "Close",
           "Upload receipt",
           "Mark as not posted",
           "Edit transaction",
@@ -25612,7 +26596,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close actions modal",
+          "Close",
           "Upload receipt",
           "Mark as not posted",
           "Edit transaction",
@@ -26010,6 +26994,36 @@
         ]
       },
       "wishlist-item | Cancel | 1": {
+        "fields": [],
+        "rows": [],
+        "url": "/allocations?tab=wishlist",
+        "dialogs": 0,
+        "headings": [
+          "Plans",
+          "Wishlist",
+          "Wants"
+        ],
+        "buttons": [
+          "MSMara Santos",
+          "Add wishlist item",
+          "Recurring",
+          "Budgets",
+          "Savings",
+          "Wishlist",
+          "Work laptop",
+          "Mark purchased",
+          "Rice cooker",
+          "Mark purchased",
+          "Home",
+          "Accounts",
+          "Activity",
+          "Plans",
+          "Forecast",
+          "Add entry"
+        ],
+        "requests": []
+      },
+      "wishlist-item | Close | 1": {
         "fields": [],
         "rows": [],
         "url": "/allocations?tab=wishlist",

@@ -2,17 +2,17 @@
 // question the page shows is noted from its first script on, so that "no question" doesn't depend on when a test looks.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { FullTransaction, InstallmentReview } from '@tally-trace/shared'
+import type { FullTransaction } from '@tally-trace/shared'
 import { chooseAction, openFromList } from './support/accountPage'
 import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { expense, openActivity, rowById } from './support/activity'
 import { addButton, endMoves } from './support/add'
-import { CARD_ID, DIALOGS, RIDE_ID, chooseReceipt, closeDayReport, datesReport, openCase, openPage, pressOutside } from './support/dialogs'
+import { CARD_ID, DIALOGS, RIDE_ID, chooseReceipt, closeDayReport, datesReport, openCase, openPage, pressOutside, withChoice } from './support/dialogs'
 import type { DialogCase } from './support/dialogs'
 import { descriptionBox, entryForm, entryPanel, moreOptions, openMore, saveAnother, saveButton } from './support/entryForm'
 import { bringIntoView, mockEntries, only, scrolls } from './support/entryDetails'
 import { mockEveryPage } from './support/everyPage'
-import { household, HOUSEHOLD_NOW, housingLoan, installmentReviewRoutes, minimumDuePreset, withLoan, withUnpostedRide } from './support/fixtures/household'
+import { household, HOUSEHOLD_NOW, housingLoan, minimumDuePreset, withLoan, withUnpostedRide } from './support/fixtures/household'
 import { LATE, ownFrames } from './support/lateReplies'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { endDoublePress, pressAt } from './support/press'
@@ -83,19 +83,6 @@ const OTHERS: readonly DialogCase[] = [
     change: (panel) => panel.locator('input[type="date"]').fill('2026-03-17'),
   },
 ]
-/** The review as the list has it leaves nothing to choose. */
-const withChoice = (d: DialogCase): DialogCase =>
-  d.name !== 'installment review'
-    ? d
-    : {
-        ...d,
-        ready: async (page) => {
-          const api = await d.ready(page)
-          const [review] = installmentReviewRoutes()
-          await addRoutes(page, [{ ...review, body: { ...(review.body as InstallmentReview), candidates: [{ occurrence_date: '2026-02-20', transactions: [{ id: 41, date: '2026-02-20', amount: 2500, is_posted: true, description: 'Laptop' }] }] } }])
-          return api
-        },
-      }
 const WINDOWS = [...DIALOGS.filter((d) => d.name !== 'question').map(withChoice), ...OTHERS]
 
 const backTo = (page: Page, d: DialogCase): Locator => (d.returns ?? d.menu ?? d.opener)(page)

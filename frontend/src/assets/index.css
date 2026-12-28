@@ -566,11 +566,15 @@ button.select-field {
   @apply flex min-w-0 items-center gap-1 pr-0 text-left transition-none;
 }
 
-/* A list in a form of boxed fields: their edge and room, and the browser's own fill for a field. */
-.select-box {
-  @apply border border-line px-3 py-2;
-  background-color: Field;
-  line-height: 1.4;
+/*
+  With keyboard focus, the ring round a field has the one radius. The field's own line is drawn as a border image,
+  which no radius bends, so it stays straight and the field square.
+*/
+.input-field:focus-visible,
+.select-field:focus-visible,
+.amount-box:has(:focus-visible) {
+  border-radius: var(--radius);
+  border-image: linear-gradient(rgb(var(--ink)) 0 0) 0 0 1 0 / 0 0 1px;
 }
 
 /* A browser dims its own field that can't be changed. */
@@ -840,7 +844,7 @@ button.select-field {
 /*
   The account dropdown's active option (the one Enter picks, STU-818): an
   accent outline inside the row, so a selected row keeps its fill and edge.
-  Rows of a list are square.
+  Rows of a list are square, but for the one that has the outline.
 */
 .account-option {
   border-radius: 0;
@@ -848,6 +852,7 @@ button.select-field {
 
 .account-option.is-active,
 [data-select-list] .account-option.is-active:focus-visible {
+  border-radius: var(--radius);
   outline: 2px solid rgb(var(--accent));
   outline-offset: -2px;
 }
@@ -1029,6 +1034,7 @@ button.select-field {
   input:not([type='checkbox']):not([type='radio']):not([type='range']),
   .select-button,
   .select-room,
+  .account-words,
   textarea {
     font-size: 16px;
   }
@@ -1475,6 +1481,7 @@ a:active > .nav-press {
 
 .amount-box input.input-field[type]:focus-visible {
   outline: none;
+  border-image: none;
 }
 
 /* As specific as the touch rule that holds inputs at 16px, so the digits are as large there. */

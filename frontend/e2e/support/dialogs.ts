@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { Account, CardCreditDetail, CardStatements, CloseDayReport, DescriptionSuggestion, FullBudgetEntry, StatementDatesReport } from '@tally-trace/shared'
+import type { Account, CardCreditDetail, CardStatements, CloseDayReport, DescriptionSuggestion, FullBudgetEntry, InstallmentReview, StatementDatesReport } from '@tally-trace/shared'
 import {
   REVIEW_PLAN_ID,
   household,
@@ -636,6 +636,19 @@ export const DIALOGS: readonly DialogCase[] = [
   },
 ]
 
+/** The review as the list has it leaves nothing to choose. */
+export const withChoice = (d: DialogCase): DialogCase =>
+  d.name !== 'installment review'
+    ? d
+    : {
+        ...d,
+        ready: async (page) => {
+          const api = await d.ready(page)
+          const [review] = installmentReviewRoutes()
+          await addRoutes(page, [{ ...review, body: { ...(review.body as InstallmentReview), candidates: [{ occurrence_date: '2026-02-20', transactions: [{ id: 41, date: '2026-02-20', amount: 2500, is_posted: true, description: 'Laptop' }] }] } }])
+          return api
+        },
+      }
 export const panelOf = (page: Page, d: DialogCase): Locator => page.locator(d.overlay).getByRole(d.role, { name: d.label })
 
 /** Opens the pop-up from its opener and waits until it has read what it shows. */

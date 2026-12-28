@@ -335,7 +335,7 @@ const SURFACES: Surface[] = [
       await mockApi(p, [apiRoute<{ message: string }>('POST', '/auth/verify-email', { message: 'Email verified' })])
       await p.clock.install()
       await p.goto('/verify-email?token=e2e')
-      await expect(p.locator('h2').first()).toBeVisible()
+      await expect(p.locator('h1').first()).toBeVisible()
     },
   },
   {
@@ -343,7 +343,7 @@ const SURFACES: Surface[] = [
     open: async (p) => {
       await mockApi(p, [errorRoute('POST', '/auth/verify-email', 400, 'This link has expired.')])
       await p.goto('/verify-email?token=e2e')
-      await expect(p.locator('h2').first()).toBeVisible()
+      await expect(p.locator('h1').first()).toBeVisible()
     },
   },
   // Onboarding, every step.
@@ -561,9 +561,6 @@ const FILTERS = ['All accounts', 'All types', 'Income', 'Expense', 'Transfer', '
 /** The person's last three expenses, one press each in a new entry (STU-996). */
 const RECENT = ['Puregold weekly groceries ₱3,184.50', 'Lunch, Kanto Freestyle ₱420.00', 'Grab to Makati ₱286.00']
 
-/** A window with nothing at its top that closes it: on a phone, where it is a sheet, it has a "Close" there (STU-998). */
-const closedAtItsTop = (shows: Expected): Expected & { phone: Partial<Expected> } => ({ ...shows, phone: { buttons: ['Close', ...shows.buttons] } })
-
 /**
  * What each surface shows, in document order, once each: its headings and card titles, its dialog titles and its
  * buttons. Each list is sentence case; capitals left are proper nouns and acronyms (PHP, GCash, HSBC, MTD, Metrobank,
@@ -642,7 +639,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'transactions, filters shown': {
     headings: ['Activity', 'Filters', 'Accounts', 'Transaction types', 'Categories', 'Entered by', 'Tag'],
     titles: ['Filters'],
-    buttons: ['Add', 'MS Mara Santos', ...TOOLBAR, ...MONTH_ROWS, 'Previous', '1', 'Next', ...FILTERS],
+    buttons: ['Add', 'MS Mara Santos', ...TOOLBAR, ...MONTH_ROWS, 'Previous', '1', 'Next', 'Close', ...FILTERS],
     phone: {
       headings: ['Activity', ...MONTH_DAYS, 'Filters', 'Period', 'Accounts', 'Transaction types', 'Categories', 'Entered by', 'Tag'],
       buttons: ['MS', ...TOOLBAR_ON_A_PHONE, ...MONTH_ROWS_ON_A_PHONE, 'Previous', '1', 'Next', 'Add entry', 'Close', 'Month', 'Year', ...FILTERS],
@@ -1128,12 +1125,12 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: ['Resend verification email', 'Sign in', 'Sign in as demo user', 'Sign in as demo partner'],
   },
   'sign up': {
-    headings: ['Tally & Trace', 'Create your account'],
+    headings: ['Create your account'],
     titles: [],
     buttons: ['Show password', 'Create account'],
   },
   'verify email, loading': {
-    headings: [],
+    headings: ['Verifying your email...'],
     titles: [],
     buttons: [],
   },
@@ -1312,23 +1309,23 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'transaction actions dialog': {
     headings: ['Grab to Makati'],
     titles: ['Grab to Makati'],
-    buttons: ['Close actions modal', 'Upload receipt', 'Mark as not posted', 'Edit transaction', 'Delete transaction'],
+    buttons: ['Close', 'Upload receipt', 'Mark as not posted', 'Edit transaction', 'Delete transaction'],
   },
   'transaction actions dialog, transfer': {
     headings: ['Move to emergency fund'],
     titles: ['Move to emergency fund'],
-    buttons: ['Close actions modal', 'Upload receipt', 'Mark as not posted', 'Edit transaction', 'Delete transaction'],
+    buttons: ['Close', 'Upload receipt', 'Mark as not posted', 'Edit transaction', 'Delete transaction'],
   },
   'transaction actions dialog, not posted': {
     headings: ['Grab to Makati'],
     titles: ['Grab to Makati'],
-    buttons: ['Close actions modal', 'Upload receipt', 'Mark as posted', 'Edit transaction', 'Delete transaction'],
+    buttons: ['Close', 'Upload receipt', 'Mark as posted', 'Edit transaction', 'Delete transaction'],
   },
   'transaction actions dialog, posting form': {
     headings: ['Grab to Makati'],
     titles: ['Grab to Makati'],
     buttons: [
-      'Close actions modal',
+      'Close',
       'Use projected amount',
       'Save posted amount',
       'Cancel',
@@ -1341,7 +1338,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'transaction actions dialog, read only': {
     headings: ['Palengke, Marikina market'],
     titles: ['Palengke, Marikina market'],
-    buttons: ['Close actions modal', 'Edit transaction'],
+    buttons: ['Close', 'Edit transaction'],
   },
   'edit transaction dialog': {
     headings: ['Edit entry'],
@@ -1405,7 +1402,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     titles: ['Add recurring entry'],
     // STU-819: the Account, Overflow account and Transfer to dropdown triggers.
     buttons: [
-      'Close recurring entry form',
+      'Close',
       'Expense',
       'Income',
       'Select account',
@@ -1425,7 +1422,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     headings: ['Edit recurring entry'],
     titles: ['Edit recurring entry'],
     buttons: [
-      'Close recurring entry form',
+      'Close',
       'Expense',
       'Income',
       'BPI Payroll Checking PHP',
@@ -1452,7 +1449,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     headings: ['Create budget'],
     titles: ['Create budget'],
     buttons: [
-      'Close budget form',
+      'Close',
       'Dining out',
       'Groceries',
       'Health',
@@ -1475,7 +1472,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     headings: ['Create savings goal'],
     titles: ['Create savings goal'],
     buttons: [
-      'Close savings goal form',
+      'Close',
       "Target account balance Track a single account's balance against a goal.",
       'Combined account total Watch a collection of accounts grow together.',
       'Savings transactions total Sum the transfers tagged as savings over time.',
@@ -1489,13 +1486,13 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
   'savings tracker actions dialog': {
     headings: ['Emergency fund'],
     titles: ['Emergency fund'],
-    buttons: ['Close savings goal actions', 'Pause savings goal', 'Edit savings goal', 'Delete savings goal'],
+    buttons: ['Close', 'Pause savings goal', 'Edit savings goal', 'Delete savings goal'],
   },
   'edit allocation dialog': {
     headings: ['Edit budget'],
     titles: ['Edit budget'],
     buttons: [
-      'Close budget form',
+      'Close',
       'Dining out',
       'Groceries',
       'Health',
@@ -1518,42 +1515,43 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     headings: ['Add item'],
     titles: ['Add item'],
     // STU-780 added the Payment choice's two segments; STU-791 added the want levels.
-    buttons: ['Close wishlist modal', 'High', 'Medium', 'Low', 'No account', 'Full', 'Installments', 'Add', 'Cancel'],
+    buttons: ['Close', 'High', 'Medium', 'Low', 'No account', 'Full', 'Installments', 'Add', 'Cancel'],
   },
   'edit wishlist item dialog': {
     headings: ['Edit item'],
     titles: ['Edit item'],
-    buttons: ['Close wishlist modal', 'High', 'Medium', 'Low', 'No account', 'Full', 'Installments', 'Update', 'Cancel'],
+    buttons: ['Close', 'High', 'Medium', 'Low', 'No account', 'Full', 'Installments', 'Update', 'Cancel'],
   },
   'add account dialog': {
     headings: ['Create account'],
     titles: ['Create account'],
-    buttons: ['Close account modal', 'Household', 'Japan trip', 'Account active', 'Create account', 'Cancel'],
+    buttons: ['Close', 'Household', 'Japan trip', 'Account active', 'Create account', 'Cancel'],
   },
   'add account dialog, credit card': {
     headings: ['Create account', 'Credit card settings'],
     titles: ['Create account'],
-    buttons: ['Close account modal', 'Household', 'Japan trip', 'Hide details', 'None', 'Not set', 'Account active', 'Create account', 'Cancel'],
+    buttons: ['Close', 'Household', 'Japan trip', 'Hide details', 'None', 'Not set', 'Account active', 'Create account', 'Cancel'],
   },
-  'loan record payment form': closedAtItsTop({
+  'loan record payment form': {
     headings: ['Record payment'],
     titles: ['Record payment'],
-    buttons: ['BPI Payroll Checking PHP', 'Save', 'Cancel'],
-  }),
+    buttons: ['Close', 'BPI Payroll Checking PHP', 'Save', 'Cancel'],
+  },
   'edit account dialog': {
     headings: ['Edit account', 'Credit card settings'],
     titles: ['Edit account'],
-    buttons: ['Close account modal', 'Household', 'Japan trip', 'Show details', 'Account active', 'Update account', 'Cancel'],
+    buttons: ['Close', 'Household', 'Japan trip', 'Show details', 'Account active', 'Update account', 'Cancel'],
   },
   'share account dialog': {
     headings: ['Share BPI Payroll', 'People with access', 'Add a person'],
     titles: ['Share BPI Payroll'],
-    buttons: ['Close share dialog', 'Remove', 'Look up'],
+    buttons: ['Close', 'Remove', 'Look up'],
   },
-  'add category dialog': closedAtItsTop({
+  'add category dialog': {
     headings: ['Add category'],
     titles: ['Add category'],
     buttons: [
+      'Close',
       'Colour #2563eb',
       'Colour #7c3aed',
       'Colour #16a34a',
@@ -1565,11 +1563,12 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Create',
       'Cancel',
     ],
-  }),
-  'add tag dialog': closedAtItsTop({
+  },
+  'add tag dialog': {
     headings: ['Add tag'],
     titles: ['Add tag'],
     buttons: [
+      'Close',
       'Colour #2563eb',
       'Colour #7c3aed',
       'Colour #16a34a',
@@ -1583,11 +1582,12 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Create',
       'Cancel',
     ],
-  }),
-  'edit tag dialog': closedAtItsTop({
+  },
+  'edit tag dialog': {
     headings: ['Edit tag'],
     titles: ['Edit tag'],
     buttons: [
+      'Close',
       'Colour #2563eb',
       'Colour #7c3aed',
       'Colour #16a34a',
@@ -1601,7 +1601,7 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'Update',
       'Cancel',
     ],
-  }),
+  },
   'recurring entry details dialog': {
     headings: ['Netflix Standard'],
     titles: ['Netflix Standard'],

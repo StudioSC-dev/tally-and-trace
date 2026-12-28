@@ -85,7 +85,7 @@ export function StatementDatesView(props: ViewProps) {
   )
   return (
     <>
-      <DialogHead onClose={props.onCancel} closeDisabled={busy}>
+      <DialogHead onClose={props.onCancel} closeDisabled={busy} passedOver>
         <h2 id={titleId} className="text-lg font-semibold text-ink">Edit dates</h2>
       </DialogHead>
       <div className="grid gap-3 sm:grid-cols-2">

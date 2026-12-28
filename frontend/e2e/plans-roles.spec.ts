@@ -81,7 +81,7 @@ test('view only', async ({ page }) => {
     'not-posted: Lazada order, pending': plain,
     'upcoming: Palengke run': reads('Palengke run'),
     'upcoming: Payroll': reads('Payroll'),
-    'upcoming: Condo dues': { row: ['Condo dues'], menu: [], inside: ['Close actions modal'] },
+    'upcoming: Condo dues': { row: ['Condo dues'], menu: [], inside: ['Close'] },
     'subscriptions: Spotify Duo': reads('Spotify Duo'),
     'installments: Laptop, 12 months': reads('Laptop, 12 months'),
   })
@@ -114,7 +114,7 @@ test('editor, not the owner', async ({ page }) => {
     const more = ['Change amount or account', 'Change date', 'Edit recurring entry']
     return { row: wide ? [name, main, `More for ${name}`] : [name, `${main}: ${name}`], menu: wide ? more : [], inside: ['Close', main, ...second, ...more, 'View account'] }
   }
-  const held = (name: string) => ({ row: [name, wide ? 'Mark posted' : `Mark posted: ${name}`], menu: [], inside: ['Close actions modal', 'Upload receipt', 'Mark as posted', 'Edit transaction', 'Delete transaction'] })
+  const held = (name: string) => ({ row: [name, wide ? 'Mark posted' : `Mark posted: ${name}`], menu: [], inside: ['Close', 'Upload receipt', 'Mark as posted', 'Edit transaction', 'Delete transaction'] })
   const laptop = entry('Laptop, 12 months', 'Review', ['Charged', 'Posted'])
   expect(await offeredByAll(page)).toEqual({
     'due: HMO dependent add-on': entry('HMO dependent add-on', 'Mark paid'),

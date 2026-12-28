@@ -532,7 +532,7 @@ const failedToast = (page: Page): Locator => page.locator('[data-testid="save-to
 const editToast = (page: Page): Locator => failedToast(page).getByTestId('save-toast-edit')
 const navTab = (page: Page, name: string): Locator =>
   page.locator('nav').getByRole('link', { name, exact: true }).filter({ visible: true }).first()
-const closeForm = (page: Page): Promise<void> => page.getByRole('button', { name: 'Close', exact: true }).click()
+const closeForm = (page: Page): Promise<void> => page.locator('.entry-overlay').getByRole('button', { name: 'Close', exact: true }).click()
 /** Closes a form that holds something, which asks first (STU-998). */
 const dropForm = async (page: Page): Promise<void> => {
   await closeForm(page)

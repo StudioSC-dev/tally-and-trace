@@ -1,10 +1,12 @@
 import type { ReactNode, RefObject } from 'react'
 import type { PickerOption } from '@tally-trace/shared'
 import { AccountMark } from './bankLogo/BankMark'
+import { isCashAccount, shownBank } from './bankLogo/banks'
 import { AccountNetworkMark } from './cardNetwork/CardNetworkMark'
 import { Button } from './Button'
 import { Icon } from './Icon'
 import { markHolder, trapSheetTab } from './accountOverlay'
+import { CloseButton } from './DialogHead'
 
 /**
  * The logo slot, the name and its second line, the network logo, the currency and the check, as a row and the trigger
@@ -17,6 +19,7 @@ export function OptionLine({
   selected,
   check,
   decorative,
+  closed,
 }: {
   option?: PickerOption
   ordinal: number | null
@@ -28,6 +31,8 @@ export function OptionLine({
    * is in the second line, and the trigger's name is its visible text.
    */
   decorative: boolean
+  /** The closed field: no room is kept for a logo that isn't there, and the name is 16px on touch. A list keeps the room. */
+  closed?: boolean
 }) {
   const hidden = decorative || undefined
   const holder = markHolder(option)
@@ -35,11 +40,13 @@ export function OptionLine({
   const ordinalText = ordinal === null ? '' : `(${ordinal})`
   return (
     <>
-      <span className="flex w-11 shrink-0 justify-center" aria-hidden="true" data-account-option-mark="">
-        <AccountMark account={holder} size="meta" />
-      </span>
+      {(!closed || isCashAccount(holder) || shownBank(holder) !== null) && (
+        <span className="flex w-11 shrink-0 justify-center" aria-hidden="true" data-account-option-mark="">
+          <AccountMark account={holder} size="meta" />
+        </span>
+      )}
       <span className="min-w-0 flex-1" aria-hidden={hidden}>
-        <span className={`block truncate text-sm ${selected ? 'font-semibold text-ink' : 'font-medium text-ink'}`} data-account-option-name="">
+        <span className={`block truncate text-sm${closed ? ' account-words' : ''} ${selected ? 'font-semibold text-ink' : 'font-medium text-ink'}`} data-account-option-name="">
           {label}
         </span>
         {(detail !== '' || ordinalText !== '') && (
@@ -93,7 +100,7 @@ export function AccountSheet({
   sheetId: string
   titleId: string
   label: string
-  /** Done and the scrim: closes the sheet and returns focus to the trigger. */
+  /** Done, the X and the scrim: closes the sheet and returns focus to the trigger. */
   onClose: () => void
   /** Whether the sheet is in a surface's overlay host rather than on the body. */
   onHost: boolean
@@ -112,9 +119,12 @@ export function AccountSheet({
         className="absolute inset-x-0 bottom-0 flex flex-col rounded-t bg-surface shadow-overlay"
         style={{ maxHeight: '85vh' }}
       >
-        <h2 id={titleId} className="px-4 pb-2 pt-4 text-lg font-semibold text-ink">
-          {label}
-        </h2>
+        <div className="flex items-start justify-between gap-4 px-4 pb-2 pt-4">
+          <h2 id={titleId} className="min-w-0 text-lg font-semibold text-ink">
+            {label}
+          </h2>
+          <CloseButton onClose={onClose} className="-my-2 -mr-2" />
+        </div>
         {children}
         <div className="safe-area-bottom border-t border-line px-4 py-3">
           {footer ?? (

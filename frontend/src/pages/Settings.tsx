@@ -432,7 +432,7 @@ export function SettingsPage() {
       {/* Tag modal */}
       {tagModal && (
         <Dialog values={heldTag} closesOutside aria-labelledby={formTitleId} className="p-6">
-              <DialogHead className="flex items-start justify-between gap-4 mb-6" onClose={heldTag.close}>
+              <DialogHead className="flex items-start justify-between gap-4 mb-6" onClose={heldTag.close} passedOver>
                 <h2 id={formTitleId} className="text-xl font-semibold text-ink">{editingTag ? (editingTag.is_system ? 'Recolour tag' : 'Edit tag') : 'Add tag'}</h2>
               </DialogHead>
               <form onSubmit={submitTag} className="space-y-5">
@@ -510,7 +510,7 @@ export function SettingsPage() {
       {/* Category modal */}
       {categoryModal && (
         <Dialog values={heldCategory} closesOutside aria-labelledby={formTitleId} className="p-6">
-              <DialogHead className="flex items-start justify-between gap-4 mb-6" onClose={heldCategory.close}>
+              <DialogHead className="flex items-start justify-between gap-4 mb-6" onClose={heldCategory.close} passedOver>
                 <h2 id={formTitleId} className="text-xl font-semibold text-ink">{editingCategory ? 'Edit category' : 'Add category'}</h2>
               </DialogHead>
               <form onSubmit={submitCategory} className="space-y-5">

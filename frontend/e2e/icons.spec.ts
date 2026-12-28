@@ -305,7 +305,7 @@ const SURFACES: Surface[] = [
       await expect(dialogOf(p).getByRole('button', { name: 'Show details' })).toBeVisible()
       await settle(p)
     },
-    target: (p) => dialogOf(p).getByRole('button', { name: 'Close account modal' }).locator('svg').or(dialogOf(p).getByRole('button', { name: 'Show details' }).locator('svg')),
+    target: (p) => dialogOf(p).getByRole('button', { name: 'Close', exact: true }).locator('svg').or(dialogOf(p).getByRole('button', { name: 'Show details' }).locator('svg')),
   },
   {
     key: 'account page',
@@ -325,7 +325,7 @@ const SURFACES: Surface[] = [
       await expect(p.getByTestId('share-email')).toBeVisible()
       await settle(p)
     },
-    target: (p) => p.getByRole('button', { name: 'Close share dialog' }).locator('svg'),
+    target: (p) => p.getByRole('button', { name: 'Close', exact: true }).locator('svg'),
   },
   {
     key: 'recurring create',
@@ -373,7 +373,7 @@ const SURFACES: Surface[] = [
     key: 'wishlist item',
     page: false,
     open: (p) => openDialog(p, '/allocations?tab=wishlist', 'Plans', (q) => q.getByRole('button', { name: 'Add wishlist item', exact: true }), 'Add item'),
-    target: (p) => p.getByRole('button', { name: 'Close wishlist modal' }).locator('svg'),
+    target: (p) => p.getByRole('button', { name: 'Close', exact: true }).locator('svg'),
   },
 ]
 
@@ -704,14 +704,8 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
       if (!base) return
       // Visible text loses only the icon characters (and the emoji before the account-type words).
       // STU-1004: a toast says its state on one line, and the name and amount on the next.
-      // STU-998: on a phone the filters are a sheet, with a "Close" by its title.
-      const closes = project === 'phone' && s.key === 'transaction filters'
-      if (closes) {
-        expect(names).toContain('Close')
-        names.splice(names.indexOf('Close'), 1)
-      }
       const before = base.text.replace('Saved "Icon check"', 'Saved Icon check · ₱120.00')
-      expect(normalise(text), 'the visible text, icon characters aside').toBe(normalise(closes ? before.replace(/Filters\s+Date range:/, 'Filters Close Date range:') : before))
+      expect(normalise(text), 'the visible text, icon characters aside').toBe(normalise(before))
       // Every control keeps its name; one that had none (an icon-only close) may now have one.
       expect(names.length, 'the same controls').toBe(base.names.length)
       const changed = names.flatMap((name, i) => (normalise(base.names[i]) === '' || normalise(name) === normalise(base.names[i]) ? [] : [`${base.names[i]} -> ${name}`]))
@@ -844,11 +838,11 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
     await expect(dialogOf(page).getByRole('button', { name: 'Hide details' }).locator('svg[data-icon="caret-up"]')).toHaveCount(1)
     await dialogOf(page).getByRole('button', { name: 'Hide details' }).click()
     await expect(dialogOf(page).getByRole('button', { name: 'Show details' })).toBeVisible()
-    await page.getByRole('button', { name: 'Close account modal' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await discard(page)
     await expect(page.getByRole('heading', { name: 'Create account' })).toHaveCount(0)
     await transactionRowActions(page)
-    await page.getByRole('button', { name: 'Close actions modal' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(page.getByRole('heading', { name: ROW_TRANSACTION })).toHaveCount(0)
     await viewportShot(page, 'dialogs-closed')
     expect(await page.locator(DIALOG).count(), 'no dialog left open').toBe(0)

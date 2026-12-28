@@ -215,20 +215,13 @@ export function SpendingBreakdownDialog({
       className="p-4 sm:p-6"
       overlayTestId="spending-breakdown-dialog"
     >
-      <DialogHead>
+      <DialogHead onClose={onClose} closeRef={closeRef}>
         <div>
           <h2 id={titleId} className="text-lg font-semibold text-ink">Spending breakdown</h2>
           <p className="text-sm text-muted">{rangeLabel}</p>
           {/* Its line is kept, so that the figures stay in place as they are read again. */}
           <p className="h-5 text-sm text-muted" role="status">{isFetching && !isLoading && 'Updating...'}</p>
         </div>
-        <Button
-          variant="secondary"
-          ref={closeRef}
-          onClick={onClose}
-        >
-          Close
-        </Button>
       </DialogHead>
       <div className="mt-2">
         <CurrencyControl

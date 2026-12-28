@@ -45,13 +45,12 @@ export function DueDetails({ item, main, rest, onClose, toCome }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null)
   return (
     <Dialog values={null} onClose={onClose} closesOutside initialFocus={closeRef} aria-labelledby={titleId} overlayTestId="due-details-overlay" data-testid="due-details">
-      <DialogHead>
+      <DialogHead onClose={onClose} closeRef={closeRef}>
         <div className="min-w-0 space-y-1">
           <h2 id={titleId} className="text-lg font-semibold break-words text-ink" data-testid="due-details-title">{item.name}</h2>
           {item.when && <p className="text-sm text-body">{item.when.text}</p>}
           <DueNotes item={item} notes={overdueOnce(item, true)} />
         </div>
-        <Button variant="secondary" ref={closeRef} onClick={onClose}>Close</Button>
       </DialogHead>
 
       <dl className="divide-y divide-line border-y border-line text-sm">

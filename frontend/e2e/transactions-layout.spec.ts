@@ -284,6 +284,8 @@ test('every filter is still reachable', async ({ page }) => {
 
   // "Show results" only closes it.
   await page.waitForLoadState('networkidle')
+  // The tag was chosen with the mouse, which would be left over a link in the bar once Filters closes. The corner has none.
+  await page.mouse.move(0, 0)
   asked.length = 0
   await press(panel.getByRole('button', { name: 'Show results', exact: true }))
   await expect(button).toHaveAttribute('aria-expanded', 'false')
@@ -1332,7 +1334,7 @@ test('details of an entry: a name of many lines scrolls in its own place', async
   await mockEntries(page, [row])
   const panel = await openDetails(page, { row, title: LONG_NAME })
   await expect(panel.locator('[data-fit="amount"]')).toBeInViewport({ ratio: 1 })
-  await expect(panel.getByRole('button', { name: 'Close actions modal' })).toBeInViewport({ ratio: 1 })
+  await expect(panel.getByRole('button', { name: 'Close', exact: true })).toBeInViewport({ ratio: 1 })
   const title = panel.getByRole('heading', { level: 2 })
   expect(await title.evaluate((el) => ((el.scrollTop = el.scrollHeight), el.scrollTop))).toBeGreaterThan(0)
 })

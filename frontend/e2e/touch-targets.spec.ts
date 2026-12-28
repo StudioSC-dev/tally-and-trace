@@ -13,10 +13,11 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { dueRowRoutes, household, householdViewRoutes, mockHousehold, wishlistRoutes, withDueRowOpeners } from './support/fixtures/household'
 import { addRoutes } from './support/mockApi'
-import { FIELD } from './support/select'
+import { FIELD, openList } from './support/select'
 import { shot } from './support/shot'
 import { labelOf, trackOf } from './support/switch'
 import { expandDue, filterDue, gotoDue } from './support/transactions'
+import { FORMS, fieldsOf } from './support/forms'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -559,6 +560,44 @@ test.describe('STU-1004: a switch keeps its size on touch, and only what is pres
           await page.touchscreen.tap(x, y)
         } else await page.mouse.click(x, y)
         await expect(control, 'a press turns it').toBeChecked({ checked: !on })
+      }
+    })
+  }
+})
+
+test.describe('STU-1033: fields and lists are big enough for a finger', () => {
+  /** A field's size, and the size of its words: of an account list, of the name. */
+  const measure = (field: Locator): Promise<{ width: number; height: number; text: number; list: boolean; off: boolean }> =>
+    field.evaluate((el) => {
+      const ownWords = (one: Element): boolean => [...one.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim() !== '')
+      const words = el.matches('[data-account-select-trigger]')
+        ? (el.querySelector('[data-account-option-name]') ?? [...el.querySelectorAll('*')].find((one) => ownWords(one) && !one.closest('.sr-only'))!)
+        : el
+      const { width, height } = el.getBoundingClientRect()
+      return { width, height, text: parseFloat(getComputedStyle(words).fontSize), list: el.matches('[data-select], [data-account-select-trigger]'), off: el.matches(':disabled') }
+    })
+
+  for (const shown of FORMS) {
+    test(`touch fields and lists: ${shown.name}`, async ({ page, hasTouch }) => {
+      test.skip(!hasTouch, 'sizes for a finger')
+      const form = await shown.open(page)
+      const fields = fieldsOf(form).filter({ visible: true })
+      await expect(fields.first()).toBeVisible()
+      const count = await fields.count()
+      for (let at = 0; at < count; at += 1) {
+        const field = fields.nth(at)
+        const what = `field ${at} (${await field.evaluate((el) => el.getAttribute('data-field') ?? el.id ?? el.tagName)})`
+        const size = await measure(field)
+        expect(Math.min(size.width, size.height), `${what}: at least 44 by 44`).toBeGreaterThanOrEqual(MIN_TARGET - 0.5)
+        expect(size.text, `${what}: its words`).toBeGreaterThanOrEqual(16)
+        if (!size.list || size.off) continue
+        await openList(field)
+        const rows = field.page().locator(`[id="${await field.getAttribute('aria-controls')}"]`).locator('[role="option"], [data-account-option]').filter({ visible: true })
+        await expect(rows.first()).toBeVisible()
+        const sizes = await rows.evaluateAll((els) => els.map((el) => Math.min(el.getBoundingClientRect().width, el.getBoundingClientRect().height)))
+        expect(Math.min(...sizes), `${what}: every choice`).toBeGreaterThanOrEqual(MIN_TARGET - 0.5)
+        await page.keyboard.press('Escape')
+        await expect(field).toHaveAttribute('aria-expanded', 'false')
       }
     })
   }

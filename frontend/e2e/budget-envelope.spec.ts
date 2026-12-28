@@ -897,7 +897,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await shot(page, 'budget-detail-no-past-periods')
 
     answer = 'current'
-    await page.getByRole('button', { name: 'Close budget history' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await card.getByTestId('open-budget-history').click()
     await expect(rows).toHaveCount(1)
     await expect(detail(page).getByTestId('budget-counted')).toBeVisible()
@@ -1005,7 +1005,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await (await openBudget(page, env.name)).getByTestId('open-budget-history').click()
     await expect(rowsOf(detail(page), 'budget-period').nth(0)).toHaveAttribute('data-start', before[0].start)
     await expect(rowsOf(detail(page), 'counted-transaction')).toHaveCount(1)
-    await page.getByRole('button', { name: 'Close budget history' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(detail(page)).toHaveCount(0)
     const warm = calls.length
 
@@ -1093,7 +1093,7 @@ test.describe('budget envelope detail (STU-798)', () => {
       ],
     })
     await (await openBudget(page, env.name)).getByTestId('open-budget-history').click()
-    const close = page.getByRole('button', { name: 'Close budget history' })
+    const close = page.getByRole('button', { name: 'Close', exact: true })
     await expect(close).toBeFocused()
     await expect(rowsOf(detail(page), 'counted-transaction')).toHaveCount(1)
     const inside = (): Promise<boolean> => page.evaluate(() => !!document.activeElement?.closest('[data-testid="budget-detail"]'))
@@ -1152,7 +1152,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await page.getByRole('button', { name: savingsGoal.name, exact: true }).click()
     await expect(page.getByTestId('goal-actions')).toBeVisible()
     await expect(page.getByTestId('open-budget-history')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Close savings goal actions' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     expect(api.count('GET', `/allocations/${savingsGoal.id}`)).toBe(0)
 
     // The other tabs keep their header action. Each says what it lists.
@@ -1221,7 +1221,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     await expect(page.getByTestId('budget-counted')).toHaveCount(0)
     expect(api.count('GET', `/allocations/${env.id}/periods`)).toBe(0)
     expect(api.count('GET', `/allocations/${env.id}/transactions`)).toBe(0)
-    await page.getByRole('button', { name: 'Close budget history' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
 
     // 3. Periods fail: that section shows an error and no rows; the counted section waits on a window.
     await mockApi(page, [sequenceRoute<Allocation>('GET', `/allocations/${env.id}`, [{ body: env }])])

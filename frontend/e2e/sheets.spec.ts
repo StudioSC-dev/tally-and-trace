@@ -6,7 +6,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { FullTransaction } from '@tally-trace/shared'
 import { accountListOf, accountTrigger } from './support/accountSelect'
 import { endMoves } from './support/add'
-import { DIALOGS, RIDE_ID, openCase, openPage, panelOf, pressOutside } from './support/dialogs'
+import { DIALOGS, RIDE_ID, openCase, openPage, panelOf, pressOutside, withChoice } from './support/dialogs'
 import type { DialogCase } from './support/dialogs'
 import { dimOf, fingers, frameOf, headOf, holdOf, pull, sheetMoves } from './support/drag'
 import type { SheetMove } from './support/drag'
@@ -368,32 +368,253 @@ for (const name of ['transaction form', 'tag form', 'mark paid']) {
   })
 }
 
-for (const [name, comes] of [['activity filters', 'before it opens'], ['tag form', 'once it is open']] as const) {
-  test(`turning the phone: the focus of the Close that goes, ${name}, whose file comes ${comes}`, async ({ page }) => {
-    await page.setViewportSize({ width: 767, height: HEIGHT })
-    const file = comes === 'once it is open' ? await holdFile(page) : null
-    const d = caseOf(name)
+for (const d of SHEETS) {
+  test(`turning the phone: Close keeps focus, ${d.name}`, async ({ page }) => {
+    const turn = (width: number): Promise<void> => page.setViewportSize({ width, height: HEIGHT })
+    await turn(767)
     await d.ready(page)
     const panel = await openCase(page, d)
-    if (file) {
-      await expect.poll(file.asked).toBe(2)
-      file.letCome()
-    }
+    await loaded(panel)
     await attached(panel)
-    const close = panel.locator('[data-sheet-close]')
-    await close.focus()
-    await expect(close).toBeFocused()
-    // Asked before the first frame at that width is drawn. The library gives it back too, some frames later.
-    await panel.evaluate((el) => {
-      window.matchMedia('(min-width: 768px)').addEventListener('change', () => requestAnimationFrame(() => (el.dataset.focus = String(el !== document.activeElement && el.contains(document.activeElement)))))
-    })
-    await page.setViewportSize({ width: 768, height: HEIGHT })
-    await expect(close).toHaveCount(0)
-    await expect(panel, 'a control of the window has it').toHaveAttribute('data-focus', 'true')
-    const inside = (): Promise<boolean> => panel.evaluate((el) => el !== document.activeElement && el.contains(document.activeElement))
-    await drawn(page)
-    await page.keyboard.press('Tab')
-    expect(await inside(), 'and Tab stays in it').toBe(true)
+    await endMoves(page)
+    const x = xOf(panel)
+    await x.focus()
+    for (const width of [768, 767]) {
+      await turn(width)
+      await drawn(page)
+      await expect(x, `at ${width}px`).toBeFocused()
+      for (const key of ['Shift+Tab', 'Tab', 'Tab']) {
+        await page.keyboard.press(key)
+        expect(await panel.evaluate((el) => el.contains(document.activeElement)), `${key} stays in it at ${width}px`).toBe(true)
+      }
+      await x.focus()
+    }
+  })
+}
+
+// ─── One way to close (STU-1033) ────────────────────────────────────────────────────────────────
+
+/** The X of a window or of a list's sheet: the one button of that name. */
+const xOf = (panel: Locator): Locator => panel.getByRole('button', { name: 'Close', exact: true })
+
+/** That the window has its one "Close", an X at the end of its head, over the first line of its title. */
+async function expectX(panel: Locator): Promise<void> {
+  const x = xOf(panel)
+  await expect(x, 'one button named Close').toHaveCount(1)
+  await expect(headOf(panel).getByRole('button', { name: /^(Close\b|Done$)/ }), 'and it is in the head').toHaveCount(1)
+  await expect(x.locator('svg')).toHaveCount(1)
+  await expect(x).toHaveText('')
+  await endMoves(panel.page())
+  // All three at one moment: a centred window still grows while its rows load.
+  const [box, frame, title] = await x.evaluate((el) => {
+    const panel = el.closest('[role="dialog"], [role="alertdialog"]')!
+    return [el, panel, el.closest('.dialog-head, [data-testid="account-list-head"]')?.querySelector('h2, p') ?? panel.querySelector('h2, p')!].map((one) => one.getBoundingClientRect())
+  })
+  expect(frame.right - box.right, 'at the end of the head').toBeGreaterThanOrEqual(7)
+  expect(frame.right - box.right, 'at the end of the head').toBeLessThanOrEqual(26)
+  expect(box.top, 'over the first line of the title').toBeLessThanOrEqual(title.top + TOL)
+  expect(box.bottom, 'over the first line of the title').toBeGreaterThanOrEqual(title.top + 20)
+}
+
+/** Closes by the X, then opens again and closes by Escape. */
+async function closesBothWays(page: Page, d: DialogCase): Promise<void> {
+  for (const way of ['X', 'Escape'] as const) {
+    const panel = await openCase(page, d)
+    await loaded(panel)
+    await expectX(panel)
+    // Not the second press of a double one, where the X stands over what opened the window.
+    await endDoublePress(page)
+    if (way === 'X') await xOf(panel).click()
+    else await page.keyboard.press('Escape')
+    await expect(panel, `${way} closes it`).toHaveCount(0)
+    await expect(question(page), `${way} asks nothing`).toHaveCount(0)
+    if (d.returns) await d.ready(page)
+  }
+}
+
+for (const d of SHEETS) {
+  test(`one way to close: ${d.name}`, async ({ page }) => {
+    const changed = withChoice(d)
+    await changed.ready(page)
+    await closesBothWays(page, changed)
+    if (!d.change) return
+    const panel = await openCase(page, d)
+    await loaded(panel)
+    await d.loaded?.(panel)
+    await d.change(panel)
+    await xOf(panel).click()
+    await asked(page)
+    await keepEditing(page)
+    await page.keyboard.press('Escape')
+    await asked(page)
+    await discard(page)
+    await expect(panel).toHaveCount(0)
+  })
+}
+
+test('one way to close: question', async ({ page }) => {
+  const d = caseOf('question')
+  await d.ready(page)
+  const panel = await openCase(page, d)
+  await expect(panel.getByRole('button'), 'its own two buttons').toHaveCount(2)
+  await expect(xOf(panel), 'and no X').toHaveCount(0)
+})
+
+/** The installment review's edit form while its plan is read, and once that read is refused. */
+async function openEditState(page: Page): Promise<{ edit: Locator; open: () => Promise<void>; review: Locator; refuse: () => void }> {
+  const d = caseOf('installment review')
+  await d.ready(page)
+  let refuse = (): void => undefined
+  const held = new Promise<void>((resolve) => (refuse = resolve))
+  await page.route((url) => /\/budget-entries\/795$/.test(url.pathname), async (route) => {
+    await held
+    await route.fulfill({ status: 500, json: { detail: 'No answer' } })
+  })
+  const review = await openCase(page, d)
+  const edit = page.getByRole('dialog', { name: 'Edit installment' })
+  const open = async (): Promise<void> => {
+    await review.getByTestId('installment-review-move-date').click()
+    await expect(edit).toBeVisible()
+    await expect(review).toHaveCount(0)
+  }
+  return { edit, open, review, refuse }
+}
+
+test('one way to close: installment edit, loading and failed', async ({ page }) => {
+  const { edit, open, review, refuse } = await openEditState(page)
+  for (const state of ['loading', 'error'] as const) {
+    for (const way of ['X', 'Escape'] as const) {
+      await open()
+      if (state === 'error') refuse()
+      await expect(edit.getByTestId(`installment-review-edit-${state}`)).toBeVisible()
+      await expectX(edit)
+      if (way === 'X') await xOf(edit).click()
+      else await page.keyboard.press('Escape')
+      await expect(review, `${way} goes back`).toBeVisible()
+      await expect(edit).toHaveCount(0)
+    }
+  }
+})
+
+const CARD_STATEMENT = '2026-04-12'
+const NEW_DAY = '2026-03-27'
+
+/** Change date after a save that names the statement, or after a Delay all, which leaves Undo. */
+async function changedDate(page: Page, how: 'confirmed' | 'delayed'): Promise<Locator> {
+  const d = caseOf('change date')
+  await d.ready(page)
+  await page.route(/\/date-options(\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        overlap: { available: false, reason: 'No later payment', date: NEW_DAY, payments: [], total: null, currency: 'PHP', statement_close: null },
+        cascade: { available: true, reason: null, rule: 'day_of_month', moves: [{ occurrence_date: '2026-03-15', from: '2026-03-15', to: NEW_DAY, statement_close: null }], remaining: null },
+      },
+    }),
+  )
+  await page.route(/\/occurrences\/[\d-]+\/date$/, (route) => {
+    const mode = (route.request().postDataJSON() as { mode?: string }).mode
+    const moved = { occurrence_date: '2026-03-15', effective_date: NEW_DAY }
+    if (how === 'confirmed') return route.fulfill({ json: { ...moved, statement_close: CARD_STATEMENT } })
+    if (mode !== 'cascade') return route.fulfill({ status: 422, json: { detail: 'That statement is closed' } })
+    const previous = { next_occurrence: '2026-03-15', anchor_day: 15, day_rule: null, end_date: null, max_occurrences: null }
+    return route.fulfill({ json: { ...moved, cascade: { from: '2026-03-15', rule: 'day_of_month', remaining: null, previous, undo_token: 'made-up' } } })
+  })
+  const panel = await openCase(page, d)
+  await panel.getByTestId('force-date-input').fill(NEW_DAY)
+  await panel.getByTestId('force-date-save').click()
+  if (how === 'delayed') await panel.getByTestId('date-choice-cascade-button').click()
+  await expect(panel.getByTestId(how === 'delayed' ? 'force-date-cascade-confirmation' : 'force-date-confirmation')).toBeVisible()
+  return panel
+}
+
+for (const how of ['confirmed', 'delayed'] as const) {
+  test(`one way to close: change date, ${how}`, async ({ page }) => {
+    for (const way of ['X', 'Escape'] as const) {
+      const panel = await changedDate(page, how)
+      await expectX(panel)
+      if (how === 'delayed') {
+        await expect(panel.getByTestId('force-date-undo')).toBeVisible()
+        await expect(panel.getByTestId('force-date-done'), 'the Done beside Undo stays').toHaveText('Done')
+      }
+      if (way === 'X') await xOf(panel).click()
+      else await page.keyboard.press('Escape')
+      await expect(panel).toHaveCount(0)
+      await expect(question(page)).toHaveCount(0)
+    }
+  })
+}
+
+/** Each kind of account list, whose phone sheet has an X beside its Done. */
+const ACCOUNT_LISTS = [
+  { name: 'account list', window: 'recurring entry form', field: 'account_id' },
+  { name: 'account list of several', window: 'allocation form', field: 'budget_account_ids' },
+]
+
+async function openSheetOf(page: Page, list: (typeof ACCOUNT_LISTS)[number]): Promise<{ trigger: Locator; sheet: Locator }> {
+  const d = caseOf(list.window)
+  await d.ready(page)
+  const panel = await openCase(page, d)
+  const trigger = accountTrigger(panel, list.field)
+  await trigger.click()
+  const sheet = page.locator('[data-account-select-sheet] > [role="dialog"]')
+  await expect(sheet).toBeVisible()
+  return { trigger, sheet }
+}
+
+for (const list of ACCOUNT_LISTS) {
+  test(`one way to close: ${list.name}`, async ({ page, hasTouch, viewport }) => {
+    test.skip(!hasTouch || (viewport?.width ?? 0) >= 640, 'an account list is a sheet on touch below 640px only')
+    const { trigger, sheet } = await openSheetOf(page, list)
+    for (const way of ['X', 'Escape'] as const) {
+      if (way === 'Escape') await trigger.click()
+      await expect(xOf(sheet)).toHaveCount(1)
+      await expect(xOf(sheet)).toHaveText('')
+      await expect(sheet.locator('[data-account-select-done]'), 'Done stays').toHaveCount(1)
+      await endMoves(page)
+      const [box, frame, title] = [await boxOf(xOf(sheet)), await boxOf(sheet), await boxOf(sheet.locator('h2'))]
+      expect(frame.right - box.right, 'at the end of the head').toBeLessThanOrEqual(26)
+      expect(box.top).toBeLessThanOrEqual(title.top + TOL)
+      if (way === 'X') await xOf(sheet).click()
+      else await page.keyboard.press('Escape')
+      await expect(sheet).toHaveCount(0)
+      await expect(trigger, `${way} gives the focus back`).toBeFocused()
+    }
+  })
+}
+
+// ─── The X on touch ─────────────────────────────────────────────────────────────────────────────
+
+async function expectTouchX(panel: Locator): Promise<void> {
+  const box = await boxOf(xOf(panel))
+  expect(Math.min(box.width, box.height), 'at least 44 by 44').toBeGreaterThanOrEqual(44 - TOL)
+}
+
+for (const d of SHEETS) {
+  test(`touch Close: ${d.name}`, async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, 'sizes for a finger')
+    await d.ready(page)
+    const panel = await openCase(page, d)
+    await loaded(panel)
+    await endMoves(page)
+    await expectTouchX(panel)
+  })
+}
+
+test('touch Close: installment edit, loading and failed', async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, 'sizes for a finger')
+  const { edit, open, refuse } = await openEditState(page)
+  await open()
+  await expectTouchX(edit)
+  refuse()
+  await expect(edit.getByTestId('installment-review-edit-error')).toBeVisible()
+  await expectTouchX(edit)
+})
+
+for (const list of ACCOUNT_LISTS) {
+  test(`touch Close: ${list.name}`, async ({ page, hasTouch, viewport }) => {
+    test.skip(!hasTouch || (viewport?.width ?? 0) >= 640, 'an account list is a sheet on touch below 640px only')
+    const { sheet } = await openSheetOf(page, list)
+    await expectTouchX(sheet)
   })
 }
 

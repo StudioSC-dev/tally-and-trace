@@ -9,7 +9,6 @@ import { Button } from './Button'
 import { Dialog } from './Dialog'
 import { DialogHead } from './DialogHead'
 import { EmptyState } from './EmptyState'
-import { Icon } from './Icon'
 import { ListSheet } from './ListSheet'
 import { Pager } from './Pager'
 import { Row } from './Row'
@@ -143,19 +142,11 @@ export function BudgetEnvelopeDetail({ allocation, refresh, onClose }: Props) {
       className="p-6"
       data-testid="budget-detail"
     >
-      <DialogHead>
+      <DialogHead onClose={onClose} closeRef={closeRef}>
         <div>
           <h2 id={titleId} className="text-xl font-semibold text-ink">{envelope.name}</h2>
           <p className="text-sm text-muted">Budget history</p>
         </div>
-        <button
-          ref={closeRef}
-          onClick={onClose}
-          className="tap-target inline-flex items-center justify-center text-muted hover:text-body transition-colors duration-fast"
-          aria-label="Close budget history"
-        >
-          <Icon name="close" />
-        </button>
       </DialogHead>
 
       {phase === 'loading' && <SkeletonRows rows={3} className="mt-6" />}

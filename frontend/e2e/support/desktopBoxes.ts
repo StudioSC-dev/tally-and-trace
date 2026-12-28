@@ -4,29 +4,30 @@
 // All recurring entries (STU-993) made buttons of two that were words, and the last five of the list are its own and the wishlist's.
 // Inactive accounts stands 72px higher, where the tag dropdown's line was (STU-1019): same size.
 // Four below the due list stand 12px higher: an overdue row no longer has a second line saying so (STU-1032). Same sizes.
+// STU-1033: the seven Close of the older windows are the X now, and the two active or paused boxes stand higher over underlined fields.
 export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])[]>> = {
   // Add came to the bar with STU-990.
   'Add in the bar': [[1069, 10, 85, 44]],
-  'active or paused: allocation form': [[539, 929, 92, 28]],
-  'active or paused: recurring entry form': [[539, 1141, 92, 28]],
+  'active or paused: allocation form': [[539, 920, 92, 28]],
+  'active or paused: recurring entry form': [[539, 1133, 92, 28]],
   // An account's page came with STU-995.
   'card: account menu items': [[0, 0, 206, 36], [0, 36, 206, 36], [0, 72, 206, 36], [0, 108, 206, 36]],
   'card: account-actions': [[1292, 136, 44, 44]],
   'card: card-statement-actions': [[1267, 524, 44, 44]],
   'card: statement menu items': [[0, 0, 206, 36], [0, 36, 206, 36], [0, 72, 206, 36], [0, 108, 206, 36], [0, 144, 206, 36]],
   'card: statement summary': [[129, 522, 1134, 45]],
-  'close: account form': [[403, 27, 20, 24]],
-  'close: allocation actions': [[628, 24, 20, 24]],
-  'close: allocation form': [[628, 24, 20, 24]],
-  'close: recurring entry form': [[628, 24, 20, 24]],
-  'close: share account': [[467, 25, 20, 24]],
+  'close: account form': [[387, 17, 44, 44]],
+  'close: allocation actions': [[612, 16, 44, 44]],
+  'close: allocation form': [[612, 16, 44, 44]],
+  'close: recurring entry form': [[612, 16, 44, 44]],
+  'close: share account': [[451, 17, 44, 44]],
   // The details of an entry (STU-996): Close is beside the entry's name, and the receipt is under all its pairs.
-  'close: transaction actions': [[467, 21, 20, 24]],
+  'close: transaction actions': [[451, 13, 44, 44]],
   // The entry form's panel (STU-996): Close is as large as its place, and Posted is a row under More options.
   'close: transaction form': [[428, 8, 44, 44]],
   // Came with Add in the bar (STU-990): the form's own Close, so nothing moves when the form takes its place.
   'close: transaction form on its way': [[428, 8, 44, 44]],
-  'close: wishlist item form': [[403, 27, 20, 24]],
+  'close: wishlist item form': [[387, 17, 44, 44]],
   'delete recurring entry: card': [[248, 707, 164, 30]],
   'delete recurring entry: limited': [[161, 707, 164, 30]],
   'link in a question': [[521, 471, 98, 20]],

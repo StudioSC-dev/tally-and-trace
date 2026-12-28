@@ -23,6 +23,7 @@ import {
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, mockApi } from './support/mockApi'
 import type { ApiMock, ApiRoute } from './support/mockApi'
+import { endDoublePress } from './support/press'
 import { chooseIn, expectValue, fieldAfter } from './support/select'
 import { editEntry } from './support/transactions'
 import { editWish } from './support/wishlist'
@@ -375,6 +376,8 @@ test.describe('AC1 the complete set each field offers', () => {
     const item = wishlistItem(821, 'Standing desk', {})
     await openWishlist(page, [item])
     const form = await editWishlistItem(page, item)
+    // On a phone the field stands where the window was opened, so a press at once is taken for a second one.
+    await endDoublePress(page)
     expect(await offeredIds(page, form, 'wishlist-pay-from')).toEqual([11, 12, 13, 14, 15, 16, 601, 602, 605, 606, 607, 608])
     await form.getByRole('group', { name: 'Payment' }).getByRole('button', { name: 'Installments', exact: true }).click()
     expect(await offeredIds(page, form, 'wishlist-pay-from')).toEqual([15, 605, 606, 607, 608])

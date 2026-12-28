@@ -45,7 +45,7 @@ export function GoalActions({ goal, flow, accountsById, categoriesById, onClose,
 
   return (
     <Dialog values={null} onClose={onClose} closesOutside aria-labelledby={titleId} width="max-w-2xl" className="dialog-pad" data-testid="goal-actions">
-      <DialogHead>
+      <DialogHead onClose={onClose}>
         <div className="min-w-0">
           <h2 id={titleId} className="text-xl font-semibold break-words text-ink">{goal.name}</h2>
           <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
@@ -53,9 +53,6 @@ export function GoalActions({ goal, flow, accountsById, categoriesById, onClose,
             {!goal.is_active && <StatusText tone="muted">Paused</StatusText>}
           </p>
         </div>
-        <button onClick={onClose} className="tap-target text-muted transition-colors duration-fast hover:text-body" aria-label="Close savings goal actions">
-          <Icon name="close" />
-        </button>
       </DialogHead>
 
       <div className="mt-4 space-y-2">

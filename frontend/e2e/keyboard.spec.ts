@@ -767,8 +767,8 @@ test('installment edit loading and error return to review', async ({ page }) => 
   }
   /** In the state it is in now: Tab stays in, a press outside does nothing, and Escape goes back. */
   const holdsUntilEscape = async (): Promise<void> => {
-    // A phone's sheet has a "Close" as well.
-    const stops = page.viewportSize()!.width < 768 ? 2 : 1
+    // The way back and the X.
+    const stops = 2
     expect(await goRound(page, edit, 'Tab')).toBe(stops)
     expect(await goRound(page, edit, 'Shift+Tab')).toBe(stops)
     await expect(back).toBeFocused()
@@ -816,7 +816,7 @@ test("Share closes over the account's page", async ({ page }) => {
   for (const how of ['Escape', 'Close', 'outside'] as const) {
     const share = await openCase(page, d)
     if (how === 'Escape') await page.keyboard.press('Escape')
-    else if (how === 'Close') await share.getByRole('button', { name: 'Close share dialog' }).click()
+    else if (how === 'Close') await share.getByRole('button', { name: 'Close', exact: true }).click()
     else await pressOutside(page)
     await expect(share).toHaveCount(0)
     await expect(page.getByTestId('account-detail-title'), 'the page is still there').toHaveText('BPI Payroll')

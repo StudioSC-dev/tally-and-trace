@@ -63,7 +63,7 @@ export function StatementFigureDialog({ accountId, currency, today, figure, onCl
 
   return (
     <Dialog values={held} busy={saving} aria-labelledby={titleId} data-testid={`card-${figure.kind}-dialog`}>
-      <DialogHead onClose={held.close} closeDisabled={saving}>
+      <DialogHead onClose={held.close} closeDisabled={saving} passedOver>
         <h2 id={titleId} className="text-xl font-semibold text-ink">{isDue ? 'Enter the due date' : 'Enter the minimum'}</h2>
         <p className="text-sm text-muted">Statement closing {dayText(figure.close, today)}</p>
       </DialogHead>

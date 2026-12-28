@@ -233,9 +233,8 @@ export function UsualWindow({ figures, old, accounts, onClose }: Props) {
       className="dialog-fit flex flex-col"
       data-testid="usual-window"
     >
-      <DialogHead className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
+      <DialogHead className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6" onClose={held.close} closeDisabled={saving}>
         <h2 id={titleId} className="text-lg font-semibold text-ink">Usual spending</h2>
-        <Button variant="secondary" onClick={held.close} disabled={saving}>Close</Button>
       </DialogHead>
       {/* While it saves, the draft can't be changed. */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6" inert={saving} data-testid="usual-window-body">
