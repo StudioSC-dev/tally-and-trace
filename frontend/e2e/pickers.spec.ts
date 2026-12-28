@@ -168,11 +168,14 @@ for (const list of LISTS)
       const near = (now: number, then: number): boolean => Math.abs(now - then) <= 1
       for (const theme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme: theme })
-        const box = await boxOf(field)
-        const says = `${at} ${theme}, ${JSON.stringify(before)} is now ${JSON.stringify(box)}`
-        expect(near(box.height, height), `as high as before, ${says}`).toBe(true)
-        expect(list.in === 'bar' ? box.width <= before.width + 1 : near(box.width, before.width), `as wide as before, or in a bar no wider, ${says}`).toBe(true)
-        expect(before.beside === null ? box.beside === null : near(box.beside ?? NaN, before.beside), `level with the field beside it, ${says}`).toBe(true)
+        // Measured until it fits: after a change of width a Filters window can take a frame more to turn from a sheet into a dialog.
+        await expect(async () => {
+          const box = await boxOf(field)
+          const says = `${at} ${theme}, ${JSON.stringify(before)} is now ${JSON.stringify(box)}`
+          expect(near(box.height, height), `as high as before, ${says}`).toBe(true)
+          expect(list.in === 'bar' ? box.width <= before.width + 1 : near(box.width, before.width), `as wide as before, or in a bar no wider, ${says}`).toBe(true)
+          expect(before.beside === null ? box.beside === null : near(box.beside ?? NaN, before.beside), `level with the field beside it, ${says}`).toBe(true)
+        }).toPass({ timeout: 5_000 })
         if (touched) expect(await field.evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
       }
       if (list.in === 'form' || (await field.getAttribute('data-select')) === null) continue
