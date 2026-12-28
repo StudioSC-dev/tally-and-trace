@@ -97,7 +97,7 @@ export function RecurringScheduleFields({
   endDateBounds,
 }: RecurringScheduleFieldsProps) {
   const control = touch ? 'input-field focus-ring mt-1 min-h-11' : 'input-field focus-ring mt-1'
-  // A list is as high as a finger needs, and boxed like the fields around it.
+  // A list is as high as a finger needs, and underlined like the fields around it.
   const listBox = touch ? 'select-field focus-ring mt-1 min-h-11' : 'select-field focus-ring mt-1'
   /** What a list takes of a field's wiring, and what a pick in it does: the message of its field goes. */
   const wiring = (wired?: { 'data-field'?: string; 'aria-invalid': true | undefined; 'aria-describedby': string | undefined }) => ({
