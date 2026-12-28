@@ -61,6 +61,12 @@ export function formatAmount(kind: AmountKind, amount: number, currency: Currenc
   return `${kind === 'in' ? '+' : '−'}${magnitude}`
 }
 
+/** Money in, as text: `text` led by its plus sign, after the ≈ of an estimate. Zero and "—" have none. */
+export function asIncome(text: string): string {
+  if (readsZero(text)) return text
+  return text.startsWith('≈ ') ? `≈ +${text.slice(2)}` : `+${text}`
+}
+
 /** The class for an account balance: ledger ink, or the red pencil when it is below zero. */
 export const balanceClass = (balance: number): string => amountClass(balance < 0 ? 'negative' : 'out')
 

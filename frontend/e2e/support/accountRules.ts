@@ -109,7 +109,7 @@ export const ACCOUNT_CASES: readonly PageCase[] = [
     proof: {
       empty: (page) => ({ 'the activity message': noActivity(page) }),
       loading: (page) => ({ 'the outline': page.getByTestId('account-loading') }),
-      error: (page) => ({ 'the activity message': rowsFailed(page), Retry: page.getByRole('button', { name: 'Retry' }) }),
+      error: (page) => ({ 'the activity message': rowsFailed(page), 'Try again': page.getByRole('button', { name: 'Try again' }) }),
     },
   }),
 ]

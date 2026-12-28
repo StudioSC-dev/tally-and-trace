@@ -142,11 +142,11 @@ const period = (page: Page, name: string): Locator => budgetCard(page, name).loc
 const startsAgain = (page: Page, name: string): Locator => budgetCard(page, name).getByTestId('card-starts-again')
 
 const editForm = (page: Page): Locator =>
-  page.locator('form').filter({ has: page.getByRole('button', { name: 'Update allocation' }) })
+  page.locator('form').filter({ has: page.getByRole('button', { name: /^Update (budget|savings goal)$/ }) })
 
 async function openEdit(page: Page, name: string): Promise<Locator> {
   if (await page.getByTestId('budget-cards').count()) await (await openBudget(page, name)).getByTestId('budget-edit').click()
-  else await (await openGoal(page, name)).getByRole('button', { name: 'Edit allocation' }).click()
+  else await (await openGoal(page, name)).getByRole('button', { name: 'Edit savings goal' }).click()
   const form = editForm(page)
   await expect(form).toBeVisible()
   return form
@@ -163,7 +163,7 @@ const day = (value: unknown): string => String(value).slice(0, 10)
 
 async function save(form: Locator): Promise<void> {
   await endDoublePress(form.page())
-  await form.getByRole('button', { name: 'Update allocation' }).click()
+  await form.getByRole('button', { name: /^Update (budget|savings goal)$/ }).click()
   await expect(form).toBeHidden()
 }
 
@@ -259,7 +259,7 @@ test.describe('allocation dates on edit', () => {
 
     const form = await openEdit(page, budget.name)
     await field(form, 'period_start').fill('')
-    await form.getByRole('button', { name: 'Update allocation' }).click()
+    await form.getByRole('button', { name: /^Update (budget|savings goal)$/ }).click()
 
     const error = page.getByTestId('field-error-period_start')
     await expect(error).toBeVisible()

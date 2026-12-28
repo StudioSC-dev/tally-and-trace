@@ -9,6 +9,7 @@ import { apiRoute, mockApi } from './mockApi'
 import type { ActionRule, DialogRule, RuleCase } from './pageRules'
 import { SAVE_ACTIONS, TRIP, OLD_TRIP } from './saveActions'
 import { FIELD } from './select'
+import { menuChoice, pickOnRow } from './settingsMenus'
 
 const named = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
@@ -46,8 +47,10 @@ const question = (name: string, show: (page: Page) => Promise<void>): DialogRule
   close: (page) => page.getByTestId('confirm-dialog-cancel').click(),
 })
 
-const deleteCategory = (page: Page) => named(page, 'Delete').first().click()
-const deleteTag = (page: Page) => named(page, 'Delete tag Japan trip').click()
+const FIRST_CATEGORY = household.categories[0].name
+const editCategory = (page: Page) => pickOnRow(page, FIRST_CATEGORY, 'Edit')
+const deleteCategory = (page: Page) => pickOnRow(page, FIRST_CATEGORY, 'Delete')
+const deleteTag = (page: Page) => pickOnRow(page, 'tag Japan trip', 'Delete')
 const removeShare = (page: Page) => page.getByTestId('household-share-remove').click()
 
 const asked = (name: string, path: RegExp, show: (page: Page) => Promise<void>): ActionRule => ({
@@ -75,7 +78,10 @@ const saves: ActionRule[] = [
   'export CSV',
 ].map((name) => {
   const action = SAVE_ACTIONS.find((a) => a.name === name)!
-  return { name, method: action.method, path: action.path, open: async (page: Page) => (await action.open(page)).button }
+  const rule: ActionRule = { name, method: action.method, path: action.path, open: async (page) => (await action.open(page)).button }
+  if (!action.choice) return rule
+  const choice = action.choice
+  return { ...rule, press: async (page) => { await page.locator('[data-under-rule]').click(); await menuChoice(page, choice).click() }, open: async (page) => { const { button } = await action.open(page); await button.evaluate((element) => element.setAttribute('data-under-rule', '')); return page.locator('[data-under-rule]') } }
 })
 
 export const SETTINGS_RULES: RuleCase = {
@@ -83,15 +89,19 @@ export const SETTINGS_RULES: RuleCase = {
   open,
   dialogs: [
     form('add category', (page) => named(page, 'Add category').click(), 'Create'),
-    form('edit category', (page) => named(page, 'Edit').first().click(), 'Update'),
+    form('edit category', editCategory, 'Update'),
     form('add tag', (page) => named(page, 'Add tag').click(), 'Create'),
-    form('edit tag', (page) => page.getByTestId('tag-row').filter({ hasText: 'Japan trip' }).getByRole('button', { name: /Edit/ }).click(), 'Update'),
+    form('edit tag', (page) => pickOnRow(page, 'tag Japan trip', 'Edit'), 'Update'),
     question('delete category', deleteCategory),
     question('delete tag', deleteTag),
     question('remove a Household share', removeShare),
     { name: 'main account sheet', open, show: (page) => page.getByTestId('main-account').click(), panel, close: escape, touchOnly: true },
   ],
-  menus: [{ name: 'User menu', button: avatarButton }],
+  menus: [
+    { name: 'User menu', button: avatarButton },
+    // Each category and tag row on the page has its own More menu (STU-1032): an archived tag is shown only when asked for.
+    ...[...household.categories.map(({ name }) => name), ...[...household.tags, TRIP].map(({ name }) => `tag ${name}`)].map((row) => ({ name: `More for ${row}`, button: (page: Page) => named(page, `More for ${row}`) })),
+  ],
   actions: [
     ...saves,
     asked('delete a category', /\/categories\/\d+$/, deleteCategory),

@@ -13,9 +13,11 @@ import { Route as WishlistRouteImport } from './routes/wishlist'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as TransactionsRouteImport } from './routes/transactions'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as HouseholdRouteImport } from './routes/household'
+import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as ForecastRouteImport } from './routes/forecast'
 import { Route as AllocationsRouteImport } from './routes/allocations'
 import { Route as AccountsRouteImport } from './routes/accounts'
@@ -44,6 +46,11 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
   path: '/register',
@@ -57,6 +64,11 @@ const LoginRoute = LoginRouteImport.update({
 const HouseholdRoute = HouseholdRouteImport.update({
   id: '/household',
   path: '/household',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ForecastRoute = ForecastRouteImport.update({
@@ -100,9 +112,11 @@ export interface FileRoutesByFullPath {
   '/accounts': typeof AccountsRoute
   '/allocations': typeof AllocationsRoute
   '/forecast': typeof ForecastRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/household': typeof HouseholdRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/transactions': typeof TransactionsRoute
   '/verify-email': typeof VerifyEmailRoute
@@ -116,9 +130,11 @@ export interface FileRoutesByTo {
   '/accounts': typeof AccountsRoute
   '/allocations': typeof AllocationsRoute
   '/forecast': typeof ForecastRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/household': typeof HouseholdRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/transactions': typeof TransactionsRoute
   '/verify-email': typeof VerifyEmailRoute
@@ -133,9 +149,11 @@ export interface FileRoutesById {
   '/accounts': typeof AccountsRoute
   '/allocations': typeof AllocationsRoute
   '/forecast': typeof ForecastRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/household': typeof HouseholdRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/settings': typeof SettingsRoute
   '/transactions': typeof TransactionsRoute
   '/verify-email': typeof VerifyEmailRoute
@@ -151,9 +169,11 @@ export interface FileRouteTypes {
     | '/accounts'
     | '/allocations'
     | '/forecast'
+    | '/forgot-password'
     | '/household'
     | '/login'
     | '/register'
+    | '/reset-password'
     | '/settings'
     | '/transactions'
     | '/verify-email'
@@ -167,9 +187,11 @@ export interface FileRouteTypes {
     | '/accounts'
     | '/allocations'
     | '/forecast'
+    | '/forgot-password'
     | '/household'
     | '/login'
     | '/register'
+    | '/reset-password'
     | '/settings'
     | '/transactions'
     | '/verify-email'
@@ -183,9 +205,11 @@ export interface FileRouteTypes {
     | '/accounts'
     | '/allocations'
     | '/forecast'
+    | '/forgot-password'
     | '/household'
     | '/login'
     | '/register'
+    | '/reset-password'
     | '/settings'
     | '/transactions'
     | '/verify-email'
@@ -200,9 +224,11 @@ export interface RootRouteChildren {
   AccountsRoute: typeof AccountsRoute
   AllocationsRoute: typeof AllocationsRoute
   ForecastRoute: typeof ForecastRoute
+  ForgotPasswordRoute: typeof ForgotPasswordRoute
   HouseholdRoute: typeof HouseholdRoute
   LoginRoute: typeof LoginRoute
   RegisterRoute: typeof RegisterRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   SettingsRoute: typeof SettingsRoute
   TransactionsRoute: typeof TransactionsRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
@@ -242,6 +268,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/register': {
       id: '/register'
       path: '/register'
@@ -261,6 +294,13 @@ declare module '@tanstack/react-router' {
       path: '/household'
       fullPath: '/household'
       preLoaderRoute: typeof HouseholdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forgot-password': {
+      id: '/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof ForgotPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/forecast': {
@@ -320,9 +360,11 @@ const rootRouteChildren: RootRouteChildren = {
   AccountsRoute: AccountsRoute,
   AllocationsRoute: AllocationsRoute,
   ForecastRoute: ForecastRoute,
+  ForgotPasswordRoute: ForgotPasswordRoute,
   HouseholdRoute: HouseholdRoute,
   LoginRoute: LoginRoute,
   RegisterRoute: RegisterRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   SettingsRoute: SettingsRoute,
   TransactionsRoute: TransactionsRoute,
   VerifyEmailRoute: VerifyEmailRoute,

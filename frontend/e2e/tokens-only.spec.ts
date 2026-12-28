@@ -22,6 +22,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { shot } from './support/shot'
 import { CARD_LOGO_SOURCE } from './support/cardLogos'
 import type { Category, Tag } from '@tally-trace/shared'
+import { menuChoice, moreButton, pickOnRow } from './support/settingsMenus'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -383,7 +384,7 @@ test.describe('tokens-only sweep (STU-691)', () => {
         // Settings preselects the swatch: only that one is pressed.
         await page.goto('/settings')
         await setTheme(page, theme)
-        await page.getByRole('button', { name: `Edit tag ${tag.name}` }).click()
+        await pickOnRow(page, `tag ${tag.name}`, 'Edit')
         const picked = page.getByRole('button', { name: /^Colour #/ })
         await expect(picked).toHaveCount(LEGACY_SWATCHES.length)
         for (const other of LEGACY_SWATCHES) {
@@ -422,9 +423,9 @@ test.describe('tokens-only sweep (STU-691)', () => {
       await allowWrites(page, colouredHousehold)
       const row = saved.kind === 'tag'
         ? page.locator('[data-testid="tag-row"]', { hasText: saved.name })
-        : page.locator('li', { hasText: saved.name }).filter({ has: page.getByRole('button', { name: 'Edit', exact: true }) })
-      const edit = saved.kind === 'tag' ? page.getByRole('button', { name: `Edit tag ${saved.name}` }) : row.getByRole('button', { name: 'Edit', exact: true })
-      await expect(edit).toBeVisible()
+        : page.locator('li', { hasText: saved.name }).filter({ has: moreButton(page, saved.name) })
+      const more = moreButton(page, saved.kind === 'tag' ? `tag ${saved.name}` : saved.name)
+      await expect(more).toBeVisible()
 
       // A colour outside the palette keeps its own colour on the row dot, in both themes.
       if (!saved.legacy) {
@@ -436,14 +437,16 @@ test.describe('tokens-only sweep (STU-691)', () => {
       }
 
       // Open and cancel: nothing is written.
-      await edit.click()
+      await more.click()
+      await menuChoice(page, 'Edit').click()
       await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible()
       await page.getByRole('button', { name: 'Cancel' }).click()
       await expect(page.getByRole('button', { name: 'Cancel' })).toHaveCount(0)
       expect(api.requests().filter(isWrite)).toEqual([])
 
       // Save an unrelated field (the name): the colour in the write is the saved string, byte for byte.
-      await edit.click()
+      await more.click()
+      await menuChoice(page, 'Edit').click()
       const nameField = saved.kind === 'tag' ? page.locator('#tag-name') : page.getByRole('dialog').getByRole('textbox').first()
       await nameField.fill(`${saved.name} renamed`)
       await viewportShot(page, `edit-${saved.kind}-${saved.name.replace(/\s+/g, '-')}`)

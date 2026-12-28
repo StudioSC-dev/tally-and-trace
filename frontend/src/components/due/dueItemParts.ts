@@ -2,7 +2,7 @@
 // say. A file of its own, so that Home loads none of what only Plans' lists need (STU-997).
 import { RECURRING_ACTION_LABELS, isForced, movedText, shortDay } from '@tally-trace/shared'
 import type { Account, BudgetEntry, DueMissedRow, PlanKind, RecurringAction } from '@tally-trace/shared'
-import { amountClass } from '../../utils/amount'
+import { amountClass, asIncome } from '../../utils/amount'
 import { estimateText, estimateTitle } from '../../utils/fx'
 import type { IconName } from '../Icon'
 import type { StatusTone } from '../StatusText'
@@ -90,6 +90,8 @@ export function missedRowItem(row: DueMissedRow, look: DueLookups, plan?: string
   const what = kindOf({ type: row.entry_type, kind: row.recurring_kind, planKind: plan === 'subscription' ? 'subscription' : null, entry: shared.entry }, look.accountOf)
   const effectiveDate = row.oldestEffectiveKnown ? row.oldestEffective : undefined
   const [only, ...others] = row.dates ?? []
+  const income = row.entry_type === 'income'
+  const figure = only && others.length === 0 && only.currency !== null ? { text: estimateText(only.amount, only.currency, only.estimate), tip: estimateTitle(only.estimate) } : null
   return {
     ...shared,
     key: row.key,
@@ -103,7 +105,7 @@ export function missedRowItem(row: DueMissedRow, look: DueLookups, plan?: string
     when: dueWhen(row.oldestEffective, look.today),
     accountText: row.accountName,
     // One that stands for several dates has no one amount: its details and form say what each is.
-    amount: only && others.length === 0 && only.currency !== null ? { text: estimateText(only.amount, only.currency, only.estimate), tip: estimateTitle(only.estimate), className: amountClass('out') } : null,
+    amount: figure && { text: income ? asIncome(figure.text) : figure.text, tip: figure.tip, className: amountClass(income ? 'in' : 'out') },
     notes: [
       { id: 'missed', text: row.text, tone: 'warn', testId: 'due-missed-text' },
       ...(row.autoPostLabel ? [{ id: 'auto-post', text: row.autoPostLabel, tone: 'muted' as const, testId: 'due-auto-post', state: row.autoPost ?? undefined }] : []),

@@ -3099,6 +3099,35 @@ test('approved form', async ({ page }) => {
   expect(seen.slice(-2)).toEqual(['More options', 'Save'])
 })
 
+test('the hint under the types: a card charge, a card payment and a savings contribution', async ({ page }) => {
+  await openOverActivity(page)
+  const form = await openForm(page)
+  const strip = form.getByRole('group', { name: 'Transaction type' })
+  const way = form.getByRole('button', { name: 'Switch to transfer' })
+  /** The hint says `words` between the types and the amount. None of these offers a way to a transfer. */
+  const hints = async (words: string): Promise<void> => {
+    const said = form.getByText(words, { exact: true })
+    await expect(said).toBeVisible()
+    await expect(way).toHaveCount(0)
+    await expect(async () => {
+      const [hint, types, amount] = [await boxOf(said), await boxOf(strip), await boxOf(amountBox(form))]
+      expect(hint.top, 'under the types').toBeGreaterThan(types.top + types.height)
+      expect(hint.top + hint.height, 'above the amount').toBeLessThan(amount.top)
+    }).toPass({ timeout: 5_000 })
+  }
+
+  await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+  await hints('This records a new charge on the card and increases what you owe. Paying the card off later is a Transfer from your funding account.')
+
+  await typeButton(form, 'Transfer').click()
+  await chooseAccount(form, 'account_id', 'BPI Payroll')
+  await chooseAccount(form, 'transfer_to_account_id', 'HSBC Red Mastercard')
+  await hints('Card payment: this reduces the balance you owe on the destination card.')
+
+  await chooseAccount(form, 'transfer_to_account_id', 'Metrobank Savings')
+  await hints('Savings contribution: the amount leaves the source account and lands in savings. Net worth is unchanged.')
+})
+
 test('more options: what is in it, and how many are set', async ({ page }) => {
   await openOverActivity(page)
   const form = await openForm(page)

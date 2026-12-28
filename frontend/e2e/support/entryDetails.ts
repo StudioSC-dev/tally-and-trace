@@ -50,7 +50,7 @@ export const DETAILS: readonly DetailsCase[] = [
     kind: 'an expense with all there is to say', row: full(9601, { receipt_url: RECEIPT }), title: 'March rent', amount: '₱22,000.00',
     pairs: [
       ['Date', 'Mar 12th, 2026 (Today)'], ['Posting date', 'Mar 14th, 2026 (In 2 days)'], ['Type', 'Expense'], ['Status', 'Posted'], ['Reconciled', 'Yes'], ['Category', 'Rent'], ['Tags', 'Household'], ['Created by', 'Mara S.'],
-      ['Recurring entry', 'Rent'], ['Cadence', 'Monthly'], ['Scheduled amount', '₱22,000.00'], ['Next occurrence', 'Apr 1st, 2026'],
+      ['Recurring entry', 'Rent'], ['Repeats', 'Monthly'], ['Scheduled amount', '₱22,000.00'], ['Next occurrence', 'Apr 1st, 2026'],
     ],
     buttons: POSTED_ALL, receipt: { label: 'Replace receipt', seen: true },
   },

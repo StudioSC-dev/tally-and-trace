@@ -1,7 +1,6 @@
 import { LoadFailed, Outline, RefreshNotice } from '../Kept'
 import { useHouseholdKept } from './useHouseholdKept'
 import { useGetHouseholdDashboardQuery } from '../../store/api'
-import { apiErrorMessage } from '../../utils/apiError'
 import { AccountSummary } from '../account/AccountRow'
 import { TagChips } from '../TagChips'
 import { MonthKindBadge, MonthLines } from './MonthLines'
@@ -23,7 +22,7 @@ export function HouseholdDashboardTab({ sharerId, alone }: { sharerId: number; a
       <Outline label="Loading this Household" rows={5} />
     ) : (
       <LoadFailed
-        message={apiErrorMessage(query.error) || 'Could not load this Household.'}
+        message="Could not load this Household."
         onRetry={view.retry}
         retrying={view.retrying}
       />

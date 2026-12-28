@@ -287,8 +287,8 @@ const STATEMENT = 'HSBC Red Mastercard statement'
 const LOW = 'May be low: some foreign charges have no exchange rate'
 const ROWS: Row[] = [
   ['Maynilad water', 'Mar 2', PAYROLL, '10 days overdue', null, '2 missed since Mar 2nd, 2026', 'Mark paid', true],
-  [STATEMENT, 'Mar 9', PAYROLL, '3 days overdue', '₱4,200.30', `Overdue · includes 1 earlier statement · ${LOW}`, 'Pay', false],
-  ['Meralco', 'Mar 11', PAYROLL, '1 day overdue', '₱4,600.00', 'Overdue · moved from Mar 10', 'Mark paid', true],
+  [STATEMENT, 'Mar 9', PAYROLL, '3 days overdue', '₱4,200.30', `includes 1 earlier statement · ${LOW}`, 'Pay', false],
+  ['Meralco', 'Mar 11', PAYROLL, '1 day overdue', '₱4,600.00', 'moved from Mar 10', 'Mark paid', true],
   ['PLDT Fibr', 'Mar 12', PAYROLL, 'Due today', '₱1,899.00', 'Pending', 'Open', false],
   ['Rent', 'Mar 13', PAYROLL, 'Due tomorrow', '₱22,000.00', null, 'Mark paid', true],
   ['Payroll', 'Mar 15', null, 'In 3 days', '+₱41,250.00', null, 'Mark received', true],
@@ -339,7 +339,7 @@ for (const width of WIDTHS) {
   test(`row on Home: every fact, ${width} px`, async ({ page }, info) => {
     await openAt(page, width, info.project.name, homeDue, ROWS.length)
     const wide = width !== 360
-    expect(await shownRows(page)).toEqual(ROWS.map(([name, date, account, when, amount, notes, main, has]) => (wide ? [name, date, account, when, amount, notes, main, has] : [name, date, account, null, amount, notes, main && `${main}: ${name}`, false])))
+    expect(await shownRows(page)).toEqual(ROWS.map(([name, date, account, when, amount, notes, main, has]) => (wide ? [name, date, account, when, amount, notes, main, has] : [name, date, account, null, amount, when.endsWith('overdue') ? [when, notes].filter(Boolean).join(' · ') : notes, main && `${main}: ${name}`, false])))
     expect(await rows(page).locator('[data-testid="due-tile"] [data-icon]').evaluateAll((all) => all.map((el) => (el as HTMLElement).dataset.icon))).toEqual(TILES)
     await expect(row(page, 'Rent').getByTestId('due-autopay')).toHaveCount(wide ? 1 : 0)
     await expect(row(page, 'Meralco').getByTestId('due-autopay')).toHaveCount(0)
@@ -979,7 +979,7 @@ for (const gone of [true, false])
 /** Every row whose details open: what they say, and offer, once the recurring entry has been read. */
 const DETAILS: { row: string; when: string; notes?: string; tip?: string; facts: Record<string, string>; buttons: string[] }[] = [
   { row: 'Maynilad water', when: '10 days overdue', notes: '2 missed since Mar 2nd, 2026', facts: { Amount: '₱720.00 for each date', Due: 'Mar 2nd, 2026', Kind: 'Bill', Repeats: 'Weekly · Monday', ...BPI, Category: 'Utilities', 'Settled by': 'Manual', 'Fixed or estimate': 'Fixed', Tags: 'Household' }, buttons: ['Mark paid', 'Change amount or account', 'Change date', 'Edit recurring entry'] },
-  { row: 'Meralco', when: '1 day overdue', notes: 'Overdue · moved from Mar 10', facts: { Amount: '₱4,600.00', Due: 'Mar 11th, 2026 (moved from Mar 10th, 2026)', Kind: 'Bill', Repeats: 'Monthly', ...BPI, Category: 'Utilities', 'Settled by': 'Manual', 'Fixed or estimate': 'Fixed', Tags: 'Household' }, buttons: ['Mark paid', 'Change amount or account', 'Change date', 'Edit recurring entry'] },
+  { row: 'Meralco', when: '1 day overdue', notes: 'moved from Mar 10', facts: { Amount: '₱4,600.00', Due: 'Mar 11th, 2026 (moved from Mar 10th, 2026)', Kind: 'Bill', Repeats: 'Monthly', ...BPI, Category: 'Utilities', 'Settled by': 'Manual', 'Fixed or estimate': 'Fixed', Tags: 'Household' }, buttons: ['Mark paid', 'Change amount or account', 'Change date', 'Edit recurring entry'] },
   { row: 'Rent', when: 'Due tomorrow', facts: { Amount: '₱22,000.00', Due: 'Mar 13th, 2026', 'Settled by': 'Auto-pay' }, buttons: ['Mark paid', 'Change amount or account', 'Change date', 'Edit recurring entry'] },
   { row: 'Payroll', when: 'In 3 days', facts: { Amount: '+₱41,250.00', Due: 'Mar 15th, 2026', Kind: 'Income', Repeats: 'Monthly', ...BPI }, buttons: ['Mark received', 'Change amount or account', 'Change date', 'Edit recurring entry'] },
   { row: 'Pag-IBIG housing loan', when: 'In 5 days', facts: { Amount: '₱9,850.00', Due: 'Mar 17th, 2026', Kind: 'Loan payment', ...BPI, 'Settled by': 'Manual' }, buttons: ['View account'] },

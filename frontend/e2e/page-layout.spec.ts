@@ -633,7 +633,7 @@ test('allocation header actions preserve create flows', async ({ page }) => {
   const header = page.getByTestId('page-actions')
   const tab = (label: string): Locator => page.locator('main nav').getByRole('button', { name: label, exact: true })
   const overlay = page.locator('.modal-backdrop')
-  const close = page.getByLabel('Close allocation modal')
+  const close = page.getByLabel(/^Close (recurring entry|budget|savings goal) form$/)
   // The household's fixed day is 2026-03-12: a monthly period runs from the first of that month to the first of the next.
   expect(HOUSEHOLD_TODAY).toBe('2026-03-12')
   const MONTH_START = '2026-03-01'
@@ -647,8 +647,8 @@ test('allocation header actions preserve create flows', async ({ page }) => {
   // Budgets opens the budget form with its preset: monthly, from the first of the month to the first of the next.
   await tab('Budgets').click()
   await header.getByRole('button', { name: 'Add budget', exact: true }).click()
-  await expect(page.getByRole('heading', { name: /^Create budget envelope/ })).toBeVisible()
-  const cadence = page.getByRole('group', { name: 'Budget cadence' })
+  await expect(page.getByRole('heading', { name: /^Create budget/ })).toBeVisible()
+  const cadence = page.getByRole('group', { name: 'Repeats' })
   await expect(cadence.getByRole('button', { name: 'Monthly', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(cadence.getByRole('button', { pressed: true })).toHaveCount(1)
   await expect(page.locator('[data-field="period_start"]')).toHaveValue(MONTH_START)
@@ -658,7 +658,7 @@ test('allocation header actions preserve create flows', async ({ page }) => {
   // Savings opens the savings form with its preset: tracking a single account's balance.
   await tab('Savings').click()
   await header.getByRole('button', { name: 'Add savings goal', exact: true }).click()
-  await expect(page.getByRole('heading', { name: /^Create savings tracker/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Create savings goal/ })).toBeVisible()
   const mode = page.getByRole('group', { name: 'Tracking mode' })
   await expect(mode.getByRole('button', { name: /^Target account balance/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(mode.getByRole('button', { pressed: true })).toHaveCount(1)

@@ -12,6 +12,7 @@ import { endDoublePress } from './press'
 import { chooseIn, expectValue, fieldAfter, fieldsIn } from './select'
 import { temporaryTag } from './tagsFake'
 import { editEntry } from './transactions'
+import { moreButton, pickOnRow } from './settingsMenus'
 import { wishRows } from './wishlist'
 
 export const TRIP = temporaryTag(61, 'Palawan trip')
@@ -41,8 +42,12 @@ export interface SaveAction {
   note?: string
   /** A question the save asks first, confirmed once. */
   asks?: string
+  /** Where the button opens a menu, the choice in it that saves. */
+  choice?: string
   open: (page: Page) => Promise<Opened>
 }
+
+const FIRST_CATEGORY = household.categories[0].name
 
 const dialog = (page: Page): Locator => page.getByRole('dialog').last()
 const named = (scope: Locator | Page, name: string): Locator => scope.getByRole('button', { name, exact: true })
@@ -119,7 +124,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
         await named(dialog(page), 'Dining out').click()
       }
       await open()
-      const button = () => named(dialog(page), 'Create budget envelope')
+      const button = () => named(dialog(page), 'Create budget')
       return {
         button: button(),
         ...(await typed(dialog(page).locator('[data-field="name"]'), 'Coffee')),
@@ -139,7 +144,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
         await (await openBudget(page, 'Dining out')).getByTestId('budget-edit').click()
       }
       await open()
-      const button = () => named(dialog(page), 'Update allocation')
+      const button = () => named(dialog(page), 'Update budget')
       return { button: button(), ...(await typed(dialog(page).locator('[data-field="name"]'), 'Eating out')), reopen: reopening(page, open, button) }
     },
   },
@@ -152,7 +157,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
       const open = () => named(page, 'Add savings goal').click()
       await open()
       await chooseAccount(dialog(page), 'account_id', 'BPI Payroll')
-      const button = () => named(dialog(page), 'Create savings tracker')
+      const button = () => named(dialog(page), 'Create savings goal')
       return {
         button: button(),
         ...(await typed(dialog(page).locator('[data-field="name"]'), 'House fund')),
@@ -168,12 +173,12 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     open: async (page) => {
       await openPage(page, '/allocations?tab=savings', 'Plans', { ...household, allocations: household.allocations.map((a) => (a.id === 61 ? { ...a, account_id: household.accounts[0].id } : a)) })
       const open = async () => {
-        await named(await openGoal(page, 'Emergency fund'), 'Edit allocation').click()
+        await named(await openGoal(page, 'Emergency fund'), 'Edit savings goal').click()
         // On a phone the form's button comes to where that one was.
         await endDoublePress(page)
       }
       await open()
-      const button = () => named(dialog(page), 'Update allocation')
+      const button = () => named(dialog(page), 'Update savings goal')
       return { button: button(), ...(await typed(dialog(page).locator('[data-field="name"]'), 'Rainy day fund')), reopen: reopening(page, open, button) }
     },
   },
@@ -275,7 +280,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     path: /\/tags\/42$/,
     open: async (page) => {
       await openPage(page, '/settings', 'Settings')
-      const open = () => page.getByTestId('tag-row').filter({ hasText: 'Japan trip' }).getByRole('button', { name: /Edit/ }).click()
+      const open = () => pickOnRow(page, 'tag Japan trip', 'Edit')
       await open()
       const button = () => named(dialog(page), 'Update')
       return { button: button(), ...(await typed(dialog(page).locator('input[type="text"]').first(), 'Japan in autumn')), reopen: reopening(page, open, button) }
@@ -305,7 +310,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     path: /\/categories\/\d+$/,
     open: async (page) => {
       await openPage(page, '/settings', 'Settings')
-      const open = () => named(page, 'Edit').first().click()
+      const open = () => pickOnRow(page, FIRST_CATEGORY, 'Edit')
       await open()
       const button = () => named(dialog(page), 'Update')
       return { button: button(), ...(await typed(dialog(page).locator('input[type="text"]').first(), 'Meals')), reopen: reopening(page, open, button) }
@@ -367,21 +372,23 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     name: 'archive a tag',
     method: 'POST',
     path: /\/tags\/61\/archive$/,
+    choice: 'Archive now',
     open: async (page) => {
       await openPage(page, '/settings', 'Settings', withTripTags)
       await mockApi(page, [apiRoute('POST', `/tags/${TRIP.id}/archive`, TRIP)])
-      return { button: named(page, `Archive tag ${TRIP.name}`) }
+      return { button: moreButton(page, `tag ${TRIP.name}`) }
     },
   },
   {
     name: 'unarchive a tag',
     method: 'POST',
     path: /\/tags\/62\/unarchive$/,
+    choice: 'Unarchive',
     open: async (page) => {
       await openPage(page, '/settings', 'Settings', withTripTags)
       await mockApi(page, [apiRoute('POST', `/tags/${OLD_TRIP.id}/unarchive`, OLD_TRIP)])
       await page.getByTestId('tags-archived-toggle').click()
-      return { button: named(page, `Unarchive tag ${OLD_TRIP.name}`) }
+      return { button: moreButton(page, `tag ${OLD_TRIP.name}`) }
     },
   },
   {

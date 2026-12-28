@@ -224,7 +224,7 @@
       "allocation-actions": {
         "controls": [
           {
-            "name": "Close allocation actions modal",
+            "name": "Close savings goal actions",
             "height": 24,
             "icons": 1,
             "variant": null,
@@ -233,7 +233,7 @@
             "floored": true
           },
           {
-            "name": "Pause allocation",
+            "name": "Pause savings goal",
             "height": 44,
             "icons": 1,
             "variant": "secondary",
@@ -242,7 +242,7 @@
             "floored": true
           },
           {
-            "name": "Edit allocation",
+            "name": "Edit savings goal",
             "height": 44,
             "icons": 1,
             "variant": "primary",
@@ -251,7 +251,7 @@
             "floored": true
           },
           {
-            "name": "Delete allocation",
+            "name": "Delete savings goal",
             "height": 44,
             "icons": 1,
             "variant": "danger",
@@ -260,18 +260,18 @@
             "floored": true
           }
         ],
-        "text": "Emergency fundSavings₱186,400.00 of ₱300,000.0062.1% fundedMonthly target₱10,000.00AccountMetrobank SavingsPause allocationEdit allocationDelete allocation"
+        "text": "Emergency fundSavings₱186,400.00 of ₱300,000.0062.1% fundedMonthly target₱10,000.00AccountMetrobank SavingsPause savings goalEdit savings goalDelete savings goal"
       },
       "allocation-create": {
         "controls": [
           {
-            "name": "Close allocation modal",
+            "name": "Close budget form",
             "height": 24,
             "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
-            "floored": false
+            "floored": true
           },
           {
             "name": "Dining out",
@@ -379,7 +379,7 @@
             "variant": null,
             "selection": true,
             "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 400 | none | rgb(116, 136, 112) | 9999px",
-            "floored": true
+            "floored": false
           },
           {
             "name": "Active",
@@ -388,10 +388,10 @@
             "variant": null,
             "selection": false,
             "look": "",
-            "floored": false
+            "floored": true
           },
           {
-            "name": "Create budget envelope",
+            "name": "Create budget",
             "height": 40,
             "icons": 0,
             "variant": "primary",
@@ -409,7 +409,7 @@
             "floored": true
           }
         ],
-        "text": "Create budget envelopeDefine how this envelope should behave and which categories it monitors.NameDescriptionTracked categoriesDining outGroceriesHealthHousehold helpRentAll 11 categoriesTransactions in these categories will roll into this envelope when they post.AccountsAll accountsPeriod history uses this envelope's current categories and accounts.Budget cadenceDailyWeeklyMonthlyQuarterlyChoose how often this envelope resets so we can bucket transactions correctly.Period startPeriod end (optional)Spending limit (optional)The maximum amount available for this envelope before it resets. Leave it empty for no limit.Carry over to next periodLeftover adds to next period; overspending is taken from it. Starts this period.Allocation statusPause allocations to hide them from planning without losing history.ActiveCreate budget envelopeCancel"
+        "text": "Create budgetDefine how this budget should behave and which categories it monitors.NameDescriptionTracked categoriesDining outGroceriesHealthHousehold helpRentAll 11 categoriesTransactions in these categories will roll into this budget when they post.AccountsAll accountsPeriod history uses this budget's current categories and accounts.RepeatsDailyWeeklyMonthlyQuarterlyChoose how often this budget resets so we can bucket transactions correctly.Period startPeriod end (optional)Spending limit (optional)The maximum amount available for this budget before it resets. Leave it empty for no limit.Carry over to next periodLeftover adds to next period; overspending is taken from it. Starts this period.Budget statusPause a budget to hide it from planning without losing history.ActiveCreate budgetCancel"
       },
       "allocations-recurring": {
         "controls": [
@@ -999,7 +999,7 @@
             "floored": true
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosPlansAdd recurring entryRecurringBudgetsSavingsWishlistDue listTo pay by Mar 15₱10,000.00Due and overdue2Not posted yet0Upcoming16Subscriptions2Installments0Emergency fund top-upMar 8·BPI PayrollOverdue4 days overdue₱10,000.00Mark paidHSBC Red Mastercard statementMar 13Due tomorrow₱12,480.55PayAll recurring entriesSearch recurring entriesFiltersNext dueLargest firstNameAll statusesActivePausedAccount of the recurring entriesAll accountsIncome1PayrollMar 15·BPI PayrollIn 3 days+₱41,250.00Mark receivedBills10Palengke runMar 14·BDO Joint householdby Mara S.HouseholdIn 2 days₱1,300.00Mark paidYaya salaryMar 15·BDO Joint householdby Mara S.HouseholdIn 3 days₱4,500.00Mark paidGlobe PostpaidMar 18·BPI Payroll·AutopayIn 6 days₱1,299.00Mark paidHMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidMaynilad waterMar 27·BPI PayrollHouseholdIn 15 days₱720.00Mark paidRentApr 1·BPI PayrollHouseholdIn 20 days₱22,000.00Mark paidGym membershipApr 5·BPI PayrollPaused₱2,500.00PLDT FibrApr 6·BPI Payroll·AutopayIn 25 days₱1,899.00Mark paidEmergency fund top-upApr 8·BPI PayrollIn 27 days₱10,000.00Mark paidMeralcoApr 10·BPI PayrollHouseholdIn 29 days₱4,600.00Mark paidSubscriptions3Disney+ PremiumApr 2·HSBC Red MastercardPaused₱369.00Spotify DuoApr 4·HSBC Red MastercardIn 23 days₱239.00ChargedNetflix StandardApr 9·HSBC Red MastercardIn 28 days₱549.00ChargedHomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosPlansAdd recurring entryRecurringBudgetsSavingsWishlistDue listTo pay by Mar 15₱10,000.00Due and overdue2Not posted yet0Upcoming16Subscriptions2Installments0Emergency fund top-upMar 8·BPI Payroll4 days overdue₱10,000.00Mark paidHSBC Red Mastercard statementMar 13Due tomorrow₱12,480.55PayAll recurring entriesSearch recurring entriesFiltersNext dueLargest firstNameAll statusesActivePausedAccount of the recurring entriesAll accountsIncome1PayrollMar 15·BPI PayrollIn 3 days+₱41,250.00Mark receivedBills10Palengke runMar 14·BDO Joint householdby Mara S.HouseholdIn 2 days₱1,300.00Mark paidYaya salaryMar 15·BDO Joint householdby Mara S.HouseholdIn 3 days₱4,500.00Mark paidGlobe PostpaidMar 18·BPI Payroll·AutopayIn 6 days₱1,299.00Mark paidHMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidMaynilad waterMar 27·BPI PayrollHouseholdIn 15 days₱720.00Mark paidRentApr 1·BPI PayrollHouseholdIn 20 days₱22,000.00Mark paidGym membershipApr 5·BPI PayrollPaused₱2,500.00PLDT FibrApr 6·BPI Payroll·AutopayIn 25 days₱1,899.00Mark paidEmergency fund top-upApr 8·BPI PayrollIn 27 days₱10,000.00Mark paidMeralcoApr 10·BPI PayrollHouseholdIn 29 days₱4,600.00Mark paidSubscriptions3Disney+ PremiumApr 2·HSBC Red MastercardPaused₱369.00Spotify DuoApr 4·HSBC Red MastercardIn 23 days₱239.00ChargedNetflix StandardApr 9·HSBC Red MastercardIn 28 days₱549.00ChargedHomeAccountsActivityPlansForecast"
       },
       "allocations-wishlist": {
         "controls": [
@@ -1441,7 +1441,7 @@
             "floored": true
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeFiltersweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI PayrollOverdue4 days overdue₱10,000.00Mark paidPayrollMar 15In 3 days+₱41,250.00HMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidPayrollMar 30In 18 days+₱41,250.00RentApr 1·BPI PayrollIn 20 days₱22,000.00Mark paid3 more in the next 30 daysQuick balancesEditBPI PayrollChecking₱84,250.40HSBC Red MastercardCredit cardOwed₱18,742.30GCashE-wallet₱3,415.75Budgets5 budgetsShoppingOver by ₱1,000.00₱6,000.00 of ₱5,000.00Dining out₱2,500.00 left₱2,500.00 of ₱5,000.00Transport₱900.00 left₱3,600.00 of ₱4,500.00Groceries₱2,700.00 left₱15,300.00 of ₱18,000.00Utilities₱0.00 left₱6,000.00 of ₱6,000.00Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 19Mar 26Apr 2Apr 9Apr 16Apr 23Apr 30May 7₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Month endBank and shared accounts now₱343,230.90Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows.Card chargesCharges on your cards in the next 30 days. They are paid through each card's statement.No card charges yetInstallments and subscriptions on a card show here.HomeAccountsActivityPlansForecast 0"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeFiltersweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI Payroll4 days overdue₱10,000.00Mark paidPayrollMar 15In 3 days+₱41,250.00HMO dependent add-onMar 20·BPI PayrollIn 8 days₱1,450.00Mark paidPayrollMar 30In 18 days+₱41,250.00RentApr 1·BPI PayrollIn 20 days₱22,000.00Mark paid3 more in the next 30 daysQuick balancesEditBPI PayrollChecking₱84,250.40HSBC Red MastercardCredit cardOwed₱18,742.30GCashE-wallet₱3,415.75Budgets5 budgetsShoppingOver by ₱1,000.00₱6,000.00 of ₱5,000.00Dining out₱2,500.00 left₱2,500.00 of ₱5,000.00Transport₱900.00 left₱3,600.00 of ₱4,500.00Groceries₱2,700.00 left₱15,300.00 of ₱18,000.00Utilities₱0.00 left₱6,000.00 of ₱6,000.00Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 19Mar 26Apr 2Apr 9Apr 16Apr 23Apr 30May 7₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Month endBank and shared accounts now₱343,230.90Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows.Card chargesCharges on your cards in the next 30 days. They are paid through each card's statement.No card charges yetInstallments and subscriptions on a card show here.HomeAccountsActivityPlansForecast 0"
       },
       "due-change-date": {
         "controls": [
@@ -1512,7 +1512,7 @@
             "floored": true
           }
         ],
-        "text": "Emergency fund top-up4 days overdueOverdueCloseAmount₱10,000.00DueMar 8th, 2026KindBillRepeatsMonthly · day 8AccountBPI PayrollSettled byManualFixed or estimateFixedMark paidChange amount or accountChange dateEdit recurring entry"
+        "text": "Emergency fund top-up4 days overdueCloseAmount₱10,000.00DueMar 8th, 2026KindBillRepeatsMonthly · day 8AccountBPI PayrollSettled byManualFixed or estimateFixedMark paidChange amount or accountChange dateEdit recurring entry"
       },
       "due-mark-paid": {
         "controls": [
@@ -1913,18 +1913,18 @@
       "recurring-create": {
         "controls": [
           {
-            "name": "Close allocation modal",
+            "name": "Close recurring entry form",
             "height": 24,
             "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
-            "floored": false
+            "floored": true
           },
           {
             "name": "Expense",
             "height": 28,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -2018,7 +2018,7 @@
             "variant": null,
             "selection": false,
             "look": "",
-            "floored": false
+            "floored": true
           },
           {
             "name": "Save recurring entry",
@@ -2039,7 +2039,7 @@
             "floored": true
           }
         ],
-        "text": "Add recurring entryProject upcoming income or expenses so they feed into your budgets automatically.NameEntry typeExpenseIncomeAccountSelect accountCategoryUncategorizedDining outGroceriesHealthHousehold helpRentSubscriptionsTransportUtilitiesFreelanceSalarySavings transferOverflow account (optional)NoneIf the primary account can't cover a payment, the shortfall is drawn from here.Transfer to (optional)None (a payment)Makes this a recurring transfer from the account above, e.g. moving money to the account a loan is paid from. Not available from or to a credit card. A loan is listed only when the account above is in its currency.CurrencyPHPUSDEURGBPJPYAUDCADCHFCNYSGDTWDAmount (PHP)CadenceWeeklyEvery 2 weeksMonthlyQuarterlySemi-AnnualAnnualNext occurrenceDaySame as dateDay of month (1–31)Last weekday of monthMonthly · day 12Next: Mar 12th, 2026, Apr 12th, 2026, May 12th, 2026Lead time (days)Link to budget (optional)No linked envelopeDining outGroceriesShoppingTransportUtilitiesEndsKeep runningOn dateAfter runsTags (optional)HouseholdJapan tripEntry statusPause recurring entries without deleting them.ActiveNotesSave recurring entryCancel"
+        "text": "Add recurring entryProject upcoming income or expenses so they feed into your budgets automatically.NameEntry typeExpenseIncomeAccountSelect accountCategoryUncategorizedDining outGroceriesHealthHousehold helpRentSubscriptionsTransportUtilitiesFreelanceSalarySavings transferOverflow account (optional)NoneIf the primary account can't cover a payment, the shortfall is drawn from here.Transfer to (optional)None (a payment)Makes this a recurring transfer from the account above, e.g. moving money to the account a loan is paid from. Not available from or to a credit card. A loan is listed only when the account above is in its currency.CurrencyPHPUSDEURGBPJPYAUDCADCHFCNYSGDTWDAmount (PHP)RepeatsWeeklyEvery 2 weeksMonthlyQuarterlySemi-AnnualAnnualNext occurrenceDaySame as dateDay of month (1–31)Last weekday of monthMonthly · day 12Next: Mar 12th, 2026, Apr 12th, 2026, May 12th, 2026Lead time (days)Link to budget (optional)No linked budgetDining outGroceriesShoppingTransportUtilitiesEndsKeep runningOn dateAfter runsTags (optional)HouseholdJapan tripEntry statusPause recurring entries without deleting them.ActiveNotesSave recurring entryCancel"
       },
       "settings": {
         "controls": [
@@ -2461,7 +2461,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(123, 159, 232) | rgb(45, 59, 51) | 400 | none | rgb(22, 36, 28) | 9999px"
+            "look": "rgb(123, 159, 232) | rgb(45, 59, 51) | 400 | none | rgb(22, 36, 28) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #7c3aed",
@@ -2469,7 +2470,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(169, 140, 230) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(169, 140, 230) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #16a34a",
@@ -2477,7 +2479,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(95, 187, 126) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(95, 187, 126) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #f97316",
@@ -2485,7 +2488,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(232, 145, 79) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(232, 145, 79) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #db2777",
@@ -2493,7 +2497,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(232, 127, 176) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(232, 127, 176) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #0891b2",
@@ -2501,7 +2506,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(79, 185, 207) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(79, 185, 207) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #ca8a04",
@@ -2509,7 +2515,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(201, 168, 30) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(201, 168, 30) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #dc2626",
@@ -2517,23 +2524,26 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(236, 122, 114) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(236, 122, 114) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Update",
             "height": 46,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 46,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
         "text": "Edit categoryNameTypeExpenseIncomeColourDescription (optional)UpdateCancel"
@@ -2546,7 +2556,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(123, 159, 232) | rgb(45, 59, 51) | 400 | none | rgb(22, 36, 28) | 9999px"
+            "look": "rgb(123, 159, 232) | rgb(45, 59, 51) | 400 | none | rgb(22, 36, 28) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #7c3aed",
@@ -2554,7 +2565,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(169, 140, 230) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(169, 140, 230) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #16a34a",
@@ -2562,7 +2574,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(95, 187, 126) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(95, 187, 126) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #f97316",
@@ -2570,7 +2583,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(232, 145, 79) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(232, 145, 79) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #db2777",
@@ -2578,7 +2592,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(232, 127, 176) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(232, 127, 176) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #0891b2",
@@ -2586,7 +2601,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(79, 185, 207) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(79, 185, 207) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #ca8a04",
@@ -2594,7 +2610,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(201, 168, 30) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(201, 168, 30) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #dc2626",
@@ -2602,23 +2619,26 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(236, 122, 114) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(236, 122, 114) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Create",
             "height": 46,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 46,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
         "text": "Add tagNameColourCreateCancel"
@@ -2631,7 +2651,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(123, 159, 232) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(123, 159, 232) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #7c3aed",
@@ -2639,7 +2660,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(169, 140, 230) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(169, 140, 230) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #16a34a",
@@ -2647,7 +2669,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(95, 187, 126) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(95, 187, 126) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #f97316",
@@ -2655,7 +2678,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(232, 145, 79) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(232, 145, 79) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #db2777",
@@ -2663,7 +2687,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(232, 127, 176) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(232, 127, 176) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #0891b2",
@@ -2671,7 +2696,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(79, 185, 207) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(79, 185, 207) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #ca8a04",
@@ -2679,7 +2705,8 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(201, 168, 30) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(201, 168, 30) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #dc2626",
@@ -2687,23 +2714,26 @@
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(236, 122, 114) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(236, 122, 114) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Update",
             "height": 46,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 46,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
         "text": "Edit tagNameColourUpdateCancel"
@@ -3332,7 +3362,7 @@
           },
           {
             "name": "View previous month",
-            "height": 30,
+            "height": 38,
             "icons": 1,
             "variant": "secondary",
             "selection": false,
@@ -3341,7 +3371,7 @@
           },
           {
             "name": "View next month",
-            "height": 30,
+            "height": 38,
             "icons": 1,
             "variant": "secondary",
             "selection": false,
@@ -3767,7 +3797,7 @@
         ],
         "requests": []
       },
-      "allocation-actions | Delete allocation | 1": {
+      "allocation-actions | Delete savings goal | 1": {
         "fields": [],
         "rows": [],
         "url": "/allocations?tab=savings",
@@ -3776,7 +3806,7 @@
           "Plans",
           "Savings goals",
           "Emergency fund",
-          "Delete allocation?"
+          "Delete Emergency fund?"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -3807,16 +3837,16 @@
           "Car maintenance",
           "Move Car maintenance up",
           "Move Car maintenance down",
-          "Close allocation actions modal",
-          "Pause allocation",
-          "Edit allocation",
-          "Delete allocation",
+          "Close savings goal actions",
+          "Pause savings goal",
+          "Edit savings goal",
+          "Delete savings goal",
           "Cancel",
-          "Delete allocation"
+          "Delete savings goal"
         ],
         "requests": []
       },
-      "allocation-actions | Edit allocation | 1": {
+      "allocation-actions | Edit savings goal | 1": {
         "fields": [
           "text:Emergency fund",
           "textarea:",
@@ -3831,7 +3861,7 @@
         "headings": [
           "Plans",
           "Savings goals",
-          "Edit allocation"
+          "Edit savings goal"
         ],
         "buttons": [
           "₱Tally & Trace",
@@ -3862,18 +3892,18 @@
           "Car maintenance",
           "Move Car maintenance up",
           "Move Car maintenance down",
-          "Close allocation modal",
+          "Close savings goal form",
           "Target account balanceTrack a single account's balance against a goal.",
           "Combined account totalWatch a collection of accounts grow together.",
           "Savings transactions totalSum the transfers tagged as savings over time.",
           "Metrobank SavingsSavingsPHP",
           "Active",
-          "Update allocation",
+          "Update savings goal",
           "Cancel"
         ],
         "requests": []
       },
-      "allocation-actions | Pause allocation | 1": {
+      "allocation-actions | Pause savings goal | 1": {
         "fields": [],
         "rows": [],
         "url": "/allocations?tab=savings",
@@ -3912,10 +3942,10 @@
           "Car maintenance",
           "Move Car maintenance up",
           "Move Car maintenance down",
-          "Close allocation actions modal",
-          "Pause allocation",
-          "Edit allocation",
-          "Delete allocation"
+          "Close savings goal actions",
+          "Pause savings goal",
+          "Edit savings goal",
+          "Delete savings goal"
         ],
         "requests": [
           "GET /allocations/?ranked=false&limit=10&offset=0",
@@ -3960,7 +3990,7 @@
         ],
         "requests": []
       },
-      "allocation-create | Create budget envelope | 1": {
+      "allocation-create | Create budget | 1": {
         "fields": [],
         "rows": [
           "Pet care₱3,000.00 left₱0.00 of ₱3,000.00"
@@ -4094,7 +4124,7 @@
           "Netflix Standard",
           "Charged",
           "More for Netflix Standard",
-          "Close allocation modal",
+          "Close recurring entry form",
           "Expense",
           "Income",
           "Select account",
@@ -6598,7 +6628,7 @@
           "GCashE-wallet₱3,415.75",
           "5 budgets",
           "Forecast",
-          "Close allocation modal",
+          "Close recurring entry form",
           "Expense",
           "Income",
           "BPI PayrollCheckingPHP",
@@ -11508,33 +11538,7 @@
           "JSON",
           "CSV (ZIP)",
           "Add category",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
           "Add tag",
-          "Recolour tag Household",
-          "Delete tag Household",
-          "Edit tag Japan trip",
-          "Delete tag Japan trip",
           "Look up"
         ],
         "requests": []
@@ -11542,7 +11546,7 @@
       "settings-category-edit | Update | 1": {
         "fields": [],
         "rows": [
-          "Pet careIncomeEditDelete"
+          "Pet careIncome"
         ],
         "url": "/settings",
         "dialogs": 0,
@@ -11569,33 +11573,7 @@
           "JSON",
           "CSV (ZIP)",
           "Add category",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
           "Add tag",
-          "Recolour tag Household",
-          "Delete tag Household",
-          "Edit tag Japan trip",
-          "Delete tag Japan trip",
           "Look up"
         ],
         "requests": [
@@ -11631,33 +11609,7 @@
           "JSON",
           "CSV (ZIP)",
           "Add category",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
           "Add tag",
-          "Recolour tag Household",
-          "Delete tag Household",
-          "Edit tag Japan trip",
-          "Delete tag Japan trip",
           "Look up"
         ],
         "requests": []
@@ -11665,7 +11617,7 @@
       "settings-tag | Create | 1": {
         "fields": [],
         "rows": [
-          "Pet careEditDelete"
+          "Pet care"
         ],
         "url": "/settings",
         "dialogs": 0,
@@ -11692,35 +11644,7 @@
           "JSON",
           "CSV (ZIP)",
           "Add category",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
           "Add tag",
-          "Recolour tag Household",
-          "Delete tag Household",
-          "Edit tag Japan trip",
-          "Delete tag Japan trip",
-          "Edit tag Pet care",
-          "Delete tag Pet care",
           "Look up"
         ],
         "requests": [
@@ -11756,33 +11680,7 @@
           "JSON",
           "CSV (ZIP)",
           "Add category",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
           "Add tag",
-          "Recolour tag Household",
-          "Delete tag Household",
-          "Edit tag Japan trip",
-          "Delete tag Japan trip",
           "Look up"
         ],
         "requests": []
@@ -11790,7 +11688,7 @@
       "settings-tag-edit | Update | 1": {
         "fields": [],
         "rows": [
-          "Pet careEditDelete"
+          "Pet care"
         ],
         "url": "/settings",
         "dialogs": 0,
@@ -11817,33 +11715,7 @@
           "JSON",
           "CSV (ZIP)",
           "Add category",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
           "Add tag",
-          "Recolour tag Household",
-          "Delete tag Household",
-          "Edit tag Pet care",
-          "Delete tag Pet care",
           "Look up"
         ],
         "requests": [
@@ -13839,7 +13711,7 @@
       "allocation-actions": {
         "controls": [
           {
-            "name": "Close allocation actions modal",
+            "name": "Close savings goal actions",
             "height": 44,
             "icons": 1,
             "variant": null,
@@ -13848,7 +13720,7 @@
             "floored": true
           },
           {
-            "name": "Pause allocation",
+            "name": "Pause savings goal",
             "height": 44,
             "icons": 1,
             "variant": "secondary",
@@ -13857,7 +13729,7 @@
             "floored": true
           },
           {
-            "name": "Edit allocation",
+            "name": "Edit savings goal",
             "height": 44,
             "icons": 1,
             "variant": "primary",
@@ -13866,7 +13738,7 @@
             "floored": true
           },
           {
-            "name": "Delete allocation",
+            "name": "Delete savings goal",
             "height": 44,
             "icons": 1,
             "variant": "danger",
@@ -13875,18 +13747,18 @@
             "floored": true
           }
         ],
-        "text": "Emergency fundSavings₱186,400.00 of ₱300,000.0062.1% fundedMonthly target₱10,000.00AccountMetrobank SavingsPause allocationEdit allocationDelete allocation"
+        "text": "Emergency fundSavings₱186,400.00 of ₱300,000.0062.1% fundedMonthly target₱10,000.00AccountMetrobank SavingsPause savings goalEdit savings goalDelete savings goal"
       },
       "allocation-create": {
         "controls": [
           {
-            "name": "Close allocation modal",
-            "height": 24,
+            "name": "Close budget form",
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
-            "floored": false
+            "floored": true
           },
           {
             "name": "Dining out",
@@ -13994,19 +13866,19 @@
             "variant": null,
             "selection": true,
             "look": "rgba(0, 0, 0, 0) | rgb(45, 59, 51) | 400 | none | rgb(116, 136, 112) | 9999px",
-            "floored": true
+            "floored": false
           },
           {
             "name": "Active",
-            "height": 28,
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
-            "floored": false
+            "floored": true
           },
           {
-            "name": "Create budget envelope",
+            "name": "Create budget",
             "height": 44,
             "icons": 0,
             "variant": "primary",
@@ -14024,7 +13896,7 @@
             "floored": true
           }
         ],
-        "text": "Create budget envelopeDefine how this envelope should behave and which categories it monitors.NameDescriptionTracked categoriesDining outGroceriesHealthHousehold helpRentAll 11 categoriesTransactions in these categories will roll into this envelope when they post.AccountsAll accountsPeriod history uses this envelope's current categories and accounts.Budget cadenceDailyWeeklyMonthlyQuarterlyChoose how often this envelope resets so we can bucket transactions correctly.Period startPeriod end (optional)Spending limit (optional)The maximum amount available for this envelope before it resets. Leave it empty for no limit.Carry over to next periodLeftover adds to next period; overspending is taken from it. Starts this period.Allocation statusPause allocations to hide them from planning without losing history.ActiveCreate budget envelopeCancel"
+        "text": "Create budgetDefine how this budget should behave and which categories it monitors.NameDescriptionTracked categoriesDining outGroceriesHealthHousehold helpRentAll 11 categoriesTransactions in these categories will roll into this budget when they post.AccountsAll accountsPeriod history uses this budget's current categories and accounts.RepeatsDailyWeeklyMonthlyQuarterlyChoose how often this budget resets so we can bucket transactions correctly.Period startPeriod end (optional)Spending limit (optional)The maximum amount available for this budget before it resets. Leave it empty for no limit.Carry over to next periodLeftover adds to next period; overspending is taken from it. Starts this period.Budget statusPause a budget to hide it from planning without losing history.ActiveCreate budgetCancel"
       },
       "allocations-recurring": {
         "controls": [
@@ -14425,7 +14297,7 @@
             "floored": false
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosPlansAdd recurring entryRecurringBudgetsSavingsWishlistDue listTo pay by Mar 15₱10,000.00ShowDue and overdue (2)Not posted yet (0)Upcoming (16)Subscriptions (2)Installments (0)Emergency fund top-upMar 8·BPI Payroll₱10,000.00OverdueHSBC Red Mastercard statementMar 13₱12,480.55All recurring entriesSearch recurring entriesFiltersNext dueLargest firstNameAll statusesActivePausedAccount of the recurring entriesAll accountsIncome1PayrollMar 15·BPI Payroll+₱41,250.00Bills10Palengke runMar 14·BDO Joint household₱1,300.00by Mara S.Yaya salaryMar 15·BDO Joint household₱4,500.00by Mara S.Globe PostpaidMar 18·BPI Payroll₱1,299.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00Maynilad waterMar 27·BPI Payroll₱720.00RentApr 1·BPI Payroll₱22,000.00Gym membershipApr 5·BPI Payroll₱2,500.00PausedPLDT FibrApr 6·BPI Payroll₱1,899.00Emergency fund top-upApr 8·BPI Payroll₱10,000.00MeralcoApr 10·BPI Payroll₱4,600.00Subscriptions3Disney+ PremiumApr 2·HSBC Red Mastercard₱369.00PausedSpotify DuoApr 4·HSBC Red Mastercard₱239.00Netflix StandardApr 9·HSBC Red Mastercard₱549.00HomeAccountsActivityPlansForecast"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosPlansAdd recurring entryRecurringBudgetsSavingsWishlistDue listTo pay by Mar 15₱10,000.00ShowDue and overdue (2)Not posted yet (0)Upcoming (16)Subscriptions (2)Installments (0)Emergency fund top-upMar 8·BPI Payroll₱10,000.004 days overdueHSBC Red Mastercard statementMar 13₱12,480.55All recurring entriesSearch recurring entriesFiltersNext dueLargest firstNameAll statusesActivePausedAccount of the recurring entriesAll accountsIncome1PayrollMar 15·BPI Payroll+₱41,250.00Bills10Palengke runMar 14·BDO Joint household₱1,300.00by Mara S.Yaya salaryMar 15·BDO Joint household₱4,500.00by Mara S.Globe PostpaidMar 18·BPI Payroll₱1,299.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00Maynilad waterMar 27·BPI Payroll₱720.00RentApr 1·BPI Payroll₱22,000.00Gym membershipApr 5·BPI Payroll₱2,500.00PausedPLDT FibrApr 6·BPI Payroll₱1,899.00Emergency fund top-upApr 8·BPI Payroll₱10,000.00MeralcoApr 10·BPI Payroll₱4,600.00Subscriptions3Disney+ PremiumApr 2·HSBC Red Mastercard₱369.00PausedSpotify DuoApr 4·HSBC Red Mastercard₱239.00Netflix StandardApr 9·HSBC Red Mastercard₱549.00HomeAccountsActivityPlansForecast"
       },
       "allocations-wishlist": {
         "controls": [
@@ -14822,7 +14694,7 @@
             "floored": false
           }
         ],
-        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeFiltersweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI Payroll₱10,000.00OverduePayrollMar 15+₱41,250.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00PayrollMar 30+₱41,250.00RentApr 1·BPI Payroll₱22,000.003 more in the next 30 daysQuick balancesEditBPI PayrollChecking₱84,250.40HSBC Red MastercardCredit cardOwed₱18,742.30GCashE-wallet₱3,415.75Budgets5 budgetsShoppingOver by ₱1,000.00₱6,000.00 of ₱5,000.00Dining out₱2,500.00 left₱2,500.00 of ₱5,000.00Transport₱900.00 left₱3,600.00 of ₱4,500.00Groceries₱2,700.00 left₱15,300.00 of ₱18,000.00Utilities₱0.00 left₱6,000.00 of ₱6,000.00Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 26Apr 9Apr 23₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Month endBank and shared accounts now₱343,230.90Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows.Card chargesCharges on your cards in the next 30 days. They are paid through each card's statement.No card charges yetInstallments and subscriptions on a card show here.HomeAccountsActivityPlansForecast 1"
+        "text": "₱Tally & TraceHomeAccountsActivityPlansForecastAddMSMara SantosHomeFiltersweekmonthyearCurrent liquidity₱348,506.65All the money you can use now: banks, shared accounts, e-wallets and cashNet worth₱329,764.35After ₱18,742.30 owed on cards and loansBased on accounts in T&T. Doesn't include your car, property or investments.Month to dateIn₱33,500.00Out₱51,821.20Net−₱18,321.20Due nextThe next 30 days. Subscriptions are in Plans.All dueEmergency fund top-upMar 8·BPI Payroll₱10,000.004 days overduePayrollMar 15+₱41,250.00HMO dependent add-onMar 20·BPI Payroll₱1,450.00PayrollMar 30+₱41,250.00RentApr 1·BPI Payroll₱22,000.003 more in the next 30 daysQuick balancesEditBPI PayrollChecking₱84,250.40HSBC Red MastercardCredit cardOwed₱18,742.30GCashE-wallet₱3,415.75Budgets5 budgetsShoppingOver by ₱1,000.00₱6,000.00 of ₱5,000.00Dining out₱2,500.00 left₱2,500.00 of ₱5,000.00Transport₱900.00 left₱3,600.00 of ₱4,500.00Groceries₱2,700.00 left₱15,300.00 of ₱18,000.00Utilities₱0.00 left₱6,000.00 of ₱6,000.00Next 60 daysAll cash accountsForecastOn trackThe lowest point is ₱71,769.85 on Mar 13.Everyday spending isn't included.Mar 12Mar 26Apr 9Apr 23₱0₱75k₱150kScheduledLowest point₱71,769.85Mar 13Now₱84,250.40On May 10₱106,040.10Month endBank and shared accounts now₱343,230.90Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows.Card chargesCharges on your cards in the next 30 days. They are paid through each card's statement.No card charges yetInstallments and subscriptions on a card show here.HomeAccountsActivityPlansForecast 1"
       },
       "due-change-date": {
         "controls": [
@@ -14893,7 +14765,7 @@
             "floored": true
           }
         ],
-        "text": "Emergency fund top-up4 days overdueOverdueCloseAmount₱10,000.00DueMar 8th, 2026KindBillRepeatsMonthly · day 8AccountBPI PayrollSettled byManualFixed or estimateFixedMark paidChange amount or accountChange dateEdit recurring entry"
+        "text": "Emergency fund top-up4 days overdueCloseAmount₱10,000.00DueMar 8th, 2026KindBillRepeatsMonthly · day 8AccountBPI PayrollSettled byManualFixed or estimateFixedMark paidChange amount or accountChange dateEdit recurring entry"
       },
       "due-mark-paid": {
         "controls": [
@@ -15294,18 +15166,18 @@
       "recurring-create": {
         "controls": [
           {
-            "name": "Close allocation modal",
-            "height": 24,
+            "name": "Close recurring entry form",
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
-            "floored": false
+            "floored": true
           },
           {
             "name": "Expense",
             "height": 44,
-            "icons": 0,
+            "icons": 1,
             "variant": null,
             "selection": true,
             "look": "rgb(250, 252, 249) | rgb(22, 36, 28) | 600 | rgb(116, 136, 112) 0px 0px 0px 1px inset | rgb(229, 231, 235) | 12px",
@@ -15394,12 +15266,12 @@
           },
           {
             "name": "Active",
-            "height": 28,
+            "height": 44,
             "icons": 1,
             "variant": null,
             "selection": false,
             "look": "",
-            "floored": false
+            "floored": true
           },
           {
             "name": "Save recurring entry",
@@ -15420,7 +15292,7 @@
             "floored": true
           }
         ],
-        "text": "Add recurring entryProject upcoming income or expenses so they feed into your budgets automatically.NameEntry typeExpenseIncomeAccountSelect accountCategoryUncategorizedDining outGroceriesHealthHousehold helpRentSubscriptionsTransportUtilitiesFreelanceSalarySavings transferOverflow account (optional)NoneIf the primary account can't cover a payment, the shortfall is drawn from here.Transfer to (optional)None (a payment)Makes this a recurring transfer from the account above, e.g. moving money to the account a loan is paid from. Not available from or to a credit card. A loan is listed only when the account above is in its currency.CurrencyPHPUSDEURGBPJPYAUDCADCHFCNYSGDTWDAmount (PHP)CadenceWeeklyEvery 2 weeksMonthlyQuarterlySemi-AnnualAnnualNext occurrenceDaySame as dateDay of month (1–31)Last weekday of monthMonthly · day 12Next: Mar 12th, 2026, Apr 12th, 2026, May 12th, 2026Lead time (days)Link to budget (optional)No linked envelopeDining outGroceriesShoppingTransportUtilitiesEndsKeep runningOn dateAfter runsTags (optional)HouseholdJapan tripEntry statusPause recurring entries without deleting them.ActiveNotesSave recurring entryCancel"
+        "text": "Add recurring entryProject upcoming income or expenses so they feed into your budgets automatically.NameEntry typeExpenseIncomeAccountSelect accountCategoryUncategorizedDining outGroceriesHealthHousehold helpRentSubscriptionsTransportUtilitiesFreelanceSalarySavings transferOverflow account (optional)NoneIf the primary account can't cover a payment, the shortfall is drawn from here.Transfer to (optional)None (a payment)Makes this a recurring transfer from the account above, e.g. moving money to the account a loan is paid from. Not available from or to a credit card. A loan is listed only when the account above is in its currency.CurrencyPHPUSDEURGBPJPYAUDCADCHFCNYSGDTWDAmount (PHP)RepeatsWeeklyEvery 2 weeksMonthlyQuarterlySemi-AnnualAnnualNext occurrenceDaySame as dateDay of month (1–31)Last weekday of monthMonthly · day 12Next: Mar 12th, 2026, Apr 12th, 2026, May 12th, 2026Lead time (days)Link to budget (optional)No linked budgetDining outGroceriesShoppingTransportUtilitiesEndsKeep runningOn dateAfter runsTags (optional)HouseholdJapan tripEntry statusPause recurring entries without deleting them.ActiveNotesSave recurring entryCancel"
       },
       "settings": {
         "controls": [
@@ -15848,83 +15720,93 @@
           },
           {
             "name": "Colour #2563eb",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(123, 159, 232) | rgb(45, 59, 51) | 400 | none | rgb(22, 36, 28) | 9999px"
+            "look": "rgb(123, 159, 232) | rgb(45, 59, 51) | 400 | none | rgb(22, 36, 28) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #7c3aed",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(169, 140, 230) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(169, 140, 230) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #16a34a",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(95, 187, 126) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(95, 187, 126) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #f97316",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(232, 145, 79) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(232, 145, 79) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #db2777",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(232, 127, 176) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(232, 127, 176) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #0891b2",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(79, 185, 207) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(79, 185, 207) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #ca8a04",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(201, 168, 30) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(201, 168, 30) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #dc2626",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(236, 122, 114) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(236, 122, 114) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Update",
             "height": 46,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 46,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
         "text": "Edit categoryCloseNameTypeExpenseIncomeColourDescription (optional)UpdateCancel"
@@ -15942,83 +15824,93 @@
           },
           {
             "name": "Colour #2563eb",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(123, 159, 232) | rgb(45, 59, 51) | 400 | none | rgb(22, 36, 28) | 9999px"
+            "look": "rgb(123, 159, 232) | rgb(45, 59, 51) | 400 | none | rgb(22, 36, 28) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #7c3aed",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(169, 140, 230) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(169, 140, 230) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #16a34a",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(95, 187, 126) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(95, 187, 126) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #f97316",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(232, 145, 79) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(232, 145, 79) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #db2777",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(232, 127, 176) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(232, 127, 176) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #0891b2",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(79, 185, 207) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(79, 185, 207) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #ca8a04",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(201, 168, 30) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(201, 168, 30) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #dc2626",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(236, 122, 114) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(236, 122, 114) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Create",
             "height": 46,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 46,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
         "text": "Add tagCloseNameColourCreateCancel"
@@ -16036,83 +15928,93 @@
           },
           {
             "name": "Colour #2563eb",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(123, 159, 232) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(123, 159, 232) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #7c3aed",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(169, 140, 230) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(169, 140, 230) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #16a34a",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(95, 187, 126) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(95, 187, 126) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #f97316",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(232, 145, 79) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(232, 145, 79) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #db2777",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(232, 127, 176) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(232, 127, 176) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #0891b2",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(79, 185, 207) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(79, 185, 207) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #ca8a04",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(201, 168, 30) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(201, 168, 30) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Colour #dc2626",
-            "height": 28,
+            "height": 44,
             "icons": 0,
             "variant": null,
             "selection": true,
-            "look": "rgb(236, 122, 114) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px"
+            "look": "rgb(236, 122, 114) | rgb(45, 59, 51) | 400 | none | rgba(0, 0, 0, 0) | 9999px",
+            "floored": true
           },
           {
             "name": "Update",
             "height": 46,
             "icons": 0,
-            "variant": null,
+            "variant": "primary",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           },
           {
             "name": "Cancel",
             "height": 46,
             "icons": 0,
-            "variant": null,
+            "variant": "quiet",
             "selection": false,
-            "look": ""
+            "look": "",
+            "floored": true
           }
         ],
         "text": "Edit tagCloseNameColourUpdateCancel"
@@ -17155,7 +17057,7 @@
         ],
         "requests": []
       },
-      "allocation-actions | Delete allocation | 1": {
+      "allocation-actions | Delete savings goal | 1": {
         "fields": [],
         "rows": [],
         "url": "/allocations?tab=savings",
@@ -17164,7 +17066,7 @@
           "Plans",
           "Savings goals",
           "Emergency fund",
-          "Delete allocation?"
+          "Delete Emergency fund?"
         ],
         "buttons": [
           "MSMara Santos",
@@ -17194,16 +17096,16 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close allocation actions modal",
-          "Pause allocation",
-          "Edit allocation",
-          "Delete allocation",
+          "Close savings goal actions",
+          "Pause savings goal",
+          "Edit savings goal",
+          "Delete savings goal",
           "Cancel",
-          "Delete allocation"
+          "Delete savings goal"
         ],
         "requests": []
       },
-      "allocation-actions | Edit allocation | 1": {
+      "allocation-actions | Edit savings goal | 1": {
         "fields": [
           "text:Emergency fund",
           "textarea:",
@@ -17218,7 +17120,7 @@
         "headings": [
           "Plans",
           "Savings goals",
-          "Edit allocation"
+          "Edit savings goal"
         ],
         "buttons": [
           "MSMara Santos",
@@ -17248,18 +17150,18 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close allocation modal",
+          "Close savings goal form",
           "Target account balanceTrack a single account's balance against a goal.",
           "Combined account totalWatch a collection of accounts grow together.",
           "Savings transactions totalSum the transfers tagged as savings over time.",
           "Metrobank SavingsSavingsPHP",
           "Active",
-          "Update allocation",
+          "Update savings goal",
           "Cancel"
         ],
         "requests": []
       },
-      "allocation-actions | Pause allocation | 1": {
+      "allocation-actions | Pause savings goal | 1": {
         "fields": [],
         "rows": [],
         "url": "/allocations?tab=savings",
@@ -17297,10 +17199,10 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close allocation actions modal",
-          "Pause allocation",
-          "Edit allocation",
-          "Delete allocation"
+          "Close savings goal actions",
+          "Pause savings goal",
+          "Edit savings goal",
+          "Delete savings goal"
         ],
         "requests": [
           "GET /allocations/?ranked=false&limit=10&offset=0",
@@ -17344,7 +17246,7 @@
         ],
         "requests": []
       },
-      "allocation-create | Create budget envelope | 1": {
+      "allocation-create | Create budget | 1": {
         "fields": [],
         "rows": [
           "Pet care₱3,000.00 left₱0.00 of ₱3,000.00"
@@ -17456,7 +17358,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close allocation modal",
+          "Close recurring entry form",
           "Expense",
           "Income",
           "Select account",
@@ -19537,7 +19439,7 @@
           "Plans",
           "Forecast",
           "Add entry",
-          "Close allocation modal",
+          "Close recurring entry form",
           "Expense",
           "Income",
           "BPI PayrollCheckingPHP",
@@ -24020,33 +23922,7 @@
           "JSON",
           "CSV (ZIP)",
           "Add category",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
           "Add tag",
-          "Recolour tag Household",
-          "Delete tag Household",
-          "Edit tag Japan trip",
-          "Delete tag Japan trip",
           "Look up",
           "Home",
           "Accounts",
@@ -24060,7 +23936,7 @@
       "settings-category-edit | Update | 1": {
         "fields": [],
         "rows": [
-          "Pet careIncomeEditDelete"
+          "Pet careIncome"
         ],
         "url": "/settings",
         "dialogs": 0,
@@ -24080,33 +23956,7 @@
           "JSON",
           "CSV (ZIP)",
           "Add category",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
           "Add tag",
-          "Recolour tag Household",
-          "Delete tag Household",
-          "Edit tag Japan trip",
-          "Delete tag Japan trip",
           "Look up",
           "Home",
           "Accounts",
@@ -24141,33 +23991,7 @@
           "JSON",
           "CSV (ZIP)",
           "Add category",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
           "Add tag",
-          "Recolour tag Household",
-          "Delete tag Household",
-          "Edit tag Japan trip",
-          "Delete tag Japan trip",
           "Look up",
           "Home",
           "Accounts",
@@ -24181,7 +24005,7 @@
       "settings-tag | Create | 1": {
         "fields": [],
         "rows": [
-          "Pet careEditDelete"
+          "Pet care"
         ],
         "url": "/settings",
         "dialogs": 0,
@@ -24201,35 +24025,7 @@
           "JSON",
           "CSV (ZIP)",
           "Add category",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
           "Add tag",
-          "Recolour tag Household",
-          "Delete tag Household",
-          "Edit tag Japan trip",
-          "Delete tag Japan trip",
-          "Edit tag Pet care",
-          "Delete tag Pet care",
           "Look up",
           "Home",
           "Accounts",
@@ -24264,33 +24060,7 @@
           "JSON",
           "CSV (ZIP)",
           "Add category",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
           "Add tag",
-          "Recolour tag Household",
-          "Delete tag Household",
-          "Edit tag Japan trip",
-          "Delete tag Japan trip",
           "Look up",
           "Home",
           "Accounts",
@@ -24304,7 +24074,7 @@
       "settings-tag-edit | Update | 1": {
         "fields": [],
         "rows": [
-          "Pet careEditDelete"
+          "Pet care"
         ],
         "url": "/settings",
         "dialogs": 0,
@@ -24324,33 +24094,7 @@
           "JSON",
           "CSV (ZIP)",
           "Add category",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
-          "Edit",
-          "Delete",
           "Add tag",
-          "Recolour tag Household",
-          "Delete tag Household",
-          "Edit tag Pet care",
-          "Delete tag Pet care",
           "Look up",
           "Home",
           "Accounts",

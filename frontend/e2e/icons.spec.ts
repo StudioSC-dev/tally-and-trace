@@ -336,7 +336,7 @@ const SURFACES: Surface[] = [
   {
     key: 'allocation create',
     page: false,
-    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.getByRole('button', { name: 'Add budget', exact: true }), 'Create budget envelope'),
+    open: (p) => openDialog(p, '/allocations?tab=budgets', 'Plans', (q) => q.getByRole('button', { name: 'Add budget', exact: true }), 'Create budget'),
     target: (p) => dialogOf(p).locator('svg[data-icon="close"], svg[data-icon="pause"]'),
   },
   {
@@ -691,7 +691,7 @@ test.describe('AC7: icon replacement preserves existing behaviour', () => {
     test(`icon replacement preserves existing behaviour: ${s.key} text and names`, async ({ page }, testInfo) => {
       await s.open(page)
       const text = await bodyText(page)
-      const names = (await controlNames(page)).filter((n) => !(s.key === 'wishlist item' && WISHLIST_ADDED_CONTROLS.has(n)) && !(s.key === 'settings' && /^Summary for tag /.test(n)))
+      const names = (await controlNames(page)).filter((n) => !(s.key === 'wishlist item' && WISHLIST_ADDED_CONTROLS.has(n)))
       await viewportShot(page, `same-${slug(s.key)}`)
       const project = testInfo.project.name
       if (RECORD) {

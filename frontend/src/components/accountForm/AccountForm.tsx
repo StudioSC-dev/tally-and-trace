@@ -657,8 +657,9 @@ export function AccountForm({ account, accounts, onClose, onSaved }: AccountForm
               </div>
             )}
 
+            {/* A fieldset is as wide as what it holds unless it is told it may be narrower (STU-1031). */}
             {formData.account_type === 'loan' && (
-              <fieldset className="space-y-4 p-4 rounded border border-line">
+              <fieldset className="min-w-0 space-y-4 p-4 rounded border border-line">
                 <legend className="px-1 text-sm font-medium text-ink">Loan terms</legend>
 
                 <div>

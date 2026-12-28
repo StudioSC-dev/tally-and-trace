@@ -1043,7 +1043,7 @@
   "budget of a recurring entry": [
    {
     "value": "0",
-    "words": "No linked envelope",
+    "words": "No linked budget",
     "group": null,
     "checked": true,
     "disabled": false
@@ -3773,6 +3773,153 @@
     "key": false
    }
   ],
+  "account, a wallet": [
+   {
+    "method": "POST",
+    "path": "/accounts/",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "e_wallet",
+     "balance": 0,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": true,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "account, cash": [
+   {
+    "method": "POST",
+    "path": "/accounts/",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "cash",
+     "balance": 0,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": true,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "account edited, checking": [
+   {
+    "method": "PUT",
+    "path": "/accounts/11",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "checking",
+     "balance": 84250.4,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "is_active": true
+    },
+    "key": false
+   }
+  ],
+  "account edited, savings": [
+   {
+    "method": "PUT",
+    "path": "/accounts/12",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "savings",
+     "balance": 212600,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "is_active": true
+    },
+    "key": false
+   }
+  ],
+  "account edited, a card": [
+   {
+    "method": "PUT",
+    "path": "/accounts/15",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "credit",
+     "balance": -18742.3,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "is_active": true,
+     "credit_limit": 120000,
+     "billing_cycle_start": 20
+    },
+    "key": false
+   }
+  ],
+  "account edited, a loan": [
+   {
+    "method": "PUT",
+    "path": "/accounts/17",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "loan",
+     "balance": -1180000,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "is_active": true,
+     "loan_kind": "home",
+     "loan_annual_rate": 6.5,
+     "loan_term_months": 240,
+     "loan_payment_amount": 9850,
+     "loan_first_payment_date": "2024-04-15",
+     "loan_amortization": "reduce_term",
+     "loan_payments_made_offset": null
+    },
+    "key": false
+   }
+  ],
+  "account edited, a wallet": [
+   {
+    "method": "PUT",
+    "path": "/accounts/13",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "e_wallet",
+     "balance": 3415.75,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": true,
+     "is_active": true
+    },
+    "key": false
+   }
+  ],
+  "account edited, cash": [
+   {
+    "method": "PUT",
+    "path": "/accounts/14",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "cash",
+     "balance": 1860,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": true,
+     "is_active": true
+    },
+    "key": false
+   }
+  ],
   "role of a person": [
    {
     "method": "PATCH",
@@ -3844,7 +3991,7 @@
      "GET /forecast/timeline?estimate=true&horizon=60d&tag=42",
      "GET /transactions/summary/period?end_date=2026-03-12T23%3A59%3A59.999999Z&start_date=2026-03-01T00%3A00%3A00Z&tag=42"
     ],
-    "words": "Home Filters week month year Japan trip Current liquidity ₱348,506.65 All the money you can use now: banks, shared accounts, e-wallets and cash Net worth ₱329,764.35 After ₱18,742.30 owed on cards and loans Based on accounts in T&T. Doesn't include your car, property or investments. Month to date In ₱33,500.00 Out ₱51,821.20 Net −₱18,321.20 In, Out and Net follow the tag. The two figures above are for all your accounts. Due next The next 30 days. Subscriptions are in Plans. All due Emergency fund top-up Mar 8 · BPI Payroll Overdue 4 days overdue ₱10,000.00 Mark paid Payroll Mar 15 In 3 days +₱41,250.00 HMO dependent add-on Mar 20 · BPI Payroll In 8 days ₱1,450.00 Mark paid Payroll Mar 30 In 18 days +₱41,250.00 Rent Apr 1 · BPI Payroll In 20 days ₱22,000.00 Mark paid 3 more in the next 30 days Quick balances Edit BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 GCash E-wallet ₱3,415.75 Budgets 5 budgets Shopping Over by ₱1,000.00 ₱6,000.00 of ₱5,000.00 Dining out ₱2,500.00 left ₱2,500.00 of ₱5,000.00 Transport ₱900.00 left ₱3,600.00 of ₱4,500.00 Groceries ₱2,700.00 left ₱15,300.00 of ₱18,000.00 Utilities ₱0.00 left ₱6,000.00 of ₱6,000.00 Next 60 days All cash accounts Forecast On track The lowest point is ₱71,769.85 on Mar 13 . Everyday spending isn't included. Mar 12 Mar 19 Mar 26 Apr 2 Apr 9 Apr 16 Apr 23 Apr 30 May 7 ₱0 ₱75k ₱150k Scheduled Lowest point ₱71,769.85 Mar 13 Now ₱84,250.40 On May 10 ₱106,040.10 Month end Bank and shared accounts now ₱343,230.90 Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows. With a tag filter, only tagged events move the projection; balances stay whole. Card charges Charges on your cards in the next 30 days. They are paid through each card's statement. No card charges yet Installments and subscriptions on a card show here."
+    "words": "Home Filters week month year Japan trip Current liquidity ₱348,506.65 All the money you can use now: banks, shared accounts, e-wallets and cash Net worth ₱329,764.35 After ₱18,742.30 owed on cards and loans Based on accounts in T&T. Doesn't include your car, property or investments. Month to date In ₱33,500.00 Out ₱51,821.20 Net −₱18,321.20 In, Out and Net follow the tag. The two figures above are for all your accounts. Due next The next 30 days. Subscriptions are in Plans. All due Emergency fund top-up Mar 8 · BPI Payroll 4 days overdue ₱10,000.00 Mark paid Payroll Mar 15 In 3 days +₱41,250.00 HMO dependent add-on Mar 20 · BPI Payroll In 8 days ₱1,450.00 Mark paid Payroll Mar 30 In 18 days +₱41,250.00 Rent Apr 1 · BPI Payroll In 20 days ₱22,000.00 Mark paid 3 more in the next 30 days Quick balances Edit BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 GCash E-wallet ₱3,415.75 Budgets 5 budgets Shopping Over by ₱1,000.00 ₱6,000.00 of ₱5,000.00 Dining out ₱2,500.00 left ₱2,500.00 of ₱5,000.00 Transport ₱900.00 left ₱3,600.00 of ₱4,500.00 Groceries ₱2,700.00 left ₱15,300.00 of ₱18,000.00 Utilities ₱0.00 left ₱6,000.00 of ₱6,000.00 Next 60 days All cash accounts Forecast On track The lowest point is ₱71,769.85 on Mar 13 . Everyday spending isn't included. Mar 12 Mar 19 Mar 26 Apr 2 Apr 9 Apr 16 Apr 23 Apr 30 May 7 ₱0 ₱75k ₱150k Scheduled Lowest point ₱71,769.85 Mar 13 Now ₱84,250.40 On May 10 ₱106,040.10 Month end Bank and shared accounts now ₱343,230.90 Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows. With a tag filter, only tagged events move the projection; balances stay whole. Card charges Charges on your cards in the next 30 days. They are paid through each card's statement. No card charges yet Installments and subscriptions on a card show here."
    },
    "phone": {
     "asks": [
@@ -3852,17 +3999,17 @@
      "GET /forecast/timeline?estimate=true&horizon=60d&tag=42",
      "GET /transactions/summary/period?end_date=2026-03-12T23%3A59%3A59.999999Z&start_date=2026-03-01T00%3A00%3A00Z&tag=42"
     ],
-    "words": "Home Filters week month year Japan trip Current liquidity ₱348,506.65 All the money you can use now: banks, shared accounts, e-wallets and cash Net worth ₱329,764.35 After ₱18,742.30 owed on cards and loans Based on accounts in T&T. Doesn't include your car, property or investments. Month to date In ₱33,500.00 Out ₱51,821.20 Net −₱18,321.20 In, Out and Net follow the tag. The two figures above are for all your accounts. Due next The next 30 days. Subscriptions are in Plans. All due Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 Overdue Payroll Mar 15 +₱41,250.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Payroll Mar 30 +₱41,250.00 Rent Apr 1 · BPI Payroll ₱22,000.00 3 more in the next 30 days Quick balances Edit BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 GCash E-wallet ₱3,415.75 Budgets 5 budgets Shopping Over by ₱1,000.00 ₱6,000.00 of ₱5,000.00 Dining out ₱2,500.00 left ₱2,500.00 of ₱5,000.00 Transport ₱900.00 left ₱3,600.00 of ₱4,500.00 Groceries ₱2,700.00 left ₱15,300.00 of ₱18,000.00 Utilities ₱0.00 left ₱6,000.00 of ₱6,000.00 Next 60 days All cash accounts Forecast On track The lowest point is ₱71,769.85 on Mar 13 . Everyday spending isn't included. Mar 12 Mar 26 Apr 9 Apr 23 ₱0 ₱75k ₱150k Scheduled Lowest point ₱71,769.85 Mar 13 Now ₱84,250.40 On May 10 ₱106,040.10 Month end Bank and shared accounts now ₱343,230.90 Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows. With a tag filter, only tagged events move the projection; balances stay whole. Card charges Charges on your cards in the next 30 days. They are paid through each card's statement. No card charges yet Installments and subscriptions on a card show here."
+    "words": "Home Filters week month year Japan trip Current liquidity ₱348,506.65 All the money you can use now: banks, shared accounts, e-wallets and cash Net worth ₱329,764.35 After ₱18,742.30 owed on cards and loans Based on accounts in T&T. Doesn't include your car, property or investments. Month to date In ₱33,500.00 Out ₱51,821.20 Net −₱18,321.20 In, Out and Net follow the tag. The two figures above are for all your accounts. Due next The next 30 days. Subscriptions are in Plans. All due Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 4 days overdue Payroll Mar 15 +₱41,250.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Payroll Mar 30 +₱41,250.00 Rent Apr 1 · BPI Payroll ₱22,000.00 3 more in the next 30 days Quick balances Edit BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 GCash E-wallet ₱3,415.75 Budgets 5 budgets Shopping Over by ₱1,000.00 ₱6,000.00 of ₱5,000.00 Dining out ₱2,500.00 left ₱2,500.00 of ₱5,000.00 Transport ₱900.00 left ₱3,600.00 of ₱4,500.00 Groceries ₱2,700.00 left ₱15,300.00 of ₱18,000.00 Utilities ₱0.00 left ₱6,000.00 of ₱6,000.00 Next 60 days All cash accounts Forecast On track The lowest point is ₱71,769.85 on Mar 13 . Everyday spending isn't included. Mar 12 Mar 26 Apr 9 Apr 23 ₱0 ₱75k ₱150k Scheduled Lowest point ₱71,769.85 Mar 13 Now ₱84,250.40 On May 10 ₱106,040.10 Month end Bank and shared accounts now ₱343,230.90 Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows. With a tag filter, only tagged events move the projection; balances stay whole. Card charges Charges on your cards in the next 30 days. They are paid through each card's statement. No card charges yet Installments and subscriptions on a card show here."
    }
   },
   "currency, Home": {
    "desktop": {
     "asks": [],
-    "words": "Home Filters week month year Current liquidity $1,250.00 All the money you can use now: banks, shared accounts, e-wallets and cash Net worth $1,250.00 Nothing owed on cards and loans Based on accounts in T&T. Doesn't include your car, property or investments. Month to date In $0.00 Out $86.40 Net −$86.40 Due next The next 30 days. Subscriptions are in Plans. All due Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 Overdue Payroll Mar 15 +₱41,250.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Payroll Mar 30 +₱41,250.00 Rent Apr 1 · BPI Payroll ₱22,000.00 3 more in the next 30 days Quick balances Edit BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 GCash E-wallet ₱3,415.75 Budgets 5 budgets Shopping Over by ₱1,000.00 ₱6,000.00 of ₱5,000.00 Dining out ₱2,500.00 left ₱2,500.00 of ₱5,000.00 Transport ₱900.00 left ₱3,600.00 of ₱4,500.00 Groceries ₱2,700.00 left ₱15,300.00 of ₱18,000.00 Utilities ₱0.00 left ₱6,000.00 of ₱6,000.00 Next 60 days All cash accounts Forecast Not enough to forecast yet Add your pay and your regular bills first. Everyday spending isn't included. Month end Bank and shared accounts now $1,250.00 Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows. Card charges Charges on your cards in the next 30 days. They are paid through each card's statement. No card charges yet Installments and subscriptions on a card show here."
+    "words": "Home Filters week month year Current liquidity $1,250.00 All the money you can use now: banks, shared accounts, e-wallets and cash Net worth $1,250.00 Nothing owed on cards and loans Based on accounts in T&T. Doesn't include your car, property or investments. Month to date In $0.00 Out $86.40 Net −$86.40 Due next The next 30 days. Subscriptions are in Plans. All due Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 4 days overdue Payroll Mar 15 +₱41,250.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Payroll Mar 30 +₱41,250.00 Rent Apr 1 · BPI Payroll ₱22,000.00 3 more in the next 30 days Quick balances Edit BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 GCash E-wallet ₱3,415.75 Budgets 5 budgets Shopping Over by ₱1,000.00 ₱6,000.00 of ₱5,000.00 Dining out ₱2,500.00 left ₱2,500.00 of ₱5,000.00 Transport ₱900.00 left ₱3,600.00 of ₱4,500.00 Groceries ₱2,700.00 left ₱15,300.00 of ₱18,000.00 Utilities ₱0.00 left ₱6,000.00 of ₱6,000.00 Next 60 days All cash accounts Forecast Not enough to forecast yet Add your pay and your regular bills first. Everyday spending isn't included. Month end Bank and shared accounts now $1,250.00 Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows. Card charges Charges on your cards in the next 30 days. They are paid through each card's statement. No card charges yet Installments and subscriptions on a card show here."
    },
    "phone": {
     "asks": [],
-    "words": "Home Filters week month year Current liquidity $1,250.00 All the money you can use now: banks, shared accounts, e-wallets and cash Net worth $1,250.00 Nothing owed on cards and loans Based on accounts in T&T. Doesn't include your car, property or investments. Month to date In $0.00 Out $86.40 Net −$86.40 Due next The next 30 days. Subscriptions are in Plans. All due Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 Overdue Payroll Mar 15 +₱41,250.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Payroll Mar 30 +₱41,250.00 Rent Apr 1 · BPI Payroll ₱22,000.00 3 more in the next 30 days Quick balances Edit BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 GCash E-wallet ₱3,415.75 Budgets 5 budgets Shopping Over by ₱1,000.00 ₱6,000.00 of ₱5,000.00 Dining out ₱2,500.00 left ₱2,500.00 of ₱5,000.00 Transport ₱900.00 left ₱3,600.00 of ₱4,500.00 Groceries ₱2,700.00 left ₱15,300.00 of ₱18,000.00 Utilities ₱0.00 left ₱6,000.00 of ₱6,000.00 Next 60 days All cash accounts Forecast Not enough to forecast yet Add your pay and your regular bills first. Everyday spending isn't included. Month end Bank and shared accounts now $1,250.00 Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows. Card charges Charges on your cards in the next 30 days. They are paid through each card's statement. No card charges yet Installments and subscriptions on a card show here."
+    "words": "Home Filters week month year Current liquidity $1,250.00 All the money you can use now: banks, shared accounts, e-wallets and cash Net worth $1,250.00 Nothing owed on cards and loans Based on accounts in T&T. Doesn't include your car, property or investments. Month to date In $0.00 Out $86.40 Net −$86.40 Due next The next 30 days. Subscriptions are in Plans. All due Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 4 days overdue Payroll Mar 15 +₱41,250.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Payroll Mar 30 +₱41,250.00 Rent Apr 1 · BPI Payroll ₱22,000.00 3 more in the next 30 days Quick balances Edit BPI Payroll Checking ₱84,250.40 HSBC Red Mastercard Credit card Owed ₱18,742.30 GCash E-wallet ₱3,415.75 Budgets 5 budgets Shopping Over by ₱1,000.00 ₱6,000.00 of ₱5,000.00 Dining out ₱2,500.00 left ₱2,500.00 of ₱5,000.00 Transport ₱900.00 left ₱3,600.00 of ₱4,500.00 Groceries ₱2,700.00 left ₱15,300.00 of ₱18,000.00 Utilities ₱0.00 left ₱6,000.00 of ₱6,000.00 Next 60 days All cash accounts Forecast Not enough to forecast yet Add your pay and your regular bills first. Everyday spending isn't included. Month end Bank and shared accounts now $1,250.00 Bank and shared accounts now includes shared and Household accounts you can see. Cards, loans and accounts not in Forecast are left out. Cash at month end is that plus the rest of this month's planned flows. Card charges Charges on your cards in the next 30 days. They are paid through each card's statement. No card charges yet Installments and subscriptions on a card show here."
    }
   },
   "currency, net worth": {
@@ -3888,31 +4035,31 @@
   "sort": {
    "desktop": {
     "asks": [],
-    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Due and overdue 2 Not posted yet 0 Upcoming 16 Subscriptions 2 Installments 0 Emergency fund top-up Mar 8 · BPI Payroll Overdue 4 days overdue ₱10,000.00 Mark paid HSBC Red Mastercard statement Mar 13 Due tomorrow ₱12,480.55 Pay All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll In 3 days +₱41,250.00 Mark received Bills 11 Rent Apr 1 · BPI Payroll Household In 20 days ₱22,000.00 Mark paid Association dues for the second parking slot and the storage room on the ground floor of the north tower Apr 1 · BPI Payroll Household In 20 days ₱22,000.00 Mark paid Emergency fund top-up Apr 8 · BPI Payroll In 27 days ₱10,000.00 Mark paid Meralco Apr 10 · BPI Payroll Household In 29 days ₱4,600.00 Mark paid Yaya salary Mar 15 · BDO Joint household by Mara S. Household In 3 days ₱4,500.00 Mark paid Gym membership Apr 5 · BPI Payroll Paused ₱2,500.00 PLDT Fibr Apr 6 · BPI Payroll · Autopay In 25 days ₱1,899.00 Mark paid HMO dependent add-on Mar 20 · BPI Payroll In 8 days ₱1,450.00 Mark paid Palengke run Mar 14 · BDO Joint household by Mara S. Household In 2 days ₱1,300.00 Mark paid Globe Postpaid Mar 18 · BPI Payroll · Autopay In 6 days ₱1,299.00 Mark paid 1 – 10 of 11 Previous 1 2 Next Subscriptions 3 Netflix Standard Apr 9 · HSBC Red Mastercard In 28 days ₱549.00 Charged Disney+ Premium Apr 2 · HSBC Red Mastercard Paused ₱369.00 Spotify Duo Apr 4 · HSBC Red Mastercard In 23 days ₱239.00 Charged"
+    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Due and overdue 2 Not posted yet 0 Upcoming 16 Subscriptions 2 Installments 0 Emergency fund top-up Mar 8 · BPI Payroll 4 days overdue ₱10,000.00 Mark paid HSBC Red Mastercard statement Mar 13 Due tomorrow ₱12,480.55 Pay All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll In 3 days +₱41,250.00 Mark received Bills 11 Rent Apr 1 · BPI Payroll Household In 20 days ₱22,000.00 Mark paid Association dues for the second parking slot and the storage room on the ground floor of the north tower Apr 1 · BPI Payroll Household In 20 days ₱22,000.00 Mark paid Emergency fund top-up Apr 8 · BPI Payroll In 27 days ₱10,000.00 Mark paid Meralco Apr 10 · BPI Payroll Household In 29 days ₱4,600.00 Mark paid Yaya salary Mar 15 · BDO Joint household by Mara S. Household In 3 days ₱4,500.00 Mark paid Gym membership Apr 5 · BPI Payroll Paused ₱2,500.00 PLDT Fibr Apr 6 · BPI Payroll · Autopay In 25 days ₱1,899.00 Mark paid HMO dependent add-on Mar 20 · BPI Payroll In 8 days ₱1,450.00 Mark paid Palengke run Mar 14 · BDO Joint household by Mara S. Household In 2 days ₱1,300.00 Mark paid Globe Postpaid Mar 18 · BPI Payroll · Autopay In 6 days ₱1,299.00 Mark paid 1 – 10 of 11 Previous 1 2 Next Subscriptions 3 Netflix Standard Apr 9 · HSBC Red Mastercard In 28 days ₱549.00 Charged Disney+ Premium Apr 2 · HSBC Red Mastercard Paused ₱369.00 Spotify Duo Apr 4 · HSBC Red Mastercard In 23 days ₱239.00 Charged"
    },
    "phone": {
     "asks": [],
-    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Show Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 Overdue HSBC Red Mastercard statement Mar 13 ₱12,480.55 All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll +₱41,250.00 Bills 11 Rent Apr 1 · BPI Payroll ₱22,000.00 Association dues for the second parking slot and the storage room on the ground floor of the north tower Apr 1 · BPI Payroll ₱22,000.00 Emergency fund top-up Apr 8 · BPI Payroll ₱10,000.00 Meralco Apr 10 · BPI Payroll ₱4,600.00 Yaya salary Mar 15 · BDO Joint household ₱4,500.00 by Mara S. Gym membership Apr 5 · BPI Payroll ₱2,500.00 Paused PLDT Fibr Apr 6 · BPI Payroll ₱1,899.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Palengke run Mar 14 · BDO Joint household ₱1,300.00 by Mara S. Globe Postpaid Mar 18 · BPI Payroll ₱1,299.00 1 – 10 of 11 Previous 1 2 Next Subscriptions 3 Netflix Standard Apr 9 · HSBC Red Mastercard ₱549.00 Disney+ Premium Apr 2 · HSBC Red Mastercard ₱369.00 Paused Spotify Duo Apr 4 · HSBC Red Mastercard ₱239.00"
+    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Show Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 4 days overdue HSBC Red Mastercard statement Mar 13 ₱12,480.55 All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll +₱41,250.00 Bills 11 Rent Apr 1 · BPI Payroll ₱22,000.00 Association dues for the second parking slot and the storage room on the ground floor of the north tower Apr 1 · BPI Payroll ₱22,000.00 Emergency fund top-up Apr 8 · BPI Payroll ₱10,000.00 Meralco Apr 10 · BPI Payroll ₱4,600.00 Yaya salary Mar 15 · BDO Joint household ₱4,500.00 by Mara S. Gym membership Apr 5 · BPI Payroll ₱2,500.00 Paused PLDT Fibr Apr 6 · BPI Payroll ₱1,899.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Palengke run Mar 14 · BDO Joint household ₱1,300.00 by Mara S. Globe Postpaid Mar 18 · BPI Payroll ₱1,299.00 1 – 10 of 11 Previous 1 2 Next Subscriptions 3 Netflix Standard Apr 9 · HSBC Red Mastercard ₱549.00 Disney+ Premium Apr 2 · HSBC Red Mastercard ₱369.00 Paused Spotify Duo Apr 4 · HSBC Red Mastercard ₱239.00"
    }
   },
   "status": {
    "desktop": {
     "asks": [],
-    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Due and overdue 2 Not posted yet 0 Upcoming 16 Subscriptions 2 Installments 0 Emergency fund top-up Mar 8 · BPI Payroll Overdue 4 days overdue ₱10,000.00 Mark paid HSBC Red Mastercard statement Mar 13 Due tomorrow ₱12,480.55 Pay All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll In 3 days +₱41,250.00 Mark received Bills 10 Palengke run Mar 14 · BDO Joint household by Mara S. Household In 2 days ₱1,300.00 Mark paid Yaya salary Mar 15 · BDO Joint household by Mara S. Household In 3 days ₱4,500.00 Mark paid Globe Postpaid Mar 18 · BPI Payroll · Autopay In 6 days ₱1,299.00 Mark paid HMO dependent add-on Mar 20 · BPI Payroll In 8 days ₱1,450.00 Mark paid Maynilad water Mar 27 · BPI Payroll Household In 15 days ₱720.00 Mark paid Rent Apr 1 · BPI Payroll Household In 20 days ₱22,000.00 Mark paid Association dues for the second parking slot and the storage room on the ground floor of the north tower Apr 1 · BPI Payroll Household In 20 days ₱22,000.00 Mark paid PLDT Fibr Apr 6 · BPI Payroll · Autopay In 25 days ₱1,899.00 Mark paid Emergency fund top-up Apr 8 · BPI Payroll In 27 days ₱10,000.00 Mark paid Meralco Apr 10 · BPI Payroll Household In 29 days ₱4,600.00 Mark paid Subscriptions 2 Spotify Duo Apr 4 · HSBC Red Mastercard In 23 days ₱239.00 Charged Netflix Standard Apr 9 · HSBC Red Mastercard In 28 days ₱549.00 Charged"
+    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Due and overdue 2 Not posted yet 0 Upcoming 16 Subscriptions 2 Installments 0 Emergency fund top-up Mar 8 · BPI Payroll 4 days overdue ₱10,000.00 Mark paid HSBC Red Mastercard statement Mar 13 Due tomorrow ₱12,480.55 Pay All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll In 3 days +₱41,250.00 Mark received Bills 10 Palengke run Mar 14 · BDO Joint household by Mara S. Household In 2 days ₱1,300.00 Mark paid Yaya salary Mar 15 · BDO Joint household by Mara S. Household In 3 days ₱4,500.00 Mark paid Globe Postpaid Mar 18 · BPI Payroll · Autopay In 6 days ₱1,299.00 Mark paid HMO dependent add-on Mar 20 · BPI Payroll In 8 days ₱1,450.00 Mark paid Maynilad water Mar 27 · BPI Payroll Household In 15 days ₱720.00 Mark paid Rent Apr 1 · BPI Payroll Household In 20 days ₱22,000.00 Mark paid Association dues for the second parking slot and the storage room on the ground floor of the north tower Apr 1 · BPI Payroll Household In 20 days ₱22,000.00 Mark paid PLDT Fibr Apr 6 · BPI Payroll · Autopay In 25 days ₱1,899.00 Mark paid Emergency fund top-up Apr 8 · BPI Payroll In 27 days ₱10,000.00 Mark paid Meralco Apr 10 · BPI Payroll Household In 29 days ₱4,600.00 Mark paid Subscriptions 2 Spotify Duo Apr 4 · HSBC Red Mastercard In 23 days ₱239.00 Charged Netflix Standard Apr 9 · HSBC Red Mastercard In 28 days ₱549.00 Charged"
    },
    "phone": {
     "asks": [],
-    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Show Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 Overdue HSBC Red Mastercard statement Mar 13 ₱12,480.55 All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll +₱41,250.00 Bills 10 Palengke run Mar 14 · BDO Joint household ₱1,300.00 by Mara S. Yaya salary Mar 15 · BDO Joint household ₱4,500.00 by Mara S. Globe Postpaid Mar 18 · BPI Payroll ₱1,299.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Maynilad water Mar 27 · BPI Payroll ₱720.00 Rent Apr 1 · BPI Payroll ₱22,000.00 Association dues for the second parking slot and the storage room on the ground floor of the north tower Apr 1 · BPI Payroll ₱22,000.00 PLDT Fibr Apr 6 · BPI Payroll ₱1,899.00 Emergency fund top-up Apr 8 · BPI Payroll ₱10,000.00 Meralco Apr 10 · BPI Payroll ₱4,600.00 Subscriptions 2 Spotify Duo Apr 4 · HSBC Red Mastercard ₱239.00 Netflix Standard Apr 9 · HSBC Red Mastercard ₱549.00"
+    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Show Emergency fund top-up Mar 8 · BPI Payroll ₱10,000.00 4 days overdue HSBC Red Mastercard statement Mar 13 ₱12,480.55 All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll +₱41,250.00 Bills 10 Palengke run Mar 14 · BDO Joint household ₱1,300.00 by Mara S. Yaya salary Mar 15 · BDO Joint household ₱4,500.00 by Mara S. Globe Postpaid Mar 18 · BPI Payroll ₱1,299.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Maynilad water Mar 27 · BPI Payroll ₱720.00 Rent Apr 1 · BPI Payroll ₱22,000.00 Association dues for the second parking slot and the storage room on the ground floor of the north tower Apr 1 · BPI Payroll ₱22,000.00 PLDT Fibr Apr 6 · BPI Payroll ₱1,899.00 Emergency fund top-up Apr 8 · BPI Payroll ₱10,000.00 Meralco Apr 10 · BPI Payroll ₱4,600.00 Subscriptions 2 Spotify Duo Apr 4 · HSBC Red Mastercard ₱239.00 Netflix Standard Apr 9 · HSBC Red Mastercard ₱549.00"
    }
   },
   "due filter": {
    "desktop": {
     "asks": [],
-    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Show Through Apr 11th, 2026 Palengke run Mar 14 · BDO Joint household −₱1,300.00 Not recorded Payroll Mar 15 · BPI Payroll +₱41,250.00 Not recorded Yaya salary Mar 15 · BDO Joint household −₱4,500.00 Not recorded 1 – 3 of 16 Previous 1 2 … 6 Next See everything scheduled All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll +₱41,250.00 Bills 10 Palengke run Mar 14 · BDO Joint household ₱1,300.00 by Mara S. Yaya salary Mar 15 · BDO Joint household ₱4,500.00 by Mara S. Globe Postpaid Mar 18 · BPI Payroll ₱1,299.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Maynilad water Mar 27 · BPI Payroll ₱720.00 Rent Apr 1 · BPI Payroll ₱22,000.00 Gym membership Apr 5 · BPI Payroll ₱2,500.00 Paused PLDT Fibr Apr 6 · BPI Payroll ₱1,899.00 Emergency fund top-up Apr 8 · BPI Payroll ₱10,000.00 Meralco Apr 10 · BPI Payroll ₱4,600.00 Subscriptions 3 Disney+ Premium Apr 2 · HSBC Red Mastercard ₱369.00 Paused Spotify Duo Apr 4 · HSBC Red Mastercard ₱239.00 Netflix Standard Apr 9 · HSBC Red Mastercard ₱549.00"
+    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Show Through Apr 11th, 2026 Palengke run Mar 14 · BDO Joint household ₱1,300.00 Not recorded Payroll Mar 15 · BPI Payroll +₱41,250.00 Not recorded Yaya salary Mar 15 · BDO Joint household ₱4,500.00 Not recorded 1 – 3 of 16 Previous 1 2 … 6 Next See everything scheduled All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll +₱41,250.00 Bills 10 Palengke run Mar 14 · BDO Joint household ₱1,300.00 by Mara S. Yaya salary Mar 15 · BDO Joint household ₱4,500.00 by Mara S. Globe Postpaid Mar 18 · BPI Payroll ₱1,299.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Maynilad water Mar 27 · BPI Payroll ₱720.00 Rent Apr 1 · BPI Payroll ₱22,000.00 Gym membership Apr 5 · BPI Payroll ₱2,500.00 Paused PLDT Fibr Apr 6 · BPI Payroll ₱1,899.00 Emergency fund top-up Apr 8 · BPI Payroll ₱10,000.00 Meralco Apr 10 · BPI Payroll ₱4,600.00 Subscriptions 3 Disney+ Premium Apr 2 · HSBC Red Mastercard ₱369.00 Paused Spotify Duo Apr 4 · HSBC Red Mastercard ₱239.00 Netflix Standard Apr 9 · HSBC Red Mastercard ₱549.00"
    },
    "phone": {
     "asks": [],
-    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Show Through Apr 11th, 2026 Palengke run Mar 14 · BDO Joint household −₱1,300.00 Not recorded Payroll Mar 15 · BPI Payroll +₱41,250.00 Not recorded Yaya salary Mar 15 · BDO Joint household −₱4,500.00 Not recorded 1 – 3 of 16 Previous 1 2 … 6 Next See everything scheduled All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll +₱41,250.00 Bills 10 Palengke run Mar 14 · BDO Joint household ₱1,300.00 by Mara S. Yaya salary Mar 15 · BDO Joint household ₱4,500.00 by Mara S. Globe Postpaid Mar 18 · BPI Payroll ₱1,299.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Maynilad water Mar 27 · BPI Payroll ₱720.00 Rent Apr 1 · BPI Payroll ₱22,000.00 Gym membership Apr 5 · BPI Payroll ₱2,500.00 Paused PLDT Fibr Apr 6 · BPI Payroll ₱1,899.00 Emergency fund top-up Apr 8 · BPI Payroll ₱10,000.00 Meralco Apr 10 · BPI Payroll ₱4,600.00 Subscriptions 3 Disney+ Premium Apr 2 · HSBC Red Mastercard ₱369.00 Paused Spotify Duo Apr 4 · HSBC Red Mastercard ₱239.00 Netflix Standard Apr 9 · HSBC Red Mastercard ₱549.00"
+    "words": "Plans Add recurring entry Recurring Budgets Savings Wishlist Due list To pay by Mar 15 ₱10,000.00 Show Through Apr 11th, 2026 Palengke run Mar 14 · BDO Joint household ₱1,300.00 Not recorded Payroll Mar 15 · BPI Payroll +₱41,250.00 Not recorded Yaya salary Mar 15 · BDO Joint household ₱4,500.00 Not recorded 1 – 3 of 16 Previous 1 2 … 6 Next See everything scheduled All recurring entries Search recurring entries Filters Account of the recurring entries All accounts Income 1 Payroll Mar 15 · BPI Payroll +₱41,250.00 Bills 10 Palengke run Mar 14 · BDO Joint household ₱1,300.00 by Mara S. Yaya salary Mar 15 · BDO Joint household ₱4,500.00 by Mara S. Globe Postpaid Mar 18 · BPI Payroll ₱1,299.00 HMO dependent add-on Mar 20 · BPI Payroll ₱1,450.00 Maynilad water Mar 27 · BPI Payroll ₱720.00 Rent Apr 1 · BPI Payroll ₱22,000.00 Gym membership Apr 5 · BPI Payroll ₱2,500.00 Paused PLDT Fibr Apr 6 · BPI Payroll ₱1,899.00 Emergency fund top-up Apr 8 · BPI Payroll ₱10,000.00 Meralco Apr 10 · BPI Payroll ₱4,600.00 Subscriptions 3 Disney+ Premium Apr 2 · HSBC Red Mastercard ₱369.00 Paused Spotify Duo Apr 4 · HSBC Red Mastercard ₱239.00 Netflix Standard Apr 9 · HSBC Red Mastercard ₱549.00"
    }
   },
   "per page, entries": {

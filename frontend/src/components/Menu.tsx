@@ -8,6 +8,7 @@ import { Menu as AriaMenu, MenuItem, MenuSection, MenuTrigger } from 'react-aria
 import { Popover } from 'react-aria-components/Popover'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
+import { Spinner } from './Loading'
 
 type Action = () => void
 
@@ -44,6 +45,8 @@ interface MenuProps {
   header?: ReactNode
   /** It can't be opened for now. */
   disabled?: boolean
+  /** A picked action's save is under way: the button keeps its place and the focus, says "Saving…" and does not open. */
+  pending?: boolean
   /** The button's test id. */
   'data-testid'?: string
   /** `MenuLink`s and `MenuAction`s. */
@@ -56,7 +59,7 @@ interface MenuProps {
  * button's right end, on `<body>`, so it takes the page's colours wherever the button sits. Any change of location
  * closes it (the browser's Back does so without a pick), because an open menu keeps the page behind it switched off.
  */
-export function Menu({ trigger, triggerClassName, 'aria-label': label, iconOnly = false, header, disabled = false, 'data-testid': testId, children }: MenuProps) {
+export function Menu({ trigger, triggerClassName, 'aria-label': label, iconOnly = false, header, disabled = false, pending = false, 'data-testid': testId, children }: MenuProps) {
   const button = useRef<HTMLButtonElement>(null)
   const picked = useRef<Action | null>(null)
   const [isOpen, setOpen] = useState(false)
@@ -64,8 +67,17 @@ export function Menu({ trigger, triggerClassName, 'aria-label': label, iconOnly 
   useEffect(() => setOpen(false), [href])
   const items = <PickedContext.Provider value={picked}>{children}</PickedContext.Provider>
   return (
-    <MenuTrigger isOpen={isOpen} onOpenChange={setOpen}>
-      <Button ref={button} isDisabled={disabled} className={triggerClassName} aria-label={iconOnly ? label : undefined} data-testid={testId}>{trigger}</Button>
+    <MenuTrigger isOpen={isOpen && !pending} onOpenChange={(open) => setOpen(open && !pending)}>
+      <Button ref={button} isDisabled={disabled} isPending={pending} className={triggerClassName} aria-label={iconOnly && !pending ? label : undefined} data-testid={testId}>
+        {pending ? (
+          <>
+            <Spinner size="sm" />
+            <span className="sr-only">Saving…</span>
+          </>
+        ) : (
+          trigger
+        )}
+      </Button>
       <Popover placement="bottom end" className="menu-panel w-52 rounded border border-line bg-surface py-1 shadow-overlay" data-testid="menu-panel">
         <AriaMenu aria-label={label} className="outline-hidden">
           {header ? (
@@ -87,17 +99,17 @@ const ITEM = 'tap-target flex w-full items-center gap-2 px-4 py-2 text-left text
 const ENABLED = 'cursor-pointer transition-colors duration-fast hover:bg-sunken hover:text-ink'
 
 /** An item that opens a page. The router's own `Link` answers the press. */
-export function MenuLink({ to, icon, children }: { to: LinkProps['to']; icon: IconName; children: string }) {
+export function MenuLink({ to, params, icon, children }: { to: LinkProps['to']; params?: LinkProps['params']; icon?: IconName; children: string }) {
   return (
-    <MenuItem href={to} textValue={children} className={`${ITEM} ${ENABLED}`} render={(props) => ('href' in props ? <Link {...props} to={to} /> : <div {...props} />)}>
-      <Icon name={icon} />
+    <MenuItem href={to} textValue={children} className={`${ITEM} ${ENABLED}`} render={(props) => ('href' in props ? <Link {...props} to={to} params={params} /> : <div {...props} />)}>
+      {icon && <Icon name={icon} />}
       {children}
     </MenuItem>
   )
 }
 
-/** An item that does something, once the menu has closed. `disabled` while it can't be chosen. */
-export function MenuAction({ onAction, icon, disabled = false, children }: { onAction: () => void; icon?: IconName; disabled?: boolean; children: string }) {
+/** An item that does something, once the menu has closed. `disabled` while it can't be chosen, and `title` says why. */
+export function MenuAction({ onAction, icon, disabled = false, title, children }: { onAction: () => void; icon?: IconName; disabled?: boolean; title?: string; children: string }) {
   const picked = useContext(PickedContext)
   return (
     <MenuItem
@@ -109,7 +121,7 @@ export function MenuAction({ onAction, icon, disabled = false, children }: { onA
       className={`${ITEM} ${disabled ? 'opacity-50' : ENABLED}`}
     >
       {icon && <Icon name={icon} />}
-      {children}
+      {title ? <span title={title}>{children}</span> : children}
     </MenuItem>
   )
 }

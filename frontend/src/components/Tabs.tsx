@@ -16,6 +16,40 @@ interface TabsProps<T extends string> {
   children: ReactNode
 }
 
+/** The strip's own padding, which the chosen tab's focus ring is drawn in. */
+const ROOM = 4
+
+/**
+ * Where a strip is too narrow for its tabs and scrolls (STU-1031), keeps the chosen one in view, when it is chosen and
+ * when the sizes change. Only the strip moves. A ref, not an effect, as the tabs come after their strip.
+ */
+const keepChosenInView = (host: HTMLElement | null) => {
+  if (!host) return
+  const show = () => {
+    const strip = host.querySelector<HTMLElement>('[role="tablist"]')
+    const tab = strip?.querySelector('[aria-selected="true"]')
+    if (!strip || !tab) return
+    const box = tab.getBoundingClientRect()
+    const own = strip.getBoundingClientRect()
+    if (box.left < own.left + ROOM) strip.scrollLeft += box.left - own.left - ROOM
+    else if (box.right > own.right - ROOM) strip.scrollLeft += box.right - own.right + ROOM
+  }
+  // The fonts, or larger text, change the tabs' sizes without a render.
+  const sizes = new ResizeObserver(show)
+  const watch = () => {
+    for (const tab of host.querySelectorAll('[role="tab"]')) sizes.observe(tab)
+    show()
+  }
+  const changes = new MutationObserver(watch)
+  changes.observe(host, { childList: true, subtree: true, attributeFilter: ['aria-selected'] })
+  sizes.observe(host)
+  watch()
+  return () => {
+    changes.disconnect()
+    sizes.disconnect()
+  }
+}
+
 /**
  * A `role="tablist"` of `Tab`s, from React Aria. One Tab stop: Left, Right, Home and End move along it and show the
  * tab they reach at once. The caller draws the chosen panel itself. The tabs sit in one sunken strip, and the chosen
@@ -23,7 +57,7 @@ interface TabsProps<T extends string> {
  */
 export function Tabs<T extends string>({ value, onChange, className, ...list }: TabsProps<T>) {
   return (
-    <AriaTabs className="min-w-0" selectedKey={value} onSelectionChange={(key) => onChange(key as T)}>
+    <AriaTabs ref={keepChosenInView} className="min-w-0" selectedKey={value} onSelectionChange={(key) => onChange(key as T)}>
       <SelectionStrip>
         <TabList {...list} className={stripClass(className)} />
       </SelectionStrip>

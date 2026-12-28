@@ -210,7 +210,7 @@ async function openBudgetDialog(page: Page): Promise<ApiMock> {
   const api = await openAllocations(page)
   await page.getByRole('button', { name: 'Budgets', exact: true }).click()
   await page.getByRole('button', { name: 'Add budget', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Create budget envelope' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Create budget' })).toBeVisible()
   return api
 }
 
@@ -805,11 +805,11 @@ const INVENTORY: Group[] = [
   {
     key: 'allocations-cadence',
     route: '/allocations (Budgets, Add budget)',
-    what: 'Create budget envelope: Budget cadence (Segment)',
+    what: 'Create budget: Repeats (Segment)',
     kind: 'pressed',
     dialog: true,
     open: openBudgetDialog,
-    group: (page) => page.getByRole('group', { name: 'Budget cadence' }),
+    group: (page) => page.getByRole('group', { name: 'Repeats' }),
     selected: 'Monthly',
     other: 'Weekly',
     effect: 'Weekly resets the period end to a week after the start: 1 March to 8 March',
@@ -824,7 +824,7 @@ const INVENTORY: Group[] = [
   {
     key: 'allocations-tracked-categories',
     route: '/allocations (Budgets, Add budget)',
-    what: 'Create budget envelope: Tracked Categories (CategoryPicker chips, Segment, multi-select)',
+    what: 'Create budget: Tracked Categories (CategoryPicker chips, Segment, multi-select)',
     kind: 'pressed',
     multi: 'toggle',
     dialog: true,

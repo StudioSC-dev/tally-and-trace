@@ -69,12 +69,12 @@ function PeriodStepper({ filters: { period, currentPeriodLabel, isAtLatestPeriod
   const year = period === 'year'
   return (
     <div className="flex shrink-0 items-center gap-1 max-md:flex-1" data-testid="transactions-month">
-      <Button variant="secondary" onClick={() => handlePeriodStep('prev')} className="px-2 py-1" aria-label={year ? 'View previous year' : 'View previous month'}>
+      <Button variant="secondary" onClick={() => handlePeriodStep('prev')} className="px-2" aria-label={year ? 'View previous year' : 'View previous month'}>
         <Icon name="caret-left" />
       </Button>
       {/* As wide as the longest month, so that the arrows stay where they are from one to the next. */}
       <span className="min-w-31 text-center text-sm font-semibold whitespace-nowrap text-ink max-md:flex-1">{currentPeriodLabel}</span>
-      <Button variant="secondary" onClick={() => handlePeriodStep('next')} className="px-2 py-1" aria-label={year ? 'View next year' : 'View next month'} disabled={isAtLatestPeriod}>
+      <Button variant="secondary" onClick={() => handlePeriodStep('next')} className="px-2" aria-label={year ? 'View next year' : 'View next month'} disabled={isAtLatestPeriod}>
         <Icon name="caret-right" />
       </Button>
     </div>

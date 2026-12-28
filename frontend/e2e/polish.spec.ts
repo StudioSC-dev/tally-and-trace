@@ -481,8 +481,8 @@ const EMPTY_STATES = [
 /** Plans' lists say it in their own panel, in the middle and in the drawing's words (STU-993). */
 const EMPTY_PANELS = [
   { state: 'Recurring', url: '/allocations?tab=recurring', panel: 'recurring-empty', data: emptyHousehold, extra: [], says: ['No bills yet', "Add rent, pay and subscriptions to see what's coming."], action: 'Add a recurring entry', dialog: 'Add recurring entry' },
-  { state: 'Budgets', url: '/allocations?tab=budgets', panel: 'budgets-empty', data: noEnvelopesHousehold, extra: [], says: ['No budgets yet', "Set one to see what's left before you spend it."], action: 'Set a budget', dialog: 'Create budget envelope' },
-  { state: 'Savings', url: '/allocations?tab=savings', panel: 'ranked-goals-empty', data: noEnvelopesHousehold, extra: [], says: ['No savings goals yet', 'Name it, set a date, and see what it takes each month.'], action: 'Add a goal', dialog: 'Create savings tracker' },
+  { state: 'Budgets', url: '/allocations?tab=budgets', panel: 'budgets-empty', data: noEnvelopesHousehold, extra: [], says: ['No budgets yet', "Set one to see what's left before you spend it."], action: 'Set a budget', dialog: 'Create budget' },
+  { state: 'Savings', url: '/allocations?tab=savings', panel: 'ranked-goals-empty', data: noEnvelopesHousehold, extra: [], says: ['No savings goals yet', 'Name it, set a date, and see what it takes each month.'], action: 'Add a goal', dialog: 'Create savings goal' },
   { state: 'Wishlist', url: '/allocations?tab=wishlist', panel: 'wishlist-empty', data: emptyHousehold, extra: householdWishlistRoutes([]), says: ['Nothing on the list', 'Park something you want and see when it fits.'], action: 'Add an item', dialog: 'Add item' },
 ] as const
 
@@ -754,7 +754,9 @@ for (const s of STATES) {
     const st = await statusOf(el)
     expect(st, 'a StatusText with a dot and a word').not.toBeNull()
     if (!st) return
-    expect(st.word.text, 'the word').toBe(WORDS[s.state])
+    // An overdue row says how many days, once (STU-1032).
+    if (s.state === 'Overdue') expect(st.word.text, 'the word').toMatch(/^\d+ days? overdue$/)
+    else expect(st.word.text, 'the word').toBe(WORDS[s.state])
     expect(st.dot.width, 'dot width').toBe(8)
     expect(st.dot.height, 'dot height').toBe(8)
     expect(st.dot.rounded, 'the dot is rounded-full').toBe(true)

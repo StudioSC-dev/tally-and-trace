@@ -28,9 +28,11 @@ import {
 } from './support/fixtures/accountPage'
 import { accountSharesRoute, household } from './support/fixtures/household'
 import { actionsButton, accountCard, choicesIn, choose, chooseAction, openStatement, statementLine } from './support/accountPage'
+import { endMoves } from './support/add'
 import { apiRoute, errorRoute, queryRoute, sequenceRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { expandDue } from './support/transactions'
+import { BALANCE, sameFigures } from './support/fitted'
 
 const HOUSEHOLD_TAG: TagRef = { id: 41, name: 'Household', color: '#5B7553', is_system: true }
 const TYPES = { checking: 'Checking', savings: 'Savings', credit: 'Credit card', loan: 'Loan', e_wallet: 'E-wallet', cash: 'Cash' } as const
@@ -304,7 +306,7 @@ test.describe('actions by role', () => {
     for (const [choice, title] of [
       ['Edit account', 'Edit Account'],
       ['Share account', /Share/],
-      ['Delete account', 'Delete account?'],
+      ['Delete account', 'Delete BPI Payroll account?'],
     ] as const) {
       await chooseAction(page, choice)
       const dialog = page.getByRole(choice === 'Delete account' ? 'alertdialog' : 'dialog')
@@ -420,7 +422,7 @@ test('delete goes to the list', async ({ page }) => {
   await page.goto(`/accounts/${account.id}`)
   await chooseAction(page, 'Delete account')
   const question = page.getByTestId('confirm-dialog')
-  await expect(question).toContainText('Are you sure you want to delete this account?')
+  await expect(question).toContainText('Are you sure you want to delete BPI Payroll account?')
   await question.getByTestId('confirm-dialog-confirm').click()
   await expect(question.getByTestId('confirm-dialog-error')).toHaveText('A card is paid from this account')
   await expect(page).toHaveURL(new RegExp(`/accounts/${account.id}$`))
@@ -931,3 +933,67 @@ test.describe('loan payments', () => {
     await expect(page.getByTestId('loan-extra-reason')).toHaveText('Extra principal is not available on a fixed loan.')
   })
 })
+
+// STU-1031: motion off changes no figure's size, and in the billions every amount is whole.
+for (const big of [false, true])
+  test(`figures fit with motion off: an account's balance${big ? ', in the billions' : ''}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'on the phone')
+    test.setTimeout(240_000)
+    await sameFigures(page, BALANCE, big)
+  })
+
+// ─── STU-1031: Edit account on a phone ──────────────────────────────────────────────────────────
+
+/** What is past the sheet's sides, scrolls sideways, or is cut though it would fit. */
+const misfits = (sheet: Locator): Promise<string[]> =>
+  sheet.evaluate((root) => {
+    const wrong: string[] = []
+    const own = root.getBoundingClientRect()
+    const nameOf = (el: Element): string => `${el.tagName.toLowerCase()} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)}"`
+    const shown = [...root.querySelectorAll<HTMLElement>('*')].filter((el) => el.checkVisibility({ checkVisibilityCSS: true }) && !el.closest('.sr-only, [data-testid="hidden-select-container"], svg'))
+    for (const el of shown.filter((e) => e.matches('h2, h3, p, label, legend, fieldset, input:not([type="hidden"]), textarea, button'))) {
+      const box = el.getBoundingClientRect()
+      if (box.width > 1 && (box.left < own.left - 0.5 || box.right > own.right + 0.5)) wrong.push(`${nameOf(el)} is from ${box.left} to ${box.right}, past the sheet (${own.left} to ${own.right})`)
+    }
+    for (const el of [root as HTMLElement, ...shown]) {
+      const overflow = getComputedStyle(el).overflowX
+      if ((overflow === 'auto' || overflow === 'scroll') && !el.matches('input, textarea') && el.scrollWidth > el.clientWidth) wrong.push(`${nameOf(el)} scrolls sideways`)
+    }
+    for (const words of shown.filter((e) => e.matches('[data-select-words]'))) {
+      const field = words.closest('button')!
+      const style = getComputedStyle(field)
+      const caret = field.querySelector('svg')!.getBoundingClientRect().width
+      const room = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - caret - (parseFloat(style.columnGap) || 0)
+      if (words.scrollWidth > words.clientWidth && words.scrollWidth <= room) wrong.push(`${words.textContent} is cut at ${words.clientWidth}, with room for ${room}`)
+    }
+    return wrong
+  })
+
+const EDITED: [type: string, account: () => Account][] = [
+  ['checking', () => checking()],
+  ['savings', () => savings()],
+  ['e-wallet', () => wallet()],
+  ['cash', () => cash()],
+  ['credit card', () => card()],
+  ['loan', () => loan({ loan_payment_amount: 9850, loan_first_payment_date: '2024-04-15', loan_amortization: 'reduce_term', loan_payments_made_offset: undefined })],
+]
+for (const [type, account] of EDITED)
+  test(`the form fits its sheet: ${type}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'on the phone')
+    await openAccount(page, account())
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: width === 360 ? 740 : 844 })
+      await chooseAction(page, 'Edit account')
+      const sheet = page.getByRole('dialog')
+      await expect(sheet.getByPlaceholder('Enter account name')).toBeVisible()
+      if (type === 'credit card') await sheet.getByRole('button', { name: 'Show details' }).click()
+      await page.waitForLoadState('networkidle')
+      await page.evaluate(() => document.fonts.ready)
+      await endMoves(page)
+      expect(await misfits(sheet), `at ${width}`).toEqual([])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+      await sheet.getByRole('button', { name: 'Close account modal' }).click()
+      await expect(sheet).toHaveCount(0)
+    }
+  })
+

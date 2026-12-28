@@ -332,7 +332,7 @@ const BUDGETS: RuleCase = {
   open: openBudgets,
   dialogs: [
     listed('envelope history'),
-    listed('allocation form', { last: firstText, main: (page) => page.getByRole('dialog').getByRole('button', { name: 'Create budget envelope', exact: true }) }),
+    listed('allocation form', { last: firstText, main: (page) => page.getByRole('dialog').getByRole('button', { name: 'Create budget', exact: true }) }),
     question('delete a budget', openBudgets, async (page) => (await openBudget(page, BUDGET)).getByTestId('budget-delete').click()),
   ],
   menus: [{ name: 'User menu', button: avatarButton }],
@@ -356,11 +356,11 @@ const SAVINGS: RuleCase = {
       name: 'the form of a goal',
       open: openGoals,
       show: (page) => page.getByRole('button', { name: 'Add savings goal', exact: true }).click(),
-      panel: (page) => page.getByRole('dialog', { name: 'Create savings tracker' }),
+      panel: (page) => page.getByRole('dialog', { name: 'Create savings goal' }),
       close: (page) => page.keyboard.press('Escape'),
-      form: { last: firstText, main: (page) => page.getByRole('dialog').getByRole('button', { name: 'Create savings tracker', exact: true }) },
+      form: { last: firstText, main: (page) => page.getByRole('dialog').getByRole('button', { name: 'Create savings goal', exact: true }) },
     },
-    question('delete a goal', openGoals, async (page) => (await openGoal(page, GOAL)).getByRole('button', { name: 'Delete allocation', exact: true }).click()),
+    question('delete a goal', openGoals, async (page) => (await openGoal(page, GOAL)).getByRole('button', { name: 'Delete savings goal', exact: true }).click()),
   ],
   menus: [{ name: 'User menu', button: avatarButton }],
   actions: [
@@ -368,7 +368,7 @@ const SAVINGS: RuleCase = {
     onGoals('pause a goal', 'PUT', ONE, async (page) => (await openGoal(page, GOAL)).getByTestId('goal-toggle')),
     onGoals('resume a goal', 'PUT', ONE, async (page) => (await openGoal(page, PAUSED_GOAL.name)).getByTestId('goal-toggle')),
     onGoals('delete a goal', 'DELETE', ONE, async (page) => {
-      await (await openGoal(page, GOAL)).getByRole('button', { name: 'Delete allocation', exact: true }).click()
+      await (await openGoal(page, GOAL)).getByRole('button', { name: 'Delete savings goal', exact: true }).click()
       return confirming(page)
     }),
   ],

@@ -6,7 +6,7 @@ import { AccountHead } from '../components/account/AccountHead'
 import { AccountOutline } from '../components/account/AccountOutline'
 import { AccountTransactionList } from '../components/AccountTransactionList'
 import { SkeletonRows } from '../components/Loading'
-import { Outline, RefreshNotice } from '../components/Kept'
+import { LoadFailed, Outline, RefreshNotice } from '../components/Kept'
 import { useKept } from '../hooks/useKept'
 import { accountRecord, accountViews, recall, viewKey } from '../store/visitCache'
 import { Pager } from '../components/Pager'
@@ -92,7 +92,7 @@ export function AccountDetailPage() {
   const namesError = accountListView.phase === 'error' || categoriesView.phase === 'error'
   const transactionsArgs = { account_ids: id === null ? [] : [id], end_date: end, limit: PAGE_SIZE, offset }
   const transactionsQuery = useGetTransactionsQuery(transactionsArgs, revalidate)
-  const { error: transactionsError, isFetching: transactionsFetching, refetch: refetchTransactions } = transactionsQuery
+  const { isFetching: transactionsFetching, refetch: refetchTransactions } = transactionsQuery
   const transactionsView = useKept(`${prefix}${viewKey('transactions', transactionsArgs)}`, transactionsQuery, { dropPrefix: prefix })
   const transactions = accountView.refused ? undefined : transactionsView.data
 
@@ -282,13 +282,8 @@ export function AccountDetailPage() {
         </div>
 
         {!transactions && transactionsView.phase === 'error' ? (
-          <div className="card p-4 space-y-3" role="alert" data-testid="account-transactions-error">
-            <p className="text-sm text-danger">
-              {apiErrorMessage(transactionsError) || 'Could not load the transactions.'}
-            </p>
-            <Button variant="secondary" onClick={() => refetchTransactions()}>
-              Retry
-            </Button>
+          <div className="card p-4">
+            <LoadFailed message="Could not load the transactions." onRetry={transactionsView.retry} retrying={transactionsView.retrying} testId="account-transactions-error" />
           </div>
         ) : !transactions ? (
           <div className="card p-4" data-testid="account-transactions-loading">

@@ -240,7 +240,7 @@ const otherDialogs: DialogCase[] = [
     name: 'recurring',
     route: '/allocations',
     trigger: (p) => p.getByRole('button', { name: 'Add recurring entry' }),
-    controls: ['Close allocation modal', 'Expense', 'Income', 'Keep running', 'On date', 'After runs', 'Active'],
+    controls: ['Close recurring entry form', 'Expense', 'Income', 'Keep running', 'On date', 'After runs', 'Active'],
     minFields: 18,
     fill: async (overlay) => {
       await overlay.locator('input[type="text"]').first().fill('Rent')
@@ -569,7 +569,7 @@ const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
     await panel.locator('input[type="text"]').first().fill('Pet care')
     await panel.getByRole('button', { name: 'Dining out', exact: true }).click()
     await panel.locator('[data-field="target_amount"]').fill('3000')
-    await panel.getByRole('button', { name: 'Create budget envelope', exact: true }).click()
+    await panel.getByRole('button', { name: 'Create budget', exact: true }).click()
   },
   'tag form': async (panel) => {
     await panel.locator('input[type="text"]').first().fill('Pet care')
@@ -595,7 +595,7 @@ const ACTIONS: Record<string, (panel: Locator) => Promise<void>> = {
     await chooseAccount(panel, 'from_account_id', 'BPI Payroll')
     await panel.getByTestId('loan-payment-save').click()
   },
-  'allocation actions': (panel) => panel.getByRole('button', { name: 'Pause allocation', exact: true }).click(),
+  'allocation actions': (panel) => panel.getByRole('button', { name: 'Pause savings goal', exact: true }).click(),
   'usual spending': async (panel) => {
     await panel.getByRole('button', { name: /^Leave out Dining out/ }).click()
     await panel.getByRole('button', { name: 'Use this', exact: true }).click()

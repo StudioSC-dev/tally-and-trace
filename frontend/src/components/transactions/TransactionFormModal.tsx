@@ -627,7 +627,7 @@ export function TransactionFormModal({ dialogs, recent, returnFocus }: {
                   {selectedBudgetEntry && (
                     <div className="rounded bg-sunken p-3 text-xs text-body space-y-1">
                       <p className="font-semibold text-ink">{selectedBudgetEntry.name}</p>
-                      <p>Cadence: {formatCadenceLabel(selectedBudgetEntry.cadence)}</p>
+                      <p>Repeats: {formatCadenceLabel(selectedBudgetEntry.cadence)}</p>
                       <p>Next due: {formatEntryDate(selectedBudgetEntry.next_occurrence)}</p>
                       <p>Amount: {formatCurrency(selectedBudgetEntry.amount, selectedBudgetEntry.currency)}</p>
                       {selectedBudgetEntry.settlement === 'autopay' && <p>Autopay enabled</p>}

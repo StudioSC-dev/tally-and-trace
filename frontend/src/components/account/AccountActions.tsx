@@ -32,8 +32,8 @@ export function AccountActions({ account, accounts, saving, onToggleActive }: Ac
   const remove = async () => {
     // The delete runs from the question, so a refusal stays there with the server's reason.
     const deleted = await askConfirm({
-      title: 'Delete account?',
-      message: 'Are you sure you want to delete this account?',
+      title: `Delete ${account.name}?`,
+      message: `Are you sure you want to delete ${account.name}?`,
       confirmLabel: 'Delete account',
       action: () => deleteAccount(account.id).unwrap(),
       errorFallback: 'Could not delete the account. Please try again.',

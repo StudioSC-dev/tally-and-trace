@@ -114,12 +114,14 @@ export function HouseholdPage() {
 
       {current && (
         <>
-          <Tabs value={tab} onChange={(id) => choose({ tab: id === 'dashboard' ? undefined : id })} className="flex space-x-1 p-1">
+          {/* Each tab is at least as wide as its word; where they do not all fit, the strip scrolls (STU-1031). The floor
+              is marked important to stand over the 44px one a finger's target has. */}
+          <Tabs value={tab} onChange={(id) => choose({ tab: id === 'dashboard' ? undefined : id })} className="flex space-x-1 overflow-x-auto p-1">
             {TABS.map(({ id, label }) => (
               <Tab
                 key={id}
                 value={id}
-                className="flex-1 px-1 py-1.5 text-sm sm:px-3"
+                className="min-w-max! flex-1 whitespace-nowrap px-0.5 py-1.5 text-sm sm:px-3"
                 data-testid={`household-tab-${id}`}
               >
                 {label}

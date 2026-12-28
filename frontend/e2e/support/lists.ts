@@ -3,12 +3,12 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { FullBudgetEntry, HouseholdView, RegisterResponse } from '@tally-trace/shared'
-import { chooseAction, openFromList } from './accountPage'
+import { chooseAction, openFromList, pagesOf } from './accountPage'
 import { chooseAccount } from './accountSelect'
 import { addButton } from './add'
 import { openPage } from './dialogs'
 import { descriptionBox, entryForm, openMore, saveButton, setPosted } from './entryForm'
-import { acct, household, householdViewRoutes, withFiveCurrencies, withLongTag } from './fixtures/household'
+import { acct, household, householdViewRoutes, housingLoan, loanScheduleRoute, withFiveCurrencies, withLoan, withLongTag } from './fixtures/household'
 import type { HouseholdData } from './fixtures/household'
 import { TODAY, entryOf, heldOf, payServer } from './payments'
 import { addRoutes, apiRoute, mockApi } from './mockApi'
@@ -106,7 +106,7 @@ export async function openRecurring(page: Page, account = BANK): Promise<Locator
   await form.locator('[data-field="amount"]').fill('250')
   return form
 }
-async function openAccount(page: Page, type: 'checking' | 'credit' | 'loan' = 'checking'): Promise<Locator> {
+async function openAccount(page: Page, type: 'checking' | 'credit' | 'loan' | 'e_wallet' | 'cash' = 'checking'): Promise<Locator> {
   await openPage(page, '/accounts', 'Accounts')
   await named(page, 'Add account').click()
   const form = windowOf(page)
@@ -221,7 +221,7 @@ const schedule = (where: string, open: (page: Page, account?: string) => Promise
   }
   const list = { pr: 'B', in: 'form' } as const
   return [
-    { ...list, name: `cadence, ${where}`, label: 'Cadence', called: 'Cadence', open: inForm(open, part('[data-field="cadence"]')), other: 'quarterly' },
+    { ...list, name: `cadence, ${where}`, label: 'Repeats', called: 'Repeats', open: inForm(open, part('[data-field="cadence"]')), other: 'quarterly' },
     { ...list, name: `day, ${where}`, label: 'Day', called: 'Day', open: inForm(open, part('[data-field="day"]')), other: { index: prefix === 'repeat' ? 0 : 2 } },
     { ...list, name: `day of week, ${where}`, label: 'Day of week', called: 'Day of week', open: inForm(weekly, part('[data-testid="weekday-select"]')), other: { index: prefix === 'repeat' ? 0 : 5 } },
     { ...list, name: `kind on a card, ${where}`, label: 'Kind', called: 'Kind', open: inForm((page) => open(page, CARD), kind('kind')), other: 'bill' },
@@ -401,13 +401,33 @@ const schedules = (make: typeof repeat, prefix: 'repeat' | 'recurring'): FormSav
   make('a subscription on a bank account', (form) => chooseIn(form.getByTestId(`${prefix}-bank-kind`), 'subscription')),
 ]
 
-const accounts = (name: string, type: 'checking' | 'credit' | 'loan', choose: (form: Locator) => Promise<void>): FormSave => ({
+const accounts = (name: string, type: 'checking' | 'credit' | 'loan' | 'e_wallet' | 'cash', choose: (form: Locator) => Promise<void>): FormSave => ({
   name: `account, ${name}`,
   pr: 'B',
   save: async (page) => {
     const form = await openAccount(page, type)
     await choose(form)
     await press(form, 'Create account')
+  },
+})
+
+/**
+ * An account renamed from its own page, which is where one is changed. What the baseline has for these, for a new
+ * wallet and for new cash was written by hand from what the app sent when they were added.
+ */
+const accountEdit = (kind: string, account: string): FormSave => ({
+  name: `account edited, ${kind}`,
+  pr: 'B',
+  save: async (page) => {
+    const data = withLoan(household)
+    await openPage(page, '/accounts', 'Accounts', data)
+    const id = data.accounts.find((one) => one.name === account)!.id
+    await addRoutes(page, [...pagesOf(data, () => data.accounts), loanScheduleRoute(), apiRoute('PUT', `/accounts/${id}`, data.accounts.find((one) => one.id === id))])
+    await openFromList(page, account)
+    await chooseAction(page, 'Edit account')
+    const form = windowOf(page)
+    await form.getByPlaceholder('Enter account name').fill('Rainy day')
+    await press(form, 'Update account')
   },
 })
 
@@ -478,7 +498,7 @@ export const FORM_SAVES: readonly FormSave[] = [
       await chooseIn(fieldAfter(form, 'Category'), { index: 3 })
       await chooseIn(fieldAfter(form, 'Link to budget (optional)'), { index: 2 })
       await chooseIn(fieldAfter(form, 'Category'), { label: 'Uncategorized' })
-      await chooseIn(fieldAfter(form, 'Link to budget (optional)'), { label: 'No linked envelope' })
+      await chooseIn(fieldAfter(form, 'Link to budget (optional)'), { label: 'No linked budget' })
     }),
   },
   {
@@ -494,7 +514,7 @@ export const FORM_SAVES: readonly FormSave[] = [
     save: async (page) => {
       const form = await openGoal(page)
       await chooseIn(form.locator('#allocation-currency'), 'USD')
-      await press(form, 'Create savings tracker')
+      await press(form, 'Create savings goal')
     },
   },
   {
@@ -533,6 +553,14 @@ export const FORM_SAVES: readonly FormSave[] = [
     await chooseIn(fieldAfter(form, 'Kind'), 'home')
     await chooseIn(fieldAfter(form, 'Amortization'), 'reduce_term')
   }),
+  accounts('a wallet', 'e_wallet', () => Promise.resolve()),
+  accounts('cash', 'cash', () => Promise.resolve()),
+  accountEdit('checking', BANK),
+  accountEdit('savings', 'Metrobank Savings'),
+  accountEdit('a card', CARD),
+  accountEdit('a loan', housingLoan.name),
+  accountEdit('a wallet', 'GCash'),
+  accountEdit('cash', 'Cash on hand'),
   {
     name: 'role of a person',
     pr: 'B',

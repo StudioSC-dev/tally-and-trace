@@ -962,9 +962,10 @@ button.select-field {
 }
 
 /*
-  Nothing moves (`still`, above), for reduced motion and the Animations setting alike: every animation and transition
-  takes 1ms and runs once, and smooth scrolling stops. A spinner does not turn at all, and the fill of a strip appears
-  under the new choice without sliding.
+  Nothing moves (`still`, above), for reduced motion and the Animations setting alike: every animation takes 1ms and
+  runs once, nothing transitions, and smooth scrolling stops. A spinner does not turn at all. A transition of any
+  length, 1ms too, keeps the old value until the next frame, so a script that changes a style or an element's classes
+  and measures at once would read what was there before (STU-1031).
 */
 * {
   @variant still {
@@ -973,16 +974,14 @@ button.select-field {
     &::after {
       animation-duration: 1ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 1ms !important;
+      transition-property: none !important;
+      transition-duration: 0s !important;
+      transition-delay: 0s !important;
       scroll-behavior: auto !important;
     }
 
     &:is(.animate-spin, .loading-spinner) {
       animation: none !important;
-    }
-
-    &.seg-pill {
-      transition-property: none;
     }
   }
 }

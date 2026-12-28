@@ -459,21 +459,21 @@
    [
     "the pop-up",
     384,
-    373,
+    363,
     672,
-    154
+    174
    ],
    [
     "Dining out",
-    408,
-    397,
-    154,
+    409,
+    388,
+    98,
     28
    ],
    [
-    "Close envelope history",
-    1012,
-    397,
+    "Close budget history",
+    1011,
+    388,
     20,
     20
    ]
@@ -1010,21 +1010,21 @@
    [
     "the pop-up",
     0,
-    673,
+    655,
     390,
-    171
+    189
    ],
    [
     "Dining out",
     24,
-    718,
-    154,
+    700,
+    98,
     28
    ],
    [
-    "Close envelope history",
+    "Close budget history",
     322,
-    718,
+    700,
     44,
     44
    ]
@@ -1244,7 +1244,7 @@
     28
    ],
    [
-    "Close allocation modal",
+    "Close recurring entry form",
     1012,
     48,
     20,
@@ -1538,14 +1538,14 @@
     1066
    ],
    [
-    "Create budget envelope",
+    "Create budget",
     408,
     48,
-    467,
+    452,
     28
    ],
    [
-    "Close allocation modal",
+    "Close budget form",
     1012,
     48,
     20,
@@ -1678,7 +1678,7 @@
     28
    ],
    [
-    "Create budget envelope",
+    "Create budget",
     408,
     1026,
     306,
@@ -2154,28 +2154,28 @@
     28
    ],
    [
-    "Close allocation actions modal",
+    "Close savings goal actions",
     1012,
     278,
     20,
     24
    ],
    [
-    "Pause allocation",
+    "Pause savings goal",
     408,
     523,
     306,
     44
    ],
    [
-    "Edit allocation",
+    "Edit savings goal",
     726,
     523,
     306,
     44
    ],
    [
-    "Delete allocation",
+    "Delete savings goal",
     408,
     579,
     624,
@@ -2343,7 +2343,7 @@
     28
    ],
    [
-    "Close allocation modal",
+    "Close recurring entry form",
     323,
     113,
     44,
@@ -2637,14 +2637,14 @@
     776
    ],
    [
-    "Create budget envelope",
+    "Create budget",
     23,
     113,
     300,
     28
    ],
    [
-    "Close allocation modal",
+    "Close budget form",
     323,
     113,
     44,
@@ -2777,7 +2777,7 @@
     44
    ],
    [
-    "Create budget envelope",
+    "Create budget",
     23,
     1406,
     344,
@@ -3267,28 +3267,28 @@
     28
    ],
    [
-    "Close allocation actions modal",
+    "Close savings goal actions",
     323,
     423,
     44,
     44
    ],
    [
-    "Pause allocation",
+    "Pause savings goal",
     23,
     668,
     344,
     44
    ],
    [
-    "Edit allocation",
+    "Edit savings goal",
     23,
     724,
     344,
     44
    ],
    [
-    "Delete allocation",
+    "Delete savings goal",
     23,
     780,
     344,
@@ -3556,56 +3556,56 @@
    [
     "the pop-up",
     496,
-    179,
+    189,
     448,
-    542
+    522
    ],
    [
     "Emergency fund top-up",
     521,
-    204,
+    214,
     197,
     26
    ],
    [
     "Close",
     849,
-    204,
+    214,
     70,
     38
    ],
    [
     "Mark paid",
     521,
-    566,
+    556,
     98,
     38
    ],
    [
     "Change amount or account",
     627,
-    566,
+    556,
     201,
     38
    ],
    [
     "Change date",
     521,
-    612,
+    602,
     112,
     38
    ],
    [
     "Edit recurring entry",
     641,
-    612,
+    602,
     155,
     38
    ],
    [
     "View account",
     521,
-    658,
+    648,
     119,
     38
    ]
@@ -3617,21 +3617,21 @@
    [
     "the pop-up",
     0,
-    269,
+    289,
     390,
-    575
+    555
    ],
    [
     "Emergency fund top-up",
     20,
-    314,
+    334,
     197,
     26
    ],
    [
     "Close",
     300,
-    314,
+    334,
     70,
     44
    ],
@@ -4126,49 +4126,49 @@
    [
     "the pop-up",
     496,
-    202,
+    212,
     448,
-    496
+    476
    ],
    [
     "Emergency fund top-up",
     521,
-    227,
+    237,
     197,
     26
    ],
    [
     "Close",
     849,
-    227,
+    237,
     70,
     38
    ],
    [
     "Mark paid",
     521,
-    589,
+    579,
     98,
     38
    ],
    [
     "Change amount or account",
     627,
-    589,
+    579,
     201,
     38
    ],
    [
     "Change date",
     521,
-    635,
+    625,
     112,
     38
    ],
    [
     "Edit recurring entry",
     641,
-    635,
+    625,
     155,
     38
    ]
@@ -4180,21 +4180,21 @@
    [
     "the pop-up",
     0,
-    321,
+    341,
     390,
-    523
+    503
    ],
    [
     "Emergency fund top-up",
     20,
-    366,
+    386,
     197,
     26
    ],
    [
     "Close",
     300,
-    366,
+    386,
     70,
     44
    ],

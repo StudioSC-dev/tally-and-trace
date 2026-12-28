@@ -1,6 +1,6 @@
 import { formatCurrency, movedText, shortDay } from '@tally-trace/shared'
 import type { Account, BudgetEntry, HomeDueEntry, HomeDueFlow, HomeDueLimited, HomeDueMissed, HomeDueRow } from '@tally-trace/shared'
-import { amountClass } from '../../utils/amount'
+import { amountClass, asIncome } from '../../utils/amount'
 import { estimateText, estimateTitle } from '../../utils/fx'
 import type { EstimateLabels } from '../../utils/fx'
 import { ENTRY_TEST_IDS, dueWhen, earlierNote, kindOf, mayBeLow, missedRowItem, ofEntry, overdueNote, payAction, recordAction } from '../due/dueItemParts'
@@ -39,10 +39,9 @@ const muted = (id: string, text: string, testId?: string): DueNote => ({ id, tex
 const HOUSEHOLD = muted('household', 'Household bill, not paid from your cash', 'due-household')
 const SHARED = muted('shared', 'Shared item', 'due-shared')
 
-/** The amount as its row shows it. Money in has a plus sign, before the code when it is an estimate. */
+/** The amount as its row shows it. */
 function amountOf(text: string, flow: HomeDueFlow, labels: EstimateLabels = {}): NonNullable<DueItem['amount']> {
-  const signed = flow !== 'in' || text === '—' ? text : text.startsWith('≈ ') ? `≈ +${text.slice(2)}` : `+${text}`
-  return { text: signed, tip: estimateTitle(labels), className: amountClass(flow === 'in' ? 'in' : 'out') }
+  return { text: flow === 'in' ? asIncome(text) : text, tip: estimateTitle(labels), className: amountClass(flow === 'in' ? 'in' : 'out') }
 }
 
 function notesOf(row: HomeDueEntry, today: string): DueNote[] {

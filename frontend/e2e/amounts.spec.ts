@@ -14,6 +14,7 @@ import type { BudgetEntry, PaginatedResponse } from '@tally-trace/shared'
 import { shot } from './support/shot'
 import { detailsWindow, expandDue, filterDue, entryRows, pressAtOnce } from './support/transactions'
 import { switchTheme } from './support/avatarMenu'
+import { DETAILS, sameFigures } from './support/fitted'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -579,3 +580,11 @@ test.describe('amount classes', () => {
     })
   }
 })
+
+// STU-1031: motion off changes no figure's size, and in the billions every amount is whole.
+for (const big of [false, true])
+  test(`figures fit with motion off: an entry's details${big ? ', in the billions' : ''}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'on the phone')
+    test.setTimeout(240_000)
+    await sameFigures(page, DETAILS, big)
+  })

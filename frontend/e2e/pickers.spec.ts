@@ -168,11 +168,14 @@ for (const list of LISTS)
       const near = (now: number, then: number): boolean => Math.abs(now - then) <= 1
       for (const theme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme: theme })
-        const box = await boxOf(field)
-        const says = `${at} ${theme}, ${JSON.stringify(before)} is now ${JSON.stringify(box)}`
-        expect(near(box.height, height), `as high as before, ${says}`).toBe(true)
-        expect(list.in === 'bar' ? box.width <= before.width + 1 : near(box.width, before.width), `as wide as before, or in a bar no wider, ${says}`).toBe(true)
-        expect(before.beside === null ? box.beside === null : near(box.beside ?? NaN, before.beside), `level with the field beside it, ${says}`).toBe(true)
+        // Measured until it fits: after a change of width a Filters window can take a frame more to turn from a sheet into a dialog.
+        await expect(async () => {
+          const box = await boxOf(field)
+          const says = `${at} ${theme}, ${JSON.stringify(before)} is now ${JSON.stringify(box)}`
+          expect(near(box.height, height), `as high as before, ${says}`).toBe(true)
+          expect(list.in === 'bar' ? box.width <= before.width + 1 : near(box.width, before.width), `as wide as before, or in a bar no wider, ${says}`).toBe(true)
+          expect(before.beside === null ? box.beside === null : near(box.beside ?? NaN, before.beside), `level with the field beside it, ${says}`).toBe(true)
+        }).toPass({ timeout: 5_000 })
         if (touched) expect(await field.evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
       }
       if (list.in === 'form' || (await field.getAttribute('data-select')) === null) continue
@@ -1066,7 +1069,7 @@ test('errors: a refused currency of a savings goal', async ({ page }) => {
   )
   const field = form.locator('#allocation-currency')
   await chooseIn(field, 'USD')
-  await form.getByRole('button', { name: 'Create savings tracker', exact: true }).click()
+  await form.getByRole('button', { name: 'Create savings goal', exact: true }).click()
   await expect(form.getByText('Made-up refusal of the currency')).toBeVisible()
   await isFocused(field)
   await expectValue(field, 'USD')
@@ -1631,4 +1634,193 @@ test('choices go through the helper: with no new package', () => {
   expect(manifest.dependencies['react-aria-components']).toMatch(/^\d+\.\d+\.\d+$/)
   const lock = fs.readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8')
   for (const name of ['react-aria-components', 'react-aria', 'react-stately']) expect(new Set(lock.match(new RegExp(`^  ${name}@[\\d.]+`, 'gm'))).size, name).toBe(1)
+})
+
+// ─── STU-1031: the side a list opens on ─────────────────────────────────────────────────────────
+
+/**
+ * Where an open list, its field and what stays at the foot of the screen are, and how many rows are whole: inside the
+ * list, the panel and what is seen, and over the Save bar.
+ */
+const placeOf = (field: Locator): Promise<{ field: DOMRect; panel: DOMRect; bar: number | null; seen: number; tall: number; rows: number; whole: number }> =>
+  field.evaluate((el) => {
+    const panel = document.querySelector('.select-panel')!
+    const list = panel.querySelector('[data-select-list]')!
+    const boxes = [list.getBoundingClientRect(), panel.getBoundingClientRect()]
+    const bar = el.closest('[role="dialog"]')?.querySelector('[data-entry-buttons]')?.getBoundingClientRect().top ?? null
+    const view = window.visualViewport!
+    const top = Math.max(view.offsetTop, ...boxes.map((box) => box.top))
+    const bottom = Math.min(view.offsetTop + view.height, bar ?? Infinity, ...boxes.map((box) => box.bottom))
+    const rows = [...list.querySelectorAll('[role="option"]')].map((row) => row.getBoundingClientRect())
+    return {
+      field: el.getBoundingClientRect().toJSON() as DOMRect,
+      panel: panel.getBoundingClientRect().toJSON() as DOMRect,
+      bar,
+      seen: view.height,
+      tall: list.scrollHeight + 2,
+      rows: rows.length,
+      whole: rows.filter((row) => row.top >= top - 0.5 && row.bottom <= bottom + 0.5).length,
+    }
+  })
+
+/** Opens the list where the field now is and checks its side and size against the rule. Returns the side. */
+async function opensWell(page: Page, field: Locator, why: string): Promise<{ side: 'below' | 'above'; rows: number; whole: number; onlySaveInTheWay: boolean }> {
+  await endDoublePress(page)
+  await openList(field)
+  const at = await placeOf(field)
+  const floor = Math.min(at.seen - 8, at.bar ?? Infinity)
+  const below = floor - at.field.bottom - 4
+  const above = at.field.top - 4 - 8
+  const side = Math.min(at.tall, 320) <= below || below >= above ? 'below' : 'above'
+  const says = `${why}: ${below} below, ${above} above, ${at.tall} tall; the list is from ${at.panel.top} to ${at.panel.bottom}, its field from ${at.field.top} to ${at.field.bottom}`
+  if (side === 'below') expect(Math.abs(at.panel.top - (at.field.bottom + 4)), `below, ${says}`).toBeLessThanOrEqual(1)
+  else expect(Math.abs(at.panel.bottom - (at.field.top - 4)), `above, ${says}`).toBeLessThanOrEqual(1)
+  expect(at.panel.top, `in the screen, ${says}`).toBeGreaterThanOrEqual(7.5)
+  expect(at.panel.bottom, `in the screen and over Save, ${says}`).toBeLessThanOrEqual((side === 'below' ? floor : at.seen - 8) + 0.5)
+  expect(at.panel.height, says).toBeLessThanOrEqual(320.5)
+  // Room for four rows is room for them whole.
+  if ((side === 'below' ? below : above) >= Math.min(at.tall, 4 * 44 + 10)) expect(at.whole, `whole rows, ${says}`).toBeGreaterThanOrEqual(Math.min(4, at.rows))
+  await closeList(field)
+  // It would fit under the field on the screen, and not over the Save bar.
+  const onlySaveInTheWay = at.tall > below && at.tall <= at.seen - 8 - at.field.bottom - 4
+  return { side, rows: at.rows, whole: at.whole, onlySaveInTheWay }
+}
+
+/** Scrolls the form until the field ends just over its Save bar. */
+async function overSave(field: Locator): Promise<void> {
+  await field.evaluate((el) => {
+    let scrolls = el.parentElement!
+    while (!(scrolls.scrollHeight > scrolls.clientHeight && /auto|scroll/.test(getComputedStyle(scrolls).overflowY))) scrolls = scrolls.parentElement!
+    const bar = el.closest('[role="dialog"]')!.querySelector('[data-entry-buttons]')!
+    scrolls.scrollTop += el.getBoundingClientRect().bottom - (bar.getBoundingClientRect().top - 2)
+  })
+  const [box, bar] = [await field.boundingBox(), await field.page().locator('[data-entry-buttons]').boundingBox()]
+  expect(bar!.y - (box!.y + box!.height), 'whole, just over Save').toBeGreaterThanOrEqual(0)
+  expect(bar!.y - (box!.y + box!.height)).toBeLessThanOrEqual(4)
+}
+
+const PHONES = [{ width: 390, height: 844 }, { width: 360, height: 740 }] as const
+
+for (const size of PHONES) {
+  test(`a list opens where there is room: day in Repeat at ${size.width}`, async ({ page }) => {
+    test.skip(!byFinger(), 'on the phone')
+    await page.setViewportSize(size)
+    const field = (await openRepeat(page)).locator('[data-field="day"]')
+    await endMoves(page)
+    await overSave(field)
+    const { side, rows, whole, onlySaveInTheWay } = await opensWell(page, field, 'just over Save')
+    expect(rows, 'the one choice of a monthly entry').toBe(1)
+    expect(onlySaveInTheWay, 'below, it would fit only over the Save bar').toBe(true)
+    expect(side).toBe('above')
+    expect(whole, 'its row is whole').toBe(1)
+    await field.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await opensWell(page, field, 'in the middle')
+  })
+
+  test(`a list opens where there is room: recurring entry in Add entry at ${size.width}`, async ({ page }) => {
+    test.skip(!byFinger(), 'on the phone')
+    await page.setViewportSize(size)
+    await openPage(page, '/transactions', 'Activity', MANY_ENTRIES)
+    await addButton(page).click()
+    await openMore(entryPanel(page))
+    const field = entryPanel(page).locator('#transaction-budget-entry')
+    await expect(field).toBeEnabled()
+    await endMoves(page)
+    const places: [string, () => Promise<void>][] = [
+      ['just over Save', () => overSave(field)],
+      ['in the middle', () => field.evaluate((el) => el.scrollIntoView({ block: 'center' }))],
+      ['at the top', () => field.evaluate((el) => el.scrollIntoView({ block: 'start' }))],
+    ]
+    for (const [why, put] of places) {
+      await put()
+      const { rows, whole } = await opensWell(page, field, why)
+      expect(rows).toBeGreaterThanOrEqual(5)
+      expect(whole, why).toBeGreaterThanOrEqual(4)
+    }
+  })
+
+  test(`a list opens where there is room: Household switcher at ${size.width}`, async ({ page }) => {
+    test.skip(!byFinger(), 'on the phone')
+    await page.setViewportSize(size)
+    const field = await openHousehold(page, MANY)
+    for (const top of [null, size.height - 120]) {
+      // Moved down the screen with the page.
+      if (top !== null)
+        await page.locator('#main-content').evaluate((main, top) => {
+          main.style.marginTop = `${top - document.querySelector('[data-testid="household-switcher"]')!.getBoundingClientRect().top}px`
+        }, top)
+      const { side, rows, whole } = await opensWell(page, field, top === null ? 'where it is' : 'near the foot')
+      expect(side).toBe(top === null ? 'below' : 'above')
+      expect(rows).toBeGreaterThanOrEqual(5)
+      expect(whole).toBeGreaterThanOrEqual(4)
+    }
+  })
+}
+
+// ─── STU-1031: a list that is already open ──────────────────────────────────────────────────────
+
+/** Says what is seen is otherwise (or, with nothing, as it is), with the events a browser says it with. */
+const see = (page: Page, as: { scale?: number; height?: number; offsetTop?: number }, events: ('resize' | 'scroll')[]): Promise<void> =>
+  page.evaluate(
+    async ({ as, events }) => {
+      const view = window.visualViewport!
+      for (const key of ['scale', 'height', 'offsetTop']) Reflect.deleteProperty(view, key)
+      for (const [key, value] of Object.entries(as)) Object.defineProperty(view, key, { configurable: true, get: () => value })
+      for (const event of events) view.dispatchEvent(new Event(event))
+      await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
+    },
+    { as, events },
+  )
+
+/** How far the open panel's edge is from 4px off its field, on the side asked for. */
+const offField = (field: Locator, side: 'below' | 'above'): Promise<number> =>
+  field.evaluate((el, side) => {
+    const [own, panel] = [el.getBoundingClientRect(), document.querySelector('.select-panel')!.getBoundingClientRect()]
+    return Math.round(Math.abs(side === 'below' ? panel.top - own.bottom - 4 : own.top - 4 - panel.bottom))
+  }, side)
+
+test('an open list follows what is seen, and stays where it is while the page is zoomed', async ({ page }) => {
+  test.skip(!byFinger(), 'on the phone')
+  await page.setViewportSize(PHONE)
+  const field = await openHousehold(page, MANY)
+  await endDoublePress(page)
+  await openList(field)
+  await expect.poll(() => offField(field, 'below')).toBe(0)
+  const short = { height: (await field.boundingBox())!.y + 100 }
+  // A keyboard that moves what is seen may say so with a scroll alone.
+  await see(page, short, ['scroll'])
+  await expect.poll(() => offField(field, 'above'), 'placed anew on a scroll').toBe(0)
+  await see(page, {}, ['scroll'])
+  await expect.poll(() => offField(field, 'below'), 'and back').toBe(0)
+  // Every place the panel is given from here on.
+  await page.evaluate(() => {
+    const panel = document.querySelector<HTMLElement>('.select-panel')!
+    const places = [panel.style.cssText]
+    new MutationObserver(() => places.push(panel.style.cssText)).observe(panel, { attributeFilter: ['style'] })
+    Object.assign(window, { places })
+  })
+  await see(page, { ...short, scale: 2, offsetTop: 40 }, ['resize', 'scroll'])
+  expect(await offField(field, 'below'), 'held while zoomed').toBe(0)
+  await see(page, {}, ['resize', 'scroll'])
+  expect(await offField(field, 'below'), 'at its own zoom again').toBe(0)
+  expect(await page.evaluate(() => [...new Set((window as unknown as { places: string[] }).places)]), 'never anywhere else').toHaveLength(1)
+})
+
+test('an open list is placed anew when its rows grow', async ({ page }) => {
+  test.skip(!byFinger(), 'on the phone')
+  await page.setViewportSize(PHONE)
+  const field = await openHousehold(page, MANY.slice(1, 4))
+  // Moved down the screen with the page: the three rows still fit under it.
+  await page.locator('#main-content').evaluate((main, top) => {
+    main.style.marginTop = `${top - document.querySelector('[data-testid="household-switcher"]')!.getBoundingClientRect().top}px`
+  }, PHONE.height - 240)
+  await endDoublePress(page)
+  await openList(field)
+  await expect.poll(() => offField(field, 'below')).toBe(0)
+  await expect(page.getByRole('option')).toHaveCount(3)
+  // The same three rows, their words now over several lines.
+  await page.addStyleTag({ content: '[role="option"] > span:first-child { max-width: 6ch; }' })
+  await expect.poll(() => offField(field, 'above'), 'over its field, where there is room').toBe(0)
+  await expect(page.getByRole('option')).toHaveCount(3)
+  await closeList(field)
 })

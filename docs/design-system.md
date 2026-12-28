@@ -66,7 +66,7 @@ copy, and a test fails when it differs.
 6. **Lists are one surface with ruled rows,** not one card per row (ban 5).
 7. **Motion answers an action.** Going to another page is instant, except that an
    account's row turns into its page, and back. A page load has no entrance choreography.
-   `prefers-reduced-motion` and the Animations setting each turn every move off and reduce every other duration to 1ms.
+   `prefers-reduced-motion` and the Animations setting each turn every move off, stop every transition and reduce every animation to 1ms.
 8. **One icon set per app** and no emoji (ban 3).
 9. **Touch targets** are at least 44px tall and wide on coarse pointers, `@media (pointer: coarse)`
    in `index.css`. `Button`, segments and tabs, switches, colour choices, the pager, fields and `.tap-target` (a link
@@ -386,8 +386,8 @@ approved motion: anything not on it is instant.
 - **Hover:** a `.card`, `.stat-card`, `ListSheet` or `Row` has no transition and keeps
   its border, shadow and position; a card keeps its background too, and only a row may
   take the `sunken` background, at once.
-- **Reduced motion:** under `prefers-reduced-motion: reduce`, or with the setting off, every animation and
-  transition takes 1ms and runs once, smooth scrolling stops, and a spinner
+- **Reduced motion:** under `prefers-reduced-motion: reduce`, or with the setting off, every animation takes
+  1ms and runs once, nothing transitions, smooth scrolling stops, and a spinner
   (`Spinner`, `.animate-spin`, `.loading-spinner`) does not turn at all.
 
 ## Focus

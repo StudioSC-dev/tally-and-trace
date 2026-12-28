@@ -144,7 +144,7 @@ const dateInputBounds = (key: BoundedDateKey) => ({
 const REQUIRED_COPY: Partial<Record<RecurringFieldKey, string>> = {
   name: 'Please provide a name for the recurring entry.',
   account_id: 'Please select an account to post this recurring entry into.',
-  amount: 'Please enter an amount greater than zero.',
+  amount: 'Enter an amount greater than zero.',
   next_occurrence: 'Please choose the next occurrence date and time.',
 }
 
@@ -435,7 +435,7 @@ export function RecurringEntryFormModal({
         return
       }
       if (subscriptionForm.amount <= 0) {
-        fail('amount', 'Please enter an amount greater than zero.')
+        fail('amount', 'Enter an amount greater than zero.')
         return
       }
       // The last payment (STU-658): kept only while the entry runs a set number of payments.
@@ -576,7 +576,7 @@ export function RecurringEntryFormModal({
           <button
             onClick={held.close}
             className="tap-target text-muted hover:text-body transition-colors duration-fast"
-            aria-label="Close allocation modal"
+            aria-label="Close recurring entry form"
           >
             <Icon name="close" />
           </button>
@@ -855,7 +855,7 @@ export function RecurringEntryFormModal({
                     label="Link to budget (optional)"
                     labelClassName="block text-sm font-medium text-body"
                     value={String(subscriptionForm.allocation_id ?? 0)}
-                    choices={[{ value: '0', label: 'No linked envelope' }, ...budgetEnvelopes.map((allocation) => ({ value: String(allocation.id), label: allocation.name }))]}
+                    choices={[{ value: '0', label: 'No linked budget' }, ...budgetEnvelopes.map((allocation) => ({ value: String(allocation.id), label: allocation.name }))]}
                     loading={budgetEnvelopesLoading}
                     onChange={(picked) => setSubscriptionForm((prev) => ({ ...prev, allocation_id: parseInt(picked, 10) || undefined }))}
                     className="tap-target select-box focus-ring mt-1 w-full"
