@@ -78,7 +78,7 @@ function keyed(choices: SelectProps['choices']): { heading?: string; rows: Row[]
 
 /**
  * What an open list does to the page around it: Escape closes only the list and Tab does nothing, the toasts wait, and
- * the list goes with the address, the width, and for a window. A change of what is seen's height places it anew.
+ * the list goes with the address, the width, and for a window. A change of what is seen places it anew.
  */
 function WhileOpen({ close, place }: { close: () => void; place: () => void }) {
   const href = useRouterState({ select: (s) => s.location.href })
@@ -106,8 +106,9 @@ function WhileOpen({ close, place }: { close: () => void; place: () => void }) {
     toasts?.setAttribute('inert', '')
     document.addEventListener('keydown', onKey, { capture: true })
     window.addEventListener('resize', onResize)
-    // A keyboard that comes up takes height from what is seen, and says so only here.
+    // A keyboard that comes up takes height from what is seen, or moves it, and says so only here.
     window.visualViewport?.addEventListener('resize', onResize)
+    window.visualViewport?.addEventListener('scroll', place)
     return () => {
       openList.close = undefined
       forget()
@@ -115,6 +116,7 @@ function WhileOpen({ close, place }: { close: () => void; place: () => void }) {
       document.removeEventListener('keydown', onKey, { capture: true })
       window.removeEventListener('resize', onResize)
       window.visualViewport?.removeEventListener('resize', onResize)
+      window.visualViewport?.removeEventListener('scroll', place)
     }
   }, [close, place])
   return null
@@ -163,10 +165,14 @@ export function Select({
   const groups = keyed(choices)
   const rows = groups.flatMap((group) => group.rows)
   const list = useRef<HTMLDivElement | null>(null)
+  /** The zoom the list opened at. */
+  const openedScale = useRef<number | undefined>(undefined)
+  const watching = useRef<(() => void) | null>(null)
   const [at, setAt] = useState<ListPlace>({ placement: 'bottom start', maxHeight: 320 })
   const place = useCallback(() => {
     const button = field.current
-    if (!button || !list.current) return
+    // While the page is pinched to another zoom React Aria holds the list where it is, and what is seen is no measure.
+    if (!button || !list.current || window.visualViewport?.scale !== openedScale.current) return
     const top = window.visualViewport?.offsetTop ?? 0
     const height = window.visualViewport?.height ?? window.innerHeight
     const bar = button.closest('[role="dialog"]')?.querySelector('[data-entry-buttons]')
@@ -174,10 +180,26 @@ export function Select({
     const next = listPlace(button.getBoundingClientRect(), { top, bottom: top + height }, bar?.getBoundingClientRect().top, list.current.scrollHeight + 2)
     setAt((now) => (now.placement === next.placement && now.maxHeight === next.maxHeight ? now : next))
   }, [field])
-  // Placed as the list comes into the page, before it is painted.
+  // Placed as the list comes into the page, before it is painted, and again when its rows grow: words may wrap once a
+  // font arrives or text is made larger. The rows are watched, not the list, whose own height is what is set here.
   const placeList = useCallback(
     (node: HTMLDivElement | null) => {
+      watching.current?.()
+      watching.current = null
       list.current = node
+      if (!node) return
+      openedScale.current = window.visualViewport?.scale
+      const sizes = new ResizeObserver(place)
+      const watch = () => {
+        for (const row of node.querySelectorAll('[role="option"]')) sizes.observe(row)
+      }
+      const added = new MutationObserver(watch)
+      added.observe(node, { childList: true, subtree: true })
+      watch()
+      watching.current = () => {
+        added.disconnect()
+        sizes.disconnect()
+      }
       place()
     },
     [place],
