@@ -45,8 +45,10 @@ export interface Late {
   letGo: () => void
   /** What it answers. */
   reply: RegExp
-  /** What the reply changes, and it is there. */
+  /** What the reply changes in what the form holds, and it is there. */
   shows: () => Promise<void>
+  /** The same where the person has changed that very value, if it shows elsewhere. */
+  showsBeside?: () => Promise<void>
 }
 export interface LateCase {
   name: string
@@ -147,9 +149,15 @@ export const LATE: readonly LateCase[] = [
       const panel = page.getByTestId('force-date-dialog')
       await expect(panel.getByTestId('force-date-input')).toHaveValue('2026-03-15')
       await days.asked()
-      return { panel, letGo: () => letGo(), reply: OCCURRENCES, shows: () => expect(panel.getByTestId('force-date-scheduled')).toContainText('now Mar 18th, 2026') }
+      return {
+        panel,
+        letGo: () => letGo(),
+        reply: OCCURRENCES,
+        shows: () => expect(panel.getByTestId('force-date-input')).toHaveValue('2026-03-18'),
+        showsBeside: () => expect(panel.getByTestId('force-date-scheduled')).toContainText('now Mar 18th, 2026'),
+      }
     },
-    // It holds the one value, so what is changed is that: the reply then moves the line above it alone.
+    // It holds the one value, so what is changed is that. The reply then shows in the line above it.
     change: async (page, panel) => {
       await panel.getByTestId('force-date-input').focus()
       await page.keyboard.down('ArrowUp')

@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { FullTransaction, InstallmentReview } from '@tally-trace/shared'
 import { chooseAction, openFromList } from './support/accountPage'
-import { chooseAccount, openAccountList } from './support/accountSelect'
+import { accountTrigger, chooseAccount, openAccountList } from './support/accountSelect'
 import { expense, openActivity, rowById } from './support/activity'
 import { addButton, endMoves } from './support/add'
 import { CARD_ID, DIALOGS, RIDE_ID, chooseReceipt, closeDayReport, datesReport, openCase, openPage, pressOutside } from './support/dialogs'
@@ -1056,11 +1056,11 @@ for (const form of LATE) {
   })
   test(`asks before losing changes: a reply right after a change, ${form.name}`, async ({ page }) => {
     await ownFrames(page)
-    const { panel, letGo, shows } = await form.open(page)
+    const { panel, letGo, shows, showsBeside = shows } = await form.open(page)
     await stopClock(page)
     await form.change(page, panel)
     letGo()
-    await shows()
+    await showsBeside()
     await form.changed(panel)
     await clockGoesOn(page)
     await page.keyboard.press('Escape')
@@ -1077,8 +1077,8 @@ for (const form of LATE) {
     letGo()
     await frames.takenIn(reply)
     await page.keyboard.press('Shift')
-    await shows()
     await frames.go()
+    await shows()
     await clockGoesOn(page)
     await page.keyboard.press('Escape')
     await expect(panel.or(question(page)).getByRole('heading', { level: 2 }), 'it closes and asks nothing').toHaveText([])
@@ -1086,78 +1086,41 @@ for (const form of LATE) {
   })
   test(`asks before losing changes: a reply right before a change, ${form.name}`, async ({ page }) => {
     const frames = await ownFrames(page)
-    const { panel, letGo, reply, shows } = await form.open(page)
+    const { panel, letGo, reply, shows, showsBeside = shows } = await form.open(page)
     await stopClock(page)
     await frames.hold()
     letGo()
     await frames.takenIn(reply)
     await form.change(page, panel)
-    await shows()
-    await form.changed(panel)
     await frames.go()
+    await showsBeside()
+    await form.changed(panel)
     await clockGoesOn(page)
     await page.keyboard.press('Escape')
     await asked(page)
   })
 }
 
-// The browser has the new text or tick in the page before the app hears of it. Drawing the reply then would undo it.
-const late = (name: string): (typeof LATE)[number] => LATE.find((form) => form.name === name)!
-for (const [name, field] of [['card payment', 'card-pay-amount'], ['mark paid', 'mark-paid-amount']] as const)
-  test(`asks before losing changes: a reply right before text that no key brings, ${name}`, async ({ page }) => {
-    const frames = await ownFrames(page)
-    const { panel, letGo, reply, shows } = await late(name).open(page)
-    const amount = panel.getByTestId(field)
-    await amount.focus()
-    await amount.evaluate((el: HTMLInputElement) => el.select())
-    await stopClock(page)
-    await frames.hold()
-    letGo()
-    await frames.takenIn(reply)
-    await page.keyboard.insertText('7')
-    await expect(amount).toHaveValue('7')
-    await frames.go()
-    await shows()
-    await expect(amount).toHaveValue('7')
-    await clockGoesOn(page)
-    await page.keyboard.press('Escape')
-    await asked(page)
-  })
-test('asks before losing changes: a reply right before a tick that no press brings', async ({ page }) => {
-  const frames = await ownFrames(page)
-  const { panel, letGo, reply, shows } = await late('mark paid').open(page)
-  await chooseAccount(panel, 'mark-paid-pay-from', 'GCash')
-  const tick = panel.getByTestId('mark-paid-make-entry-account')
-  await expect(tick).not.toBeChecked()
-  await stopClock(page)
-  await frames.hold()
-  letGo()
-  await frames.takenIn(reply)
-  await tick.evaluate((el: HTMLInputElement) => el.click())
-  await expect(tick).toBeChecked()
-  await frames.go()
-  await shows()
-  await expect(tick).toBeChecked()
-  await clockGoesOn(page)
-  await page.keyboard.press('Escape')
-  await asked(page)
-})
+// A press never has the form drawn anew before it acts: what is paid is what was on the screen.
 for (const [how, press] of [['Enter', (button: Locator) => button.press('Enter')], ['a press', (button: Locator) => button.click()]] as const)
-  test(`saves once: a reply right before ${how} on Pay`, async ({ page }) => {
+  test(`pays what is shown: a reply right before ${how} on Pay`, async ({ page }) => {
     const frames = await ownFrames(page)
-    const { panel, letGo, reply } = await late('card payment').open(page)
-    let sent = 0
-    page.on('request', (request) => void (request.method() === 'POST' && (sent += 1)))
+    const { panel, letGo, reply } = await LATE.find(({ name }) => name === 'card payment')!.open(page)
+    const sent: unknown[] = []
+    page.on('request', (request) => void (request.method() === 'POST' && sent.push(request.postDataJSON())))
     await stopClock(page)
     await frames.hold()
     letGo()
     await frames.takenIn(reply)
+    await expect(accountTrigger(panel, 'card-pay-from')).toContainText('BPI Payroll')
+    await expect(panel.getByTestId('card-pay-amount')).toHaveValue('8500.00')
     await press(panel.getByTestId('card-pay-submit'))
-    await expect.poll(() => sent).toBe(1)
+    await expect.poll(() => sent.length).toBe(1)
+    expect(sent[0]).toMatchObject({ from_account_id: household.accounts.find(({ name }) => name === 'BPI Payroll')!.id, amount: 8500 })
     await frames.go()
     await clockGoesOn(page)
     await expect(panel).toHaveCount(0)
-    expect(sent).toBe(1)
+    expect(sent).toHaveLength(1)
   })
 
 test('asks before losing changes: another reply right after a change', async ({ page }) => {
