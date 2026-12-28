@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import type { ScheduledRow, Transaction, UpcomingOccurrence } from '@tally-trace/shared'
 import type { Account } from '../../store/api'
+import { formatAmount } from '../../utils/amount'
+import type { CurrencyCode } from '../../utils/currency'
 import { dayText } from '../../utils/dayTotals'
 import { Button } from '../Button'
 import { Icon } from '../Icon'
@@ -47,7 +49,10 @@ function scheduledItem(row: ScheduledRow, look: DueLookups, autoPost: boolean, {
     return { item, day: row.day, onOpen: () => onOpenTransaction(transaction), buttons: [] }
   }
   const { occurrence } = row
-  const item = occurrenceItem(occurrence, `occ:${occurrence.entry_id}:${occurrence.occurrence_date}`, autoPost, look)
+  const read = occurrenceItem(occurrence, `occ:${occurrence.entry_id}:${occurrence.occurrence_date}`, autoPost, look)
+  // Activity's list keeps the minus on a bill: only the lists in Plans leave it off (STU-1032).
+  const out = !occurrence.is_transfer && occurrence.entry_type !== 'income'
+  const item = out && read.amount ? { ...read, amount: { ...read.amount, text: formatAmount('negative', occurrence.amount, occurrence.currency as CurrencyCode) } } : read
   return {
     item,
     day: row.day,
