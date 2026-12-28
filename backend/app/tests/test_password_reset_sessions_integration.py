@@ -11,8 +11,9 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import sessionmaker
 
 from app.tests import _auth_event_cases as cases
 from app.tests import test_mcp_transport_integration as transport
@@ -27,9 +28,12 @@ from app.tests.test_auth_rate_limits import (
     PASSWORD,
     TOO_MANY,
     WAIT,
+    RecordingQueuePool,
     add_rows,
     ip_bucket,
+    login_email_bucket,
     reset_token,
+    rows,
     sql,
     tokens,
 )
@@ -328,6 +332,100 @@ def test_refresh_and_reset_take_turns(client, users, gate, monkeypatch):
     assert_signed_out(client, refreshed, idle, early.json()["refresh_token"])
 
 
+@contextmanager
+def one_connection(monkeypatch):
+    """The request's sessions and the limiter's on one pool of a single connection."""
+    from app.core.database import get_db, pin_utc
+    from app.main import app
+    from app.services import rate_limit
+
+    monkeypatch.setattr(RecordingQueuePool, "failures", [])
+    small = create_engine(_engine().url, poolclass=RecordingQueuePool, pool_size=1,
+                          max_overflow=0, pool_timeout=3)
+    event.listen(small, "begin", pin_utc)
+    Small = sessionmaker(autocommit=False, autoflush=False, bind=small)
+
+    def small_db():
+        db = Small()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    try:
+        with monkeypatch.context() as m:
+            m.setattr(rate_limit, "session_factory", Small)
+            m.setitem(app.dependency_overrides, get_db, small_db)
+            yield small
+    finally:
+        small.dispose()
+
+
+def test_sign_in_and_reset_take_turns(client, users, gate, captured, monkeypatch):
+    from app.routers import auth as auth_router
+    from app.services import rate_limit
+
+    # The reset first: the old password was right when it was checked, and no longer is.
+    user_id, email = users()
+    idle, link = sign_in(client, email), reset_token(user_id)
+    checked, reset_holds = gate(), gate()
+    real_release = rate_limit.release
+
+    def release_then_hold(row_id):
+        real_release(row_id)
+        if not checked.reached.is_set():
+            checked.hold()
+
+    with monkeypatch.context() as m, held_before(
+            monkeypatch, (auth_router, "revoke_all_refresh_tokens"), reset_holds):
+        m.setattr(rate_limit, "release", release_then_hold)
+        signing_in = InBackground(lambda: login(client, email))
+        checked.wait_reached()
+        resetting = InBackground(lambda: reset(client, link))
+        reset_holds.wait_reached()
+        captured.clear()
+        checked.opened.set()
+        assert_waits_on(reset_holds.pid, signing_in)
+        reset_holds.opened.set()
+        assert_reset_ok(resetting.result())
+        assert_wrong_password(signing_in.result())
+    (line,) = [e for e in auth_events(captured.records) if e["route"] == "login"]
+    assert (line["event"], line["outcome"], line["status"], line["subject"]) == (
+        "login_fail", "bad_credentials", 401, str(user_id))
+    assert_signed_out(client, idle)
+
+    # The sign-in first: held with ``last_login`` written and its token not yet made.
+    user_id, email = users()
+    idle, link = sign_in(client, email), reset_token(user_id)
+    before = sql("SELECT last_login FROM users WHERE id = :u", u=user_id)[0][0]
+    sign_in_holds = gate()
+
+    def last_login_is_written(_db, user):
+        assert user.last_login > before
+
+    with held_before(monkeypatch, (auth_router, "create_refresh_token"), sign_in_holds,
+                     check=last_login_is_written):
+        signing_in = InBackground(lambda: login(client, email))
+        sign_in_holds.wait_reached()
+        resetting = InBackground(lambda: reset(client, link))
+        assert_waits_on(sign_in_holds.pid, resetting)
+        sign_in_holds.opened.set()
+        signed_in = signing_in.result()
+        assert_reset_ok(resetting.result())
+    assert signed_in.status_code == 200, signed_in.text
+    assert sql("SELECT last_login FROM users WHERE id = :u", u=user_id)[0][0] > before
+    assert_signed_out(client, idle, signed_in.json()["refresh_token"])
+
+    # The place in the rate limit is given back with one connection in the whole pool.
+    _, email = users()
+    with one_connection(monkeypatch) as small:
+        token = sign_in(client, email)
+        assert RecordingQueuePool.failures == []
+        assert small.pool.checkedout() == 0
+    assert rows(login_email_bucket(email, IP)) == 0
+    assert_signed_in(client, token)
+
+
 def test_one_refresh_wins(client, users, monkeypatch):
     from app.core import auth as auth_core
 
@@ -402,6 +500,19 @@ def test_no_lock_while_hashing(client, users, row_probe):
     assert_signed_in(client, token)
     assert_reset_ok(reset(client, link))
     assert seen == [("verify_password", True)] * 2 + [("get_password_hash", True)] * 2
+
+
+def test_no_user_lock_during_rate_limits(client, users, row_probe):
+    from app.services import rate_limit
+
+    user_id, email = users()
+    link = reset_token(user_id)
+    seen = row_probe(user_id, rate_limit, "judge_ip", "judge_email", "release")
+    sign_in(client, email)
+    assert_reset_ok(reset(client, link))
+    assert seen == [(name, True) for name in (
+        "judge_ip", "judge_ip", "judge_email", "judge_email", "release", "release",  # sign-in
+        "judge_ip", "judge_ip")]  # reset
 
 
 # --- AC9 --------------------------------------------------------------------------------------

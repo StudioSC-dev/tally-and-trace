@@ -97,7 +97,10 @@ def _hash_token(token: str) -> str:
 
 
 def create_refresh_token(db: Session, user: User) -> str:
-    """Issue a new refresh token for the user and return the plaintext value."""
+    """Issue a new refresh token for the user and return the plaintext value.
+
+    Commits, together with whatever the caller has pending. The caller holds the user's row
+    locked, so a password reset under way waits, and then ends this token too."""
     token = secrets.token_urlsafe(48)
     record = RefreshToken(
         user_id=user.id,

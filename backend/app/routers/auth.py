@@ -98,15 +98,19 @@ def _end_request_tx(db: Session) -> bool:
     return True
 
 
-def _reload_user(db: Session, user_id: int) -> tuple[bool, Optional[User]]:
+def _reload_user(db: Session, user_id: int, *, lock: bool = False) -> tuple[bool, Optional[User]]:
     """Reload the user that ``_end_request_tx`` expired, once the limiter work is done and
     before any write or send, in the one SELECT the first attribute read would have made.
 
     Returns ``(False, None)`` when the database fails: the route then answers as for a
     failed judgement, and the session is invalidated as in ``_end_request_tx``. Returns
-    ``(True, None)`` when the row has gone meanwhile."""
+    ``(True, None)`` when the row has gone meanwhile.
+
+    ``lock`` holds the row to the transaction's end (``FOR NO KEY UPDATE``, as in
+    ``app.core.locking``), so a sign-in and a password reset take turns."""
     try:
-        return True, db.get(User, user_id, populate_existing=True)
+        return True, db.get(User, user_id, populate_existing=True,
+                            with_for_update={"key_share": True} if lock else None)
     except SQLAlchemyError:
         try:
             db.invalidate()
@@ -331,7 +335,7 @@ def login(
         if not user or not verify_password(user_credentials.password, user.password_hash):
             ev.set("bad_credentials")
             raise wrong_credentials
-        user_id = user.id
+        user_id, checked_hash = user.id, user.password_hash
         if not _end_request_tx(db):
             ev.set("error")
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -339,13 +343,14 @@ def login(
         rate_limit.release(reservation.row_id)
         # After the release, so the request still holds one connection at a time; the
         # password was correct, so the slot is freed whatever the reload finds.
-        loaded, user = _reload_user(db, user_id)
+        loaded, user = _reload_user(db, user_id, lock=True)
         if not loaded:
             ev.set("error")
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                                 detail=LIMITER_UNAVAILABLE)
-        if user is None:
-            ev.set("bad_credentials")  # the row went: the held id stays the subject
+        if user is None or user.password_hash != checked_hash:
+            # The row went, or a reset changed the password: the held id stays the subject.
+            ev.set("bad_credentials")
             raise wrong_credentials
 
         if not user.is_active:
@@ -362,9 +367,8 @@ def login(
                 detail="Email not verified"
             )
 
-        # Update last login
+        # Update last login (saved with the refresh token below, under the row's lock)
         user.last_login = utc_now()
-        db.commit()
 
         # Create access + refresh tokens
         access_token = create_access_token(
