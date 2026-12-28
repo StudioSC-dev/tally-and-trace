@@ -20,7 +20,7 @@ const rawBaseQuery = fetchBaseQuery({
 
 // A single in-flight refresh shared by all callers, so a burst of 401s triggers
 // exactly one /auth/refresh (and reuses the rotated token).
-let refreshing: Promise<boolean> | null = null
+let refreshing: { promise: Promise<boolean>; token: string | null } | null = null
 let refreshController: AbortController | null = null
 
 // Advances on every login / logout / session clear. A refresh or retry that
@@ -45,10 +45,7 @@ export function currentSessionGeneration(): number {
   return sessionGeneration
 }
 
-function clearSession() {
-  // A cleared session is a new (empty) one: late 401s from the old one must not
-  // start another refresh and restore a token.
-  beginNewSession()
+function forgetStoredSession() {
   localStorage.removeItem('access_token')
   // 'refresh_token' is a leftover key from the pre-cookie flow; remove it so no
   // stale token lingers in storage after upgrade. The live token is an httpOnly
@@ -57,27 +54,96 @@ function clearSession() {
   localStorage.removeItem('user')
 }
 
-async function refreshAccessToken(): Promise<boolean> {
+function clearSession() {
+  // A cleared session is a new (empty) one: late 401s from the old one must not
+  // start another refresh and restore a token.
+  beginNewSession()
+  forgetStoredSession()
+}
+
+/** The name every tab of the site takes its turn by (STU-1037). */
+const REFRESH_LOCK = 'tally-trace-refresh'
+/** How long a tab waits for its turn before it goes on without it. */
+const TURN_WAIT_MS = 10_000
+
+/** What a request was sent with: the access token, and who was stored as signed in. */
+interface Sent {
+  token: string | null
+  userId: number | undefined
+}
+
+function storedUserId(): number | undefined {
+  try {
+    return (JSON.parse(localStorage.getItem('user') ?? 'null') as { id?: number } | null)?.id
+  } catch {
+    return undefined
+  }
+}
+
+/** Asks the server for a new access token; the refresh token rides in the httpOnly cookie. */
+async function sendRefresh(controller: AbortController, generation: number): Promise<boolean> {
+  // No body: the server rotates the cookie and sets a fresh one.
+  const res = await fetch(`${API_BASE}/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: '{}',
+    signal: controller.signal,
+  })
+  if (!res.ok) return false
+  const data = await res.json()
+  if (generation !== sessionGeneration) return false
+  localStorage.setItem('access_token', data.access_token)
+  return true
+}
+
+/**
+ * Runs `refresh` when it is this tab's turn among the tabs of the browser. A tab that waits 10 seconds goes on without
+ * the turn. A session change ends the wait with nothing done, and so does a turn that comes late.
+ */
+async function inTurn(controller: AbortController, sent: Sent, refresh: () => Promise<boolean>): Promise<boolean> {
+  const locks = (navigator as { locks?: LockManager }).locks
+  if (!locks) return refresh()
+  const wait = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    wait.abort()
+  }, TURN_WAIT_MS)
+  const endWait = () => wait.abort()
+  controller.signal.addEventListener('abort', endWait, { once: true })
+  try {
+    return await locks.request(REFRESH_LOCK, { signal: wait.signal }, async () => {
+      clearTimeout(timer)
+      if (controller.signal.aborted) return false
+      const token = localStorage.getItem('access_token')
+      if (token === null) return false
+      // Another tab has renewed it for the same person: use that.
+      if (token !== sent.token && sent.userId !== undefined && storedUserId() === sent.userId) return true
+      const refreshed = await refresh().catch(() => false)
+      // A refused refresh ends the session before the turn goes on, so the next tab finds it gone.
+      if (!refreshed && !controller.signal.aborted) forgetStoredSession()
+      return refreshed
+    })
+  } catch {
+    // Not granted: the session changed (nothing to do), or ten seconds passed (refresh as without turns).
+    return timedOut ? refresh() : false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function refreshAccessToken(sent: Sent): Promise<boolean> {
+  // Requests of this tab may have been sent with different tokens: one that was sent with another waits for the
+  // refresh in flight, then judges for itself.
+  while (refreshing && refreshing.token !== sent.token && (navigator as { locks?: LockManager }).locks) await refreshing.promise
   if (!refreshing) {
     const generation = sessionGeneration
     const controller = new AbortController()
     refreshController = controller
-    refreshing = (async () => {
+    const promise = (async () => {
       try {
-        // No body: the refresh token rides in the httpOnly cookie, sent because of
-        // credentials:'include'. The server rotates it and sets a fresh cookie.
-        const res = await fetch(`${API_BASE}/auth/refresh`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: '{}',
-          signal: controller.signal,
-        })
-        if (!res.ok) return false
-        const data = await res.json()
-        if (generation !== sessionGeneration) return false
-        localStorage.setItem('access_token', data.access_token)
-        return true
+        return await inTurn(controller, sent, () => sendRefresh(controller, generation))
       } catch {
         return false
       } finally {
@@ -87,8 +153,9 @@ async function refreshAccessToken(): Promise<boolean> {
         }
       }
     })()
+    refreshing = { promise, token: sent.token }
   }
-  return refreshing
+  return refreshing.promise
 }
 
 /**
@@ -104,7 +171,8 @@ export const baseQueryWithReauth: BaseQueryFn<
   FetchBaseQueryError
 > = async (args, api, extraOptions) => {
   const generation = sessionGeneration
-  const sentToken = Boolean(localStorage.getItem('access_token'))
+  const sent: Sent = { token: localStorage.getItem('access_token'), userId: storedUserId() }
+  const sentToken = Boolean(sent.token)
   let result = await rawBaseQuery(args, api, extraOptions)
 
   if (result.error && result.error.status === 401) {
@@ -116,7 +184,7 @@ export const baseQueryWithReauth: BaseQueryFn<
       currentGeneration: sessionGeneration,
     })
     if (step === 'ignore') return result
-    const refreshed = step === 'refresh' ? await refreshAccessToken() : false
+    const refreshed = step === 'refresh' ? await refreshAccessToken(sent) : false
     if (generation !== sessionGeneration) return result
     if (refreshed) {
       result = await rawBaseQuery(args, api, extraOptions)
