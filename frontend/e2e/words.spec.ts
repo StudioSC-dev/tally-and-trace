@@ -8,12 +8,14 @@ import { addButton } from './support/add'
 import { openBudget, openGoal } from './support/budgets'
 import { accountDetailRoutes, dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlistRoutes, mockHousehold, noEnvelopesHousehold, rankedGoals, withDueRows, withUnpostedRide, withZeroTimelineEvent, ZERO_EVENT_NAME } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { addRoutes, errorRoute, mockApi, sequenceRoute } from './support/mockApi'
+import { addRoutes, apiRoute, errorRoute, mockApi, sequenceRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { amountBox, descriptionBox, entryForm, openMore, saveButton, setPosted } from './support/entryForm'
 import { homeDue } from './support/homeDue'
 import { shot } from './support/shot'
 import { DUE_URL, entryRow, expandDue, filterDue } from './support/transactions'
+import { menuChoice, moreButton } from './support/settingsMenus'
+import { temporaryTag } from './support/tagsFake'
 
 test.use({ locale: 'en-US' })
 
@@ -222,9 +224,13 @@ const OLD_WORDS = /envelope|tracker|allocation|cadence/i
 const saidOn = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
     const ATTRIBUTES = ['aria-label', 'aria-description', 'aria-valuetext', 'placeholder', 'title', 'alt']
+    // Every text in the page as well: a list's choices are in it before the list is opened.
+    const texts: string[] = []
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) texts.push(walker.currentNode.textContent ?? '')
     const said = [
       document.body.innerText,
-      ...Array.from(document.querySelectorAll('option'), (option) => option.textContent),
+      ...texts,
       ...Array.from(document.querySelectorAll(ATTRIBUTES.map((name) => `[${name}]`).join(',')), (el) => ATTRIBUTES.map((name) => el.getAttribute(name) ?? '').join('\n')),
     ]
     return said.join('\n').split('\n').filter((line) => line.trim() !== '')
@@ -640,3 +646,99 @@ test('a move between accounts keeps its sign in Forecast', async ({ page }) => {
   await expect(amountOf('Move: Rent')).toHaveText('−₱22,000.00', { timeout: READY_MS })
   await expect(amountOf('Move: Payroll')).toHaveText('+₱41,250.00')
 })
+
+// ─── A category's and a tag's row in Settings ─────────────────────────────────────────────────────
+
+const LONG_CATEGORY = 'Household help and weekend market errand'
+const LONG_TAG = 'Palawan trip with the cousins next April'
+const [firstCategory] = household.categories
+const TRIP = temporaryTag(61, LONG_TAG)
+const OLD = temporaryTag(62, 'Cebu trip', { archive_state: 'archived', archived: true, archived_on: '2026-02-01' })
+const ROWS_HOUSEHOLD: HouseholdData = {
+  ...household,
+  categories: [{ ...firstCategory, name: LONG_CATEGORY }, ...household.categories.slice(1)],
+  tags: [...household.tags, TRIP, OLD],
+}
+
+async function openSettingsRows(page: Page): Promise<ApiMock> {
+  const api = await mockHousehold(page, ROWS_HOUSEHOLD)
+  // The summary page is the tag summary spec's. Here its read only has to be answered.
+  const summaries = ROWS_HOUSEHOLD.tags.map((tag) => errorRoute('GET', `/tags/${tag.id}/summary`, 404, 'Not here'))
+  await addRoutes(page, [apiRoute('POST', `/tags/${TRIP.id}/archive`, TRIP), apiRoute('POST', `/tags/${OLD.id}/unarchive`, OLD), ...summaries])
+  await page.goto('/settings')
+  await expect(page.getByTestId('category-name').first()).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByTestId('tag-name').first()).toBeVisible()
+  await page.getByTestId('tags-archived-toggle').click()
+  return api
+}
+
+for (const width of [360, 390, 1440]) {
+  test(`every name is whole at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await openSettingsRows(page)
+    const names = page.locator('[data-testid="category-name"], [data-testid="tag-name"]')
+    await expect(names).toHaveCount(ROWS_HOUSEHOLD.categories.length + ROWS_HOUSEHOLD.tags.length)
+    await expect(page.getByTestId('category-name').first()).toHaveText(LONG_CATEGORY)
+    await expect(page.getByTestId('tag-name').filter({ hasText: LONG_TAG })).toHaveText(LONG_TAG)
+    const cut = await names.evaluateAll((all) =>
+      all.filter((name) => {
+        const row = name.closest('li')!.getBoundingClientRect()
+        const box = name.getBoundingClientRect()
+        const more = name.closest('li')!.querySelector('button')!.getBoundingClientRect()
+        return name.scrollWidth > name.clientWidth + 1 || getComputedStyle(name).textOverflow === 'ellipsis' || box.right > more.left || box.right > row.right || more.right > row.right
+      }).map((name) => name.textContent),
+    )
+    expect(cut, 'names cut or under More').toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    // The kind is a plain muted word, with no dot.
+    const kinds = page.getByTestId('category-kind')
+    expect([...new Set(await kinds.allTextContents())].sort()).toEqual(['Expense', 'Income', 'Transfer'])
+    for (const kind of await kinds.all()) {
+      await expect(kind).toHaveClass(/text-muted/)
+      await expect(kind.locator('*')).toHaveCount(0)
+    }
+    await shot(page, `settings-rows-${width}`)
+  })
+}
+
+const ROW_MENUS: { row: string; choices: string[] }[] = [
+  { row: LONG_CATEGORY, choices: ['Edit', 'Delete'] },
+  { row: 'tag Japan trip', choices: ['Summary', 'Edit', 'Delete'] },
+  { row: `tag ${LONG_TAG}`, choices: ['Summary', 'Archive now', 'Edit', 'Delete'] },
+  { row: 'tag Cebu trip', choices: ['Summary', 'Unarchive', 'Edit', 'Delete'] },
+  { row: 'tag Household', choices: ['Summary', 'Recolour', 'Delete'] },
+]
+
+/** Where each choice leads. */
+async function ledTo(page: Page, api: ApiMock, row: string, choice: string): Promise<void> {
+  const tag = ROWS_HOUSEHOLD.tags.find((t) => row === `tag ${t.name}`)
+  const name = tag?.name ?? row
+  if (choice === 'Summary') await expect(page).toHaveURL(new RegExp(`/tags/${tag!.id}$`))
+  else if (choice === 'Archive now') await expect.poll(() => written(api)).toEqual([`POST /tags/${tag!.id}/archive`])
+  else if (choice === 'Unarchive') await expect.poll(() => written(api)).toEqual([`POST /tags/${tag!.id}/unarchive`])
+  else if (choice === 'Delete') await expect(page.getByTestId('confirm-dialog')).toContainText(name)
+  else await expect(page.getByRole('dialog').getByLabel('Name').or(page.getByRole('dialog').locator('input[type="text"]')).first()).toHaveValue(name)
+}
+
+for (const choice of ['Summary', 'Archive now', 'Unarchive', 'Edit', 'Recolour', 'Delete']) {
+  test(`the row's menu: ${choice}`, async ({ page }) => {
+    const api = await openSettingsRows(page)
+    // Every row offers what it did, and Delete stays off for the system's own tag.
+    for (const { row, choices } of ROW_MENUS) {
+      await moreButton(page, row).click()
+      await expect(page.getByRole('menuitem'), row).toHaveText(choices)
+      if (row === 'tag Household') await expect(menuChoice(page, 'Delete')).toHaveAttribute('aria-disabled', 'true')
+      else if (choices.includes('Delete')) await expect(menuChoice(page, 'Delete')).not.toHaveAttribute('aria-disabled', 'true')
+      await page.keyboard.press('Escape')
+      await expect(moreButton(page, row), `${row}: Escape puts the focus back`).toBeFocused()
+    }
+    const { row, choices } = ROW_MENUS.find((menu) => menu.choices.includes(choice) && !(choice === 'Delete' && menu.row === 'tag Household'))!
+    // By keyboard: open, walk down to the choice and pick it.
+    await moreButton(page, row).focus()
+    await page.keyboard.press('Enter')
+    for (let at = 0; at < choices.indexOf(choice); at += 1) await page.keyboard.press('ArrowDown')
+    await expect(menuChoice(page, choice)).toBeFocused()
+    await page.keyboard.press('Enter')
+    await ledTo(page, api, row, choice)
+  })
+}

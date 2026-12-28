@@ -20,6 +20,7 @@ import { trackOf } from './support/switch'
 import { avatarButton } from './support/avatarMenu'
 import { EDIT_TITLE, descriptionBox, openMore } from './support/entryForm'
 import { asked, discard, keepEditing } from './support/unsaved'
+import { menuChoice } from './support/settingsMenus'
 
 /** How long a page may take to first render. */
 const READY_MS = 15_000
@@ -977,8 +978,9 @@ test('question while it works', async ({ page }) => {
     await held
     return route.fulfill({ status: 409, json: { detail: 'It is still in use.' } })
   })
-  const opener = page.getByRole('button', { name: 'Delete', exact: true }).first()
+  const opener = page.getByTestId('category-more').first()
   await opener.click()
+  await menuChoice(page, 'Delete').click()
   const question = page.getByRole('alertdialog', { name: 'Delete category?' })
   const accept = question.getByTestId('confirm-dialog-confirm')
   const cancel = question.getByTestId('confirm-dialog-cancel')

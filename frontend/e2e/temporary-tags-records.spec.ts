@@ -17,6 +17,7 @@ import { slowReplies } from './support/saves'
 import { closeTransactionFilters, detailsWindow, editEntry, entryRow, onPhone, openDetails, openTransactionFilters } from './support/transactions'
 import { descriptionBox } from './support/entryForm'
 import { chooseTag, offeredTags } from './support/tagFilter'
+import { pickOnRow } from './support/settingsMenus'
 
 test.use({ locale: 'en-US' })
 
@@ -198,7 +199,7 @@ test.describe('Archived tags on records', () => {
     await closeForm(form)
 
     await goSettings(page)
-    await page.getByTestId('tag-row').filter({ has: page.getByText('Taiwan Trip', { exact: true }) }).getByTestId('tag-archive').click()
+    await pickOnRow(page, 'tag Taiwan Trip', 'Archive now')
     await expect(page.getByTestId('tags-archived-toggle')).toHaveText(/Archived \(1\)/)
     await goTransactions(page)
     await transactionsReady(page)
@@ -212,7 +213,7 @@ test.describe('Archived tags on records', () => {
 
     await goSettings(page)
     await page.getByTestId('tags-archived-toggle').click()
-    await page.getByTestId('tags-archived-list').getByTestId('tag-unarchive').click()
+    await pickOnRow(page, 'tag Taiwan Trip', 'Unarchive')
     await expect(page.getByTestId('tags-archived-toggle')).toHaveCount(0)
     await goTransactions(page)
     await transactionsReady(page)

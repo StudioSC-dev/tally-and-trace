@@ -12,6 +12,7 @@ import { endDoublePress } from './press'
 import { chooseIn, expectValue, fieldAfter, fieldsIn } from './select'
 import { temporaryTag } from './tagsFake'
 import { editEntry } from './transactions'
+import { moreButton, pickOnRow } from './settingsMenus'
 import { wishRows } from './wishlist'
 
 export const TRIP = temporaryTag(61, 'Palawan trip')
@@ -41,8 +42,12 @@ export interface SaveAction {
   note?: string
   /** A question the save asks first, confirmed once. */
   asks?: string
+  /** Where the button opens a menu, the choice in it that saves. */
+  choice?: string
   open: (page: Page) => Promise<Opened>
 }
+
+const FIRST_CATEGORY = household.categories[0].name
 
 const dialog = (page: Page): Locator => page.getByRole('dialog').last()
 const named = (scope: Locator | Page, name: string): Locator => scope.getByRole('button', { name, exact: true })
@@ -275,7 +280,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     path: /\/tags\/42$/,
     open: async (page) => {
       await openPage(page, '/settings', 'Settings')
-      const open = () => page.getByTestId('tag-row').filter({ hasText: 'Japan trip' }).getByRole('button', { name: /Edit/ }).click()
+      const open = () => pickOnRow(page, 'tag Japan trip', 'Edit')
       await open()
       const button = () => named(dialog(page), 'Update')
       return { button: button(), ...(await typed(dialog(page).locator('input[type="text"]').first(), 'Japan in autumn')), reopen: reopening(page, open, button) }
@@ -305,7 +310,7 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     path: /\/categories\/\d+$/,
     open: async (page) => {
       await openPage(page, '/settings', 'Settings')
-      const open = () => named(page, 'Edit').first().click()
+      const open = () => pickOnRow(page, FIRST_CATEGORY, 'Edit')
       await open()
       const button = () => named(dialog(page), 'Update')
       return { button: button(), ...(await typed(dialog(page).locator('input[type="text"]').first(), 'Meals')), reopen: reopening(page, open, button) }
@@ -367,21 +372,23 @@ export const SAVE_ACTIONS: readonly SaveAction[] = [
     name: 'archive a tag',
     method: 'POST',
     path: /\/tags\/61\/archive$/,
+    choice: 'Archive now',
     open: async (page) => {
       await openPage(page, '/settings', 'Settings', withTripTags)
       await mockApi(page, [apiRoute('POST', `/tags/${TRIP.id}/archive`, TRIP)])
-      return { button: named(page, `Archive tag ${TRIP.name}`) }
+      return { button: moreButton(page, `tag ${TRIP.name}`) }
     },
   },
   {
     name: 'unarchive a tag',
     method: 'POST',
     path: /\/tags\/62\/unarchive$/,
+    choice: 'Unarchive',
     open: async (page) => {
       await openPage(page, '/settings', 'Settings', withTripTags)
       await mockApi(page, [apiRoute('POST', `/tags/${OLD_TRIP.id}/unarchive`, OLD_TRIP)])
       await page.getByTestId('tags-archived-toggle').click()
-      return { button: named(page, `Unarchive tag ${OLD_TRIP.name}`) }
+      return { button: moreButton(page, `tag ${OLD_TRIP.name}`) }
     },
   },
   {

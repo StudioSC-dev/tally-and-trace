@@ -9,6 +9,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { openTransactionFilters } from './support/transactions'
 import { fakeTags, temporaryTag } from './support/tagsFake'
 import { chooseTag, offeredTags, tagField } from './support/tagFilter'
+import { pickOnRow } from './support/settingsMenus'
 
 test.use({ locale: 'en-US' })
 
@@ -196,7 +197,7 @@ function parseCsv(text: string): string[][] {
 const root = (page: Page): Locator => page.getByTestId('tag-summary-page')
 const title = (page: Page): Locator => page.getByTestId('tag-summary-title')
 const rowsOf = (page: Page): Locator => page.getByTestId('tag-summary-row')
-const settingsLink = (page: Page, name: string): Locator => page.getByRole('link', { name: `Summary for tag ${name}`, exact: true })
+const openSummary = (page: Page, name: string): Promise<void> => pickOnRow(page, `tag ${name}`, 'Summary')
 const viewSummary = (page: Page): Locator => page.getByRole('link', { name: 'View summary', exact: true })
 const descriptions = (page: Page): Promise<string[]> => rowsOf(page).getByTestId('tag-summary-row-description').allTextContents()
 
@@ -210,7 +211,7 @@ test.describe('Tag summary', () => {
     const world = await openWorld(page, '/settings', { 62: { body: CEBU_REPORT }, 61: { body: TAIWAN_REPORT } }, WITH_HOTEL)
     await goSettings(page)
 
-    await settingsLink(page, 'Cebu weekend').click()
+    await openSummary(page, 'Cebu weekend')
     await expect(title(page)).toHaveText('Cebu weekend', { timeout: READY_MS })
     await expect(page).toHaveURL(/\/tags\/62$/)
     await expect(page.getByTestId('tag-kind')).toHaveText('Temporary')
@@ -251,7 +252,7 @@ test.describe('Tag summary', () => {
     await page.getByTestId('tag-summary-back').click()
     await goSettings(page)
     await page.getByTestId('tags-archived-toggle').click()
-    await settingsLink(page, 'Taiwan Trip').click()
+    await openSummary(page, 'Taiwan Trip')
     await expect(title(page)).toHaveText('Taiwan Trip', { timeout: READY_MS })
     await expect(page.getByTestId('tag-summary-spent')).toHaveText('₱300.00')
 
@@ -316,7 +317,7 @@ test.describe('Tag summary', () => {
     await stubClipboard(page)
     const world = await openWorld(page, '/settings', { 62: { body: CEBU_REPORT } })
     await goSettings(page)
-    await settingsLink(page, 'Cebu weekend').click()
+    await openSummary(page, 'Cebu weekend')
     await expect(rowsOf(page).filter({ hasText: 'Ferry tickets' })).toContainText('Cash wallet')
 
     // Another person removed the caller's access: the same row now comes back Limited.
@@ -348,7 +349,7 @@ test.describe('Tag summary', () => {
     const seen = world.requests.length
     await page.getByTestId('tag-summary-back').click()
     await goSettings(page)
-    await settingsLink(page, 'Cebu weekend').click()
+    await openSummary(page, 'Cebu weekend')
     await expect.poll(() => world.requests.length, 'the page asks again').toBeGreaterThan(seen)
     await expect(page.getByTestId('tag-summary-count')).toHaveText('1 transaction')
     const row = rowsOf(page)
