@@ -564,7 +564,7 @@ export function RecurringEntryFormModal({
     })
   return (
     <Dialog values={held} aria-labelledby={titleId} width="max-w-2xl" className="dialog-pad">
-        <DialogHead className="flex items-start justify-between mb-4">
+        <DialogHead className="flex items-start justify-between gap-4 mb-4" onClose={held.close}>
           <div className="space-y-1">
             <h2 id={titleId} className="text-xl font-semibold text-ink">
               {editingBudgetEntry ? 'Edit recurring entry' : 'Add recurring entry'}
@@ -573,13 +573,6 @@ export function RecurringEntryFormModal({
               Project upcoming income or expenses so they feed into your budgets automatically.
             </p>
           </div>
-          <button
-            onClick={held.close}
-            className="tap-target text-muted hover:text-body transition-colors duration-fast"
-            aria-label="Close recurring entry form"
-          >
-            <Icon name="close" />
-          </button>
         </DialogHead>
 
         <form ref={formRef} onSubmit={handleSubmit} onChange={handleFormChange} onInvalidCapture={handleInvalid} className="space-y-5">

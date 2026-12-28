@@ -279,11 +279,8 @@ export function CardPayDialog({ cardId, onClose, onPaid, background = false, res
       overlayTestId="card-pay-overlay"
       data-testid="card-pay-dialog"
     >
-      <DialogHead>
+      <DialogHead onClose={held.close} closeRef={closeRef}>
         <h2 id={titleId} className="text-lg font-semibold text-ink" data-testid="card-pay-title">{title}</h2>
-        <Button variant="secondary" ref={closeRef} onClick={held.close}>
-          Close
-        </Button>
       </DialogHead>
 
       {changed && <OwedNow changed={changed} today={today} />}

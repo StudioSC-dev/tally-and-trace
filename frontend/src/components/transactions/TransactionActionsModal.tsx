@@ -169,16 +169,9 @@ function DetailsWindow({ transaction, dialogs }: { transaction: Transaction; dia
       data-testid="transaction-details"
     >
       <div ref={partsRef} className={WINDOW_PARTS}>
-        <DialogHead className="flex shrink-0 items-start justify-between gap-4 px-5 pb-3 sm:px-6 md:pt-5">
+        <DialogHead className="flex shrink-0 items-start justify-between gap-4 px-5 pb-3 sm:px-6 md:pt-5" onClose={heldDetails.close}>
           {/* A name of any length: a very long one scrolls in its own place. */}
           <h2 id={titleId} className="max-h-35 min-w-0 overflow-y-auto text-xl font-semibold wrap-anywhere text-ink">{entryName(transaction)}</h2>
-          {actionOnlyClose ? (
-            <Button variant="secondary" onClick={heldDetails.close}>Close</Button>
-          ) : (
-            <button type="button" onClick={heldDetails.close} className="tap-target text-muted transition-colors duration-fast hover:text-body" aria-label="Close actions modal">
-              <Icon name="close" />
-            </button>
-          )}
         </DialogHead>
 
         <div className={`${WINDOW_BETWEEN} px-5 pb-5 sm:px-6`} data-window-scrolls>

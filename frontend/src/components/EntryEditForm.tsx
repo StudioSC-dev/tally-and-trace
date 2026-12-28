@@ -53,7 +53,7 @@ export function EntryEditForm({ entryId, read, from = REVIEW, onBack, onDeleted 
       aria-label={from.title}
       overlayTestId={`${from.testId}-overlay`}
     >
-      <DialogHead onClose={onBack}>
+      <DialogHead onClose={onBack} passedOver>
         {failed || (entry && !isDetailed(entry)) ? (
           <p className="text-sm text-warn" role="alert" data-testid={`${from.testId}-error`}>
             {apiErrorMessage(failed) || "Couldn't open the edit form."}

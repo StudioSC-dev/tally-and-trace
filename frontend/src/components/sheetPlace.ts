@@ -117,11 +117,8 @@ export function measureHead(place: HTMLElement): () => void {
 }
 
 /**
- * When what has the focus goes, the library gives it to the window's first control. On a phone that can be the "Close" which
- * only a phone has, so it goes on to the control that has it from 768px.
- *
- * That "Close" goes from 768px. If it had the focus, the window gets it back before that is drawn, and
- * once all that goes with it has gone: the control that would have it can be one of them.
+ * When what has the focus goes, the library gives it to the window's first control. That can be an X that is passed
+ * over at opening, so it goes on to the control the window would open on.
  */
 export function passFocusOn(place: HTMLElement): () => void {
   let last = document.activeElement
@@ -131,14 +128,5 @@ export function passFocusOn(place: HTMLElement): () => void {
     if (gone && last.matches('[data-sheet-close]')) topDialog()?.focusInside()
   }
   place.addEventListener('focusin', onFocus)
-  const stop = onWidth(() => {
-    if (isWide() && last?.matches('[data-sheet-close]')) requestAnimationFrame(() => {
-      const top = topDialog()
-      if (document.activeElement === document.body && top && place.contains(top.panel)) top.focusInside()
-    })
-  })
-  return () => {
-    place.removeEventListener('focusin', onFocus)
-    stop()
-  }
+  return () => place.removeEventListener('focusin', onFocus)
 }

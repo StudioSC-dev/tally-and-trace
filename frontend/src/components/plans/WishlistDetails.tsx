@@ -80,7 +80,7 @@ export function WishlistDetails({ item, list, account, planned, flow, saving, er
 
   return (
     <Dialog values={null} onClose={onClose} closesOutside initialFocus={closeRef} aria-labelledby={titleId} overlayTestId="wishlist-details-overlay" data-testid="wishlist-details">
-      <DialogHead>
+      <DialogHead onClose={onClose} closeRef={closeRef}>
         <div className="min-w-0 space-y-1">
           <h2 id={titleId} className="text-lg font-semibold break-words text-ink">{item.name}</h2>
           <p className="flex flex-wrap items-center gap-x-3 text-sm">
@@ -88,7 +88,6 @@ export function WishlistDetails({ item, list, account, planned, flow, saving, er
             {item.is_purchased && <StatusText tone="ok">{item.purchased_at ? `Purchased ${longDate(item.purchased_at)}` : 'Purchased'}</StatusText>}
           </p>
         </div>
-        <Button variant="secondary" ref={closeRef} onClick={onClose}>Close</Button>
       </DialogHead>
 
       <dl className="divide-y divide-line border-y border-line text-sm">

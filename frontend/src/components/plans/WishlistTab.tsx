@@ -23,7 +23,6 @@ import { viewKey } from '../../store/visitCache'
 import type { WishlistItem, WishlistItemPriority } from '../../store/api'
 import { formatCurrency, getCurrencySymbol, CurrencyCode, CURRENCY_CONFIGS } from '../../utils/currency'
 import { Button } from '../Button'
-import { Icon } from '../Icon'
 import { AccountSelect } from '../AccountSelect'
 import { Dialog } from '../Dialog'
 import { DialogHead } from '../DialogHead'
@@ -423,11 +422,8 @@ export function WishlistPanel({ createOpen, onCreateOpen, onCreateClose, showPur
       {/* Create/Edit modal */}
       {isModalOpen && (
         <Dialog values={held} closesOutside aria-labelledby={formTitleId} className="p-6">
-              <DialogHead className="flex items-center justify-between mb-6">
+              <DialogHead className="flex items-center justify-between gap-4 mb-6" onClose={held.close}>
                 <h2 id={formTitleId} className="text-xl font-semibold text-ink">{editing ? 'Edit item' : 'Add item'}</h2>
-                <button onClick={held.close} className="tap-target text-muted hover:text-body" aria-label="Close wishlist modal">
-                  <Icon name="close" />
-                </button>
               </DialogHead>
               <form onSubmit={handleSubmit} className="space-y-5">
                 <div>

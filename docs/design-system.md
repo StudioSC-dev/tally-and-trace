@@ -511,10 +511,12 @@ list, `NAV_TABS`, and only one shows at a time.
   - Whether an outside press closes it is set for each pop-up.
   - **On a phone, below 768px, every window but a question is a sheet:** at the bottom, as wide as the screen, as high as its content
     and at most 92% as high as what is seen. A question stays in the middle. Crossing 768px changes the place at once, and nothing else.
-  - **The head** (`DialogHead`) is one for all: the handle, on a phone only, then the title and the button to close. On a phone it
-    never scrolls away, and every window has its Close there. The handle is for a finger: a screen reader and the keyboard don't find it.
+  - **The head** (`DialogHead`) is one for all: the handle, on a phone only, then the title and the X at its end, named
+    "Close", over the title's first line. A question has its own two buttons and no X. On a phone the head
+    never scrolls away, and every window has its Close there, the X. The handle is for a finger: a screen reader and the keyboard don't find it.
+  - **The sheet of an account list** has the same X in its head, and keeps its Done, and Clear where it has one.
   - **It is dragged closed by its head,** and by nothing else in it, so scrolling, a list, a chart or a slider never closes it. That is
-    the same as its Close: it asks if something would be lost, and does nothing while the window is `busy`. Only the first finger
+    the same as its X: it asks if something would be lost, and does nothing while the window is `busy`. Only the first finger
     counts, and a drag that is cut short closes nothing. A mouse or a pen does the same in a narrow window.
   - **A sheet fits what is seen** of the window, so a phone's keyboard covers neither its head nor the field in use. The toasts that
     came since it opened have room at its end, that of the folded stack, until it closes (`sheetPlace.ts`).

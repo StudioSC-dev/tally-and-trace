@@ -85,7 +85,7 @@ export function ActivityFilters({ filters, accounts, categories, scheduled, rece
 
   return (
     <Dialog values={null} onClose={onClose} closesOutside aria-labelledby={titleId} width="max-w-xl" className="dialog-fit flex flex-col" data-testid="transactions-filters">
-      <DialogHead className="flex items-start justify-between gap-4 px-5 sm:px-6 md:pt-6" onClose={onClose}>
+      <DialogHead className="flex items-start justify-between gap-4 px-5 sm:px-6 md:pt-6" onClose={onClose} passedOver>
         <h2 id={titleId} className="text-lg font-semibold text-ink">Filters</h2>
       </DialogHead>
       <div className="px-5 pt-2 pb-4 sm:px-6">

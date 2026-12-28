@@ -100,7 +100,7 @@ export function Dialog({
     const opener = document.activeElement
     const focusInside = () => {
       const wanted = initialFocus === 'panel' ? shown : initialFocus?.current
-      // Not a sheet's "Close": the first field, as in the middle of the window.
+      // Not an X that is passed over: the first field, as in the middle of the window.
       const first = focusablesIn(shown).find((control) => control.dataset.sheetClose === undefined)
       if (!takesFocus(wanted) && !takesFocus(first)) shown.focus()
     }

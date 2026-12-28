@@ -159,11 +159,8 @@ function ReviewShell({ entryId, name, review, loadError, refetch, onClose, onRev
       overlayTestId="installment-review-overlay"
       data-testid="installment-review-dialog"
     >
-      <DialogHead>
+      <DialogHead onClose={held.close} closeRef={closeRef}>
         <h2 id={titleId} className="text-lg font-semibold text-ink" data-testid="installment-review-title">{title}</h2>
-        <Button variant="secondary" ref={closeRef} onClick={held.close}>
-          Close
-        </Button>
       </DialogHead>
 
       {notFound && (

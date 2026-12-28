@@ -709,13 +709,10 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
 
   return (
     <>
-      <DialogHead>
+      <DialogHead onClose={onCancel} closeRef={closeRef}>
         <div>
           <h2 id={titleId} className="text-lg font-semibold text-ink">{recurringDialogTitle(name, actionRow)}</h2>
         </div>
-        <Button variant="secondary" ref={closeRef} onClick={onCancel}>
-          Close
-        </Button>
       </DialogHead>
 
       {alreadyPaid && (

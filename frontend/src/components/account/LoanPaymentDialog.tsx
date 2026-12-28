@@ -142,7 +142,7 @@ export function LoanPaymentDialog({ account, kind, proposed, fundingAccounts, on
 
   return (
     <Dialog values={held} busy={saving} aria-labelledby={`${id}-title`} data-testid="loan-payment-dialog">
-      <DialogHead onClose={held.close} closeDisabled={saving}>
+      <DialogHead onClose={held.close} closeDisabled={saving} passedOver>
         <h2 id={`${id}-title`} className="text-xl font-semibold text-ink">{isPayment ? 'Record payment' : 'Extra principal'}</h2>
       </DialogHead>
       <form onSubmit={submit} className="space-y-4">

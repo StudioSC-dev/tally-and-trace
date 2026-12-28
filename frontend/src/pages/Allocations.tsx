@@ -1193,7 +1193,7 @@ export function AllocationsPage() {
           width="max-w-2xl"
           className="dialog-pad"
         >
-            <DialogHead className="flex items-start justify-between mb-4">
+            <DialogHead className="flex items-start justify-between gap-4 mb-4" onClose={held.close}>
               <div className="space-y-1">
                 <h2 id={formTitleId} className="text-xl font-semibold text-ink">
                   {editingAllocation ? 'Edit' : 'Create'} {formNoun}
@@ -1204,13 +1204,6 @@ export function AllocationsPage() {
                     : 'Outline how you want to measure progress for this savings goal.'}
                 </p>
               </div>
-              <button
-                onClick={held.close}
-                className="tap-target text-muted hover:text-body transition-colors duration-fast"
-                aria-label={`Close ${formNoun} form`}
-              >
-                <Icon name="close" />
-              </button>
                 </DialogHead>
                 
             <form onSubmit={handleSubmit} onChange={handleFormChange} onInvalidCapture={handleInvalid} className="space-y-5">

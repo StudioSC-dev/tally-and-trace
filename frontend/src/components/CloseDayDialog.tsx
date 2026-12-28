@@ -53,7 +53,7 @@ export function CloseDayStepView({ phase, newDay, ack, titleId, onAck, onConfirm
   const canConfirm = phase.kind === 'review' && (!needsAck || ack)
   return (
     <>
-      <DialogHead onClose={onCancel} closeDisabled={phase.kind === 'applying'}>
+      <DialogHead onClose={onCancel} closeDisabled={phase.kind === 'applying'} passedOver>
         <h2 id={titleId} className="text-lg font-semibold text-ink">Change the closing day</h2>
       </DialogHead>
       {phase.kind === 'checking' && (
