@@ -284,6 +284,8 @@ test('every filter is still reachable', async ({ page }) => {
 
   // "Show results" only closes it.
   await page.waitForLoadState('networkidle')
+  // The tag was chosen with the mouse, which would be left over a link in the bar once Filters closes. The corner has none.
+  await page.mouse.move(0, 0)
   asked.length = 0
   await press(panel.getByRole('button', { name: 'Show results', exact: true }))
   await expect(button).toHaveAttribute('aria-expanded', 'false')
