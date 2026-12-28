@@ -335,7 +335,7 @@ const SURFACES: Surface[] = [
       await mockApi(p, [apiRoute<{ message: string }>('POST', '/auth/verify-email', { message: 'Email verified' })])
       await p.clock.install()
       await p.goto('/verify-email?token=e2e')
-      await expect(p.locator('h2').first()).toBeVisible()
+      await expect(p.locator('h1').first()).toBeVisible()
     },
   },
   {
@@ -343,7 +343,7 @@ const SURFACES: Surface[] = [
     open: async (p) => {
       await mockApi(p, [errorRoute('POST', '/auth/verify-email', 400, 'This link has expired.')])
       await p.goto('/verify-email?token=e2e')
-      await expect(p.locator('h2').first()).toBeVisible()
+      await expect(p.locator('h1').first()).toBeVisible()
     },
   },
   // Onboarding, every step.
@@ -1128,12 +1128,12 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
     buttons: ['Resend verification email', 'Sign in', 'Sign in as demo user', 'Sign in as demo partner'],
   },
   'sign up': {
-    headings: ['Tally & Trace', 'Create your account'],
+    headings: ['Create your account'],
     titles: [],
     buttons: ['Show password', 'Create account'],
   },
   'verify email, loading': {
-    headings: [],
+    headings: ['Verifying your email...'],
     titles: [],
     buttons: [],
   },

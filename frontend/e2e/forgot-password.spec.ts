@@ -640,6 +640,81 @@ for (const { name, address, file } of FRAMED) {
   })
 }
 
+/** STU-1033: the two older pages of the account, in each of their states, with what they say. */
+const OLDER: ReadonlyArray<{ name: string; open: (page: Page) => Promise<void> }> = [
+  {
+    name: 'sign up',
+    open: async (page) => {
+      await page.goto('/register')
+      await expect(signUp(page)).toBeVisible()
+      await expect(page.getByText('Or sign in to your existing account')).toBeVisible()
+      await expect(page.getByRole('link', { name: 'sign in to your existing account' })).toHaveAttribute('href', '/login')
+      for (const [id, type, auto] of [
+        ['firstName', 'text', null],
+        ['lastName', 'text', null],
+        ['email', 'email', 'email'],
+        ['password', 'password', 'new-password'],
+        ['confirmPassword', 'password', 'new-password'],
+      ] as const) {
+        const field = page.locator(`#${id}`)
+        await expect(field).toHaveAttribute('name', id)
+        await expect(field).toHaveAttribute('type', type)
+        expect(await field.getAttribute('autocomplete'), id).toBe(auto)
+      }
+      await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible()
+    },
+  },
+  {
+    name: 'verify email, waiting',
+    open: async (page) => {
+      await page.route('**/api/v1/auth/verify-email', () => new Promise<void>(() => undefined))
+      await page.goto('/verify-email?token=made-up')
+      await expect(heading(page, 'Verifying your email...')).toBeVisible()
+      await expect(page.getByTestId('spinner')).toBeVisible()
+    },
+  },
+  {
+    name: 'verify email, done',
+    open: async (page) => {
+      await page.clock.install()
+      await page.goto('/verify-email?token=made-up')
+      await expect(heading(page, 'Email verified!')).toBeVisible()
+      await expect(page.getByText('Your email has been successfully verified. Starting your onboarding in 5 seconds...')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Continue now' })).toBeVisible()
+      await page.clock.runFor(1000)
+      await expect(page.getByText('Starting your onboarding in 4 seconds...')).toBeVisible()
+    },
+  },
+  {
+    name: 'verify email, failed',
+    open: async (page) => {
+      await page.goto('/verify-email')
+      await expect(heading(page, 'Verification failed')).toBeVisible()
+      await expect(page.getByText('No verification token provided.')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Go to login' })).toBeVisible()
+    },
+  },
+]
+
+for (const older of OLDER)
+  test(`the same frame as sign in: ${older.name}`, async ({ page }) => {
+    await mockApi(page, [apiRoute<{ message: string }>('POST', '/auth/verify-email', { message: 'Email verified' })])
+    for (const width of [360, 1440]) {
+      await test.step(`${width}`, async () => {
+        await page.setViewportSize({ width, height: 900 })
+        await page.goto('/login')
+        await expect(heading(page, 'Sign in')).toBeVisible()
+        await page.evaluate(() => document.fonts.ready)
+        const signIn = await frame(page)
+        await older.open(page)
+        await page.evaluate(() => document.fonts.ready)
+        await expect.poll(() => frame(page)).toEqual(signIn)
+        expect(signIn.brand).toBe('Tally & Trace')
+        await fits(page, false)
+      })
+    }
+  })
+
 test('ready for a password manager', async ({ page }) => {
   await fake(page)
   const asked = await answer(page, 'forgot-password', [{ status: 200 }])
@@ -665,19 +740,19 @@ test('ready for a password manager', async ({ page }) => {
   expect(saved.bodies).toHaveLength(1)
 })
 
-/** The sign-up form with `abc1` as its password, measured before the list became a shared part: x, y, width, height. */
+/** The sign-up form with `abc1` as its password: x, y, width, height. */
 const SIGN_UP = {
   desktop: {
-    card: [496, 244, 448, 692],
-    fields: [[529, 303, 183, 42], [728, 303, 183, 42], [529, 391, 382, 42], [529, 479, 382, 42], [529, 567, 382, 42], [879, 578, 20, 20], [529, 799, 382, 42], [879, 810, 20, 20], [529, 861, 382, 42]],
-    list: [529, 637, 382, 116],
-    firstRule: [529, 637, 382, 20],
+    card: [496, 183, 448, 682],
+    fields: [[529, 242, 183, 40], [728, 242, 183, 40], [529, 328, 382, 40], [529, 414, 382, 40], [529, 500, 382, 40], [879, 510, 20, 20], [529, 730, 382, 40], [879, 740, 20, 20], [529, 790, 382, 42]],
+    list: [529, 568, 382, 116],
+    firstRule: [529, 568, 382, 20],
   },
   phone: {
-    card: [16, 244, 358, 780],
-    fields: [[49, 303, 292, 42], [49, 387, 292, 42], [49, 475, 292, 42], [49, 563, 292, 44], [49, 653, 292, 42], [309, 664, 20, 20], [49, 885, 292, 42], [309, 896, 20, 20], [49, 947, 292, 44]],
-    list: [49, 723, 292, 116],
-    firstRule: [49, 723, 292, 20],
+    card: [16, 183, 358, 790],
+    fields: [[49, 242, 292, 44], [49, 328, 292, 44], [49, 418, 292, 44], [49, 508, 292, 44], [49, 598, 292, 44], [309, 610, 20, 20], [49, 832, 292, 44], [309, 844, 20, 20], [49, 896, 292, 44]],
+    list: [49, 670, 292, 116],
+    firstRule: [49, 670, 292, 20],
   },
 }
 const RULES = ['At least 8 characters', 'One uppercase letter', 'One lowercase letter', 'One number', 'One special character (!@#$%^&*().-_+=)']

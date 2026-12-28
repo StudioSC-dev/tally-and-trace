@@ -1,7 +1,7 @@
-import { Spinner } from '../Loading'
 import React, { useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
-import { Link } from '@tanstack/react-router'
+import { AuthFrame, SignInLink } from './AuthFrame'
+import { Spinner } from '../Loading'
 import { Button } from '../Button'
 import { Icon } from '../Icon'
 import { IconSwap } from '../IconSwap'
@@ -111,172 +111,157 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
     }
   }
 
-  const inputClass = "w-full px-3 py-2.5 border border-line  bg-surface text-ink placeholder:text-muted  focus:outline-hidden   focus:border-ink transition-colors duration-200 text-sm"
+  const inputClass = 'input-field focus-ring'
   const labelClass = "block text-sm font-medium text-body mb-1.5"
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-paper py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-md w-full space-y-8">
-        <div>
-          <div className="mx-auto h-16 w-16 flex items-center justify-center text-ink">
-            <Icon name="sign-up" />
+    <AuthFrame
+      heading="Create your account"
+      way={
+        <>
+          Or <SignInLink>sign in to your existing account</SignInLink>
+        </>
+      }
+    >
+      <form className="space-y-5" onSubmit={handleSubmit}>
+        {error && (
+          <div className="rounded border border-line p-4">
+            <div className="flex text-danger">
+              <Icon name="error" />
+              <div className="ml-3">
+                <p className="text-sm text-danger">{error}</p>
+              </div>
+            </div>
           </div>
-          <h1 className="mt-4 text-center text-2xl font-bold text-ink tracking-tight">
-            Tally &amp; Trace
-          </h1>
-          <h2 className="mt-1 text-center text-sm font-medium text-muted">
-            Create your account
-          </h2>
-          <p className="mt-2 text-center text-sm text-body">
-            Or{' '}
-            <Link to="/login" search={{ message: undefined }} className="font-medium text-ink hover:text-ink">
-              sign in to your existing account
-            </Link>
-          </p>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="firstName" className={labelClass}>First name</label>
+            <input
+              id="firstName"
+              name="firstName"
+              type="text"
+              required
+              className={inputClass}
+              placeholder="John"
+              value={formData.firstName}
+              onChange={handleChange}
+            />
+          </div>
+          <div>
+            <label htmlFor="lastName" className={labelClass}>Last name</label>
+            <input
+              id="lastName"
+              name="lastName"
+              type="text"
+              required
+              className={inputClass}
+              placeholder="Doe"
+              value={formData.lastName}
+              onChange={handleChange}
+            />
+          </div>
         </div>
 
-        <div className="card p-8">
-          <form className="space-y-5" onSubmit={handleSubmit}>
-            {error && (
-              <div className="rounded border border-line p-4">
-                <div className="flex text-danger">
-                  <Icon name="error" />
-                  <div className="ml-3">
-                    <p className="text-sm text-danger">{error}</p>
-                  </div>
-                </div>
-              </div>
-            )}
+        <div>
+          <label htmlFor="email" className={labelClass}>Email address</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            className={inputClass}
+            placeholder="john@example.com"
+            value={formData.email}
+            onChange={handleChange}
+          />
+        </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="firstName" className={labelClass}>First name</label>
-                <input
-                  id="firstName"
-                  name="firstName"
-                  type="text"
-                  required
-                  className={inputClass}
-                  placeholder="John"
-                  value={formData.firstName}
-                  onChange={handleChange}
-                />
-              </div>
-              <div>
-                <label htmlFor="lastName" className={labelClass}>Last name</label>
-                <input
-                  id="lastName"
-                  name="lastName"
-                  type="text"
-                  required
-                  className={inputClass}
-                  placeholder="Doe"
-                  value={formData.lastName}
-                  onChange={handleChange}
-                />
-              </div>
-            </div>
+        <div>
+          <Select
+            label="Default currency"
+            labelClassName={labelClass}
+            id="defaultCurrency"
+            name="defaultCurrency"
+            className="select-field focus-ring"
+            value={formData.defaultCurrency}
+            choices={CURRENCIES}
+            onChange={(defaultCurrency) => setFormData((prev) => ({ ...prev, defaultCurrency }))}
+          />
+        </div>
 
-            <div>
-              <label htmlFor="email" className={labelClass}>Email address</label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                className={inputClass}
-                placeholder="john@example.com"
-                value={formData.email}
-                onChange={handleChange}
-              />
-            </div>
-
-            <div>
-              <Select
-                label="Default currency"
-                labelClassName={labelClass}
-                id="defaultCurrency"
-                name="defaultCurrency"
-                className="tap-target select-box focus-ring w-full bg-surface py-2.5 text-sm text-ink focus:border-ink focus:outline-hidden pointer-coarse:py-2 pointer-coarse:text-base"
-                value={formData.defaultCurrency}
-                choices={CURRENCIES}
-                onChange={(defaultCurrency) => setFormData((prev) => ({ ...prev, defaultCurrency }))}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="password" className={labelClass}>Password</label>
-              <div className="relative">
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="new-password"
-                  required
-                  className={`${inputClass} pr-10`}
-                  placeholder="Enter a strong password"
-                  value={formData.password}
-                  onChange={handleChange}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center text-muted hover:text-body focus:outline-hidden"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                >
-                  <IconSwap name={showPassword ? 'hide' : 'show'} />
-                </button>
-              </div>
-              {formData.password && <PasswordRequirements password={formData.password} />}
-            </div>
-
-            <div>
-              <label htmlFor="confirmPassword" className={labelClass}>Confirm password</label>
-              <div className="relative">
-                <input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type={showConfirmPassword ? "text" : "password"}
-                  autoComplete="new-password"
-                  required
-                  className={`${inputClass} pr-10`}
-                  placeholder="Confirm your password"
-                  value={formData.confirmPassword}
-                  onChange={handleChange}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center text-muted hover:text-body focus:outline-hidden"
-                  aria-label={showConfirmPassword ? "Hide password" : "Show password"}
-                >
-                  <IconSwap name={showConfirmPassword ? 'hide' : 'show'} />
-                </button>
-              </div>
-              {formData.confirmPassword && formData.password !== formData.confirmPassword && (
-                <p className="mt-1 text-xs text-danger">Passwords do not match</p>
-              )}
-            </div>
-
-            <Button
-              variant="primary"
-              type="submit"
-              disabled={isLoading}
-              className="w-full flex py-2.5"
+        <div>
+          <label htmlFor="password" className={labelClass}>Password</label>
+          <div className="relative">
+            <input
+              id="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              required
+              className={`${inputClass} pr-10`}
+              placeholder="Enter a strong password"
+              value={formData.password}
+              onChange={handleChange}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center text-muted hover:text-body focus:outline-hidden"
+              aria-label={showPassword ? "Hide password" : "Show password"}
             >
-              {isLoading ? (
-                <div className="flex items-center">
-                  <Spinner size="xs" tone="current" className="mr-2" />
-                  Creating account...
-                </div>
-              ) : (
-                'Create account'
-              )}
-            </Button>
-          </form>
+              <IconSwap name={showPassword ? 'hide' : 'show'} />
+            </button>
+          </div>
+          {formData.password && <PasswordRequirements password={formData.password} />}
         </div>
-      </div>
-    </div>
+
+        <div>
+          <label htmlFor="confirmPassword" className={labelClass}>Confirm password</label>
+          <div className="relative">
+            <input
+              id="confirmPassword"
+              name="confirmPassword"
+              type={showConfirmPassword ? "text" : "password"}
+              autoComplete="new-password"
+              required
+              className={`${inputClass} pr-10`}
+              placeholder="Confirm your password"
+              value={formData.confirmPassword}
+              onChange={handleChange}
+            />
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+              className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center text-muted hover:text-body focus:outline-hidden"
+              aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+            >
+              <IconSwap name={showConfirmPassword ? 'hide' : 'show'} />
+            </button>
+          </div>
+          {formData.confirmPassword && formData.password !== formData.confirmPassword && (
+            <p className="mt-1 text-xs text-danger">Passwords do not match</p>
+          )}
+        </div>
+
+        <Button
+          variant="primary"
+          type="submit"
+          disabled={isLoading}
+          className="w-full flex py-2.5"
+        >
+          {isLoading ? (
+            <div className="flex items-center">
+              <Spinner size="xs" tone="current" className="mr-2" />
+              Creating account...
+            </div>
+          ) : (
+            'Create account'
+          )}
+        </Button>
+      </form>
+    </AuthFrame>
   )
 }
