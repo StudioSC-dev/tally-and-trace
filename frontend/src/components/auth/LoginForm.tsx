@@ -37,6 +37,9 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess, successMessage 
     setShowSuccessMessage(!!successMessage)
   }
 
+  // Opened again, the form starts empty, and so does the forgot password page after it.
+  useEffect(() => keepTypedEmail(''), [])
+
   // Clear success message from URL after it's shown
   useEffect(() => {
     if (successMessage) {
@@ -278,7 +281,11 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess, successMessage 
               <div className="text-sm">
                 <Link
                   to="/forgot-password"
-                  onClick={() => keepTypedEmail(email)}
+                  onClick={(event) => {
+                    // A press that opens another tab leaves nothing behind in this one.
+                    const elsewhere = event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+                    if (!elsewhere) keepTypedEmail(email)
+                  }}
                   className="text-muted underline decoration-line-strong underline-offset-4 hover:text-ink hover:decoration-ink"
                 >
                   Forgot password?

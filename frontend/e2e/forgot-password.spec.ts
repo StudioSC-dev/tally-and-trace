@@ -867,3 +867,32 @@ for (const who of ['signed in', 'signed out'] as const) {
     await expect(page.getByText(CHANGED)).toBeVisible()
   })
 }
+
+test('a press for another tab leaves no email here', async ({ page, context }) => {
+  await fake(page)
+  await page.goto('/login')
+  await emailField(page).fill(user.email)
+  for (const key of ['Control', 'Shift'] as const) {
+    const opened = context.waitForEvent('page')
+    await page.getByRole('link', { name: 'Forgot password?' }).click({ modifiers: [key] })
+    await (await opened).close()
+  }
+  await moveTo(page, '/forgot-password')
+  await expect(heading(page, 'Forgot your password?')).toBeVisible()
+  await expect(emailField(page)).toHaveValue('')
+})
+
+test('an email meant for a page that failed to load is forgotten', async ({ page }) => {
+  await fake(page)
+  await page.goto('/login')
+  await emailField(page).fill(user.email)
+  await page.route('**/assets/ForgotPassword-*.js', (route) => route.abort())
+  await page.getByRole('link', { name: 'Forgot password?' }).click()
+  await expect(page.getByTestId('page-unavailable')).toBeVisible()
+  await page.unroute('**/assets/ForgotPassword-*.js')
+  await page.goBack()
+  await expect(heading(page, 'Sign in')).toBeVisible()
+  await moveTo(page, '/forgot-password')
+  await expect(heading(page, 'Forgot your password?')).toBeVisible()
+  await expect(emailField(page)).toHaveValue('')
+})
