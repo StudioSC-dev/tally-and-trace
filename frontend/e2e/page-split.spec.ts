@@ -10,7 +10,7 @@ import { signedIn } from './support/signedIn'
 import { avatarButton } from './support/avatarMenu'
 
 const READY_MS = 15_000
-const PAGE_FILES = /\/assets\/(Home|Accounts|AccountDetail|Household|TagSummary|Allocations|Transactions|Forecast|Settings|Login|Register|VerifyEmail)-[^/]*\.js$/
+const PAGE_FILES = /\/assets\/(Home|Accounts|AccountDetail|Household|TagSummary|Allocations|Transactions|Forecast|Settings|Login|Register|VerifyEmail|ForgotPassword|ResetPassword)-[^/]*\.js$/
 
 /** The queries these pages send that the shared fakes do not model. */
 const listRoutes = (): ApiRoute[] => [

@@ -3,9 +3,9 @@ import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolk
 import { stepAfter401 } from '@tally-trace/shared'
 
 /** Pages a signed-out visitor is meant to be on: a 401 there is not an expired session. */
-const PUBLIC_AUTH_PATHS = ['/login', '/register', '/verify-email']
+const PUBLIC_AUTH_PATHS = ['/login', '/register', '/verify-email', '/forgot-password', '/reset-password']
 
-const API_BASE = `${import.meta.env.VITE_API_URL || ''}/api/v1`
+export const API_BASE = `${import.meta.env.VITE_API_URL || ''}/api/v1`
 
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: API_BASE,

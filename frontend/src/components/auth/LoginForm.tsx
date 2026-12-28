@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useResendVerificationMutation } from '../../store/authApi'
 import { apiErrorMessage } from '../../utils/apiError'
+import { keepTypedEmail } from '../../store/typedEmail'
 import { Button } from '../Button'
 
 type ApiErrorPayload = {
@@ -268,12 +269,13 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess, successMessage 
                 </label>
               </div>
               <div className="text-sm">
-                <a
-                  href="#"
+                <Link
+                  to="/forgot-password"
+                  onClick={() => keepTypedEmail(email)}
                   className="text-muted underline decoration-line-strong underline-offset-4 hover:text-ink hover:decoration-ink"
                 >
                   Forgot password?
-                </a>
+                </Link>
               </div>
             </div>
 
