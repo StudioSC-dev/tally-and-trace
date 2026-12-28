@@ -671,7 +671,7 @@ list, `NAV_TABS`, and only one shows at a time.
 - **Account dropdown (`AccountSelect`, `frontend/src/components/AccountSelect.tsx`):**
   - Picks one account. The closed trigger is a field: an underline and no box, showing the
     chosen account as a row shows it (logo, name, bank line, currency), then a Phosphor
-    caret. With no choice it shows the caller's placeholder (default "Choose an account").
+    caret. With no choice it shows the caller's placeholder (default "Choose an account"). The closed field keeps no room for a logo that isn't there, so its words start at its edge.
   - The open list has a search box ("Search accounts or banks"; it matches the name or the
     bank, ignoring case and accents), then the rows grouped by type (Debit, Credit,
     E-wallet, Cash, Loan, then a Shared section) under headings that stay in view while
