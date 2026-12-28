@@ -500,6 +500,27 @@ for (const [title, posted] of [['Add entry, posted', true], ['Add entry, planned
   })
 }
 
+test('an empty amount: Add entry, installments', async ({ page }) => {
+  const api = await mockHousehold(page, household)
+  await addRoutes(page, householdDialogRoutes(household))
+  await page.goto('/transactions')
+  await addButton(page).click()
+  const form = entryForm(page)
+  await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+  await openMore(form)
+  await form.getByTestId('installment-toggle').check()
+  await descriptionBox(form).fill('Washing machine')
+  await expect(amountBox(form)).toHaveValue('')
+  await saveButton(form).click()
+  await expect(form.getByTestId('field-error-installment_total')).toHaveText(NO_AMOUNT)
+  await shot(page, 'empty-amount-installments')
+  // A total that is there and wrong keeps its own message.
+  await amountBox(form).fill('0')
+  await saveButton(form).click()
+  await expect(form.getByTestId('field-error-installment_total')).toHaveText('The purchase total must be more than zero.')
+  expect(written(api)).toEqual([])
+})
+
 test('an empty amount: posting a planned payment', async ({ page }) => {
   const data = withUnpostedRide(household)
   const api = await mockHousehold(page, data)

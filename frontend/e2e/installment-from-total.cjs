@@ -625,7 +625,7 @@ async function invalidCases(browser, scenario, key, good, cases, ac = 'STU-631 A
 }
 
 const invalidPurchaseTotal = (browser) => invalidCases(browser, 'invalid_purchase_total', 'installment_total', '3', [
-  ['blank', '', 'Please enter the purchase total.'],
+  ['blank', '', 'Enter an amount greater than zero.'],
   ['non-numeric', 'abc', 'Please enter the purchase total as a number.'],
   ['zero', '0', 'The purchase total must be more than zero.'],
   ['negative', '-100', 'The purchase total must be more than zero.'],
