@@ -1,6 +1,7 @@
 import type { ReactNode, RefObject } from 'react'
 import type { PickerOption } from '@tally-trace/shared'
 import { AccountMark } from './bankLogo/BankMark'
+import { isCashAccount, shownBank } from './bankLogo/banks'
 import { AccountNetworkMark } from './cardNetwork/CardNetworkMark'
 import { Button } from './Button'
 import { Icon } from './Icon'
@@ -17,6 +18,7 @@ export function OptionLine({
   selected,
   check,
   decorative,
+  closed,
 }: {
   option?: PickerOption
   ordinal: number | null
@@ -28,6 +30,8 @@ export function OptionLine({
    * is in the second line, and the trigger's name is its visible text.
    */
   decorative: boolean
+  /** The closed field: no room is kept for a logo that isn't there, and the name is 16px on touch. A list keeps the room. */
+  closed?: boolean
 }) {
   const hidden = decorative || undefined
   const holder = markHolder(option)
@@ -35,11 +39,13 @@ export function OptionLine({
   const ordinalText = ordinal === null ? '' : `(${ordinal})`
   return (
     <>
-      <span className="flex w-11 shrink-0 justify-center" aria-hidden="true" data-account-option-mark="">
-        <AccountMark account={holder} size="meta" />
-      </span>
+      {(!closed || isCashAccount(holder) || shownBank(holder) !== null) && (
+        <span className="flex w-11 shrink-0 justify-center" aria-hidden="true" data-account-option-mark="">
+          <AccountMark account={holder} size="meta" />
+        </span>
+      )}
       <span className="min-w-0 flex-1" aria-hidden={hidden}>
-        <span className={`block truncate text-sm ${selected ? 'font-semibold text-ink' : 'font-medium text-ink'}`} data-account-option-name="">
+        <span className={`block truncate text-sm${closed ? ' pointer-coarse:text-base' : ''} ${selected ? 'font-semibold text-ink' : 'font-medium text-ink'}`} data-account-option-name="">
           {label}
         </span>
         {(detail !== '' || ordinalText !== '') && (

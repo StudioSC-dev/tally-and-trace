@@ -459,12 +459,9 @@ export function AccountSelect({
         {/* The field's name is its label and what it shows, word for word. */}
         <span id={valueId} className="flex min-w-0 flex-1 items-center gap-3">
           {current ? (
-            <OptionLine option={current} ordinal={ordinalOf(current)} label={current.label} selected={false} check={false} decorative={false} />
+            <OptionLine option={current} ordinal={ordinalOf(current)} label={current.label} selected={false} check={false} decorative={false} closed />
           ) : (
-            <>
-              <span className="w-11 shrink-0" />
-              <span className={`min-w-0 flex-1 truncate text-sm ${valueText === placeholder ? 'text-muted' : 'text-ink'}`}>{valueText}</span>
-            </>
+            <span className={`min-w-0 flex-1 truncate text-sm pointer-coarse:text-base ${valueText === placeholder ? 'text-muted' : 'text-ink'}`}>{valueText}</span>
           )}
         </span>
         <span className="shrink-0 text-muted">

@@ -497,7 +497,7 @@ export function AccountMultiSelect({
           )}
           <span
             id={valueId}
-            className={`min-w-0 flex-1 truncate text-sm ${n === 0 && emptyIsPrompt ? 'text-muted' : 'text-ink'}`}
+            className={`min-w-0 flex-1 truncate text-sm pointer-coarse:text-base ${n === 0 && emptyIsPrompt ? 'text-muted' : 'text-ink'}`}
             data-account-multi-value=""
           >
             {valueText}

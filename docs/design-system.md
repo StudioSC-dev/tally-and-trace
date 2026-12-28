@@ -713,7 +713,7 @@ list, `NAV_TABS`, and only one shows at a time.
   - Home asks for this file once it is drawn, so that it isn't in Home's script (`CurrencyControl`).
   - Hooks: `data-select`, `data-value` and `data-select-words` on the field, `data-select-label`, `data-select-list`.
     Tests go through `frontend/e2e/support/select.ts`.
-  - In a form whose fields are boxed it has an edge all round (`select-box`), as the fields beside it do. A locked one
+  - Every form's fields are underlined: text fields take `input-field` and lists `select-field`, with no boxed look. A locked one
     is faded and doesn't open, and the reason stays beside it. A refused one is marked (`invalid`), is described by the
     message and takes the focus, and another pick clears all three.
   - A line that belongs between the label and the field goes in `note`.
