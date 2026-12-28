@@ -1,5 +1,5 @@
 // A route's page as its own file (STU-985).
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ComponentType } from 'react'
 import { useMatch, useRouterState } from '@tanstack/react-router'
 import { useAuth } from '../contexts/AuthContext'
@@ -29,5 +29,17 @@ export function splitPage(load: () => Promise<ComponentType>, visitors?: Visitor
   return {
     component: PageSlot,
     open: (opening: Opening) => openPage(code, opening, visitors),
+  }
+}
+
+/** A page no route opens, such as the one for an unknown address: its file is asked for once it is to be shown. */
+export function splitOnShow(load: () => Promise<ComponentType>) {
+  const code = pageCode(load)
+  return function ShownSlot() {
+    const { page: Page, failure } = useSyncExternalStore(code.subscribe, code.snapshot)
+    useEffect(() => void code.ask(), [])
+    if (Page) return <Page />
+    if (failure && !failure.unreachable) throw failure.error
+    return <PageAbsent failed={failure !== undefined} away={false} />
   }
 }
