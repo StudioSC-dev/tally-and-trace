@@ -6,10 +6,11 @@ import { chooseAction } from './support/accountPage'
 import { chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
 import { openBudget, openGoal } from './support/budgets'
-import { accountDetailRoutes, dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlistRoutes, mockHousehold, noEnvelopesHousehold, rankedGoals } from './support/fixtures/household'
+import { accountDetailRoutes, dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlistRoutes, mockHousehold, noEnvelopesHousehold, rankedGoals, withUnpostedRide } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, mockApi, sequenceRoute } from './support/mockApi'
-import { entryForm, openMore, saveButton } from './support/entryForm'
+import type { ApiMock } from './support/mockApi'
+import { amountBox, descriptionBox, entryForm, openMore, saveButton, setPosted } from './support/entryForm'
 import { shot } from './support/shot'
 
 test.use({ locale: 'en-US' })
@@ -467,3 +468,41 @@ for (const [title, tab, noun] of [['Budgets', 'budgets', 'budgets'], ['Savings',
     await expect(page.getByTestId('allocations-count')).toHaveCount(0)
   })
 }
+
+// ─── A required amount left empty ─────────────────────────────────────────────────────────────────
+
+const NO_AMOUNT = 'Enter an amount greater than zero.'
+/** Every request that writes. */
+const written = (api: ApiMock): string[] => api.requests().filter((request) => !request.startsWith('GET '))
+
+for (const [title, posted] of [['Add entry, posted', true], ['Add entry, planned', false]] as const) {
+  test(`an empty amount: ${title}`, async ({ page }) => {
+    const api = await mockHousehold(page, household)
+    await addRoutes(page, householdDialogRoutes(household))
+    await page.goto('/transactions')
+    await addButton(page).click()
+    const form = entryForm(page)
+    await setPosted(form, posted)
+    await descriptionBox(form).fill('Groceries')
+    await expect(amountBox(form)).toHaveValue('')
+    await saveButton(form).click()
+    await expect(form.getByTestId(`field-error-${posted ? 'amount' : 'projected_amount'}`)).toHaveText(NO_AMOUNT)
+    await shot(page, `empty-amount-${posted ? 'posted' : 'planned'}`)
+    expect(written(api)).toEqual([])
+  })
+}
+
+test('an empty amount: posting a planned payment', async ({ page }) => {
+  const data = withUnpostedRide(household)
+  const api = await mockHousehold(page, data)
+  await addRoutes(page, householdDialogRoutes(data))
+  await page.goto('/transactions')
+  await page.getByText('Grab to Makati').first().click()
+  await page.getByRole('button', { name: 'Mark as posted' }).click()
+  const amount = page.locator('#posting-form-date').locator('xpath=ancestor::*[.//input[@type="number"]][1]').locator('input[type="number"]').first()
+  await amount.fill('')
+  await page.getByRole('button', { name: 'Save posted amount' }).click()
+  await expect(page.getByTestId('posting-error')).toHaveText(NO_AMOUNT)
+  await shot(page, 'empty-amount-posting')
+  expect(written(api)).toEqual([])
+})

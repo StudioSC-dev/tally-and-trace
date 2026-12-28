@@ -144,7 +144,7 @@ const dateInputBounds = (key: BoundedDateKey) => ({
 const REQUIRED_COPY: Partial<Record<RecurringFieldKey, string>> = {
   name: 'Please provide a name for the recurring entry.',
   account_id: 'Please select an account to post this recurring entry into.',
-  amount: 'Please enter an amount greater than zero.',
+  amount: 'Enter an amount greater than zero.',
   next_occurrence: 'Please choose the next occurrence date and time.',
 }
 
@@ -435,7 +435,7 @@ export function RecurringEntryFormModal({
         return
       }
       if (subscriptionForm.amount <= 0) {
-        fail('amount', 'Please enter an amount greater than zero.')
+        fail('amount', 'Enter an amount greater than zero.')
         return
       }
       // The last payment (STU-658): kept only while the entry runs a set number of payments.

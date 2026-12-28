@@ -609,7 +609,7 @@ test.describe('Recurring Account validation order', () => {
     const dialog = await openRecurring(page, world)
     await dialog.locator('input[type="text"]').first().fill('Water delivery')
     await dialog.getByRole('button', { name: 'Save recurring entry', exact: true }).click()
-    await expect(dialog.getByTestId('field-error-amount')).toHaveText('Please enter an amount greater than zero.')
+    await expect(dialog.getByTestId('field-error-amount')).toHaveText('Enter an amount greater than zero.')
     await expect(dialog.locator('input[data-field="amount"]')).toBeFocused()
     await expect(dialog.getByTestId('field-error-account_id')).toHaveCount(0)
   })

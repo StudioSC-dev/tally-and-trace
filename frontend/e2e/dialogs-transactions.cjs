@@ -219,7 +219,7 @@ async function scenarioB(browser) {
 
     await amount.fill('0')
     await submit(page, modal)
-    await checkFieldError(page, modal, 'b.zero', 'amount', 'Please enter the actual amount posted to the account.', amount)
+    await checkFieldError(page, modal, 'b.zero', 'amount', 'Enter an amount greater than zero.', amount)
     await h.check('b.zero.invalid', 'B', async () =>
       (await amount.getAttribute('aria-invalid')) === 'true' || 'aria-invalid is not "true"')
 
@@ -229,7 +229,7 @@ async function scenarioB(browser) {
     await submit(page, modal)
     await h.check('b.empty.browser-flags', 'B', async () =>
       (await amount.evaluate((el) => el.validity.valueMissing)) || 'the browser does not flag the empty amount')
-    await checkFieldError(page, modal, 'b.empty', 'amount', 'Please enter the actual amount posted to the account.', amount)
+    await checkFieldError(page, modal, 'b.empty', 'amount', 'Enter an amount greater than zero.', amount)
 
     // Bound violations, through the real Create button: the browser's own messages, inline.
     await amount.fill('-5')
@@ -247,7 +247,7 @@ async function scenarioB(browser) {
     const planned = control(modal, 'projected_amount')
     await planned.fill('0')
     await submit(page, modal)
-    await checkFieldError(page, modal, 'b.planned', 'projected_amount', 'Please enter an amount greater than zero.', planned)
+    await checkFieldError(page, modal, 'b.planned', 'projected_amount', 'Enter an amount greater than zero.', planned)
 
     // A constrained control the form does not know (added to the DOM here): the browser's
     // bubble is still suppressed, and the form's own line shows its message with focus.

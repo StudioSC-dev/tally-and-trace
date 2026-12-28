@@ -1379,9 +1379,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   const valueMissingCopy = (key: string | undefined): string | undefined => {
     switch (key) {
       case 'projected_amount':
-        return 'Please enter an amount greater than zero.'
       case 'amount':
-        return 'Please enter the actual amount posted to the account.'
+        return 'Enter an amount greater than zero.'
       case 'received_amount':
         return `Please enter the amount received in ${destinationCurrency}.`
       default:
@@ -1562,7 +1561,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       let projectedAmount = formProjected
       if (!formData.is_posted) {
         if (!projectedAmount || projectedAmount <= 0) {
-          fail('projected_amount', 'Please enter an amount greater than zero.')
+          fail('projected_amount', 'Enter an amount greater than zero.')
           return
         }
       }
@@ -1570,7 +1569,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       let actualAmount = formAmount
       if (formData.is_posted) {
         if (actualAmount === undefined || actualAmount <= 0) {
-          fail('amount', 'Please enter the actual amount posted to the account.')
+          fail('amount', 'Enter an amount greater than zero.')
           return
         }
         if (!projectedAmount || projectedAmount <= 0) {
@@ -2389,7 +2388,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         ...prev,
         error: prev.needsConversion
           ? `Enter the amount in ${prev.accountCurrency} to post this foreign purchase`
-          : 'Please enter a valid amount greater than zero.',
+          : 'Enter an amount greater than zero.',
       }))
       return
     }
