@@ -1528,8 +1528,13 @@ test('open form: the list is cut before the one picked by hand', async ({ page }
   await chooseIn(occurrenceList(page), '2026-05-10')
   await page.getByTestId('mark-paid-amount').fill('1622.40')
   server.books.entries[0].listed = 1
+  // The list without the picked day has the form ask for that day too, and it has another field once that is read. The
+  // words are the same before and after. The request goes out with the form already saying that it is reading.
+  const readAgain = page.waitForRequest(/\/occurrences\?include=2026-05-10/)
   await release()
   await expect(saveToast(page)).toContainText('Saved')
+  await readAgain
+  await expect(page.getByTestId('mark-paid-loading')).toHaveCount(0)
   await expectRows(occurrenceList(page), [/Apr/, /May/])
   await expectValue(occurrenceList(page), '2026-05-10')
   await expect(page.getByTestId('mark-paid-which')).toHaveCount(0)
