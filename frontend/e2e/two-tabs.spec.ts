@@ -2,10 +2,10 @@
 // One fake server answers both tabs, as the real one does: a refresh token works once, a refusal answers 401 and clears
 // the cookie, a success sets a new one. A tab that holds the turn is a held reply, or a lock the test takes itself.
 import { expect, test } from '@playwright/test'
-import type { Page, Route } from '@playwright/test'
+import type { BrowserContext, Page, Route } from '@playwright/test'
 import type { User } from '@tally-trace/shared'
 import { avatarButton } from './support/avatarMenu'
-import { HOUSEHOLD_NOW, household, householdRoutes } from './support/fixtures/household'
+import { HOUSEHOLD_NOW, household, householdRoutes, wishlistRoutes } from './support/fixtures/household'
 import { apiRoute, meRoute, mockApi } from './support/mockApi'
 
 const READY_MS = 15_000
@@ -37,12 +37,20 @@ function fakeServer() {
     seen: [] as Seen[],
     /** Answers every refresh with a refusal. */
     refuse: false,
-    /** Holds the next refresh, once the other tab is waiting for its turn, or for ever. */
-    holdUntil: undefined as undefined | ((tab: number) => Promise<void>),
-    /** The first refresh never gets an answer. */
+    /** The token the next sign-in as the same person gets. */
+    signInWith: undefined as string | undefined,
+    /** While there is one, every answer to a refresh waits for it. */
+    gate: undefined as undefined | Promise<void>,
+    /** The first refresh gets no answer until the test gives one. */
     neverAnswerFirst: false,
-    /** The tab whose refresh never answered. */
-    stuck: undefined as number | undefined,
+    /** The tab whose refresh got no answer, and the means to answer it later. */
+    stuck: undefined as undefined | { tab: number; route: Route },
+    /** Holds every answer to a refresh, and gives back what lets them go. */
+    hold: () => {
+      let open: () => void = () => undefined
+      state.gate = new Promise<void>((resolve) => (open = resolve))
+      return open
+    },
     expireAll: () => live.clear(),
     seenBy: (tab: number, path: string) => state.seen.filter((s) => s.tab === tab && s.path === path),
   }
@@ -50,8 +58,8 @@ function fakeServer() {
     const sent = jar
     state.refreshed.push(sent)
     if (state.neverAnswerFirst && state.refreshed.length === 1) {
-      state.stuck = tab
-      return new Promise<void>(() => undefined)
+      state.stuck = { tab, route }
+      return
     }
     const ok = !state.refuse && sent !== null && sent === valid
     let token = ''
@@ -61,7 +69,7 @@ function fakeServer() {
       token = `tok-${rotated}`
       live.add(token)
     }
-    await state.holdUntil?.(tab)
+    await state.gate
     if (!ok) {
       jar = null
       await route.fulfill({ status: 401, json: { detail: 'Refresh refused' } })
@@ -86,29 +94,40 @@ function together(count: number) {
   }
 }
 
-async function tabsOf(context: import('@playwright/test').BrowserContext, page: Page, server: Server, options: { locks?: boolean; seedToken?: string; meetAtMe?: boolean } = {}) {
+async function tabsOf(context: BrowserContext, page: Page, server: Server, options: { locks?: boolean | 'rejects'; seedToken?: string; meetAtMe?: boolean; blindToStorage?: boolean } = {}) {
   const other = await context.newPage()
   const tabs = [page, other]
   const meet = options.meetAtMe ? together(2) : undefined
   await context.addInitScript(
-    ({ token, saved, locks }: { token: string; saved: string; locks: boolean }) => {
+    ({ token, saved, locks, blind }: { token: string; saved: string; locks: boolean | 'rejects'; blind: boolean }) => {
       if (!locks) delete (Navigator.prototype as { locks?: unknown }).locks
+      // A turn that is given up can be made to say so late, when the test says, so a wait can end after a sign-in.
+      const asked = LockManager.prototype.request as (...args: unknown[]) => Promise<unknown>
+      LockManager.prototype.request = function (this: LockManager, ...args: unknown[]) {
+        return asked.apply(this, args).catch((error: unknown) => {
+          const late = (window as unknown as { lateEnd?: Promise<void> }).lateEnd
+          return (late ?? Promise.resolve()).then(() => Promise.reject(error))
+        }) as never
+      }
+      if (locks === 'rejects') LockManager.prototype.request = () => Promise.reject(new DOMException('No turns here', 'SecurityError'))
+      // This tab never hears of what another tab stores: it must find out for itself.
+      if (blind) window.addEventListener('storage', (event) => event.stopImmediatePropagation(), true)
       if (window.localStorage.getItem('seeded')) return
       window.localStorage.setItem('seeded', '1')
       window.localStorage.setItem('access_token', token)
       window.localStorage.setItem('user', saved)
     },
-    { token: options.seedToken ?? OLD_TOKEN, saved: JSON.stringify(household.user), locks: options.locks !== false },
+    { token: options.seedToken ?? OLD_TOKEN, saved: JSON.stringify(household.user), locks: options.locks ?? true, blind: options.blindToStorage ?? false },
   )
   for (const [index, tab] of tabs.entries()) {
     // The clock stands still: only the test moves it, so no wait ends of its own accord.
     await tab.clock.install({ time: HOUSEHOLD_NOW })
     await tab.clock.pauseAt(new Date(HOUSEHOLD_NOW.getTime() + 1000))
-    await mockApi(tab, [...householdRoutes(household), meRoute(household.user), apiRoute('POST', '/auth/logout', {})])
+    await mockApi(tab, [...householdRoutes(household), ...wishlistRoutes(household), meRoute(household.user), apiRoute('POST', '/auth/logout', {})])
     const sentToken = (route: Route) => route.request().headers()['authorization']?.replace('Bearer ', '')
     await tab.route(onPath('/auth/refresh'), (route) => server.refresh(index, route))
     await tab.route(onPath('/auth/login'), async (route) => {
-      const token = (route.request().postData() ?? '').includes('jun@') ? JUN_TOKEN : AGAIN_TOKEN
+      const token = (route.request().postData() ?? '').includes('jun@') ? JUN_TOKEN : (server.signInWith ?? AGAIN_TOKEN)
       server.live.add(token)
       await route.fulfill({ json: { access_token: token, token_type: 'bearer', expires_in: 900 } })
     })
@@ -121,11 +140,15 @@ async function tabsOf(context: import('@playwright/test').BrowserContext, page: 
       }
       return token === JUN_TOKEN ? route.fulfill({ json: jun }) : route.fallback()
     })
-    await tab.route(onPath('/dashboard/quick-balances'), (route) => {
-      const token = sentToken(route)
-      server.seen.push({ tab: index, path: '/dashboard/quick-balances', token })
-      return token && server.live.has(token) ? route.fallback() : route.fulfill({ status: 401, json: { detail: 'Token expired' } })
-    })
+    for (const path of ['/dashboard/quick-balances', '/wishlist/']) {
+      await tab.route(onPath(path), (route) => {
+        const token = sentToken(route)
+        server.seen.push({ tab: index, path, token })
+        return token && server.live.has(token) ? route.fallback() : route.fulfill({ status: 401, json: { detail: 'Token expired' } })
+      })
+    }
+    // A request that comes after the ones sent before it, whose answer says they have been seen.
+    await tab.route(onPath('/e2e-fence'), (route) => route.fulfill({ json: {} }))
   }
   return tabs
 }
@@ -138,9 +161,8 @@ const asksForTurn = (tab: Page) =>
 const holders = (tab: Page) =>
   tab.evaluate(async (name) => (await navigator.locks.query()).held?.filter((p) => p.name === name).length ?? 0, LOCK)
 
-/** Waits for a tab to ask for its turn. Where no tab does, it gives up after a while, so the count of refreshes tells. */
-const waitsForTurn = (tab: Page): Promise<void> =>
-  expect.poll(() => asksForTurn(tab), { timeout: 3_000 }).toBeGreaterThan(0).catch(() => undefined)
+/** Sees a tab ask for its turn, and fails when none does. */
+const waitsForTurn = (tab: Page): Promise<void> => expect.poll(() => asksForTurn(tab), { timeout: READY_MS }).toBeGreaterThan(0)
 
 /** Takes the turn in this tab, as a tab in the middle of its refresh does, until `letGo`. */
 async function takeTurn(tab: Page): Promise<void> {
@@ -156,6 +178,33 @@ async function takeTurn(tab: Page): Promise<void> {
   )
 }
 const letGo = (tab: Page) => tab.evaluate(() => (window as unknown as { letGo: () => void }).letGo())
+
+/** The tokens the tab's reads of the wishlist were sent with. Those were all sent before the wait: a retry would add another. */
+const oldTokens = (server: Server): (string | undefined)[] => [...new Set(server.seenBy(1, '/wishlist/').map((s) => s.token))]
+
+/** Goes to the wishlist, which only that page reads: nothing else a test does reads it. */
+async function openWishlist(tab: Page, server: Server, index: number): Promise<void> {
+  await tab.evaluate(() => window.history.pushState({}, '', '/allocations?tab=wishlist'))
+  await expect.poll(() => server.seenBy(index, '/wishlist/').length).toBeGreaterThan(0)
+}
+
+/** Everything the tab does after the turn that was waited for is done, which is seen: a turn taken and let go after it. */
+async function afterTheOldTurn(holder: Page, tab: Page): Promise<void> {
+  await takeTurn(holder)
+  await letGo(holder)
+  await expect.poll(() => holders(holder)).toBe(0)
+  for (let round = 0; round < 3; round++) {
+    await tab.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          const channel = new MessageChannel()
+          channel.port1.onmessage = () => done()
+          channel.port2.postMessage(0)
+        }),
+    )
+    await tab.evaluate(() => fetch('/api/v1/e2e-fence').then(() => undefined))
+  }
+}
 
 /** A focus makes Home read its balances again, which a tab with an expired token answers with a 401. */
 async function readAgain(tab: Page): Promise<void> {
@@ -175,25 +224,14 @@ async function signIn(tab: Page, email: string): Promise<void> {
   await expect(home(tab)).toBeVisible({ timeout: READY_MS })
 }
 
-/** Both tabs signed in with a live token, on Home. */
-async function bothSignedIn(context: import('@playwright/test').BrowserContext, page: Page, server: Server) {
-  server.live.add(LIVE_TOKEN)
-  const tabs = await tabsOf(context, page, server, { seedToken: LIVE_TOKEN })
-  for (const tab of tabs) {
-    await tab.goto('/')
-    await expect(home(tab)).toBeVisible({ timeout: READY_MS })
-  }
-  return tabs as [Page, Page]
-}
-
 test('both tabs stay signed in', async ({ context, page }) => {
   const server = fakeServer()
   const [first, second] = await tabsOf(context, page, server, { meetAtMe: true })
-  // The first refresh is held until the other tab is waiting for its turn.
-  server.holdUntil = async () => {
-    await waitsForTurn(first)
-  }
+  // The first refresh is held until the other tab is seen waiting for its turn.
+  const letThrough = server.hold()
   await Promise.all([first.goto('/'), second.goto('/')])
+  await waitsForTurn(first)
+  letThrough()
   for (const tab of [first, second]) await expect(home(tab)).toBeVisible({ timeout: READY_MS })
   expect(server.refreshed).toEqual(['r0'])
   for (const tab of [first, second]) {
@@ -216,10 +254,10 @@ test('a refused refresh signs both out', async ({ context, page }) => {
   const server = fakeServer()
   server.refuse = true
   const [first, second] = await tabsOf(context, page, server, { meetAtMe: true })
-  server.holdUntil = async () => {
-    await waitsForTurn(first)
-  }
+  const letThrough = server.hold()
   await Promise.all([first.goto('/'), second.goto('/')])
+  await waitsForTurn(first)
+  letThrough()
   for (const tab of [first, second]) {
     await expect(tab).toHaveURL(/\/login/, { timeout: READY_MS })
     expect(await stored(tab)).toEqual({ token: null, user: null, old: null })
@@ -227,24 +265,39 @@ test('a refused refresh signs both out', async ({ context, page }) => {
   expect(server.refreshed).toEqual(['r0'])
 })
 
-test('someone else signs in meanwhile', async ({ context, page }) => {
-  const server = fakeServer()
-  const [first, second] = await bothSignedIn(context, page, server)
+/** Both tabs on Home with a live token; the first holds the turn; the second asks for a new token from the wishlist and waits. */
+async function secondWaits(context: BrowserContext, page: Page, server: Server, options: { blindToStorage?: boolean; locks?: boolean | 'rejects' } = {}) {
+  server.live.add(LIVE_TOKEN)
+  const [first, second] = await tabsOf(context, page, server, { seedToken: LIVE_TOKEN, ...options })
+  for (const tab of [first, second]) {
+    await tab.goto('/')
+    await expect(home(tab)).toBeVisible({ timeout: READY_MS })
+  }
   await takeTurn(first)
   server.expireAll()
-  await readAgain(second)
+  await openWishlist(second, server, 1)
   await expect.poll(() => asksForTurn(second)).toBe(1)
+  return [first, second] as [Page, Page]
+}
+
+/** The turn is let go, and everything the waiting tab would do after it has been done. */
+async function endOfWait(first: Page, second: Page): Promise<void> {
+  await letGo(first)
+  await afterTheOldTurn(first, second)
+}
+
+test('someone else signs in meanwhile', async ({ context, page }) => {
+  const server = fakeServer()
+  const [first, second] = await secondWaits(context, page, server)
   // Another person signs in in the first tab. The clock stands still, and the turn is still held.
   await signOut(first)
   await signIn(first, jun.email)
   await expect.poll(() => asksForTurn(second)).toBe(0)
   expect(await holders(first)).toBe(1)
-  await letGo(first)
-  await expect.poll(() => holders(first)).toBe(0)
-  await second.waitForTimeout(300)
+  await endOfWait(first, second)
   expect(server.refreshed).toEqual([])
-  expect(server.seenBy(1, '/dashboard/quick-balances').filter((s) => s.token === JUN_TOKEN)).toEqual([])
-  expect(server.seenBy(1, '/auth/me').filter((s) => s.token === JUN_TOKEN)).toEqual([])
+  expect(server.seen.filter((s) => s.tab === 1 && s.token === JUN_TOKEN)).toEqual([])
+  expect(oldTokens(server)).toEqual([LIVE_TOKEN])
   const session = await stored(first)
   expect(session.token).toBe(JUN_TOKEN)
   expect(JSON.parse(session.user ?? 'null')?.email).toBe(jun.email)
@@ -252,19 +305,14 @@ test('someone else signs in meanwhile', async ({ context, page }) => {
 
 test('signing out ends the wait', async ({ context, page }) => {
   const server = fakeServer()
-  const [first, second] = await bothSignedIn(context, page, server)
-  await takeTurn(first)
-  server.expireAll()
-  await readAgain(second)
-  await expect.poll(() => asksForTurn(second)).toBe(1)
+  const [first, second] = await secondWaits(context, page, server)
   await signOut(second)
   // The wait is seen to end while the turn is still held, with the clock where it was.
   await expect.poll(() => asksForTurn(second)).toBe(0)
   expect(await holders(first)).toBe(1)
-  await letGo(first)
-  await expect.poll(() => holders(first)).toBe(0)
-  await second.waitForTimeout(300)
+  await endOfWait(first, second)
   expect(server.refreshed).toEqual([])
+  expect(oldTokens(server)).toEqual([LIVE_TOKEN])
   await expect(second).toHaveURL(/\/login/)
   expect(await stored(second)).toEqual({ token: null, user: null, old: null })
 })
@@ -278,7 +326,7 @@ test('a stuck tab holds up nobody', async ({ context, page }) => {
   // The turn is asked of the whole browser, so one tab can count for both.
   await expect.poll(async () => (await asksForTurn(first)) + server.refreshed.length * 10, { timeout: READY_MS }).toBe(11)
   expect(server.refreshed).toEqual(['r0'])
-  const waiting = server.stuck === 0 ? second : first
+  const waiting = server.stuck?.tab === 0 ? second : first
   await waiting.clock.runFor(9_999)
   expect(server.refreshed).toHaveLength(1)
   await waiting.clock.runFor(1)
@@ -300,26 +348,129 @@ test('a browser without locks', async ({ context, page }) => {
 
 test('signing in again as the same person ends the old wait', async ({ context, page }) => {
   const server = fakeServer()
-  const [first, second] = await bothSignedIn(context, page, server)
-  await takeTurn(first)
-  server.expireAll()
-  await readAgain(second)
-  await expect.poll(() => asksForTurn(second)).toBe(1)
+  const [first, second] = await secondWaits(context, page, server)
   await signOut(second)
   await signIn(second, household.user.email)
   // The old wait ended while the turn was still held.
   await expect.poll(() => asksForTurn(second)).toBe(0)
   expect(await holders(first)).toBe(1)
-  await second.waitForLoadState('networkidle')
-  const sentBefore = server.seen.filter((s) => s.tab === 1).length
-  await letGo(first)
-  await expect.poll(() => holders(first)).toBe(0)
-  await second.waitForTimeout(300)
+  await endOfWait(first, second)
   expect(server.refreshed).toEqual([])
-  // The old request is not tried again with the new token, and the new session is whole.
-  expect(server.seen.filter((s) => s.tab === 1)).toHaveLength(sentBefore)
+  // The old request, the only one for the wishlist, was sent once and not tried again with the new token.
+  expect(oldTokens(server)).toEqual([LIVE_TOKEN])
   const session = await stored(second)
   expect(session.token).toBe(AGAIN_TOKEN)
   expect(JSON.parse(session.user ?? 'null')?.email).toBe(household.user.email)
   await expect(home(second)).toBeVisible()
+})
+
+test('a request that waited for another one of its tab keeps its own session', async ({ context, page }) => {
+  const server = fakeServer()
+  server.live.add(LIVE_TOKEN)
+  const [first, second] = await tabsOf(context, page, server, { seedToken: LIVE_TOKEN })
+  for (const tab of [first, second]) {
+    await tab.goto('/')
+    await expect(home(tab)).toBeVisible({ timeout: READY_MS })
+  }
+  await takeTurn(first)
+  server.expireAll()
+  // The new session happens to hold the token the second request was sent with, so a refresh for it would show.
+  server.signInWith = 'tok-other'
+  // Home's balances are sent with one token and wait for their turn; the wishlist is sent with another.
+  await readAgain(second)
+  await expect.poll(() => asksForTurn(second)).toBe(1)
+  await second.evaluate(() => window.localStorage.setItem('access_token', 'tok-other'))
+  await openWishlist(second, server, 1)
+  // The first request is told late that it has lost its turn, after the sign-in, which is when the second goes on.
+  await second.evaluate(() => Object.assign(window, { lateEnd: new Promise<void>((open) => Object.assign(window, { endNow: open })) }))
+  await signOut(second)
+  await signIn(second, household.user.email)
+  await second.evaluate(() => (window as unknown as { endNow: () => void }).endNow())
+  await endOfWait(first, second)
+  expect(server.refreshed).toEqual([])
+  expect(oldTokens(server)).toEqual(['tok-other'])
+  const session = await stored(second)
+  expect(session.token).toBe('tok-other')
+  expect(JSON.parse(session.user ?? 'null')?.email).toBe(household.user.email)
+})
+
+/** Another person's session is in storage, and this tab was never told. */
+async function otherPersonStored(first: Page): Promise<void> {
+  await first.evaluate(
+    ({ token, saved }: { token: string; saved: string }) => {
+      window.localStorage.setItem('access_token', token)
+      window.localStorage.setItem('user', saved)
+    },
+    { token: JUN_TOKEN, saved: JSON.stringify(jun) },
+  )
+}
+
+async function expectJunLeftWhole(server: Server, first: Page, second: Page): Promise<void> {
+  expect(server.refreshed).toEqual([])
+  expect(server.seen.filter((s) => s.tab === 1 && s.token === JUN_TOKEN)).toEqual([])
+  expect(oldTokens(server)).toEqual([LIVE_TOKEN])
+  for (const tab of [first, second]) {
+    const session = await stored(tab)
+    expect(session.token).toBe(JUN_TOKEN)
+    expect(JSON.parse(session.user ?? 'null')?.email).toBe(jun.email)
+  }
+}
+
+test('a turn that finds someone else stored does nothing', async ({ context, page }) => {
+  const server = fakeServer()
+  const [first, second] = await secondWaits(context, page, server, { blindToStorage: true })
+  server.live.add(JUN_TOKEN)
+  await otherPersonStored(first)
+  await endOfWait(first, second)
+  await expectJunLeftWhole(server, first, second)
+})
+
+test('ten seconds on when someone else is stored does nothing', async ({ context, page }) => {
+  const server = fakeServer()
+  const [first, second] = await secondWaits(context, page, server, { blindToStorage: true })
+  server.live.add(JUN_TOKEN)
+  await otherPersonStored(first)
+  await second.clock.runFor(10_000)
+  await expect.poll(() => asksForTurn(second)).toBe(0)
+  expect(await holders(first)).toBe(1)
+  await endOfWait(first, second)
+  await expectJunLeftWhole(server, first, second)
+})
+
+for (const [how, answer] of [
+  ['a refusal', (route: Route) => route.fulfill({ status: 401, json: { detail: 'Refresh refused' } })],
+  ['a lost connection', (route: Route) => route.abort('connectionreset')],
+] as const) {
+  test(`a late ${how} leaves the token another tab renewed`, async ({ context, page }) => {
+    const server = fakeServer()
+    server.neverAnswerFirst = true
+    const [first, second] = await tabsOf(context, page, server, { meetAtMe: true })
+    await Promise.all([first.goto('/'), second.goto('/')])
+    await expect.poll(async () => (await asksForTurn(first)) + server.refreshed.length * 10, { timeout: READY_MS }).toBe(11)
+    const stuck = server.stuck
+    if (!stuck) throw new Error('no refresh is stuck')
+    const waiting = stuck.tab === 0 ? second : first
+    const stuckTab = stuck.tab === 0 ? first : second
+    await waiting.clock.runFor(10_000)
+    await expect(home(waiting)).toBeVisible({ timeout: READY_MS })
+    expect((await stored(waiting)).token).toBe('tok-1')
+    await answer(stuck.route)
+    // The tab that hung tries again with the renewed token, and both stay signed in.
+    await expect(home(stuckTab)).toBeVisible({ timeout: READY_MS })
+    for (const tab of [first, second]) {
+      await expect(tab).not.toHaveURL(/\/login/)
+      expect((await stored(tab)).token).toBe('tok-1')
+    }
+    expect(server.refreshed).toEqual(['r0', 'r0'])
+  })
+}
+
+test('a lock that cannot be asked for still renews the sign-in once', async ({ context, page }) => {
+  const server = fakeServer()
+  const [first] = await tabsOf(context, page, server, { locks: 'rejects' })
+  await first.goto('/')
+  await expect(home(first)).toBeVisible({ timeout: READY_MS })
+  expect(server.refreshed).toEqual(['r0'])
+  expect((await stored(first)).token).toBe('tok-1')
+  await expect(first).not.toHaveURL(/\/login/)
 })
