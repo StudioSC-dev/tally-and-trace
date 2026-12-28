@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { DueItem } from './dueItem'
+import type { DueItem, DueNote } from './dueItem'
 import type { DueRowActions } from './useDueActions'
 import { EntryCreditWarningRow } from '../AllocationsCredit'
 import { CreditCheckBadge } from '../CreditSummary'
@@ -19,12 +19,23 @@ import { DueButton } from './DueButton'
 
 const TONES: Record<StatusTone, string> = { ok: 'text-ok', warn: 'text-warn', danger: 'text-danger', muted: 'text-muted' }
 
+/**
+ * An item's notes where how soon it is due is said as well: an overdue one says so once, by its count of days (STU-1032).
+ * `beside` is where that count stands on its own, so the notes leave it out; otherwise it is the note.
+ */
+export function overdueOnce({ when, notes }: DueItem, beside: boolean): DueNote[] {
+  if (when?.tone !== 'danger') return notes
+  if (beside) return notes.filter((note) => note.id !== 'overdue')
+  const count: DueNote = { id: 'overdue', text: when.text, tone: 'danger', dot: true, testId: 'due-overdue' }
+  return notes.some((note) => note.id === 'overdue') ? notes.map((note) => (note.id === 'overdue' ? count : note)) : [count, ...notes]
+}
+
 /** What stands under a row's name: its states and warnings, one after another, and a card's credit check. */
-export function DueNotes({ item, className = '' }: { item: DueItem; className?: string }) {
-  if (item.notes.length === 0 && item.credit === undefined && item.creditWarning === undefined) return null
+export function DueNotes({ item, notes = item.notes, className = '' }: { item: DueItem; notes?: DueNote[]; className?: string }) {
+  if (notes.length === 0 && item.credit === undefined && item.creditWarning === undefined) return null
   return (
     <div className={`text-xs text-muted ${className}`} data-testid="due-notes">
-      {item.notes.map((note, index) => (
+      {notes.map((note, index) => (
         <span key={note.id}>
           {index > 0 && ' · '}
           {note.dot ? (
@@ -36,7 +47,7 @@ export function DueNotes({ item, className = '' }: { item: DueItem; className?: 
       ))}
       {item.credit && (
         <>
-          {item.notes.length > 0 && ' '}
+          {notes.length > 0 && ' '}
           <CreditCheckBadge check={item.credit} />
         </>
       )}
@@ -123,7 +134,7 @@ export function DueRow({ item, actions, paused = false, archived = false, childr
               </>
             )}
           </p>
-          {wide && <DueNotes item={item} />}
+          {wide && <DueNotes item={item} notes={overdueOnce(item, true)} />}
           {wide && tags}
           {wide && children}
         </div>
@@ -137,7 +148,7 @@ export function DueRow({ item, actions, paused = false, archived = false, childr
 
       {wide && (
         <span className="text-right" data-testid="due-when">
-          {item.when && <StatusText tone={item.when.tone}>{item.when.text}</StatusText>}
+          {item.when && <StatusText tone={item.when.tone} data-testid={item.when.tone === 'danger' ? 'due-overdue' : undefined}>{item.when.text}</StatusText>}
         </span>
       )}
 
@@ -174,7 +185,7 @@ export function DueRow({ item, actions, paused = false, archived = false, childr
       )}
 
       {/* On a phone they run on under the amount and the button. */}
-      {!wide && <DueNotes item={item} className="col-start-2 -col-end-1" />}
+      {!wide && <DueNotes item={item} notes={overdueOnce(item, false)} className="col-start-2 -col-end-1" />}
       {!wide && (tags || children) && (
         <div className="col-start-2 -col-end-1">
           {tags}

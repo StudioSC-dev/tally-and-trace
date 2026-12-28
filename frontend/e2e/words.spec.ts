@@ -6,12 +6,14 @@ import { chooseAction } from './support/accountPage'
 import { chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
 import { openBudget, openGoal } from './support/budgets'
-import { accountDetailRoutes, dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlistRoutes, mockHousehold, noEnvelopesHousehold, rankedGoals, withUnpostedRide } from './support/fixtures/household'
+import { accountDetailRoutes, dueRowRoutes, household, householdDialogRoutes, householdViewRoutes, householdWishlistRoutes, mockHousehold, noEnvelopesHousehold, rankedGoals, withDueRows, withUnpostedRide } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, errorRoute, mockApi, sequenceRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { amountBox, descriptionBox, entryForm, openMore, saveButton, setPosted } from './support/entryForm'
+import { homeDue } from './support/homeDue'
 import { shot } from './support/shot'
+import { DUE_URL, expandDue } from './support/transactions'
 
 test.use({ locale: 'en-US' })
 
@@ -505,4 +507,49 @@ test('an empty amount: posting a planned payment', async ({ page }) => {
   await expect(page.getByTestId('posting-error')).toHaveText(NO_AMOUNT)
   await shot(page, 'empty-amount-posting')
   expect(written(api)).toEqual([])
+})
+
+// ─── An overdue row says it once ──────────────────────────────────────────────────────────────────
+
+/** The row says `count` once, in red, to the eye and to a screen reader, and says "overdue" nowhere else. */
+async function overdueOnce(row: Locator, count: string): Promise<void> {
+  await expect(row).toContainText(count, { timeout: READY_MS })
+  await expect(row.getByText(count, { exact: true })).toHaveCount(1)
+  await expect(row.locator('.text-danger').filter({ hasText: count }), 'in red').toBeVisible()
+  expect((await row.innerText()).match(/overdue/gi), 'on the row').toHaveLength(1)
+  expect((await row.ariaSnapshot()).match(/overdue/gi), 'to a screen reader').toHaveLength(1)
+}
+
+test('overdue is said once: Home', async ({ page }) => {
+  await mockHousehold(page, homeDue)
+  await page.goto('/')
+  const meralco = page.getByTestId('due-next').getByTestId('due-row').filter({ hasText: 'Meralco' })
+  await overdueOnce(meralco, '1 day overdue')
+  await expect(meralco).toContainText(/moved from Mar 10/i)
+  // A row of missed dates, which has the count and no note of being overdue.
+  await overdueOnce(page.getByTestId('due-next').getByTestId('due-row').filter({ hasText: 'Maynilad water' }), '10 days overdue')
+  await shot(page, 'overdue-once-home')
+})
+
+test('overdue is said once: the due list', async ({ page }) => {
+  const made = withDueRows(household, ['overduePayable', 'missed', 'tied'])
+  // The top-up, moved from the 5th to the 8th.
+  const data: HouseholdData = {
+    ...made,
+    due: { ...made.due, payables: made.due.payables?.map((p) => (p.view === 'limited' ? p : { ...p, original_date: '2026-03-08', occurrence_date: '2026-03-05' })) },
+  }
+  await mockHousehold(page, data)
+  await addRoutes(page, dueRowRoutes(data))
+  await page.goto(DUE_URL)
+  await expandDue(page)
+  const rowOf = (name: string): Locator => page.getByTestId('due-row').filter({ has: page.getByTestId('due-name').getByText(name, { exact: true }) })
+  const topUp = rowOf('Emergency fund top-up').filter({ hasText: 'overdue' })
+  await overdueOnce(topUp, '4 days overdue')
+  await expect(topUp.getByTestId('due-moved')).toHaveText('Moved from Mar 5')
+  // Rows that have the count and no note of being overdue, and one with another note.
+  await overdueOnce(rowOf('HMO dependent add-on').filter({ hasText: 'overdue' }), '20 days overdue')
+  const pending = rowOf('Meralco February bill, pending')
+  await overdueOnce(pending, '2 days overdue')
+  await expect(pending.getByTestId('due-pending-state')).toHaveText('Pending')
+  await shot(page, 'overdue-once-due-list')
 })
