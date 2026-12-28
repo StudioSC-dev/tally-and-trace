@@ -45,7 +45,7 @@ export function OptionLine({
         </span>
       )}
       <span className="min-w-0 flex-1" aria-hidden={hidden}>
-        <span className={`block truncate text-sm${closed ? ' pointer-coarse:text-base' : ''} ${selected ? 'font-semibold text-ink' : 'font-medium text-ink'}`} data-account-option-name="">
+        <span className={`block truncate text-sm${closed ? ' account-words' : ''} ${selected ? 'font-semibold text-ink' : 'font-medium text-ink'}`} data-account-option-name="">
           {label}
         </span>
         {(detail !== '' || ordinalText !== '') && (

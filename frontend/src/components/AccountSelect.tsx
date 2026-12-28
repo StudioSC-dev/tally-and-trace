@@ -461,7 +461,7 @@ export function AccountSelect({
           {current ? (
             <OptionLine option={current} ordinal={ordinalOf(current)} label={current.label} selected={false} check={false} decorative={false} closed />
           ) : (
-            <span className={`min-w-0 flex-1 truncate text-sm pointer-coarse:text-base ${valueText === placeholder ? 'text-muted' : 'text-ink'}`}>{valueText}</span>
+            <span className={`min-w-0 flex-1 account-words truncate text-sm ${valueText === placeholder ? 'text-muted' : 'text-ink'}`}>{valueText}</span>
           )}
         </span>
         <span className="shrink-0 text-muted">
