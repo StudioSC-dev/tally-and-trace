@@ -338,7 +338,7 @@ for (const { why, password, confirm, told } of UNSAVABLE) {
 
 const DEAD_LINKS = [
   { why: '400', address: RESET, reply: { status: 400, body: { detail: 'Invalid or expired token' } } },
-  { why: 'token too short', address: '/reset-password?token=short', reply: { status: 422, body: { detail: [{ loc: ['body', 'token'], msg: 'String should have at least 10 characters', input: 'short' }] } } },
+  { why: 'token too short', address: '/reset-password?token=zq7short', reply: { status: 422, body: { detail: [{ loc: ['body', 'token'], msg: 'String should have at least 10 characters', input: 'zq7short' }] } } },
   {
     why: 'token and password both named',
     address: '/reset-password?token=echoed',
@@ -367,16 +367,16 @@ for (const { why, address, reply } of DEAD_LINKS) {
     await expect(heading(page, "This link doesn't work any more")).toBeVisible()
     await expect(page.getByText('It may have been used already, or be more than 4 hours old.')).toBeVisible()
     await expect(page.locator('input[type="password"], input[autocomplete="new-password"]')).toHaveCount(0)
-    const values = await page.locator('input').evaluateAll((all) => all.map((input) => (input as HTMLInputElement).value))
-    expect(values.filter((value) => value.includes('echoed') || value.includes(GOOD))).toEqual([])
+    // The case's own token, where it has one: neither it nor the password is in the page's words or in any field.
+    const token = new URL(address, 'http://site').searchParams.get('token')
+    const markers = token ? [token, GOOD] : [GOOD]
     const shown = await page.locator('body').innerText()
-    expect(shown).not.toContain('echoed')
-    expect(shown).not.toContain(GOOD)
+    const values = await page.locator('input, textarea').evaluateAll((all) => all.map((field) => (field as HTMLInputElement).value))
+    expect(markers.filter((marker) => [shown, ...values].some((text) => text.includes(marker)))).toEqual([])
     await page.getByRole('button', { name: 'Email me a new link' }).click()
     await expect(heading(page, 'Forgot your password?')).toBeVisible()
     await expect(page).toHaveURL(/\/forgot-password$/)
     await settled(page)
-    const token = new URL(address, 'http://site').searchParams.get('token')
     expect(sent.bodies).toEqual(reply ? [{ token, new_password: GOOD }] : [])
   })
 }
