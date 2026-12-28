@@ -80,6 +80,10 @@ const storedSession = (page: Page) => page.evaluate(() => ['access_token', 'refr
 const wholeAddress = (page: Page) => page.url().replace(new URL(page.url()).origin, '')
 /** A move inside the app, as a link to `address` would make it. */
 const moveTo = (page: Page, address: string) => page.evaluate((to) => window.history.pushState({}, '', to), address)
+const NOBODY = [null, null, null]
+const loadingScreen = (page: Page) => page.getByRole('status').filter({ hasText: 'Loading' })
+const signUp = (page: Page) => page.getByRole('heading', { name: 'Create your account' })
+
 test('from sign in to forgot password', async ({ page }) => {
   await fake(page)
   await page.goto('/login')
@@ -200,8 +204,14 @@ for (const { how, reply } of ASK_FAILURES) {
 
 for (const which of ['forgot', 'reset'] as const) {
   test(`public page stays open: ${which}`, async ({ page }) => {
-    await signedIn(page, user)
-    await mockApi(page, [], { allow: landingStubs() })
+    // Put there once, not on every load as `signedIn` does: a session that ran out must stay gone.
+    await page.addInitScript((saved) => {
+      if (sessionStorage.getItem('seeded')) return
+      sessionStorage.setItem('seeded', '1')
+      localStorage.setItem('access_token', 'e2e-access-token')
+      localStorage.setItem('user', saved)
+    }, JSON.stringify(user))
+    await mockApi(page, [meRoute(user)], { allow: landingStubs() })
     // From `expired` on, every call but the page's own is refused, the refresh among them.
     let expired = false
     let refused = 0
@@ -730,5 +740,130 @@ for (const { how, first } of [
       { token: 'made-up-link-a', new_password: GOOD },
       { token: 'made-up-link-b', new_password: GOOD },
     ])
+  })
+}
+
+// Who is signed in, and where the reader is, when a save that was slow to answer works.
+const second: User = { ...user, id: 2, email: 'bea@example.com', first_name: 'Bea' }
+
+/** A held save, sent. `signedOut` counts the sign-outs. */
+async function sendHeld(page: Page, who: 'signed in' | 'signed out', from?: string, held = true) {
+  if (who === 'signed in') await signedIn(page, user)
+  await mockApi(page, [], { allow: [probe, ...(who === 'signed in' ? landingStubs() : [])] })
+  const count = { signedOut: 0 }
+  await page.route('**/api/v1/auth/logout', async (route) => {
+    count.signedOut += 1
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"message":"ok"}' })
+  })
+  const sent = await answer(page, 'reset-password', [{ status: 200 }], held)
+  await page.goto(from ?? RESET)
+  if (from) {
+    await expect(heading(page, 'Home').or(signUp(page))).toBeVisible()
+    await moveTo(page, RESET)
+  }
+  await fillPasswords(page, GOOD)
+  return { sent, count }
+}
+
+/** The paths this tab's history holds. */
+const entries = (page: Page) =>
+  page.evaluate(() => (window as unknown as { navigation: { entries: () => { url: string }[] } }).navigation.entries().map((entry) => new URL(entry.url).pathname))
+
+test('a late answer leaves a second person signed in', async ({ page, context }) => {
+  const { sent, count } = await sendHeld(page, 'signed in')
+  await saveButton(page).click()
+  await expect.poll(() => sent.bodies.length).toBe(1)
+
+  // Another tab of the same site signs in as someone else, writing what the app writes.
+  const other = await context.newPage()
+  await other.route('**/blank', (route) => route.fulfill({ contentType: 'text/html', body: '<title>other tab</title>' }))
+  await other.goto('/blank')
+  await other.evaluate((saved) => {
+    localStorage.removeItem('user')
+    localStorage.setItem('access_token', 'second-token')
+    localStorage.setItem('user', saved)
+  }, JSON.stringify(second))
+  await expect(passwordField(page), 'this tab has ended the first visit').toHaveValue('')
+
+  await answered(page, sent.release)
+  await expect(page.getByText(CHANGED)).toBeVisible()
+  expect(count.signedOut).toBe(0)
+  expect(await storedSession(page)).toEqual(['second-token', null, JSON.stringify(second)])
+})
+
+for (const who of ['signed in', 'signed out'] as const) {
+  test(`gone by the link while the save is out: ${who}`, async ({ page }) => {
+    const { sent, count } = await sendHeld(page, who)
+    await saveButton(page).click()
+    await page.getByRole('link', { name: 'Back to sign in' }).click()
+    await expect(heading(page, who === 'signed in' ? 'Home' : 'Sign in')).toBeVisible()
+    await answered(page, sent.release)
+
+    await expect(heading(page, 'Sign in')).toBeVisible()
+    await expect(page.getByText(CHANGED)).toBeVisible()
+    expect(count.signedOut).toBe(who === 'signed in' ? 1 : 0)
+    expect(await storedSession(page)).toEqual(NOBODY)
+    // Signed in, Home stays in the history: sign in is a new entry after it.
+    if (who === 'signed in') expect((await entries(page)).slice(-2)).toEqual(['/', '/login'])
+  })
+
+  test(`gone by Back while the save is out: ${who}`, async ({ page }) => {
+    const from = who === 'signed in' ? '/' : '/register'
+    const { sent, count } = await sendHeld(page, who, from)
+    await saveButton(page).click()
+    await page.goBack()
+    await expect(who === 'signed in' ? heading(page, 'Home') : signUp(page)).toBeVisible()
+    await answered(page, sent.release)
+
+    if (who === 'signed in') {
+      await expect(heading(page, 'Sign in')).toBeVisible()
+      await expect(page.getByText(CHANGED)).toBeVisible()
+      expect(count.signedOut).toBe(1)
+      expect((await entries(page)).slice(-2)).toEqual(['/', '/login'])
+    } else {
+      await expect(signUp(page)).toBeVisible()
+      expect(wholeAddress(page)).toBe('/register')
+      expect(count.signedOut).toBe(0)
+      await expect(page.getByText(CHANGED)).toHaveCount(0)
+    }
+    expect(await storedSession(page)).toEqual(NOBODY)
+  })
+}
+
+test('a page still loading counts as gone', async ({ page }) => {
+  let release: () => void = () => undefined
+  const released = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/assets/Register-*.js', async (route) => {
+    await released
+    await route.fallback()
+  })
+  const { sent } = await sendHeld(page, 'signed out')
+  await saveButton(page).click()
+  await moveTo(page, '/register')
+  await answered(page, sent.release)
+  release()
+  await expect(signUp(page)).toBeVisible()
+  expect(wholeAddress(page)).toBe('/register')
+})
+
+for (const who of ['signed in', 'signed out'] as const) {
+  test(`a slow sign-in page holds nothing up: ${who}`, async ({ page }) => {
+    let release: () => void = () => undefined
+    const released = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/assets/Login-*.js', async (route) => {
+      await released
+      await route.fallback()
+    })
+    const { count } = await sendHeld(page, who, undefined, false)
+    await saveButton(page).click()
+
+    // Signed out at once, and the app's own loading screen until the page is here.
+    await expect.poll(() => count.signedOut).toBe(who === 'signed in' ? 1 : 0)
+    await expect.poll(() => storedSession(page)).toEqual(NOBODY)
+    await expect(loadingScreen(page)).toBeVisible()
+    await expect(saveButton(page)).toHaveCount(0)
+    release()
+    await expect(heading(page, 'Sign in')).toBeVisible()
+    await expect(page.getByText(CHANGED)).toBeVisible()
   })
 }

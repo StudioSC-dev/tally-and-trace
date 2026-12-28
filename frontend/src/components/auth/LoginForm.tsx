@@ -30,6 +30,13 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess, successMessage 
   const { login } = useAuth()
   const [resendVerification] = useResendVerificationMutation()
 
+  // A message can arrive while the form is up: a password saved after the reader had gone on to here.
+  const [shownFor, setShownFor] = useState(successMessage)
+  if (successMessage !== shownFor) {
+    setShownFor(successMessage)
+    setShowSuccessMessage(!!successMessage)
+  }
+
   // Clear success message from URL after it's shown
   useEffect(() => {
     if (successMessage) {

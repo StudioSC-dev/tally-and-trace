@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useNavigate, useRouter, useSearch } from '@tanstack/react-router'
 import { AuthFrame } from '../components/auth/AuthFrame'
 import { PasswordRequirements } from '../components/auth/PasswordRequirements'
 import { meetsPasswordRules } from '../components/auth/passwordRules'
@@ -23,6 +23,17 @@ const messagesFor = (detail: unknown, field: string): string[] =>
   Array.isArray(detail)
     ? (detail as ValidationItem[]).filter((item) => item.loc?.[0] === 'body' && item.loc[1] === field).map((item) => item.msg ?? RULES_ERROR)
     : []
+
+/** Whose session this browser holds now: null for nobody, undefined while another is on the way in. */
+function sessionUser(): number | null | undefined {
+  const saved = localStorage.getItem('user')
+  if (!saved) return localStorage.getItem('access_token') ? undefined : null
+  try {
+    return (JSON.parse(saved) as { id?: number }).id
+  } catch {
+    return undefined
+  }
+}
 
 interface PasswordFieldProps {
   id: string
@@ -84,7 +95,8 @@ export function ResetPasswordPage() {
 
 function ResetForm({ token }: { token?: string }) {
   const navigate = useNavigate()
-  const { isAuthenticated, logout } = useAuth()
+  const router = useRouter()
+  const { user, logout } = useAuth()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [passwordErrors, setPasswordErrors] = useState<string[]>([])
@@ -95,32 +107,36 @@ function ResetForm({ token }: { token?: string }) {
   const [refused, setRefused] = useState(false)
   // A second press or Enter while a request is out sends nothing.
   const busy = useRef(false)
-  // Gone elsewhere while the request was out: the answer moves the reader nowhere.
-  const here = useRef(true)
   const heading = useRef<HTMLHeadingElement>(null)
   const dead = !token || refused
-
-  useEffect(() => {
-    here.current = true
-    return () => {
-      here.current = false
-    }
-  }, [])
 
   useEffect(() => {
     if (refused) heading.current?.focus()
   }, [refused])
 
-  // The reset signs the person out everywhere, so a browser still signed in is signed out, as Sign out does it.
-  const saved = async () => {
-    if (isAuthenticated) {
-      // Sign in's code first, so that this page doesn't come back empty while it is fetched.
-      await import('./Login').catch(() => undefined)
-      logout()
-    } else if (!here.current) {
+  /**
+   * The reset signs the person out everywhere, so a browser still signed in is signed out, as Sign out does it. Only
+   * the session that sent the form is ended. Where the reader is now is read from the router, which knows a page still
+   * on its way. Signing in or out draws the page anew, so this form being gone says nothing.
+   */
+  const saved = (sender: number | undefined) => {
+    const { pathname, search } = router.latestLocation
+    const stayed =
+      pathname === '/login' || (pathname === '/reset-password' && String((search as { token?: unknown }).token) === token)
+    const session = sender === undefined ? undefined : sessionUser()
+    const signIn = { to: '/login', search: { message: SIGN_IN_WITH_IT } } as const
+    if (session === null) {
+      // Ended while the save was out: nothing to sign out, and a fresh load drops what this tab still shows.
+      const { href } = router.buildLocation(signIn)
+      if (stayed) window.location.replace(href)
+      else window.location.assign(href)
       return
     }
-    void navigate({ to: '/login', search: { message: SIGN_IN_WITH_IT }, replace: true })
+    const signOut = sender !== undefined && session === sender
+    if (!stayed && !signOut) return
+    // On the way first, so that the page left behind doesn't send the reader to sign in without the message.
+    void navigate({ ...signIn, replace: stayed })
+    if (signOut) logout()
   }
 
   const submit = async (event: FormEvent) => {
@@ -134,10 +150,12 @@ function ResetForm({ token }: { token?: string }) {
     if (unmet || differ) return
     busy.current = true
     setSaving(true)
+    const sender = user?.id
+    // Sign in's code is asked for now, and waited for by nothing here.
+    void router.preloadRoute({ to: '/login', search: { message: undefined } })
     const reply = await resetPassword(token, password)
     // The button stays busy while the reader is on the way to sign in.
-    if (reply.ok) return saved()
-    if (!here.current) return
+    if (reply.ok) return saved(sender)
     busy.current = false
     setSaving(false)
     const forPassword = reply.status === 422 ? messagesFor(reply.detail, 'new_password') : []
