@@ -1,6 +1,5 @@
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
-import type { ReactNode } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { autoArchivePreview, categoryKindOf, dayAfter, formatTagDay, isPinnableAccount, queryPhase, splitArchivedTags, tagFormBody } from '@tally-trace/shared'
 import type { TagArchiveMode, TagFormValues } from '@tally-trace/shared'
@@ -21,6 +20,7 @@ import type { Category, Tag } from '../store/api'
 import { downloadAuthed } from '../utils/download'
 import { AnimationsSetting } from '../components/AnimationsSetting'
 import { HouseholdShares } from '../components/HouseholdShares'
+import { LoadFailed } from '../components/Kept'
 import { SkeletonRows } from '../components/Loading'
 import { Select } from '../components/Select'
 import { Segment, Swatch } from '../components/SegmentedControl'
@@ -34,23 +34,18 @@ import { accountPickerGroups } from '@tally-trace/shared'
 import { AccountSelect } from '../components/AccountSelect'
 import { PageHeader } from '../components/PageHeader'
 import { DEFAULT_SWATCH_COLOR, displayColor, NO_COLOR, SWATCHES, swatchOf, tokenColor } from '../utils/palette'
-import { Button, buttonClass } from '../components/Button'
+import { Button } from '../components/Button'
+import { Icon } from '../components/Icon'
+import { Menu, MenuAction, MenuLink } from '../components/Menu'
 import { useUnsaved } from '../components/unsaved'
 import { useSaving } from '../hooks/useSaving'
 
-/**
- * The export buttons and a category or tag row's Edit and Delete. They had no border; a Button carries a 1px border,
- * so they take 2px less padding and a 32px floor to keep their height until STU-682 sizes buttons.
- */
+/** The export buttons take 2px less padding and a 32px floor, to keep their height until STU-682 sizes buttons. */
 const COMPACT_ACTION = 'min-h-8 px-2.5 py-1'
 
-// The kind badge on each category row. Transfer has its own, so a transfer and an
-// income category of the same name read differently.
-const CATEGORY_KIND_BADGE = {
-  expense: { label: 'Expense', text: 'text-danger', dot: 'bg-danger' },
-  income: { label: 'Income', text: 'text-ok', dot: 'bg-ok' },
-  transfer: { label: 'Transfer', text: 'text-info', dot: 'bg-info' },
-} as const
+const CATEGORY_KINDS = { expense: 'Expense', income: 'Income', transfer: 'Transfer' } as const
+
+const MORE_BUTTON = 'tap-target focus-ring flex size-11 items-center justify-center rounded text-body hover:bg-sunken hover:text-ink'
 
 // The API's reason for a refused request (e.g. a duplicate tag name), or a fallback.
 const apiErrorMessage = (error: unknown, fallback: string) => {
@@ -63,13 +58,17 @@ const apiErrorMessage = (error: unknown, fallback: string) => {
   return fallback
 }
 
-/** A tag row's Archive or Unarchive: one request at a time, and it says it is working. */
-function RowSave({ onSave, children, ...label }: { onSave: () => Promise<unknown>; children: ReactNode; 'aria-label': string; 'data-testid': string }) {
+/** A tag row's actions. Archive and Unarchive send one request at a time, and the button says so while it works. */
+function TagMenu({ tag, onEdit, onDelete, onArchive, onUnarchive }: { tag: Tag; onEdit: () => void; onDelete: () => void; onArchive: () => Promise<unknown>; onUnarchive: () => Promise<unknown> }) {
   const { saving, save } = useSaving()
   return (
-    <Button variant="quiet" onClick={() => void save(onSave)} pending={saving} className={COMPACT_ACTION} {...label}>
-      {children}
-    </Button>
+    <Menu iconOnly aria-label={`More for tag ${tag.name}`} trigger={<Icon name="more" />} triggerClassName={MORE_BUTTON} pending={saving} data-testid="tag-more">
+      <MenuLink to="/tags/$tagId" params={{ tagId: String(tag.id) }}>Summary</MenuLink>
+      {tag.kind === 'temporary' && !tag.archived && <MenuAction onAction={() => void save(onArchive)}>Archive now</MenuAction>}
+      {tag.archived && <MenuAction onAction={() => void save(onUnarchive)}>Unarchive</MenuAction>}
+      <MenuAction onAction={onEdit}>{tag.is_system ? 'Recolour' : 'Edit'}</MenuAction>
+      <MenuAction onAction={onDelete} disabled={tag.is_system} title={tag.is_system ? 'The Household tag cannot be deleted' : undefined}>Delete</MenuAction>
+    </Menu>
   )
 }
 
@@ -231,10 +230,10 @@ export function SettingsPage() {
   const archivePreview = autoArchivePreview(editingTag, tagForm)
 
   const renderTagRow = (t: Tag) => (
-    <li key={t.id} className="p-4 sm:px-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-testid="tag-row">
-      <div className="flex min-w-0 flex-1 basis-60 flex-wrap items-center gap-x-3 gap-y-1">
+    <li key={t.id} className="p-4 sm:px-6 flex items-center justify-between gap-4" data-testid="tag-row">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
         <span className="h-4 w-4 rounded-full shrink-0 border border-line" style={{ backgroundColor: displayColor(t.color, NO_COLOR) }} />
-        <span className="min-w-0 max-w-full truncate font-medium text-ink">{t.name}</span>
+        <span className="min-w-0 max-w-full wrap-anywhere font-medium text-ink" data-testid="tag-name">{t.name}</span>
         <TagKindBadge tag={t} />
         {/* The dates wrap onto their own lines when the row is narrow, so they never run under the actions. */}
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-xs text-muted" data-testid="tag-meta">
@@ -255,45 +254,8 @@ export function SettingsPage() {
         )}
         </span>
       </div>
-      <div className="flex items-center gap-2 shrink-0">
-        <Link
-          to="/tags/$tagId"
-          params={{ tagId: String(t.id) }}
-          className={buttonClass('quiet', COMPACT_ACTION)}
-          data-variant="quiet"
-          data-testid="tag-summary-link"
-          aria-label={`Summary for tag ${t.name}`}
-        >
-          Summary
-        </Link>
-        {t.kind === 'temporary' && !t.archived && (
-          <RowSave onSave={() => archiveTagRow(t)} data-testid="tag-archive" aria-label={`Archive tag ${t.name}`}>
-            Archive now
-          </RowSave>
-        )}
-        {t.archived && (
-          <RowSave onSave={() => unarchiveTagRow(t)} data-testid="tag-unarchive" aria-label={`Unarchive tag ${t.name}`}>
-            Unarchive
-          </RowSave>
-        )}
-        <Button
-          variant="quiet"
-          onClick={() => openEditTag(t)}
-          className={COMPACT_ACTION}
-          aria-label={`${t.is_system ? 'Recolour' : 'Edit'} tag ${t.name}`}
-        >
-          {t.is_system ? 'Recolour' : 'Edit'}
-        </Button>
-        <Button
-          variant="danger"
-          onClick={() => removeTag(t)}
-          disabled={t.is_system}
-          title={t.is_system ? 'The Household tag cannot be deleted' : undefined}
-          aria-label={`Delete tag ${t.name}`}
-          className={COMPACT_ACTION}
-        >
-          Delete
-        </Button>
+      <div className="-my-1.5 shrink-0">
+        <TagMenu tag={t} onEdit={() => openEditTag(t)} onDelete={() => void removeTag(t)} onArchive={() => archiveTagRow(t)} onUnarchive={() => unarchiveTagRow(t)} />
       </div>
     </li>
   )
@@ -383,7 +345,7 @@ export function SettingsPage() {
         </div>
         {categories === undefined ? (
           categoriesPhase === 'error' ? (
-            <p role="alert" data-testid="categories-error" className="p-4 sm:p-6 text-sm text-danger">Could not load categories.</p>
+            <LoadFailed message="Could not load categories." onRetry={() => void categoriesQuery.refetch()} retrying={categoriesQuery.isFetching} testId="categories-error" className="p-4 sm:p-6" />
           ) : (
             <div data-testid="categories-pending" aria-busy="true" className="p-4 sm:p-6">
               <SkeletonRows rows={3} />
@@ -395,18 +357,19 @@ export function SettingsPage() {
         ) : (
           <ul className="divide-y divide-line/50">
             {categories.map((c) => (
-              <li key={c.id} className="p-4 sm:px-6 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3 min-w-0">
+              <li key={c.id} className="p-4 sm:px-6 flex items-center justify-between gap-4" data-testid="category-row">
+                <div className="flex min-w-0 items-center gap-3">
                   <span className="h-4 w-4 rounded-full shrink-0 border border-line" style={{ backgroundColor: displayColor(c.color, NO_COLOR) }} />
-                  <span className="font-medium text-ink truncate">{c.name}</span>
-                  <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${CATEGORY_KIND_BADGE[categoryKindOf(c)].text}`}>
-                    <span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${CATEGORY_KIND_BADGE[categoryKindOf(c)].dot}`} />
-                    {CATEGORY_KIND_BADGE[categoryKindOf(c)].label}
-                  </span>
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="min-w-0 max-w-full wrap-anywhere font-medium text-ink" data-testid="category-name">{c.name}</span>
+                    <span className="whitespace-nowrap text-xs text-muted" data-testid="category-kind">{CATEGORY_KINDS[categoryKindOf(c)]}</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button variant="quiet" onClick={() => openEditCategory(c)} className={COMPACT_ACTION}>Edit</Button>
-                  <Button variant="danger" onClick={() => removeCategory(c)} className={COMPACT_ACTION}>Delete</Button>
+                <div className="-my-1.5 shrink-0">
+                  <Menu iconOnly aria-label={`More for ${c.name}`} trigger={<Icon name="more" />} triggerClassName={MORE_BUTTON} data-testid="category-more">
+                    <MenuAction onAction={() => openEditCategory(c)}>Edit</MenuAction>
+                    <MenuAction onAction={() => void removeCategory(c)}>Delete</MenuAction>
+                  </Menu>
                 </div>
               </li>
             ))}
@@ -426,7 +389,7 @@ export function SettingsPage() {
         {tagListError && <p role="alert" className="px-4 sm:px-6 pt-3 text-sm text-danger">{tagListError}</p>}
         {tags === undefined ? (
           tagsPhase === 'error' ? (
-            <p role="alert" data-testid="tags-error" className="p-4 sm:p-6 text-sm text-danger">Could not load tags.</p>
+            <LoadFailed message="Could not load tags." onRetry={() => void tagsQuery.refetch()} retrying={tagsQuery.isFetching} testId="tags-error" className="p-4 sm:p-6" />
           ) : (
             <div data-testid="tags-pending" aria-busy="true" className="p-4 sm:p-6">
               <SkeletonRows rows={3} />

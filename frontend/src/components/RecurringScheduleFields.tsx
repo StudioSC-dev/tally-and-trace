@@ -121,14 +121,14 @@ export function RecurringScheduleFields({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {chargedOnClose && cardCloseDay !== null ? (
           <div>
-                  <label className="block text-sm font-medium text-body">Cadence</label>
+                  <label className="block text-sm font-medium text-body">Repeats</label>
                   <p className="mt-1 py-2 text-sm text-body" data-testid="installment-close-note">
                     {chargedOnCloseLabel(cardCloseDay)}
                   </p>
           </div>
           ) : state.cadenceLocked ? (
           <div>
-                  <label className="block text-sm font-medium text-body">Cadence</label>
+                  <label className="block text-sm font-medium text-body">Repeats</label>
                   <p className="mt-1 py-2 text-sm text-body" data-testid="installment-monthly-note">
                     Monthly
                   </p>
@@ -136,7 +136,7 @@ export function RecurringScheduleFields({
           ) : (
           <div>
                   <Select
-                    label="Cadence"
+                    label="Repeats"
                     labelClassName="block text-sm font-medium text-body"
                     value={draft.cadence}
                     choices={state.cadenceChoices.map((value) => ({ value, label: formatCadenceLabel(value) }))}

@@ -1821,19 +1821,19 @@ const EVERY_ROW: readonly { tab: DueTabName; name: string; facts: readonly strin
     logo: true,
     tag: '',
     amount: '₱12,480.55',
-    notes: 'Overdue · includes 2 earlier statements · Full leaves out 1 installment month not yet posted · May be low: some foreign charges have no exchange rate',
+    notes: 'includes 2 earlier statements · Full leaves out 1 installment month not yet posted · May be low: some foreign charges have no exchange rate',
     when: '27 days overdue',
     main: 'Pay',
     opens: 'details',
   },
   { tab: 'due', name: 'HMO dependent add-on', facts: ['Feb 20', 'BPI Payroll'], logo: false, tag: '', amount: '', notes: '3 missed since Feb 20th, 2026 · Review to auto-post', when: '20 days overdue', main: 'Review', opens: 'details' },
-  { tab: 'due', name: `${LONG}, shared`, facts: ['Mar 5', 'BDO Joint household'], logo: false, tag: '', amount: '₱640.00', notes: 'Overdue · Shared item', when: '7 days overdue', main: null, opens: 'nothing' },
-  { tab: 'due', name: LONG, facts: ['Mar 8', 'Joint household account for the condo and the car'], logo: false, tag: '', amount: '₱10,000.00', notes: 'Overdue', when: '4 days overdue', main: 'Mark paid', opens: 'details' },
+  { tab: 'due', name: `${LONG}, shared`, facts: ['Mar 5', 'BDO Joint household'], logo: false, tag: '', amount: '₱640.00', notes: 'Shared item', when: '7 days overdue', main: null, opens: 'nothing' },
+  { tab: 'due', name: LONG, facts: ['Mar 8', 'Joint household account for the condo and the car'], logo: false, tag: '', amount: '₱10,000.00', notes: '', when: '4 days overdue', main: 'Mark paid', opens: 'details' },
   { tab: 'due', name: 'Netflix Standard', facts: ['Mar 12', 'HSBC Red Mastercard'], logo: true, tag: '', amount: '₱549.00', notes: 'Charged', when: 'Due today', main: 'Posted', opens: 'actions' },
   { tab: 'not-posted', name: 'Lazada order, pending', facts: ['Mar 11', 'HSBC Red Mastercard'], logo: true, tag: '', amount: '₱845.00', notes: 'logged 1 day ago', when: '', main: 'Mark posted', opens: 'actions' },
-  { tab: 'upcoming', name: `${LONG}, market`, facts: ['Mar 16', 'BDO Joint household', 'Autopay'], logo: false, tag: 'Household', amount: '−₱1,300.00', notes: 'Not recorded · Moved from Mar 14', when: 'In 4 days', main: 'Mark paid', opens: 'details' },
+  { tab: 'upcoming', name: `${LONG}, market`, facts: ['Mar 16', 'BDO Joint household', 'Autopay'], logo: false, tag: 'Household', amount: '₱1,300.00', notes: 'Not recorded · Moved from Mar 14', when: 'In 4 days', main: 'Mark paid', opens: 'details' },
   { tab: 'upcoming', name: 'Payroll', facts: ['Mar 15', 'BPI Payroll'], logo: false, tag: '', amount: '+₱41,250.00', notes: 'Not recorded', when: 'In 3 days', main: 'Mark received', opens: 'details' },
-  { tab: 'subscriptions', name: 'Spotify Duo', facts: ['Apr 4', 'HSBC Red Mastercard'], logo: true, tag: '', amount: '−₱239.00', notes: 'Not recorded Would exceed available credit', when: 'In 23 days', main: 'Charged', opens: 'details' },
+  { tab: 'subscriptions', name: 'Spotify Duo', facts: ['Apr 4', 'HSBC Red Mastercard'], logo: true, tag: '', amount: '₱239.00', notes: 'Not recorded Would exceed available credit', when: 'In 23 days', main: 'Charged', opens: 'details' },
   { tab: 'installments', name: 'Laptop, 12 months', facts: ['Mar 20', 'HSBC Red Mastercard'], logo: true, tag: '', amount: '₱2,500.00', notes: '10 of 12 left · 2 missed · Review to auto-post', when: 'In 8 days', main: 'Review', opens: 'review' },
 ]
 
@@ -1884,7 +1884,7 @@ for (const width of [1440, 360] as const) {
         const main = row.locator('[data-due-main]')
         const has = (await main.count()) > 0
         const label = has ? ((await main.getAttribute('aria-label')) ?? (await main.innerText())).replace(`: ${name}`, '') : null
-        const notes = (await row.getByTestId('due-notes').innerText()).replace(/\s+/g, ' ')
+        const notes = (await row.getByTestId('due-notes').allInnerTexts()).join('').replace(/\s+/g, ' ')
         expect(await overlaps(row), `${name}: nothing lies over anything else, or sticks out`).toEqual([])
         if (!wide && has) {
           const box = (await main.boundingBox())!
@@ -1903,7 +1903,8 @@ for (const width of [1440, 360] as const) {
           for (const text of cut) await expect(dialog, `${text} in full`).toContainText(text)
           // It says what the row says of its state.
           if (opens === 'details') {
-            expect((await dialog.getByTestId('due-notes').innerText()).replace(/\s+/g, ' ')).toBe(notes)
+            // The details say how soon on a line of their own, so their notes leave the count of days out.
+            expect((await dialog.getByTestId('due-notes').allInnerTexts()).join('').replace(/\s+/g, ' ')).toBe(notes.replace(/^\d+ days? overdue(?: · )?/, ''))
             // What a phone's row leaves to them.
             const { facts, tag } = EVERY_ROW.find((of) => of.tab === tab && of.name === name)!
             if (facts[1]) await expect(dialog.locator('[data-fact="Account"]')).toContainText(facts[1])
@@ -1919,7 +1920,9 @@ for (const width of [1440, 360] as const) {
         seen.push({ tab, name, facts, logo: (await row.getByTestId('due-facts').locator('svg, img').count()) > 0, tag: await read('due-tag'), amount: await read('due-amount'), notes, when: wide ? await row.getByTestId('due-when').innerText() : null, main: label, opens })
       })
     }
-    const onPhone = (row: (typeof EVERY_ROW)[number]) => ({ ...row, facts: row.facts.filter((text, i) => text !== 'Autopay' && !(row.logo && i === 1)), tag: '', when: null })
+    // An overdue row says it once: by its count, which a phone has in the notes (STU-1032).
+    const counted = (row: (typeof EVERY_ROW)[number]): string => (row.when.endsWith('overdue') ? [row.when, row.notes].filter(Boolean).join(' · ') : row.notes)
+    const onPhone = (row: (typeof EVERY_ROW)[number]) => ({ ...row, notes: counted(row), facts: row.facts.filter((text, i) => text !== 'Autopay' && !(row.logo && i === 1)), tag: '', when: null })
     expect(seen).toEqual(wide ? EVERY_ROW : EVERY_ROW.map(onPhone))
     // A wide row has room for two lines of the longest name here.
     if (!wide) expect(cuts, 'a long name was cut').toBeGreaterThan(0)

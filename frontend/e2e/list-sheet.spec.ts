@@ -792,7 +792,7 @@ for (const gesture of ['click', 'Enter'] as const) {
     expect(await page.locator('main').getByTestId('list-sheet').count(), 'Savings has no list sheet').toBe(0)
     for (const name of GOAL_NAMES) await expect.soft(goalRow(page, name).getByTestId('goal-percent'), `${name} shows its progress`).toHaveCount(1)
     await trigger(page, goalRow(page, GOAL_NAMES[0]).getByTestId('goal-name').getByRole('button'), gesture)
-    await expect(page.getByTestId('goal-actions').getByRole('button', { name: 'Edit allocation' })).toBeVisible()
+    await expect(page.getByTestId('goal-actions').getByRole('button', { name: 'Edit savings goal' })).toBeVisible()
     await expect(page.getByRole('dialog', { name: GOAL_NAMES[0] }), "the goal's dialog is for the same allocation").toBeVisible()
     await viewportShot(page, `panels-savings-${gesture.toLowerCase()}`)
   })

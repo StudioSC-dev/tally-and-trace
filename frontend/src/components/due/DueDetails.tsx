@@ -2,6 +2,7 @@ import { useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { DueChoice } from './useDueActions'
 import type { DueItem } from './dueItem'
+import { overdueOnce } from './overdueOnce'
 import { DueNotes } from './DueRow'
 import { Button } from '../Button'
 import { Dialog } from '../Dialog'
@@ -48,7 +49,7 @@ export function DueDetails({ item, main, rest, onClose, toCome }: Props) {
         <div className="min-w-0 space-y-1">
           <h2 id={titleId} className="text-lg font-semibold break-words text-ink" data-testid="due-details-title">{item.name}</h2>
           {item.when && <p className="text-sm text-body">{item.when.text}</p>}
-          <DueNotes item={item} />
+          <DueNotes item={item} notes={overdueOnce(item, true)} />
         </div>
         <Button variant="secondary" ref={closeRef} onClick={onClose}>Close</Button>
       </DialogHead>

@@ -194,7 +194,7 @@ export function recurringItem(entry: BudgetEntry, look: RecurringLookups): DueIt
       ...pair('Next payment', nextAmount != null && nextAmount !== entry.amount ? formatAmount(sign, nextAmount, entry.currency) : null),
       ...pair('Ends', ends),
       ...pair('Payments', payments),
-      ...pair('Envelope', envelope),
+      ...pair('Budget', envelope),
       ...pair('Reminder', reminder),
       ...pair('Added', by),
       ...pair('Description', entry.description),

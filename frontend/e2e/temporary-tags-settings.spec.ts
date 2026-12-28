@@ -6,6 +6,7 @@ import type { Tag } from '@tally-trace/shared'
 import { HOUSEHOLD_NOW, household, mockHousehold } from './support/fixtures/household'
 import { fakeTags, manilaDay, temporaryTag } from './support/tagsFake'
 import type { TagsFake } from './support/tagsFake'
+import { menuChoice, moreButton, pickOnRow } from './support/settingsMenus'
 
 test.use({ locale: 'en-US' })
 
@@ -27,7 +28,7 @@ const archivedToggle = (page: Page): Locator => page.getByTestId('tags-archived-
 const archivedList = (page: Page): Locator => page.getByTestId('tags-archived-list')
 const rowOf = (scope: Locator, name: string): Locator =>
   scope.getByTestId('tag-row').filter({ has: scope.page().getByText(name, { exact: true }) })
-const names = (scope: Locator): Promise<string[]> => scope.getByTestId('tag-row').evaluateAll((rows) => rows.map((r) => (r.querySelector('.font-medium')?.textContent ?? '').trim()))
+const names = (scope: Locator): Promise<string[]> => scope.getByTestId('tag-row').evaluateAll((rows) => rows.map((r) => (r.querySelector('[data-testid="tag-name"]')?.textContent ?? '').trim()))
 const dialog = (page: Page): Locator => page.locator('.modal-backdrop')
 const kindGroup = (page: Page): Locator => dialog(page).getByRole('group', { name: 'Kind', exact: true })
 const archiveGroup = (page: Page): Locator => dialog(page).getByRole('group', { name: 'Archive', exact: true })
@@ -37,8 +38,14 @@ const openAdd = async (page: Page): Promise<void> => {
   await expect(dialog(page).getByRole('heading', { name: 'Add tag' })).toBeVisible()
 }
 const openEdit = async (page: Page, name: string): Promise<void> => {
-  await page.getByRole('button', { name: `Edit tag ${name}`, exact: true }).click()
+  await pickOnRow(page, `tag ${name}`, 'Edit')
   await expect(dialog(page).getByRole('heading', { name: 'Edit tag' })).toBeVisible()
+}
+/** A tag's "More" holds exactly `choices`, then closes. */
+async function offers(page: Page, name: string, choices: string[]): Promise<void> {
+  await moreButton(page, `tag ${name}`).click()
+  await expect(page.getByRole('menuitem')).toHaveText(choices)
+  await page.keyboard.press('Escape')
 }
 const bodiesOf = (fake: TagsFake, method: string): string[] => fake.requests.filter((r) => r.startsWith(method))
 
@@ -48,7 +55,9 @@ test.describe('Temporary tags in Settings', () => {
     const household = rowOf(tagsList(page), HOUSEHOLD.name)
     await expect(household.getByTestId('tag-kind')).toHaveText('Long-lived · system')
     await expect(rowOf(tagsList(page), TRIP.name).getByTestId('tag-kind')).toHaveText('Long-lived')
-    await expect(rowOf(tagsList(page), TRIP.name).getByTestId('tag-archive'), 'a long-lived tag cannot be archived').toHaveCount(0)
+    await moreButton(page, `tag ${TRIP.name}`).click()
+    await expect(menuChoice(page, 'Archive now'), 'a long-lived tag cannot be archived').toHaveCount(0)
+    await page.keyboard.press('Escape')
 
     await openAdd(page)
     await expect(pressed(kindGroup(page), 'Long-lived')).toHaveAttribute('aria-pressed', 'true')
@@ -69,7 +78,7 @@ test.describe('Temporary tags in Settings', () => {
     await expect(row.getByTestId('tag-kind')).toHaveText('Temporary')
     await expect(row.getByTestId('tag-dates')).toHaveText('Ends Feb 11, 2027')
     await expect(row.getByTestId('tag-auto-archive')).toHaveText('archives itself Feb 12, 2027')
-    await expect(row.getByTestId('tag-archive')).toHaveText('Archive now')
+    await offers(page, 'Taiwan Trip', ['Summary', 'Archive now', 'Edit', 'Delete'])
     expect(bodiesOf(fake, 'POST')).toEqual(['POST /tags/'])
 
     await openAdd(page)
@@ -89,7 +98,7 @@ test.describe('Temporary tags in Settings', () => {
     await expect(manual.getByTestId('tag-kind')).toHaveText('Temporary')
     await expect(manual.getByTestId('tag-dates')).toHaveCount(0)
     await expect(manual.getByTestId('tag-auto-archive'), 'a tag with no end date is archived by hand only').toHaveCount(0)
-    await expect(manual.getByTestId('tag-archive')).toBeVisible()
+    await offers(page, 'Someday', ['Summary', 'Archive now', 'Edit', 'Delete'])
   })
 
   test('edits temporary tag dates and switches to manual archive', async ({ page }) => {
@@ -127,10 +136,10 @@ test.describe('Temporary tags in Settings', () => {
     await expect(dialog(page)).toHaveCount(0)
     await expect(row.getByTestId('tag-dates'), 'both dates are cleared').toHaveCount(0)
     await expect(row.getByTestId('tag-auto-archive')).toHaveCount(0)
-    await expect(row.getByTestId('tag-archive')).toBeVisible()
+    await offers(page, 'Taiwan Trip', ['Summary', 'Archive now', 'Edit', 'Delete'])
     expect(fake.tags.find((t) => t.id === 61)).toMatchObject({ kind: 'temporary', starts_on: null, ends_on: null })
 
-    await page.getByRole('button', { name: 'Recolour tag Household', exact: true }).click()
+    await pickOnRow(page, 'tag Household', 'Recolour')
     await expect(dialog(page).getByRole('heading', { name: 'Recolour tag' })).toBeVisible()
     await expect(kindGroup(page), "Household's form has no Kind control").toHaveCount(0)
     await expect(archiveGroup(page)).toHaveCount(0)
@@ -146,7 +155,7 @@ test.describe('Temporary tags in Settings', () => {
       await expect(row).toBeVisible()
       const box = async (l: Locator) => (await l.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
       const meta = await box(row.getByTestId('tag-meta'))
-      const actions = await box(row.getByRole('button', { name: `Edit tag ${name}` }).locator('xpath=..'))
+      const actions = await box(row.getByTestId('tag-more'))
       const whole = await box(row)
       const apart = meta.x + meta.width <= actions.x + 0.5 || meta.y + meta.height <= actions.y + 0.5
       expect(apart, `${name}: the dates (${JSON.stringify(meta)}) sit beside or above the actions (${JSON.stringify(actions)})`).toBe(true)
@@ -171,7 +180,7 @@ test.describe('Temporary tags in Settings', () => {
     })
     const reads = (): number => fake.requests.filter((r) => r === 'GET /tags/').length
     const readsBefore = reads()
-    await rowOf(tagsList(page), 'Someday').getByTestId('tag-archive').click()
+    await pickOnRow(page, 'tag Someday', 'Archive now')
     await expect.poll(reads).toBe(readsBefore + 1)
     fake.now = after
     await page.clock.setFixedTime(after)
@@ -197,7 +206,7 @@ test.describe('Temporary tags in Settings', () => {
     await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click()
 
     await archivedToggle(page).click()
-    await page.getByRole('button', { name: 'Edit tag Hand trip', exact: true }).click()
+    await pickOnRow(page, 'tag Hand trip', 'Edit')
     await expect(dialog(page).getByRole('heading', { name: 'Edit tag' })).toBeVisible()
     await expect(page.getByTestId('tag-archive-preview'), 'a hand-archived tag stays archived').toHaveCount(0)
     await page.locator('#tag-ends-on').fill('2027-03-01')
@@ -209,7 +218,7 @@ test.describe('Temporary tags in Settings', () => {
     const fake = await open(page, [trip])
     await expect(archivedToggle(page), 'nothing archived yet').toHaveCount(0)
     expect(await names(tagsList(page))).toEqual(['Household', 'Japan trip', 'Taiwan Trip'])
-    await rowOf(tagsList(page), 'Taiwan Trip').getByTestId('tag-archive').click()
+    await pickOnRow(page, 'tag Taiwan Trip', 'Archive now')
     await expect(archivedToggle(page)).toHaveText(/Archived \(1\)/)
     await expect(archivedToggle(page), 'collapsed after the move').toHaveAttribute('aria-expanded', 'false')
     await expect(archivedList(page)).toHaveCount(0)
@@ -221,11 +230,9 @@ test.describe('Temporary tags in Settings', () => {
     const row = rowOf(archivedList(page), 'Taiwan Trip')
     await expect(row.getByTestId('tag-archived-on')).toHaveText('archived Mar 12, 2026')
     expect(TODAY).toBe('2026-03-12')
-    await expect(row.getByTestId('tag-unarchive')).toBeVisible()
-    await expect(row.getByTestId('tag-archive')).toHaveCount(0)
     await expect(row.getByTestId('tag-auto-archive')).toHaveCount(0)
-    await expect(row.getByRole('button', { name: 'Edit tag Taiwan Trip' }), 'Edit stays on an archived row').toBeVisible()
-    await expect(row.getByRole('button', { name: 'Delete tag Taiwan Trip' })).toBeVisible()
+    // Unarchive takes Archive now's place, and Edit stays on an archived row.
+    await offers(page, 'Taiwan Trip', ['Summary', 'Unarchive', 'Edit', 'Delete'])
   })
 
   test('unarchives a tag back into the main list', async ({ page }) => {
@@ -236,15 +243,14 @@ test.describe('Temporary tags in Settings', () => {
     await archivedToggle(page).click()
     const archived = rowOf(archivedList(page), 'Taiwan Trip')
     await expect(archived.getByTestId('tag-archived-on'), 'an automatic archive happened the day after Ends').toHaveText('archived Feb 12, 2026')
-    await archived.getByTestId('tag-unarchive').click()
+    await pickOnRow(page, 'tag Taiwan Trip', 'Unarchive')
     await expect(archivedToggle(page), 'the disclosure goes with its last tag').toHaveCount(0)
     expect(bodiesOf(fake, 'POST')).toEqual(['POST /tags/65/unarchive'])
     expect(await names(tagsList(page))).toEqual(['Household', 'Japan trip', 'Taiwan Trip'])
     const row = rowOf(tagsList(page), 'Taiwan Trip')
     await expect(row.getByTestId('tag-dates')).toHaveText('Starts Jan 1, 2026 · Ends Feb 11, 2026')
-    await expect(row.getByTestId('tag-archive')).toHaveText('Archive now')
+    await offers(page, 'Taiwan Trip', ['Summary', 'Archive now', 'Edit', 'Delete'])
     await expect(row.getByTestId('tag-auto-archive'), 'a kept tag does not archive itself again').toHaveCount(0)
-    await expect(row.getByTestId('tag-unarchive')).toHaveCount(0)
   })
 
   test('keeps the tag row in place when Archive or Unarchive fails', async ({ page }) => {
@@ -255,13 +261,13 @@ test.describe('Temporary tags in Settings', () => {
 
     fake.fail.archive = { status: 409, detail: 'Tag is already archived' }
     const before = reads()
-    await rowOf(tagsList(page), 'Live trip').getByTestId('tag-archive').click()
+    await pickOnRow(page, 'tag Live trip', 'Archive now')
     await expect(page.getByRole('alert').filter({ hasText: 'Tag is already archived' })).toBeVisible()
     expect(await names(tagsList(page)), 'the row stays in the same list').toEqual(['Household', 'Japan trip', 'Live trip'])
     await expect(archivedList(page)).toHaveCount(0)
     expect(reads(), 'a refused click refetches nothing').toBe(before)
     fake.fail.archive = undefined
-    await rowOf(tagsList(page), 'Live trip').getByTestId('tag-archive').click()
+    await pickOnRow(page, 'tag Live trip', 'Archive now')
     await expect(page.getByRole('alert').filter({ hasText: 'Tag is already archived' })).toHaveCount(0)
     await expect(archivedToggle(page)).toHaveText(/Archived \(2\)/)
     expect(await names(tagsList(page))).toEqual(['Household', 'Japan trip'])
@@ -269,12 +275,12 @@ test.describe('Temporary tags in Settings', () => {
     await archivedToggle(page).click()
     fake.fail.unarchive = { status: 409, detail: 'Tag is not archived' }
     const beforeUnarchive = reads()
-    await rowOf(archivedList(page), 'Done trip').getByTestId('tag-unarchive').click()
+    await pickOnRow(page, 'tag Done trip', 'Unarchive')
     await expect(page.getByRole('alert').filter({ hasText: 'Tag is not archived' })).toBeVisible()
     expect((await names(archivedList(page))).sort(), 'the row stays under Archived').toEqual(['Done trip', 'Live trip'])
     expect(reads()).toBe(beforeUnarchive)
     fake.fail.unarchive = undefined
-    await rowOf(archivedList(page), 'Done trip').getByTestId('tag-unarchive').click()
+    await pickOnRow(page, 'tag Done trip', 'Unarchive')
     await expect(archivedToggle(page)).toHaveText(/Archived \(1\)/)
     expect(await names(tagsList(page))).toEqual(['Household', 'Japan trip', 'Done trip'])
   })

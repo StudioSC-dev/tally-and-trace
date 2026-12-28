@@ -19,6 +19,7 @@ import { openAvatarMenu } from './support/avatarMenu'
 import { addButton } from './support/add'
 import { EVERY_PAGE, mockEveryPage } from './support/everyPage'
 import { chooseIn } from './support/select'
+import { menuChoice, pickOnRow } from './support/settingsMenus'
 
 const READY_MS = 15_000
 
@@ -402,6 +403,7 @@ async function atButton(page: Page, action: SaveAction): Promise<Opened & { held
 /** Presses it. The first change of closing day asks its own question before anything saves. */
 async function send(page: Page, action: SaveAction, button: Locator, first = true): Promise<void> {
   await button.click()
+  if (action.choice) await menuChoice(page, action.choice).click()
   if (action.asks && first) await page.getByTestId(action.asks).click()
 }
 
@@ -418,7 +420,8 @@ async function spills(button: Locator): Promise<string[]> {
         const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
         const over: string[] = []
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          if (!node.textContent!.trim() || getComputedStyle(node.parentElement!).visibility === 'hidden') continue
+          // Words for a screen reader only show nothing, so nothing of theirs can run past.
+          if (!node.textContent!.trim() || node.parentElement!.closest('.sr-only') || getComputedStyle(node.parentElement!).visibility === 'hidden') continue
           const range = document.createRange()
           range.selectNodeContents(node)
           const text = range.getBoundingClientRect()
@@ -552,7 +555,8 @@ test.describe('a second press sends nothing (AC5)', () => {
       if (action.note) return void (await expect(page.getByTestId(action.note)).toBeVisible())
       await expect(button).not.toHaveAttribute('aria-disabled', 'true')
       // Two presses in the same instant, before anything is drawn.
-      await button.evaluate((element: HTMLButtonElement) => {
+      if (action.choice) await button.click()
+      await (action.choice ? menuChoice(page, action.choice) : button).evaluate((element: HTMLElement) => {
         element.click()
         element.click()
       })
@@ -709,7 +713,7 @@ const QUESTIONS: readonly Question[] = [
     open: async (page) => {
       await openPage(page, '/settings', 'Settings')
       await mockApi(page, [apiRoute('DELETE', '/tags/42', {})])
-      return () => page.getByRole('button', { name: 'Delete tag Japan trip', exact: true }).click()
+      return () => pickOnRow(page, 'tag Japan trip', 'Delete')
     },
   },
 ]

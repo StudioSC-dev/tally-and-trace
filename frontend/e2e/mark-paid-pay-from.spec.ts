@@ -35,6 +35,7 @@ import {
 } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, queryRoute } from './support/mockApi'
+import { shot } from './support/shot'
 import type { ApiMock, ApiRoute } from './support/mockApi'
 import { endDoublePress } from './support/press'
 import { chooseIn, expectRows, expectValue } from './support/select'
@@ -480,6 +481,26 @@ test.describe('Mark paid: Pay from', () => {
     expect(sent(api, WATER)).toHaveLength(1)
     expect(sent(api, WATER)[0]).toMatchObject({ account_id: CARD_A, is_posted: false })
     expect(sent(api, WATER)[0]).not.toHaveProperty('amount')
+  })
+
+  test('an empty amount: Mark paid', async ({ page }) => {
+    const { api } = await openAllocations(page)
+    const dialog = await openMarkPaid(page, GLOBE.name, 'entry-posted-button')
+    await amountField(dialog).fill('')
+    await dialog.getByTestId('mark-paid-submit').click()
+    await expect(dialog.getByTestId('mark-paid-error')).toHaveText('Enter an amount greater than zero.')
+    await shot(page, 'empty-amount-mark-paid')
+    expect(sent(api, GLOBE)).toHaveLength(0)
+  })
+
+  test('a waiting payment keeps its recorded amount', async ({ page }) => {
+    const { api } = await openAllocations(page)
+    const dialog = await openMarkPaid(page, LINKED_PENDING.name, 'entry-posted-button')
+    await expect(amountField(dialog)).toHaveValue('')
+    await dialog.getByTestId('mark-paid-submit').click()
+    await expect(dialog).toHaveCount(0)
+    expect(sent(api, LINKED_PENDING)).toHaveLength(1)
+    expect(sent(api, LINKED_PENDING)[0]).not.toHaveProperty('amount')
   })
 
   test('switching Pay from to another currency clears the typed amount', async ({ page }) => {

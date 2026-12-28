@@ -146,13 +146,13 @@ export function BudgetEnvelopeDetail({ allocation, refresh, onClose }: Props) {
       <DialogHead>
         <div>
           <h2 id={titleId} className="text-xl font-semibold text-ink">{envelope.name}</h2>
-          <p className="text-sm text-muted">Budget envelope history</p>
+          <p className="text-sm text-muted">Budget history</p>
         </div>
         <button
           ref={closeRef}
           onClick={onClose}
           className="tap-target inline-flex items-center justify-center text-muted hover:text-body transition-colors duration-fast"
-          aria-label="Close envelope history"
+          aria-label="Close budget history"
         >
           <Icon name="close" />
         </button>
@@ -162,7 +162,7 @@ export function BudgetEnvelopeDetail({ allocation, refresh, onClose }: Props) {
 
       {phase === 'error' && (
         <div className="mt-6 space-y-3" role="alert" data-testid="budget-detail-error">
-          <p className="text-sm text-danger">Could not load this envelope. Its history is hidden until it loads.</p>
+          <p className="text-sm text-danger">Could not load this budget. Its history is hidden until it loads.</p>
           <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Retry</Button>
         </div>
       )}
@@ -178,7 +178,8 @@ export function BudgetEnvelopeDetail({ allocation, refresh, onClose }: Props) {
               </div>
             )}
             {!periodsQuery.isError && !periods && <SkeletonRows rows={3} />}
-            {periods && (
+            {periods?.length === 0 && <p className="text-sm text-muted">No past periods yet.</p>}
+            {periods && periods.length > 0 && (
               <ListSheet>
                 {periods.map((period) => {
                   const estimate = estimateLabel(estimateOf(period))

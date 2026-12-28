@@ -306,7 +306,7 @@ test.describe('actions by role', () => {
     for (const [choice, title] of [
       ['Edit account', 'Edit Account'],
       ['Share account', /Share/],
-      ['Delete account', 'Delete account?'],
+      ['Delete account', 'Delete BPI Payroll account?'],
     ] as const) {
       await chooseAction(page, choice)
       const dialog = page.getByRole(choice === 'Delete account' ? 'alertdialog' : 'dialog')
@@ -422,7 +422,7 @@ test('delete goes to the list', async ({ page }) => {
   await page.goto(`/accounts/${account.id}`)
   await chooseAction(page, 'Delete account')
   const question = page.getByTestId('confirm-dialog')
-  await expect(question).toContainText('Are you sure you want to delete this account?')
+  await expect(question).toContainText('Are you sure you want to delete BPI Payroll account?')
   await question.getByTestId('confirm-dialog-confirm').click()
   await expect(question.getByTestId('confirm-dialog-error')).toHaveText('A card is paid from this account')
   await expect(page).toHaveURL(new RegExp(`/accounts/${account.id}$`))

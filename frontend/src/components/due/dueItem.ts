@@ -33,7 +33,7 @@ import type {
   TransactionStatus,
   UpcomingOccurrence,
 } from '@tally-trace/shared'
-import { amountClass, formatAmount } from '../../utils/amount'
+import { amountClass, asIncome, formatAmount } from '../../utils/amount'
 import { formatCurrency } from '../../utils/currency'
 import type { CurrencyCode } from '../../utils/currency'
 import { estimateText, estimateTitle } from '../../utils/fx'
@@ -162,7 +162,7 @@ export function entryItem(row: DueEntryRow, look: DueLookups, plan?: string): Du
     dateInFull: movedText(row.occurrenceDate, row.effectiveDate),
     when: days >= 0 || row.overdue ? dueWhen(row.effectiveDate, look.today) : null,
     accountText: row.accountName,
-    amount: text === null ? null : { text: income && !text.startsWith('≈') ? `+${text}` : text, tip: estimateTitle(row.estimate), className: amountClass(income ? 'in' : 'out') },
+    amount: text === null ? null : { text: income ? asIncome(text) : text, tip: estimateTitle(row.estimate), className: amountClass(income ? 'in' : 'out') },
     shows: rowShows(row.effectiveDate, row),
     notes: [...overdueNote(row.overdue), ...movedNote(row.occurrenceDate, row.effectiveDate, look.today)],
     credit: plan === 'subscription' ? look.creditFor(row.entryId, row.occurrenceDate) : undefined,
@@ -219,7 +219,9 @@ export function limitedItem(row: DueLimitedRow, look: DueLookups): DueItem {
 function transactionAmount(txn: Transaction, look: DueLookups): DueItem['amount'] {
   const currency = txn.view === 'limited' ? undefined : (look.accountOf(txn.account_id)?.currency as CurrencyCode | undefined)
   const shown = currency ? rowAmount(txn, currency) : { amount: txn.amount, currency: txn.currency }
-  return { text: formatCurrency(shown.amount, shown.currency), className: amountClass('out') }
+  const text = formatCurrency(shown.amount, shown.currency)
+  const income = txn.transaction_type === 'credit'
+  return { text: income ? asIncome(text) : text, className: amountClass(income ? 'in' : 'out') }
 }
 
 function ofTransaction(txn: Transaction, day: string, look: DueLookups): Omit<DueItem, 'key' | 'kind' | 'name' | 'when' | 'notes' | 'actions'> {
@@ -356,8 +358,8 @@ export function occurrenceItem(occ: UpcomingOccurrence, key: string, scheduled: 
   const type = occ.is_transfer ? 'transfer' : occ.entry_type
   const what = kindOf({ type, kind: occ.kind, planKind: occ.plan_kind, entry: shared.entry }, look.accountOf)
   const day = effectiveDay(occ.occurrence_date, occ.effective_date)
-  // Money in leads with `+`, money out with a minus sign, a transfer with nothing.
-  const sign = occ.is_transfer ? 'out' : occ.entry_type === 'income' ? 'in' : 'negative'
+  // Money in leads with `+`; money out and a transfer have no sign.
+  const sign = !occ.is_transfer && occ.entry_type === 'income' ? 'in' : 'out'
   const text = formatAmount(sign, occ.amount, occ.currency as CurrencyCode)
   const accountText = occ.is_transfer ? `${occ.account_name ?? 'Source'} to ${occ.transfer_to_account_name ?? 'Destination'}` : occ.account_name
   const inFull = movedText(occ.occurrence_date, occ.effective_date)
@@ -376,7 +378,7 @@ export function occurrenceItem(occ: UpcomingOccurrence, key: string, scheduled: 
     dateInFull: inFull,
     when: dueWhen(day, look.today),
     accountText,
-    amount: { text, className: amountClass(!occ.is_transfer && occ.entry_type === 'income' ? 'in' : 'out') },
+    amount: { text, className: amountClass(sign) },
     shows: rowShows(day, { amount: occ.amount, currency: occ.currency as CurrencyCode, estimate: {} }),
     notes: [
       { id: 'not-recorded', text: NOT_RECORDED, tone: 'warn', testId: 'upcoming-not-recorded' },

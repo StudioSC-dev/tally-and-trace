@@ -52,7 +52,7 @@ export function EntryPairs({ transaction, dialogs }: { transaction: Transaction;
       {schedule && (
         <>
           <Fact label="Recurring entry">{schedule.name}</Fact>
-          <Fact label="Cadence">{formatCadenceLabel(schedule.cadence)}</Fact>
+          <Fact label="Repeats">{formatCadenceLabel(schedule.cadence)}</Fact>
           <Fact label="Scheduled amount"><span className="tnum">{formatCurrency(schedule.amount, schedule.currency)}</span></Fact>
           <Fact label="Next occurrence">{formatEntryDate(schedule.next_occurrence)}</Fact>
           {schedule.lead_time_days ? <Fact label="Reminder">{schedule.lead_time_days} day{schedule.lead_time_days === 1 ? '' : 's'} before</Fact> : null}

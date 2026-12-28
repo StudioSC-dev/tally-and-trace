@@ -79,10 +79,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           overlayTestId="confirm-dialog-overlay"
           data-testid="confirm-dialog"
         >
-          <h2 id={titleId} className="text-lg font-semibold text-ink" data-testid="confirm-dialog-title">
+          <h2 id={titleId} className="text-lg font-semibold wrap-anywhere text-ink" data-testid="confirm-dialog-title">
             {view.request.title}
           </h2>
-          <p id={messageId} className="text-sm text-body" data-testid="confirm-dialog-message">
+          <p id={messageId} className="text-sm wrap-anywhere text-body" data-testid="confirm-dialog-message">
             {view.request.message}
           </p>
           {view.request.link && (

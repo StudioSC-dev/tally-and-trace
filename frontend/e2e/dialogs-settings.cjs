@@ -36,8 +36,14 @@ const deletesIn = (log, segment, id) =>
   log.filter((r) => r.method === 'DELETE' && pathOf(r.url).endsWith(`/${segment}/${id}`)).length
 
 const categoryRow = (page, name) => page.locator('li').filter({ hasText: name })
-const categoryDelete = (page, name) => categoryRow(page, name).getByRole('button', { name: 'Delete', exact: true })
-const tagDelete = (page, name) => page.getByRole('button', { name: `Delete tag ${name}`, exact: true })
+const more = (page, row) => page.getByRole('button', { name: `More for ${row}`, exact: true })
+const pickDelete = async (page, opener) => {
+  await opener.click()
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+}
+const categoryMore = (page, name) => more(page, name)
+const categoryDelete = (page, name) => pickDelete(page, categoryMore(page, name))
+const tagDelete = (page, name) => pickDelete(page, more(page, `tag ${name}`))
 
 const seedCategory = (name) => client.post(owner.token, '/categories/', { name, color: '#16a34a', is_expense: true })
 const seedTag = (name) => client.post(owner.token, '/tags/', { name })
@@ -84,8 +90,8 @@ async function scenarioA(browser) {
   const { ctx, page, native, log } = await openSettings(browser, category.name)
   const cd = d.confirmDialog(page)
   try {
-    const opener = categoryDelete(page, category.name)
-    await opener.click()
+    const opener = categoryMore(page, category.name)
+    await pickDelete(page, opener)
     await h.check('a.shown', 'B', async () =>
       (await cd.dialog.waitFor({ timeout: 3000 }).then(() => true, () => false)) || 'no confirm-dialog')
     await h.check('a.message', 'B', async () => {
@@ -167,8 +173,8 @@ async function scenarioB(browser) {
   const { ctx, page, native, log } = await openSettings(browser, category.name)
   const cd = d.confirmDialog(page)
   try {
-    const opener = categoryDelete(page, category.name)
-    await opener.click()
+    const opener = categoryMore(page, category.name)
+    await pickDelete(page, opener)
     await cd.dialog.waitFor({ timeout: 3000 }).catch(() => null)
     await h.check('b.confirm-label', 'B', async () => {
       const text = (await cd.accept.textContent().catch(() => null)) || ''
@@ -211,7 +217,7 @@ async function scenarioC(browser) {
   let fail = null
   try {
     fail = await h.failWith(page, isDelete('categories', category.id), 500)
-    await categoryDelete(page, category.name).click()
+    await categoryDelete(page, category.name)
     await cd.dialog.waitFor({ timeout: 3000 }).catch(() => null)
     await cd.accept.click()
     await cd.error.waitFor({ timeout: 5000 }).catch(() => null)
@@ -258,7 +264,7 @@ async function scenarioD(browser) {
   let fail = null
   try {
     fail = await h.failWith(page, isDelete('tags', tag.id), 500, { times: 1 })
-    await tagDelete(page, tag.name).click()
+    await tagDelete(page, tag.name)
     await h.check('d.shown', 'B', async () =>
       (await cd.dialog.waitFor({ timeout: 3000 }).then(() => true, () => false)) || 'no confirm-dialog')
     await h.check('d.message', 'B', async () => {
@@ -276,7 +282,7 @@ async function scenarioD(browser) {
     await h.check('d.row-remains', 'B', async () =>
       (await page.locator('[data-testid="tag-row"]').filter({ hasText: tag.name }).count()) === 1 || 'the tag is gone')
 
-    await tagDelete(page, tag.name).click()
+    await tagDelete(page, tag.name)
     await cd.dialog.waitFor({ timeout: 3000 }).catch(() => null)
     await cd.accept.click()
     await cd.dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => null)
@@ -303,7 +309,7 @@ async function scenarioE(browser) {
   const { ctx, page, native, log } = await openSettingsInApp(browser, category.name)
   const cd = d.confirmDialog(page)
   try {
-    await categoryDelete(page, category.name).click()
+    await categoryDelete(page, category.name)
     await h.check('e.shown', 'S', async () =>
       (await cd.dialog.waitFor({ timeout: 3000 }).then(() => true, () => false)) || 'no confirm-dialog')
     // The shell is inert, so the move uses history, not a click.
@@ -344,7 +350,7 @@ async function scenarioF(browser) {
   let gate = null
   try {
     gate = await h.gate(page, isDelete('categories', category.id))
-    await categoryDelete(page, category.name).click()
+    await categoryDelete(page, category.name)
     await h.check('f.shown', 'S', async () =>
       (await cd.dialog.waitFor({ timeout: 3000 }).then(() => true, () => false)) || 'no confirm-dialog')
     await cd.accept.click()

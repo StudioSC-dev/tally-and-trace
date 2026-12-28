@@ -86,8 +86,8 @@ async function openAllocations(page: Page, tab: 'savings' | 'budgets' | 'recurri
   return api
 }
 
-const savingsForm = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Create savings tracker' }) })
-const budgetForm = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Create budget envelope' }) })
+const savingsForm = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Create savings goal' }) })
+const budgetForm = (page: Page): Locator => page.locator('form').filter({ has: page.getByRole('button', { name: 'Create budget' }) })
 const field = (form: Locator, key: string): Locator => form.locator(`[data-field="${key}"]`)
 
 /** The savings form, in Combined account total when `combined`. */
@@ -170,7 +170,7 @@ test.describe('AC1 each field shows the account rows with a checkbox and saves t
     await form.getByRole('button', { name: /Groceries/ }).first().click()
     await chooseAccount(form, 'budget_account_ids', ['Maya', 'Peso savings'])
     await expect(trigger.locator('[data-account-multi-value]')).toHaveText('2 accounts')
-    await form.getByRole('button', { name: 'Create budget envelope' }).click()
+    await form.getByRole('button', { name: 'Create budget' }).click()
     await expect.poll(() => posts(api).length).toBe(1)
     expect(posts(api)[0]).toHaveProperty('configuration.account_ids', [maya.id, pesoSavings.id])
   })
@@ -181,8 +181,8 @@ test.describe('AC1 each field shows the account rows with a checkbox and saves t
     await expect(trigger.locator('[data-account-multi-value]')).toHaveText('Choose at least one account')
     await expect(trigger.locator('[data-account-multi-value]')).toHaveClass(/text-muted/)
     await field(form, 'name').fill('Reserve')
-    await form.getByRole('button', { name: 'Create savings tracker' }).click()
-    const message = 'Choose at least one account to aggregate for this savings tracker.'
+    await form.getByRole('button', { name: 'Create savings goal' }).click()
+    const message = 'Choose at least one account to aggregate for this savings goal.'
     await expect(page.getByTestId('field-error-savings_account_ids')).toHaveText(message)
     await expect(trigger).toBeFocused()
     await expect(trigger).toHaveAttribute('aria-invalid', 'true')
@@ -201,7 +201,7 @@ test.describe('AC1 each field shows the account rows with a checkbox and saves t
     await chooseAccount(form, 'savings_account_ids', ['Dollar reserve', 'Maya'])
     await expectValue(currency, 'USD')
     await field(form, 'name').fill('Mixed reserve')
-    await form.getByRole('button', { name: 'Create savings tracker' }).click()
+    await form.getByRole('button', { name: 'Create savings goal' }).click()
     await expect.poll(() => posts(api).length).toBe(1)
     expect(posts(api)[0]).toMatchObject({ account_id: dollarReserve.id, currency: 'USD', configuration: { account_ids: [dollarReserve.id, maya.id] } })
   })
@@ -238,7 +238,7 @@ async function openDiningBudgets(
   const api = await openAllocations(page, 'budgets', data)
   const editDining = async (): Promise<Locator> => {
     await (await openBudget(page, 'Dining out')).getByTestId('budget-edit').click()
-    const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update allocation' }) })
+    const form = page.locator('form').filter({ has: page.getByRole('button', { name: 'Update budget' }) })
     await expect(form).toBeVisible()
     return form
   }
@@ -257,7 +257,7 @@ test('AC2 budget envelope ids saved outside the options stay selected as removab
   await expect(checkOf(list, 'Maya')).toBeChecked()
   await shot(page, 'budget-unlisted')
   await closeAccountList(form, 'budget_account_ids')
-  await form.getByRole('button', { name: 'Update allocation' }).click()
+  await form.getByRole('button', { name: 'Update budget' }).click()
   await expect.poll(() => puts().length).toBe(1)
   expect(puts()[0]).toHaveProperty('configuration.account_ids', [maya.id, 9])
 
@@ -265,7 +265,7 @@ test('AC2 budget envelope ids saved outside the options stay selected as removab
   list = await openAccountList(form, 'budget_account_ids')
   await list.locator('[data-account-option="unlisted"]').getByRole('checkbox', { name: 'Inactive account 9' }).click()
   await closeAccountList(form, 'budget_account_ids')
-  await form.getByRole('button', { name: 'Update allocation' }).click()
+  await form.getByRole('button', { name: 'Update budget' }).click()
   await expect.poll(() => puts().length).toBe(2)
   expect(puts()[1]).toHaveProperty('configuration.account_ids', [maya.id])
 })
@@ -722,7 +722,7 @@ test('AC8 the allocation Account keeps its required guard and message, focuses t
   const { api, form } = await openSavingsForm(page, false)
   const trigger = accountTrigger(form, 'account_id')
   await field(form, 'name').fill('Rainy day')
-  await form.getByRole('button', { name: 'Create savings tracker' }).click()
+  await form.getByRole('button', { name: 'Create savings goal' }).click()
   await expect(page.getByTestId('field-error-account_id')).toHaveText('Please choose a primary account.')
   await expect(trigger).toBeFocused()
   await expect(trigger).toHaveAttribute('aria-invalid', 'true')
@@ -730,7 +730,7 @@ test('AC8 the allocation Account keeps its required guard and message, focuses t
   expect(posts(api), 'nothing is sent').toHaveLength(0)
   await chooseAccount(form, 'account_id', 'Maya')
   await expect(page.getByTestId('field-error-account_id')).toHaveCount(0)
-  await form.getByRole('button', { name: 'Create savings tracker' }).click()
+  await form.getByRole('button', { name: 'Create savings goal' }).click()
   await expect.poll(() => posts(api).length).toBe(1)
   expect(posts(api)[0]).toHaveProperty('account_id', maya.id)
 })

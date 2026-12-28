@@ -4,7 +4,6 @@ import { isLimitedEvent, upcomingItemAmount } from '@tally-trace/shared'
 import { useGetHouseholdUpcomingQuery } from '../../store/api'
 import type { UpcomingItemOrEvent } from '../../store/api'
 import { useCurrency } from '../../hooks/useCurrency'
-import { apiErrorMessage } from '../../utils/apiError'
 import { formatDay, money } from './format'
 
 /**
@@ -69,7 +68,7 @@ export function HouseholdUpcomingTab({ sharerId }: { sharerId: number }) {
       <Outline label="Loading what is due" />
     ) : (
       <LoadFailed
-        message={apiErrorMessage(query.error) || 'Could not load what is due.'}
+        message="Could not load what is due."
         onRetry={view.retry}
         retrying={view.retrying}
       />

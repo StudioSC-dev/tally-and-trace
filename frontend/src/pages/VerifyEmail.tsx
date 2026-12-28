@@ -48,7 +48,8 @@ export function VerifyEmailPage() {
     return <PageLoader label="Verifying your email..." className="bg-paper" />
   }
 
-  if (isError) {
+  // Without a token nothing is asked, and it has failed all the same.
+  if (isError || !token) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-paper px-4">
         <div className="max-w-md w-full rounded bg-surface p-6 shadow-panel text-center">

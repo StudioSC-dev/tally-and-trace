@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import { rowAmount, transactionDate, transactionDescription, transactionStatus } from '@tally-trace/shared'
 import { useGetHouseholdDashboardQuery, useGetHouseholdTransactionsQuery } from '../../store/api'
 import type { Transaction } from '../../store/api'
-import { apiErrorMessage } from '../../utils/apiError'
 import { useToday } from '../../hooks/useToday'
 import { TagChips } from '../TagChips'
 import { formatDay } from './format'
@@ -114,7 +113,7 @@ export function HouseholdTransactionsTab({ sharerId }: { sharerId: number }) {
   if (view.phase === 'error' || namesView.refused) {
     return (
       <LoadFailed
-        message={apiErrorMessage(query.error ?? dashboardQuery.error) || 'Could not load transactions.'}
+        message="Could not load transactions."
         onRetry={view.retry}
         retrying={view.retrying}
       />

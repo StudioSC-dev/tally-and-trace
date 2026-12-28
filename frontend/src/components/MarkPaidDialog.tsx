@@ -646,7 +646,8 @@ function MarkPaidForm({ entryId, name, occurrenceDate, entry, action, onClose, o
     if (sendsAmount) {
       const amount = parseFloat(amountShown)
       if (!(amount > 0)) {
-        setError(`Enter the amount ${isReceived ? 'received' : 'charged'} in ${chargedCurrency}`)
+        // In another currency the field asks for what was charged in it, and says which.
+        setError(needsCharged ? `Enter the amount ${isReceived ? 'received' : 'charged'} in ${chargedCurrency}` : 'Enter an amount greater than zero.')
         return
       }
       data.amount = amount
