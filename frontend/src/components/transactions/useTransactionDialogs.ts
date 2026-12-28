@@ -1530,7 +1530,9 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
       // first payment, in place of the amount field it hides (the whole total over one month).
       const installmentSplit = installmentActive ? installmentInput(installment.total, installment.months) : null
       if (installmentSplit && !installmentSplit.ok) {
-        failInstallment(installmentSplit.field, installmentSplit.message)
+        // The total is the Amount box's, so left empty it says what an empty amount says.
+        const empty = installmentSplit.field === 'installment_total' && !installment.total.trim()
+        failInstallment(installmentSplit.field, empty ? 'Enter an amount greater than zero.' : installmentSplit.message)
         return
       }
       const firstPayment = installmentSplit?.ok ? centavosToAmount(installmentSplit.split.first) : undefined

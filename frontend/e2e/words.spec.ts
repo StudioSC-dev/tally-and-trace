@@ -1,7 +1,7 @@
 // STU-1032: what went wrong and what is being deleted, in plain words, and one word for one thing.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { Allocation } from '@tally-trace/shared'
+import type { Allocation, FullBudgetEntry } from '@tally-trace/shared'
 import { chooseAction } from './support/accountPage'
 import { chooseAccount } from './support/accountSelect'
 import { addButton } from './support/add'
@@ -11,7 +11,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, mockApi, sequenceRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { amountBox, descriptionBox, entryForm, openMore, saveButton, setPosted } from './support/entryForm'
-import { homeDue } from './support/homeDue'
+import { dueOnHome, homeDue, upcomingOf } from './support/homeDue'
 import { shot } from './support/shot'
 import { DUE_URL, entryRow, expandDue, filterDue } from './support/transactions'
 import { menuChoice, moreButton } from './support/settingsMenus'
@@ -249,7 +249,19 @@ async function closeTop(page: Page): Promise<void> {
   await expect(page.getByRole('dialog')).toHaveCount(before - 1)
 }
 
-const refused = (method: 'POST' | 'PUT', path: string) => errorRoute(method, path, 422, 'Made-up refusal')
+/** The first save of `path` is refused with a reason and the second with none. */
+const refusedTwice = (path: string) =>
+  sequenceRoute<{ detail?: string }>('POST', path, [{ status: 422, body: { detail: 'Made-up refusal' } }, { status: 422, body: {} }])
+
+/** Saves a filled form twice and reads the words of each refusal once it shows: the server's, then ours. */
+async function refusedSaves(page: Page, api: ApiMock, path: string, save: () => Promise<void>, error: Locator, ours: string): Promise<void> {
+  for (const [sent, message] of [[1, 'Made-up refusal'], [2, ours]] as const) {
+    await save()
+    await expect.poll(() => api.count('POST', path)).toBe(sent)
+    await expect(error).toHaveText(message)
+    await noOldWords(page, `a refused save that says: ${message}`)
+  }
+}
 
 interface PlansForm {
   tab: 'budgets' | 'savings'
@@ -266,8 +278,8 @@ for (const { tab, noun, add, addFirst, submit } of [
   const title = tab === 'budgets' ? 'Budgets' : 'Savings'
 
   test(`one word for one thing: Plans ${title}`, async ({ page }) => {
-    await mockHousehold(page, household)
-    await addRoutes(page, [refused('POST', '/allocations/')])
+    const api = await mockHousehold(page, household)
+    await addRoutes(page, [refusedTwice('/allocations/')])
     await page.goto(`/allocations?tab=${tab}`)
     if (tab === 'budgets') {
       await openBudget(page, 'Dining out')
@@ -291,13 +303,12 @@ for (const { tab, noun, add, addFirst, submit } of [
     await press(page, submit)
     await noOldWords(page, 'a form that is not valid')
     await top(page).locator('[data-field="name"]').fill('House fund')
-    if (tab === 'budgets') await press(page, submit)
-    else {
-      await chooseAccount(top(page), 'account_id', 'BPI Payroll')
-      await press(page, submit)
+    if (tab === 'budgets') await top(page).getByRole('button', { name: 'Dining out', exact: true }).click()
+    else await chooseAccount(top(page), 'account_id', 'BPI Payroll')
+    for (const amount of await top(page).locator('input[type="number"]').all()) {
+      if ((await amount.inputValue()) === '') await amount.fill('3000')
     }
-    await noOldWords(page, 'what is still missing, or the refusal')
-    await expect(top(page)).toBeVisible()
+    await refusedSaves(page, api, '/allocations/', () => press(page, submit), page.getByTestId('allocation-form-error'), `Could not save this ${noun}. Please try again.`)
   })
 
   test(`one word for one thing: Plans ${title}, with none`, async ({ page }) => {
@@ -320,8 +331,8 @@ for (const { tab, noun, add, addFirst, submit } of [
 }
 
 test('one word for one thing: Plans Recurring', async ({ page }) => {
-  await mockHousehold(page, household)
-  await addRoutes(page, [...householdDialogRoutes(household), ...dueRowRoutes(household), refused('POST', '/budget-entries/')])
+  const api = await mockHousehold(page, household)
+  await addRoutes(page, [...householdDialogRoutes(household), ...dueRowRoutes(household), refusedTwice('/budget-entries/')])
   await page.goto('/allocations?tab=recurring')
   await expect(page.getByTestId('to-pay-total')).toBeVisible({ timeout: READY_MS })
   await noOldWords(page, 'the list')
@@ -337,13 +348,13 @@ test('one word for one thing: Plans Recurring', async ({ page }) => {
   await noOldWords(page, 'a form that is not valid')
   await top(page).locator('input[type="text"]').first().fill('Rent')
   await top(page).locator('[data-field="amount"] input, input[data-field="amount"], input[type="number"]').first().fill('100')
-  await submit.click()
-  await noOldWords(page, 'what is still missing, or the refusal')
+  await chooseAccount(top(page), 'account_id', 'BPI Payroll')
+  await refusedSaves(page, api, '/budget-entries/', () => submit.click(), page.getByTestId('recurring-save-error'), 'Could not save the recurring entry. Please try again.')
 })
 
 test('one word for one thing: Plans Wishlist', async ({ page }) => {
-  await mockHousehold(page, household)
-  await addRoutes(page, [...householdWishlistRoutes(), refused('POST', '/wishlist/')])
+  const api = await mockHousehold(page, household)
+  await addRoutes(page, [...householdWishlistRoutes(), refusedTwice('/wishlist/')])
   await page.goto('/allocations?tab=wishlist')
   await expect(page.getByTestId('wishlist-panel')).toBeVisible({ timeout: READY_MS })
   await expect(page.getByText('Work laptop').first()).toBeVisible()
@@ -351,8 +362,12 @@ test('one word for one thing: Plans Wishlist', async ({ page }) => {
   await press(page, 'Add wishlist item')
   await expect(top(page)).toBeVisible()
   await noOldWords(page, 'the form')
-  await top(page).locator('button[type="submit"]').click()
+  const submit = top(page).locator('button[type="submit"]')
+  await submit.click()
   await noOldWords(page, 'a form that is not valid')
+  await top(page).locator('input[type="text"]').first().fill('New monitor')
+  await top(page).locator('input[type="number"]').first().fill('9000')
+  await refusedSaves(page, api, '/wishlist/', () => submit.click(), page.getByTestId('wishlist-save-error'), 'Could not save the wishlist item.')
 })
 
 test('one word for one thing: Home', async ({ page }) => {
@@ -375,8 +390,8 @@ test('one word for one thing: Home, with none and not loaded', async ({ page }) 
 })
 
 test('one word for one thing: Activity', async ({ page }) => {
-  await mockHousehold(page, household)
-  await addRoutes(page, [...householdDialogRoutes(household), refused('POST', '/transactions/')])
+  const api = await mockHousehold(page, household)
+  await addRoutes(page, [...householdDialogRoutes(household), refusedTwice('/transactions/repeating')])
   await page.goto('/transactions')
   await page.getByText('Meralco February bill').first().click()
   await expect(top(page)).toBeVisible({ timeout: READY_MS })
@@ -392,6 +407,14 @@ test('one word for one thing: Activity', async ({ page }) => {
   await noOldWords(page, 'an entry that repeats')
   await saveButton(form).click()
   await noOldWords(page, 'a form that is not valid')
+  // The form moves to what is missing a moment after the press, and typing waits for that.
+  await expect(amountBox(form)).toBeFocused()
+  await amountBox(form).fill('350')
+  await chooseAccount(form, 'account_id', 'BPI Payroll')
+  await descriptionBox(form).fill('Water delivery')
+  await expect(descriptionBox(form)).toHaveValue('Water delivery')
+  await expect(amountBox(form)).toHaveValue('350')
+  await refusedSaves(page, api, '/transactions/repeating', () => saveButton(form).click(), form.getByTestId('transaction-form-error'), 'Could not save the transaction. Please try again.')
 })
 
 test('one word for one thing: a recurring entry from an account', async ({ page }) => {
@@ -499,6 +522,27 @@ for (const [title, posted] of [['Add entry, posted', true], ['Add entry, planned
     expect(written(api)).toEqual([])
   })
 }
+
+test('an empty amount: Add entry, installments', async ({ page }) => {
+  const api = await mockHousehold(page, household)
+  await addRoutes(page, householdDialogRoutes(household))
+  await page.goto('/transactions')
+  await addButton(page).click()
+  const form = entryForm(page)
+  await chooseAccount(form, 'account_id', 'HSBC Red Mastercard')
+  await openMore(form)
+  await form.getByTestId('installment-toggle').check()
+  await descriptionBox(form).fill('Washing machine')
+  await expect(amountBox(form)).toHaveValue('')
+  await saveButton(form).click()
+  await expect(form.getByTestId('field-error-installment_total')).toHaveText(NO_AMOUNT)
+  await shot(page, 'empty-amount-installments')
+  // A total that is there and wrong keeps its own message.
+  await amountBox(form).fill('0')
+  await saveButton(form).click()
+  await expect(form.getByTestId('field-error-installment_total')).toHaveText('The purchase total must be more than zero.')
+  expect(written(api)).toEqual([])
+})
 
 test('an empty amount: posting a planned payment', async ({ page }) => {
   const data = withUnpostedRide(household)
@@ -638,6 +682,36 @@ test('income, transfers and totals keep their meaning', async ({ page }) => {
   await expect(page.getByTestId('timeline-amount').first()).toHaveText('−₱12,480.55')
 })
 
+test('income of nothing has no sign', async ({ page }) => {
+  const usd = { estimated: true, original_amount: 0, original_currency: 'USD', rate: 58, rate_as_of: '2026-03-11' } as const
+  const salary = household.occurrences.find((o) => o.name === 'Payroll')!
+  const pay = household.entries.find((entry): entry is FullBudgetEntry => entry.view !== 'limited' && entry.name === 'Payroll')!
+  const swapped = (items: typeof household.occurrences) => items.map((o) => (o === salary ? { ...o, name: 'Volunteer day', amount: 0 } : o))
+  const upcoming = household.due.upcoming_occurrences!
+  const data: HouseholdData = {
+    ...household,
+    entries: [...household.entries, { ...pay, id: 990, name: 'Volunteer day', amount: 0 }],
+    occurrences: swapped(household.occurrences),
+    due: { ...household.due, upcoming_occurrences: { ...upcoming, items: swapped(upcoming.items) } },
+  }
+  await openRecurringTab(page, data)
+  await expect(await dueAmount(page, 'upcoming', 'Volunteer day')).toHaveText('₱0.00')
+  await expect(listedAmount(page, 'Volunteer day')).toHaveText('₱0.00')
+
+  // Home also estimates money that comes in another currency.
+  const onHome = [
+    upcomingOf('Volunteer day', pay.id, '2026-03-15', 0, 'income'),
+    upcomingOf('Overseas favour', pay.id, '2026-03-16', 0, 'income', usd),
+  ]
+  await mockHousehold(page, dueOnHome({ upcoming_this_month: onHome }))
+  await page.goto('/')
+  const figure = (name: string): Locator =>
+    page.getByTestId('due-next').getByTestId('due-row').filter({ has: page.getByTestId('due-name').getByText(name, { exact: true }) }).getByTestId('due-amount').first()
+  await expect(figure('Volunteer day')).toHaveText('₱0.00', { timeout: READY_MS })
+  await expect(figure('Overseas favour')).toHaveText('≈ PHP 0.00 (USD 0.00)')
+  await shot(page, 'zero-income-home')
+})
+
 test('a move between accounts keeps its sign in Forecast', async ({ page }) => {
   const data = withEvents(household, (event) => ('name' in event && ['Rent', 'Payroll'].includes(event.name) ? { ...event, type: 'transfer', name: `Move: ${event.name}` } : event))
   await mockHousehold(page, data)
@@ -703,42 +777,44 @@ for (const width of [360, 390, 1440]) {
 
 const ROW_MENUS: { row: string; choices: string[] }[] = [
   { row: LONG_CATEGORY, choices: ['Edit', 'Delete'] },
+  { row: household.categories[1]!.name, choices: ['Edit', 'Delete'] },
   { row: 'tag Japan trip', choices: ['Summary', 'Edit', 'Delete'] },
   { row: `tag ${LONG_TAG}`, choices: ['Summary', 'Archive now', 'Edit', 'Delete'] },
   { row: 'tag Cebu trip', choices: ['Summary', 'Unarchive', 'Edit', 'Delete'] },
   { row: 'tag Household', choices: ['Summary', 'Recolour', 'Delete'] },
 ]
 
-/** Where each choice leads. */
+/** What each choice leads to is about its own row: by the name on it, or the id in what is asked and sent. */
 async function ledTo(page: Page, api: ApiMock, row: string, choice: string): Promise<void> {
   const tag = ROWS_HOUSEHOLD.tags.find((t) => row === `tag ${t.name}`)
   const name = tag?.name ?? row
   if (choice === 'Summary') await expect(page).toHaveURL(new RegExp(`/tags/${tag!.id}$`))
   else if (choice === 'Archive now') await expect.poll(() => written(api)).toEqual([`POST /tags/${tag!.id}/archive`])
   else if (choice === 'Unarchive') await expect.poll(() => written(api)).toEqual([`POST /tags/${tag!.id}/unarchive`])
-  else if (choice === 'Delete') await expect(page.getByTestId('confirm-dialog')).toContainText(name)
-  else await expect(page.getByRole('dialog').getByLabel('Name').or(page.getByRole('dialog').locator('input[type="text"]')).first()).toHaveValue(name)
+  else if (choice === 'Delete') await expect(page.getByTestId('confirm-dialog-message')).toContainText(`"${name}"`)
+  else await expect(page.getByRole('dialog').locator('#tag-name, input[type="text"]').first()).toHaveValue(name)
 }
 
 for (const choice of ['Summary', 'Archive now', 'Unarchive', 'Edit', 'Recolour', 'Delete']) {
   test(`the row's menu: ${choice}`, async ({ page }) => {
-    const api = await openSettingsRows(page)
-    // Every row offers what it did, and Delete stays off for the system's own tag.
-    for (const { row, choices } of ROW_MENUS) {
+    // Delete stays off for the system's own tag, so it is not one of the rows to choose it on.
+    const offering = ROW_MENUS.filter((menu) => menu.choices.includes(choice) && !(choice === 'Delete' && menu.row === 'tag Household'))
+    expect(offering.length).toBeGreaterThan(0)
+    for (const { row, choices } of offering) {
+      // Each row starts from a page of its own, with nothing sent yet.
+      const api = await openSettingsRows(page)
       await moreButton(page, row).click()
       await expect(page.getByRole('menuitem'), row).toHaveText(choices)
       if (row === 'tag Household') await expect(menuChoice(page, 'Delete')).toHaveAttribute('aria-disabled', 'true')
       else if (choices.includes('Delete')) await expect(menuChoice(page, 'Delete')).not.toHaveAttribute('aria-disabled', 'true')
       await page.keyboard.press('Escape')
       await expect(moreButton(page, row), `${row}: Escape puts the focus back`).toBeFocused()
+      // By keyboard: open, walk down to the choice and pick it.
+      await page.keyboard.press('Enter')
+      for (let at = 0; at < choices.indexOf(choice); at += 1) await page.keyboard.press('ArrowDown')
+      await expect(menuChoice(page, choice), row).toBeFocused()
+      await page.keyboard.press('Enter')
+      await ledTo(page, api, row, choice)
     }
-    const { row, choices } = ROW_MENUS.find((menu) => menu.choices.includes(choice) && !(choice === 'Delete' && menu.row === 'tag Household'))!
-    // By keyboard: open, walk down to the choice and pick it.
-    await moreButton(page, row).focus()
-    await page.keyboard.press('Enter')
-    for (let at = 0; at < choices.indexOf(choice); at += 1) await page.keyboard.press('ArrowDown')
-    await expect(menuChoice(page, choice)).toBeFocused()
-    await page.keyboard.press('Enter')
-    await ledTo(page, api, row, choice)
   })
 }

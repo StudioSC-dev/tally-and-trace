@@ -3773,6 +3773,153 @@
     "key": false
    }
   ],
+  "account, a wallet": [
+   {
+    "method": "POST",
+    "path": "/accounts/",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "e_wallet",
+     "balance": 0,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": true,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "account, cash": [
+   {
+    "method": "POST",
+    "path": "/accounts/",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "cash",
+     "balance": 0,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": true,
+     "is_active": true,
+     "tag_ids": []
+    },
+    "key": false
+   }
+  ],
+  "account edited, checking": [
+   {
+    "method": "PUT",
+    "path": "/accounts/11",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "checking",
+     "balance": 84250.4,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "is_active": true
+    },
+    "key": false
+   }
+  ],
+  "account edited, savings": [
+   {
+    "method": "PUT",
+    "path": "/accounts/12",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "savings",
+     "balance": 212600,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "is_active": true
+    },
+    "key": false
+   }
+  ],
+  "account edited, a card": [
+   {
+    "method": "PUT",
+    "path": "/accounts/15",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "credit",
+     "balance": -18742.3,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "is_active": true,
+     "credit_limit": 120000,
+     "billing_cycle_start": 20
+    },
+    "key": false
+   }
+  ],
+  "account edited, a loan": [
+   {
+    "method": "PUT",
+    "path": "/accounts/17",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "loan",
+     "balance": -1180000,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": false,
+     "is_active": true,
+     "loan_kind": "home",
+     "loan_annual_rate": 6.5,
+     "loan_term_months": 240,
+     "loan_payment_amount": 9850,
+     "loan_first_payment_date": "2024-04-15",
+     "loan_amortization": "reduce_term",
+     "loan_payments_made_offset": null
+    },
+    "key": false
+   }
+  ],
+  "account edited, a wallet": [
+   {
+    "method": "PUT",
+    "path": "/accounts/13",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "e_wallet",
+     "balance": 3415.75,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": true,
+     "is_active": true
+    },
+    "key": false
+   }
+  ],
+  "account edited, cash": [
+   {
+    "method": "PUT",
+    "path": "/accounts/14",
+    "body": {
+     "name": "Rainy day",
+     "account_type": "cash",
+     "balance": 1860,
+     "description": "",
+     "currency": "PHP",
+     "days_until_due_date": 21,
+     "is_spending_wallet": true,
+     "is_active": true
+    },
+    "key": false
+   }
+  ],
   "role of a person": [
    {
     "method": "PATCH",

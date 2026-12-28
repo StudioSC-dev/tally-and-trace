@@ -85,8 +85,8 @@ function storedUserId(): number | undefined {
 }
 
 const storedNow = (): Sent => ({ token: localStorage.getItem('access_token'), userId: storedUserId() })
-/** Both are known and they are two people. */
-const otherPerson = (a: number | undefined, b: number | undefined) => a !== undefined && b !== undefined && a !== b
+/** Another session than `was`: for a known person only that person stored is the same one, and a sign-in that does not know its person yet is the same one only while its token is stored. */
+const notTheSession = (was: Sent, now: Sent) => (was.userId === undefined ? now.token !== was.token : now.userId !== was.userId)
 
 /** Asks the server for a new access token; the refresh token rides in the httpOnly cookie. Null when it gets none. */
 async function requestToken(controller: AbortController): Promise<string | null> {
@@ -109,7 +109,7 @@ async function requestToken(controller: AbortController): Promise<string | null>
 function settle(started: Sent, fresh: string | null): Outcome {
   const now = storedNow()
   if (now.token === null) return 'refused'
-  if (otherPerson(started.userId, now.userId)) return 'changed'
+  if (notTheSession(started, now)) return 'changed'
   // Another tab renewed it meanwhile: that one stands, whatever this answer is.
   if (now.token !== started.token) return 'renewed'
   if (fresh === null) {
@@ -123,12 +123,13 @@ function settle(started: Sent, fresh: string | null): Outcome {
 /** Renews the access token. `judge` is for a tab that has its turn: it first looks at what other tabs left. */
 async function renew(sent: Sent, controller: AbortController, judge: boolean): Promise<Outcome> {
   const started = storedNow()
-  if (controller.signal.aborted || otherPerson(sent.userId, started.userId)) return 'changed'
-  if (judge) {
-    if (started.token === null) return 'refused'
-    // Another tab has renewed it for the same person: use that.
-    if (started.token !== sent.token && sent.userId !== undefined && started.userId === sent.userId) return 'renewed'
-  }
+  if (controller.signal.aborted) return 'changed'
+  // Without turns (no locks in the browser) a gone token goes on to the refresh, as before.
+  if (started.token === null) {
+    if (judge) return 'refused'
+  } else if (notTheSession(sent, started)) return 'changed'
+  // Another tab has renewed it for the same person: use that.
+  if (judge && started.token !== sent.token) return 'renewed'
   const fresh = await requestToken(controller)
   return controller.signal.aborted ? 'changed' : settle(started, fresh)
 }
@@ -155,7 +156,7 @@ async function inTurn(controller: AbortController, run: (judge: boolean) => Prom
     // An error in a turn that was had must not lead to a second refresh.
     if (granted) return 'refused'
     // Not granted, and not for a session change: after ten seconds, or a lock that cannot be asked for.
-    return run(false)
+    return run(true)
   } finally {
     clearTimeout(timer)
   }
@@ -212,8 +213,12 @@ export const baseQueryWithReauth: BaseQueryFn<
     })
     if (step === 'ignore') return result
     const outcome: Outcome = step === 'refresh' ? await refreshAccessToken(sent, generation) : 'refused'
-    // Another session is stored meanwhile: this 401 is not for it to act on.
-    if (generation !== sessionGeneration || outcome === 'changed') return result
+    if (generation !== sessionGeneration) return result
+    if (outcome === 'changed') {
+      // Somebody else is stored: this visit is over, as after a storage event, and its late answers are ignored.
+      beginNewSession()
+      return result
+    }
     if (outcome === 'renewed') {
       result = await rawBaseQuery(args, api, extraOptions)
     } else {
