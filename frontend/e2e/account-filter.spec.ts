@@ -182,7 +182,7 @@ test.describe('AC1 each field shows the account rows with a checkbox and saves t
     await expect(trigger.locator('[data-account-multi-value]')).toHaveClass(/text-muted/)
     await field(form, 'name').fill('Reserve')
     await form.getByRole('button', { name: 'Create savings goal' }).click()
-    const message = 'Choose at least one account to aggregate for this savings tracker.'
+    const message = 'Choose at least one account to aggregate for this savings goal.'
     await expect(page.getByTestId('field-error-savings_account_ids')).toHaveText(message)
     await expect(trigger).toBeFocused()
     await expect(trigger).toHaveAttribute('aria-invalid', 'true')
