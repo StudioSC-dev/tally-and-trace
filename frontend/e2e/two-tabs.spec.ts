@@ -37,6 +37,8 @@ function fakeServer() {
     seen: [] as Seen[],
     /** Answers every refresh with a refusal. */
     refuse: false,
+    /** A token a sign-in gets is already expired. */
+    signInDead: false,
     /** The token the next sign-in as the same person gets. */
     signInWith: undefined as string | undefined,
     /** While there is one, every answer to a refresh waits for it. */
@@ -94,7 +96,7 @@ function together(count: number) {
   }
 }
 
-async function tabsOf(context: BrowserContext, page: Page, server: Server, options: { locks?: boolean | 'rejects'; seedToken?: string; meetAtMe?: boolean; blindToStorage?: boolean } = {}) {
+async function tabsOf(context: BrowserContext, page: Page, server: Server, options: { locks?: boolean | 'rejects'; seedToken?: string; meetAtMe?: boolean; blindToStorage?: boolean; signedOut?: boolean } = {}) {
   const other = await context.newPage()
   const tabs = [page, other]
   const meet = options.meetAtMe ? together(2) : undefined
@@ -114,10 +116,11 @@ async function tabsOf(context: BrowserContext, page: Page, server: Server, optio
       if (blind) window.addEventListener('storage', (event) => event.stopImmediatePropagation(), true)
       if (window.localStorage.getItem('seeded')) return
       window.localStorage.setItem('seeded', '1')
+      if (!token) return
       window.localStorage.setItem('access_token', token)
       window.localStorage.setItem('user', saved)
     },
-    { token: options.seedToken ?? OLD_TOKEN, saved: JSON.stringify(household.user), locks: options.locks ?? true, blind: options.blindToStorage ?? false },
+    { token: options.signedOut ? '' : (options.seedToken ?? OLD_TOKEN), saved: JSON.stringify(household.user), locks: options.locks ?? true, blind: options.blindToStorage ?? false },
   )
   for (const [index, tab] of tabs.entries()) {
     // The clock stands still: only the test moves it, so no wait ends of its own accord.
@@ -128,7 +131,7 @@ async function tabsOf(context: BrowserContext, page: Page, server: Server, optio
     await tab.route(onPath('/auth/refresh'), (route) => server.refresh(index, route))
     await tab.route(onPath('/auth/login'), async (route) => {
       const token = (route.request().postData() ?? '').includes('jun@') ? JUN_TOKEN : (server.signInWith ?? AGAIN_TOKEN)
-      server.live.add(token)
+      if (!server.signInDead) server.live.add(token)
       await route.fulfill({ json: { access_token: token, token_type: 'bearer', expires_in: 900 } })
     })
     await tab.route(onPath('/auth/me'), async (route) => {
@@ -453,6 +456,29 @@ test('a tab that starts up finds someone else stored and leaves them alone', asy
   await otherPersonStored(first)
   await endOfWait(first, second)
   expect(server.refreshed).toEqual([])
+  const session = await stored(second)
+  expect(session.token).toBe(JUN_TOKEN)
+  expect(JSON.parse(session.user ?? 'null')?.email).toBe(jun.email)
+})
+
+test('a sign-in that does not know its person yet does not go on with another token', async ({ context, page }) => {
+  const server = fakeServer()
+  server.signInDead = true
+  const [first, second] = await tabsOf(context, page, server, { signedOut: true, blindToStorage: true })
+  server.live.add(JUN_TOKEN)
+  await first.goto('/api/v1/e2e-fence')
+  await takeTurn(first)
+  // Signing in stores the token first, and the person after the first read of them, which is refused and waits for its turn.
+  await second.goto('/login')
+  await second.locator('input[type="email"]').fill(household.user.email)
+  await second.locator('input[type="password"]').fill('made-up-password')
+  await second.locator('button[type="submit"]').click()
+  await waitsForTurn(second)
+  expect((await stored(second)).user).toBeNull()
+  await otherPersonStored(first)
+  await endOfWait(first, second)
+  expect(server.refreshed).toEqual([])
+  expect(server.seen.filter((s) => s.tab === 1 && s.token === JUN_TOKEN)).toEqual([])
   const session = await stored(second)
   expect(session.token).toBe(JUN_TOKEN)
   expect(JSON.parse(session.user ?? 'null')?.email).toBe(jun.email)

@@ -85,8 +85,8 @@ function storedUserId(): number | undefined {
 }
 
 const storedNow = (): Sent => ({ token: localStorage.getItem('access_token'), userId: storedUserId() })
-/** For a request sent as a known person only that person stored is the same session: a token with nobody is a sign-in. */
-const notTheSession = (sentAs: number | undefined, now: Sent) => sentAs !== undefined && now.userId !== sentAs
+/** Another session than `was`: for a known person only that person stored is the same one, and a sign-in that does not know its person yet is the same one only while its token is stored. */
+const notTheSession = (was: Sent, now: Sent) => (was.userId === undefined ? now.token !== was.token : now.userId !== was.userId)
 
 /** Asks the server for a new access token; the refresh token rides in the httpOnly cookie. Null when it gets none. */
 async function requestToken(controller: AbortController): Promise<string | null> {
@@ -109,7 +109,7 @@ async function requestToken(controller: AbortController): Promise<string | null>
 function settle(started: Sent, fresh: string | null): Outcome {
   const now = storedNow()
   if (now.token === null) return 'refused'
-  if (notTheSession(started.userId, now)) return 'changed'
+  if (notTheSession(started, now)) return 'changed'
   // Another tab renewed it meanwhile: that one stands, whatever this answer is.
   if (now.token !== started.token) return 'renewed'
   if (fresh === null) {
@@ -127,9 +127,9 @@ async function renew(sent: Sent, controller: AbortController, judge: boolean): P
   // Without turns (no locks in the browser) a gone token goes on to the refresh, as before.
   if (started.token === null) {
     if (judge) return 'refused'
-  } else if (notTheSession(sent.userId, started)) return 'changed'
+  } else if (notTheSession(sent, started)) return 'changed'
   // Another tab has renewed it for the same person: use that.
-  if (judge && started.token !== sent.token && sent.userId !== undefined) return 'renewed'
+  if (judge && started.token !== sent.token) return 'renewed'
   const fresh = await requestToken(controller)
   return controller.signal.aborted ? 'changed' : settle(started, fresh)
 }
