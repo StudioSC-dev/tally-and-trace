@@ -460,6 +460,7 @@ for (const payment of PAYMENTS) {
 test('sends what was shown: the list refreshed under the open form', async ({ page }) => {
   const debt = statement()
   const owed = loan()
+  await countDueAnswers(page)
   const server = await payServer(page, { ...loanBooks(owed)(), debts: [owed, debt] })
   /** Someone else pays part of it, and the page reads the list again. */
   const refreshed = async (change: () => void): Promise<void> => {
@@ -470,8 +471,9 @@ test('sends what was shown: the list refreshed under the open form', async ({ pa
       window.dispatchEvent(new Event('focus'))
       document.dispatchEvent(new Event('visibilitychange'))
     })
-    await expect.poll(server.dueReads, 'the list was read again').toBeGreaterThan(reads)
-    await page.waitForLoadState('networkidle')
+    await dueAnswered(page, server, reads)
+    // Two frames, so that what the answer changes is drawn.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
   }
   await openDue(page)
   await openRecord(page, 'due', 'Home loan payment')
@@ -2047,7 +2049,14 @@ async function saidBy(page: Page, until: string): Promise<Record<string, string[
 /** Opens the list on `tab` with a clock to stop, and everything said and moved on record. */
 async function openToPay(page: Page, books: Parameters<typeof payServer>[1], tab: DueTabName = 'due'): Promise<PayServer> {
   await recordDue(page)
-  // How many answers with the due list the page has read to their end.
+  await countDueAnswers(page)
+  const server = await payServer(page, books)
+  await page.clock.install({ time: HOUSEHOLD_NOW })
+  await openDue(page, tab)
+  return server
+}
+/** Call it before the page opens: it counts the answers with the due list that the page has read to their end. */
+async function countDueAnswers(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const counted = window as unknown as { __dueRead: number }
     counted.__dueRead = 0
@@ -2058,10 +2067,11 @@ async function openToPay(page: Page, books: Parameters<typeof payServer>[1], tab
       return answer
     }
   })
-  const server = await payServer(page, books)
-  await page.clock.install({ time: HOUSEHOLD_NOW })
-  await openDue(page, tab)
-  return server
+}
+/** Waits until the page has every answer with the due list that was asked for, one after `before` at least. */
+async function dueAnswered(page: Page, server: PayServer, before: number): Promise<void> {
+  await expect.poll(server.dueReads, 'the list was read again').toBeGreaterThan(before)
+  await expect.poll(async () => server.dueReads() - (await page.evaluate(() => (window as unknown as { __dueRead: number }).__dueRead))).toBe(0)
 }
 /** Stops the clock and presses `button` in the open form, the reply held. What it returns lets that go. */
 async function pressHeld(page: Page, server: PayServer, button: Locator, reply: PayServer['reply'] = 'saved'): Promise<() => Promise<void>> {
@@ -2082,9 +2092,8 @@ async function pressHeld(page: Page, server: PayServer, button: Locator, reply: 
 const FRAME = 20
 /** Waits until the list has been read again and is on the page, but for what waits longer than that frame. */
 async function listRead(page: Page, server: PayServer, before: number): Promise<void> {
-  await expect.poll(server.dueReads).toBeGreaterThan(before)
   // The page has it, not only the server's side: an answer on its way when the frame is drawn would wait for ever.
-  await expect.poll(async () => server.dueReads() - (await page.evaluate(() => (window as unknown as { __dueRead: number }).__dueRead))).toBe(0)
+  await dueAnswered(page, server, before)
   await page.clock.runFor(FRAME)
 }
 /** Up to a millisecond before the pulse's 480 are over, after `listRead`. */
@@ -2329,10 +2338,10 @@ const listedBooks = () => ({ held: [], debts: [statement()], entries: [rent(), {
 type Row = 'Rent' | 'Gym' | 'Water' | typeof CARD_NAME
 
 /** What comes with the next read of the list while a row's details are open. */
-const WHILE_OPEN: { name: string; row: Row; beside: string; tab?: DueTabName; change: (books: PayServer['books']) => void; away?: true; due: string; choices: Record<string, boolean> }[] = [
+const WHILE_OPEN: { name: string; row: Row; beside: string; tab?: DueTabName; change: (books: PayServer['books']) => void; away?: true; /** What shows that the page has the new list, for a row that stays. */ shows?: (row: Locator) => Promise<void>; due: string; choices: Record<string, boolean> }[] = [
   { name: 'the row has gone', row: 'Rent', beside: 'Water', change: ({ entries }) => void (entries[0].days[0].paid = true), away: true, due: 'Mar 10th, 2026', choices: { ...PAYS_NO_MORE, ...REST } },
-  { name: 'the row may not be paid', row: 'Rent', beside: 'Water', change: ({ entries }) => void (entries[0].readOnly = true), due: 'Mar 10th, 2026', choices: REST },
-  { name: 'the row is for another date', row: 'Water', beside: 'Rent', change: ({ entries }) => void (entries[2].days[0].paid = true), due: 'Feb 20th, 2026', choices: { ...PAYS, ...REST } },
+  { name: 'the row may not be paid', row: 'Rent', beside: 'Water', change: ({ entries }) => void (entries[0].readOnly = true), shows: (row) => expect(row.locator('[data-due-main]')).toHaveCount(0), due: 'Mar 10th, 2026', choices: REST },
+  { name: 'the row is for another date', row: 'Water', beside: 'Rent', change: ({ entries }) => void (entries[2].days[0].paid = true), shows: (row) => expect(row.getByTestId('due-missed-text')).toHaveText('1 missed since Feb 20th, 2026'), due: 'Feb 20th, 2026', choices: { ...PAYS, ...REST } },
   {
     name: 'the row is on another page',
     row: 'Rent',
@@ -2356,7 +2365,9 @@ for (const c of WHILE_OPEN)
     const reads = server.dueReads()
     await comeBack(page)
     await expect.poll(server.dueReads).toBeGreaterThan(reads)
+    // The request is counted before the page has the answer, or even shows that it is reading.
     await expect(row).toHaveCount(c.away ? 0 : 1)
+    await c.shows?.(row)
     // Another row can be paid again, so the list is there.
     await expect(dueRow(page, tab, c.beside).locator('[data-due-main]')).toBeEnabled()
     expect(await choicesIn(page)).toEqual(c.choices)
