@@ -547,7 +547,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
       // STU-688: the period totals sit under the leading figure as In, Out and Net.
       ['the period totals', leading, ['Current liquidity', '₱348,506.65', 'Net worth', '₱329,764.35', 'Month to date', 'In', '₱33,500.00', 'Out', '₱51,821.20', 'Net', '−₱18,321.20']],
       ['the month end', snapshot, ['Bank and shared accounts now', '₱343,230.90']],
-      ['the Emergency fund top-up', due('Emergency fund top-up'), ['Mar 8', '₱10,000.00', 'BPI Payroll', 'Overdue', ...soon('4 days overdue')]],
+      ['the Emergency fund top-up', due('Emergency fund top-up'), ['Mar 8', '₱10,000.00', 'BPI Payroll', '4 days overdue']],
       ['the first Payroll', due('Payroll'), ['Mar 15', '+₱41,250.00', ...soon('In 3 days')]],
       ['the HMO dependent add-on', due('HMO dependent add-on'), ['Mar 20', '₱1,450.00', 'BPI Payroll', ...soon('In 8 days')]],
       ['the second Payroll', due('Payroll', 1), ['Mar 30', '+₱41,250.00', ...soon('In 18 days')]],

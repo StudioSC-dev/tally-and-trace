@@ -1044,7 +1044,7 @@ test.describe('Recurring sections', () => {
         await expect(row.getByTestId('due-when')).toHaveText(when)
         if (when !== '') await expect(row.getByTestId('due-when').locator('[data-status]')).toHaveAttribute('data-status', tone)
       }
-      await expect(row.getByText('Overdue', { exact: true })).toHaveCount(overdue ? 1 : 0)
+      await expect(row.getByText(/overdue/i).filter({ visible: true })).toHaveCount(overdue ? 1 : 0)
     }
     await says('Late', '1 day overdue', 'danger', true)
     await says('Today', 'Due today', 'warn')

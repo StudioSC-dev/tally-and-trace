@@ -9,7 +9,7 @@
 // only writes the baseline; it asserts nothing about the buttons.
 //
 // `button-boxes.baseline.json` holds where every control on those surfaces sat, and how wide it was, at 2ade730c. It is
-// recorded with this spec on that commit: `BUTTON_RECORD_BOXES=1 pnpm exec playwright test button -g "positions and
+// recorded with this spec on that commit (Settings again for STU-1032, whose rows changed): `BUTTON_RECORD_BOXES=1 pnpm exec playwright test button -g "positions and
 // widths" --workers=1`.
 //
 // STU-687 reorders the Transactions page (a collapsed Due banner, one filter toolbar), so the entries for the surfaces
@@ -106,6 +106,7 @@ import { avatarButton } from './support/avatarMenu'
 import { descriptionBox, openMore } from './support/entryForm'
 import { FIELD, NEW_WORDS, leadRowFirst } from './support/select'
 import { discard } from './support/unsaved'
+import { menuChoice, moreButton } from './support/settingsMenus'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -193,6 +194,13 @@ const TAG_KIND_GROUP_TEXT = 'KindLong-livedTemporary'
 const TAG_KIND_BUTTONS = new Set(['Long-lived', 'Temporary'])
 const isSettings = (key: string): boolean => key.startsWith('settings')
 /**
+ * STU-1032: a Settings row's buttons moved into its "More" menu. The recording's Edit and Delete of each row are left out,
+ * and so is each row's "More", so everything else on the surface is still compared. temporary-tags-settings, words and
+ * the dialog specs cover what the rows' choices do.
+ */
+const ROW_ACTION = /^(Edit|Delete|(Edit|Recolour|Delete) tag .+|More for .+)$/
+const rowTextless = (text: string): string => text.replaceAll('RecolourDelete', '').replaceAll('EditDelete', '')
+/**
  * STU-904: each Settings tag row gains a Summary link (a link styled as a quiet button), absent from the baseline. It is
  * left out of the controls and the text, and nothing else on the surface changes.
  */
@@ -200,11 +208,11 @@ const TAG_SUMMARY_LINK = /^Summary( for tag .+)?$/
 const tagBaselineText = (text: string): string =>
   text.replace(TAG_KIND_GROUP_TEXT, '').replaceAll('Long-lived \u00B7 system', 'System').replaceAll('Long-lived', '').replaceAll('Summary', '')
 /** The Kind segment buttons are gone from a settings surface's controls, so its accessible names match the recorded ones. */
-const withoutTagKindButtons = (names: string[]): string[] => names.filter((n) => !TAG_KIND_BUTTONS.has(n) && !TAG_SUMMARY_LINK.test(n))
+const withoutTagKindButtons = (names: string[]): string[] => names.filter((n) => !TAG_KIND_BUTTONS.has(n) && !TAG_SUMMARY_LINK.test(n) && !ROW_ACTION.test(n))
 const withoutTagKindAdditions = (effect: Effect): Effect => ({
   ...effect,
   buttons: withoutTagKindButtons(effect.buttons),
-  rows: effect.rows.map(tagBaselineText),
+  rows: effect.rows.map((row) => rowTextless(tagBaselineText(row))),
 })
 
 /** Selection controls, owned by STU-679: AC2 skips them and AC6 checks they are untouched. */
@@ -383,6 +391,11 @@ const fillAccount = async (page: Page): Promise<void> => {
 }
 
 /** The rows (list items, table rows and cards) that show `text`. */
+/** A choice in a Settings row's "More", to open its dialog with. */
+const rowChoice = (row: string, choice: string) => async (page: Page): Promise<Locator> => {
+  await moreButton(page, row).click()
+  return menuChoice(page, choice)
+}
 const rowsWith = (page: Page, text: string): Locator => page.locator('li, tr, article').filter({ hasText: text })
 
 const accountNamed = (name: string): Account => {
@@ -451,7 +464,6 @@ const RESET_BALANCES: Saved = {
 }
 
 /** The categories Settings lists, each with Edit and Delete. */
-const SETTINGS_CATEGORIES = household.categories.filter((c) => c.is_active)
 /** The accounts the dashboard's Quick balances show, in order. */
 const QUICK_BALANCES = household.quickBalances.tiles.map((t) => t.name)
 /** The buttons of Home's Due next: three of its first five rows are paid by hand, and money coming in posts by itself. */
@@ -499,12 +511,7 @@ const PAGES: Surface[] = [
       'JSON',
       'CSV (ZIP)',
       'Add category',
-      ...SETTINGS_CATEGORIES.flatMap(() => ['Edit', 'Delete']),
       'Add tag',
-      'Recolour tag Household',
-      'Delete tag Household',
-      'Edit tag Japan trip',
-      'Delete tag Japan trip',
       'Look up',
     ],
     fill: { 'Look up': fillHouseholdShare },
@@ -709,7 +716,7 @@ const DIALOGS: Surface[] = [
   {
     key: 'settings-category-edit',
     dialog: true,
-    open: (p) => openDialog(p, '/settings', 'Settings', (q) => rowsWith(q, FIRST_CATEGORY.name).getByRole('button', { name: 'Edit', exact: true }).first(), 'Edit category'),
+    open: (p) => openDialog(p, '/settings', 'Settings', rowChoice(FIRST_CATEGORY.name, 'Edit'), 'Edit category'),
     migrated: ['Update', 'Cancel'],
     phoneClose: true,
     fill: { Update: fillName },
@@ -727,7 +734,7 @@ const DIALOGS: Surface[] = [
   {
     key: 'settings-tag-edit',
     dialog: true,
-    open: (p) => openDialog(p, '/settings', 'Settings', (q) => q.getByRole('button', { name: `Edit tag ${TRIP_TAG}`, exact: true }), 'Edit tag'),
+    open: (p) => openDialog(p, '/settings', 'Settings', rowChoice(`tag ${TRIP_TAG}`, 'Edit'), 'Edit tag'),
     migrated: ['Update', 'Cancel'],
     phoneClose: true,
     fill: { Update: fillName },
@@ -1210,14 +1217,7 @@ test.describe('AC3: row actions are secondary', () => {
         await expect(el, `${s.key}: an Edit`).toHaveAttribute('data-variant', ROW_VARIANTS)
       }
     }
-    await openPage(page, '/settings', 'Settings')
-    const rowEdits = page.getByRole('listitem').getByRole('button', { name: /^(Edit|Recolour)\b/ })
-    expect(await rowEdits.count(), 'the category and tag rows have Edit').toBeGreaterThan(1)
-    for (const el of await rowEdits.all()) {
-      seen += 1
-      await expect(el, 'a Settings row Edit').toHaveAttribute('data-variant', ROW_VARIANTS)
-    }
-    expect(seen, 'row-level Edits checked').toBeGreaterThan(2)
+    expect(seen, 'row-level Edits checked').toBeGreaterThan(0)
     await shot(page, 'row-actions-edit')
   })
 })
@@ -1289,7 +1289,7 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
     test(`button migration preserves surrounding behavior and layout: ${s.key} layout`, async ({ page }, testInfo) => {
       await s.open(page)
       const scope = scopeOf(page, s)
-      const controls = (await controlsIn(scope)).filter((c) => !(isWishlist(s.key) && WISHLIST_SEGMENTS.has(c.name)) && !(isSettings(s.key) && (TAG_KIND_BUTTONS.has(c.name) || TAG_SUMMARY_LINK.test(c.name))))
+      const controls = (await controlsIn(scope)).filter((c) => !(isWishlist(s.key) && WISHLIST_SEGMENTS.has(c.name)) && !(isSettings(s.key) && (TAG_KIND_BUTTONS.has(c.name) || TAG_SUMMARY_LINK.test(c.name) || ROW_ACTION.test(c.name))))
       const rawText = await textOf(scope)
       const text = isWishlist(s.key) ? wishlistBaselineText(rawText) : isSettings(s.key) ? tagBaselineText(rawText) : rawText
       await capture(page, s, `layout-${s.key}`)
@@ -1300,7 +1300,8 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
         })
         return
       }
-      const base = readBaseline()[project]?.layout[s.key]
+      const recorded = readBaseline()[project]?.layout[s.key]
+      const base = recorded && isSettings(s.key) ? { controls: recorded.controls.filter((c) => !ROW_ACTION.test(c.name)), text: rowTextless(recorded.text) } : recorded
       expect(base, `the baseline has ${s.key} for ${project}`).toBeDefined()
       if (!base) return
       expect(controls.filter((c) => c.variant !== null).map((c) => c.name), 'the migrated controls on the surface').toEqual(project === 'phone' && s.phoneClose ? ['Close', ...s.migrated] : s.migrated)
@@ -1346,7 +1347,8 @@ test.describe('AC6: button migration preserves surrounding behavior and layout',
         }
         const recorded = readBaseline()[project]?.effects[c.key]
         const kept = recorded && isWishlist(s.key) ? { ...recorded, fields: recorded.fields.filter((f) => !PRIORITY_SELECT.test(f)) } : recorded
-        const base = kept && onBody(kept, (n) => Math.ceil(n / 2))
+        const trimmed = kept && isSettings(s.key) ? { ...kept, buttons: kept.buttons.filter((n) => !ROW_ACTION.test(n)), rows: kept.rows.map(rowTextless) } : kept
+        const base = trimmed && onBody(trimmed, (n) => Math.ceil(n / 2))
         expect(effect === null, `${c.name} is disabled now as it was at the base`).toBe(base === undefined)
         expect(effect && onBody(effect, (n) => n / 2), `activating ${c.name} does what it did at the base`).toEqual(base ?? null)
       })
@@ -1451,7 +1453,6 @@ test.describe('AC7: source has one button path', () => {
   const CSS_FILE = 'src/assets/index.css'
   /** `bg-ok` uses that are not actions: a status dot, a status icon and the mark for money in beside Forecast's chart. */
   const OK_FILLS = [
-    { file: 'src/pages/Settings.tsx', marker: "dot: 'bg-ok'" },
     { file: CSS_FILE, marker: '@apply bg-ok' },
     { file: 'src/components/forecast/ChartSpace.tsx', marker: '<Mark className="size-3 bg-ok" name="In" />' },
   ]
@@ -1515,9 +1516,9 @@ test.describe('STU-989: shared controls come from the library', () => {
     expect(await buttons.count(), 'Buttons on Transactions').toBeGreaterThan(3)
     await expect(page.locator('button[data-variant]:not([data-rac])'), 'Buttons drawn without the library').toHaveCount(0)
     // A link styled as a button stays a plain link.
-    await openPage(page, '/settings', 'Settings')
+    await openPage(page, '/', 'Home')
     const links = page.locator('a[data-variant]')
-    expect(await links.count(), 'button links on Settings').toBeGreaterThan(0)
+    expect(await links.count(), 'button links on Home').toBeGreaterThan(0)
     await expect(page.locator('a[data-variant][data-rac]'), 'links drawn by the library').toHaveCount(0)
   })
 
@@ -1573,9 +1574,11 @@ test.describe('STU-989: shared controls come from the library', () => {
   test('button keeps its attributes', async ({ page }) => {
     test.skip(RECORD, 'a recording run only writes the baseline')
     await openPage(page, '/settings', 'Settings')
-    const remove = page.getByRole('button', { name: 'Delete tag Household', exact: true })
-    await expect(remove).toHaveAttribute('title', 'The Household tag cannot be deleted')
-    await expect(remove).toBeDisabled()
+    await moreButton(page, 'tag Household').click()
+    const remove = menuChoice(page, 'Delete')
+    await expect(remove.locator('[title]')).toHaveAttribute('title', 'The Household tag cannot be deleted')
+    await expect(remove).toHaveAttribute('aria-disabled', 'true')
+    await page.keyboard.press('Escape')
     // The first savings goal cannot move up: its button says so with aria-disabled and still takes focus.
     await openPage(page, '/allocations?tab=savings', 'Plans')
     const up = page.getByTestId('ranked-goal-up').first()

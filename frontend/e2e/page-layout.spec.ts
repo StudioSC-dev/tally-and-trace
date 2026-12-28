@@ -633,7 +633,7 @@ test('allocation header actions preserve create flows', async ({ page }) => {
   const header = page.getByTestId('page-actions')
   const tab = (label: string): Locator => page.locator('main nav').getByRole('button', { name: label, exact: true })
   const overlay = page.locator('.modal-backdrop')
-  const close = page.getByLabel('Close budget form')
+  const close = page.getByLabel(/^Close (recurring entry|budget|savings goal) form$/)
   // The household's fixed day is 2026-03-12: a monthly period runs from the first of that month to the first of the next.
   expect(HOUSEHOLD_TODAY).toBe('2026-03-12')
   const MONTH_START = '2026-03-01'

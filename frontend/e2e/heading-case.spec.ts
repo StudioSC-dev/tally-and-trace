@@ -39,6 +39,7 @@ import { slowReplies } from './support/saves'
 import { editWish, wishRow } from './support/wishlist'
 import { descriptionBox, openMore } from './support/entryForm'
 import { chooseIn } from './support/select'
+import { pickOnRow } from './support/settingsMenus'
 
 /**
  * Every open dialog: the page modals (the shared `fixed inset-0 overflow-y-auto` overlay) and the component dialogs.
@@ -511,7 +512,12 @@ const SURFACES: Surface[] = [
   // Settings dialogs.
   { name: 'add category dialog', dialog: true, open: (p) => openDialog(p, '/settings', (q) => q.getByRole('button', { name: 'Add category', exact: true })) },
   { name: 'add tag dialog', dialog: true, open: (p) => openDialog(p, '/settings', (q) => q.getByRole('button', { name: 'Add tag', exact: true })) },
-  { name: 'edit tag dialog', dialog: true, open: (p) => openDialog(p, '/settings', (q) => q.getByRole('button', { name: 'Edit tag Japan trip', exact: true })) },
+  { name: 'edit tag dialog', dialog: true, open: async (p) => {
+    await openPage(p, '/settings', household, [])
+    await p.waitForLoadState('networkidle')
+    await pickOnRow(p, 'tag Japan trip', 'Edit')
+    await expect(top(p)).toBeVisible()
+  } },
   // Dashboard dialogs.
   { name: 'quick balances dialog', dialog: true, open: (p) => openDialog(p, '/', (q) => q.getByTestId('quick-balances-edit')) },
   { name: 'due details, Home', dialog: true, open: (p) => openDialog(p, '/', (q) => q.getByTestId('due-row').first().getByTestId('due-name')) },
@@ -925,10 +931,20 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
       'JSON',
       'CSV (ZIP)',
       'Add category',
-      'Edit',
-      'Delete',
+      'More for Salary',
+      'More for Groceries',
+      'More for Dining out',
+      'More for Utilities',
+      'More for Transport',
+      'More for Rent',
+      'More for Subscriptions',
+      'More for Health',
+      'More for Savings transfer',
+      'More for Freelance',
+      'More for Household help',
       'Add tag',
-      'Recolour',
+      'More for tag Household',
+      'More for tag Japan trip',
       'Look up',
     ],
     phone: {
@@ -939,10 +955,20 @@ const EXPECTED: Record<string, Expected & { phone?: Partial<Expected> }> = {
         'JSON',
         'CSV (ZIP)',
         'Add category',
-        'Edit',
-        'Delete',
+        'More for Salary',
+        'More for Groceries',
+        'More for Dining out',
+        'More for Utilities',
+        'More for Transport',
+        'More for Rent',
+        'More for Subscriptions',
+        'More for Health',
+        'More for Savings transfer',
+        'More for Freelance',
+        'More for Household help',
         'Add tag',
-        'Recolour',
+        'More for tag Household',
+        'More for tag Japan trip',
         'Look up',
         'Add entry',
       ],

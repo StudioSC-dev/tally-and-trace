@@ -1206,7 +1206,7 @@ test('Due and overdue and Not posted yet rows leave the account out when the pag
   await open(page, withUnknownAccount(withDueRows(household, ['tied', 'oneOff'])), 'due')
   const pending = rowNamed(page, 'due', 'Meralco February bill, pending')
   await expectNoAccount(pending, 'Mar 10')
-  await expect(notesLine(pending)).toHaveText(/^Pending(?: · Overdue)?$/)
+  await expect(notesLine(pending)).toHaveText(/^(?:\d+ days? overdue · )?Pending(?: · \d+ days? overdue)?$/)
   await showTab(page, 'not-posted')
   const held = rowNamed(page, 'not-posted', 'Lazada order, pending')
   await expectNoAccount(held, 'Mar 11')

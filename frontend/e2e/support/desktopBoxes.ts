@@ -3,6 +3,7 @@
 // The four on Plans' Recurring tab that the due list moved down or brought there were measured again for STU-993: same sizes.
 // All recurring entries (STU-993) made buttons of two that were words, and the last five of the list are its own and the wishlist's.
 // Inactive accounts stands 72px higher, where the tag dropdown's line was (STU-1019): same size.
+// Four below the due list stand 12px higher: an overdue row no longer has a second line saying so (STU-1032). Same sizes.
 export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])[]>> = {
   // Add came to the bar with STU-990.
   'Add in the bar': [[1069, 10, 85, 44]],
@@ -26,8 +27,8 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   // Came with Add in the bar (STU-990): the form's own Close, so nothing moves when the form takes its place.
   'close: transaction form on its way': [[428, 8, 44, 44]],
   'close: wishlist item form': [[403, 27, 20, 24]],
-  'delete recurring entry: card': [[248, 719, 164, 30]],
-  'delete recurring entry: limited': [[161, 719, 164, 30]],
+  'delete recurring entry: card': [[248, 707, 164, 30]],
+  'delete recurring entry: limited': [[161, 707, 164, 30]],
   'link in a question': [[521, 471, 98, 20]],
   'link in an envelope row': [[42, 254, 102, 19], [42, 311, 70, 19]],
   // On the list since Add brought its form to every page (STU-990).
@@ -39,14 +40,14 @@ export const DESKTOP_BOXES: Readonly<Record<string, readonly (readonly number[])
   'receipt download': [[139, 448, 111, 18]],
   'reload on a slow page': [[258, 348, 38, 16]],
   'resend verification': [[547, 247.6, 160, 20]],
-  'show and hide: archived entries': [[105, 704, 115, 36]],
+  'show and hide: archived entries': [[105, 692, 115, 36]],
   'show and hide: archived tags': [[129, 1619.8, 83, 20]],
   'show and hide: credit card settings': [[310, 738.6, 96, 16]],
   // 160px up since the cards are shorter (STU-995).
   // Accounts are rows since STU-995, so the list is shorter and this sits higher.
   'show and hide: inactive accounts': [[104, 1003, 139, 20]],
   // STU-997: the button under Home's due rows, as high as a finger needs on every screen.
-  'show and hide: more of what is due': [[620.5, 876, 199, 44]],
+  'show and hide: more of what is due': [[620.5, 864, 199, 44]],
   'show and hide: review notice': [[121, 361, 255, 20]],
   // STU-997: the tour's Skip is the shared button, which can say that it saves. The word is where it was.
   'skip onboarding': [[266, 9, 49, 32]],

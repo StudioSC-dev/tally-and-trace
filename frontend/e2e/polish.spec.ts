@@ -754,7 +754,9 @@ for (const s of STATES) {
     const st = await statusOf(el)
     expect(st, 'a StatusText with a dot and a word').not.toBeNull()
     if (!st) return
-    expect(st.word.text, 'the word').toBe(WORDS[s.state])
+    // An overdue row says how many days, once (STU-1032).
+    if (s.state === 'Overdue') expect(st.word.text, 'the word').toMatch(/^\d+ days? overdue$/)
+    else expect(st.word.text, 'the word').toBe(WORDS[s.state])
     expect(st.dot.width, 'dot width').toBe(8)
     expect(st.dot.height, 'dot height').toBe(8)
     expect(st.dot.rounded, 'the dot is rounded-full').toBe(true)

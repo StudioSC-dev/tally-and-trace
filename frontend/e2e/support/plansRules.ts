@@ -360,7 +360,7 @@ const SAVINGS: RuleCase = {
       close: (page) => page.keyboard.press('Escape'),
       form: { last: firstText, main: (page) => page.getByRole('dialog').getByRole('button', { name: 'Create savings goal', exact: true }) },
     },
-    question('delete a goal', openGoals, async (page) => (await openGoal(page, GOAL)).getByRole('button', { name: 'Delete allocation', exact: true }).click()),
+    question('delete a goal', openGoals, async (page) => (await openGoal(page, GOAL)).getByRole('button', { name: 'Delete savings goal', exact: true }).click()),
   ],
   menus: [{ name: 'User menu', button: avatarButton }],
   actions: [
@@ -368,7 +368,7 @@ const SAVINGS: RuleCase = {
     onGoals('pause a goal', 'PUT', ONE, async (page) => (await openGoal(page, GOAL)).getByTestId('goal-toggle')),
     onGoals('resume a goal', 'PUT', ONE, async (page) => (await openGoal(page, PAUSED_GOAL.name)).getByTestId('goal-toggle')),
     onGoals('delete a goal', 'DELETE', ONE, async (page) => {
-      await (await openGoal(page, GOAL)).getByRole('button', { name: 'Delete allocation', exact: true }).click()
+      await (await openGoal(page, GOAL)).getByRole('button', { name: 'Delete savings goal', exact: true }).click()
       return confirming(page)
     }),
   ],
