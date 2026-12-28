@@ -11,7 +11,7 @@ import type { HouseholdData } from './support/fixtures/household'
 import { addRoutes, apiRoute, errorRoute, mockApi, sequenceRoute } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
 import { amountBox, descriptionBox, entryForm, openMore, saveButton, setPosted } from './support/entryForm'
-import { homeDue } from './support/homeDue'
+import { dueOnHome, homeDue, upcomingOf } from './support/homeDue'
 import { shot } from './support/shot'
 import { DUE_URL, entryRow, expandDue, filterDue } from './support/transactions'
 import { menuChoice, moreButton } from './support/settingsMenus'
@@ -680,6 +680,36 @@ test('income, transfers and totals keep their meaning', async ({ page }) => {
   await page.goto('/forecast')
   await expect(page.getByTestId('timeline-balance').first()).toHaveText('₱71,769.85', { timeout: READY_MS })
   await expect(page.getByTestId('timeline-amount').first()).toHaveText('−₱12,480.55')
+})
+
+test('income of nothing has no sign', async ({ page }) => {
+  const usd = { estimated: true, original_amount: 0, original_currency: 'USD', rate: 58, rate_as_of: '2026-03-11' } as const
+  const salary = household.occurrences.find((o) => o.name === 'Payroll')!
+  const pay = household.entries.find((entry) => entry.name === 'Payroll')!
+  const swapped = (items: typeof household.occurrences) => items.map((o) => (o === salary ? { ...o, name: 'Volunteer day', amount: 0 } : o))
+  const upcoming = household.due.upcoming_occurrences!
+  const data: HouseholdData = {
+    ...household,
+    entries: [...household.entries, { ...pay, id: 990, name: 'Volunteer day', amount: 0 }],
+    occurrences: swapped(household.occurrences),
+    due: { ...household.due, upcoming_occurrences: { ...upcoming, items: swapped(upcoming.items) } },
+  }
+  await openRecurringTab(page, data)
+  await expect(await dueAmount(page, 'upcoming', 'Volunteer day')).toHaveText('₱0.00')
+  await expect(listedAmount(page, 'Volunteer day')).toHaveText('₱0.00')
+
+  // Home also estimates money that comes in another currency.
+  const onHome = [
+    upcomingOf('Volunteer day', pay.id, '2026-03-15', 0, 'income'),
+    upcomingOf('Overseas favour', pay.id, '2026-03-16', 0, 'income', usd),
+  ]
+  await mockHousehold(page, dueOnHome({ upcoming_this_month: onHome }))
+  await page.goto('/')
+  const figure = (name: string): Locator =>
+    page.getByTestId('due-next').getByTestId('due-row').filter({ has: page.getByTestId('due-name').getByText(name, { exact: true }) }).getByTestId('due-amount').first()
+  await expect(figure('Volunteer day')).toHaveText('₱0.00', { timeout: READY_MS })
+  await expect(figure('Overseas favour')).toHaveText('≈ PHP 0.00 (USD 0.00)')
+  await shot(page, 'zero-income-home')
 })
 
 test('a move between accounts keeps its sign in Forecast', async ({ page }) => {
