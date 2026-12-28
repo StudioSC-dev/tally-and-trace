@@ -371,7 +371,7 @@ export function AccountMultiSelect({
           placeholder="Search accounts or banks"
           autoComplete="off"
           data-account-select-search=""
-          className="tap-target min-w-0 flex-1 bg-transparent py-1 text-sm text-ink placeholder:text-muted"
+          className="tap-target min-w-0 flex-1 bg-transparent py-1 text-sm text-ink placeholder:text-muted focus-visible:rounded"
         />
       </div>
       <p aria-live="polite" className="sr-only" data-account-select-status="">

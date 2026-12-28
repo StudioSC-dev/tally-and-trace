@@ -245,6 +245,9 @@ chips, panels, sheets, notes, menus, popups, dialogs and tooltips.
   avatars, spinners, switches, radio buttons and progress bars.
 - **Square:** rows inside a sheet, an account list's rows, and fields. A field has no box. It is
   written on a ruled line (an underline in `line-strong`).
+- **The keyboard ring has the radius,** on a field, a row of an open list and a menu item too. A field's own line is
+  drawn as a border image while it has the ring, so it stays straight and the field square. Loading blocks have the
+  radius.
 - **A sheet's first and last row** follow its corners. A box nested in a border may take the
   border's width off the radius (11px inside a 1px border).
 - **Exceptions:** the bank and cash tiles keep their own 4px (`--tile-radius`), and the card

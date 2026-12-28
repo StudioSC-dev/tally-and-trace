@@ -19,7 +19,7 @@ export function Skeleton({ className, tone = 'default' }: SkeletonProps) {
   return (
     <div
       aria-hidden="true"
-      className={join(tone === 'strong' ? 'bg-line-strong' : 'bg-line', className)}
+      className={join('rounded', tone === 'strong' ? 'bg-line-strong' : 'bg-line', className)}
     />
   )
 }
