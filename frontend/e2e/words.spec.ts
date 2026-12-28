@@ -44,3 +44,14 @@ test('page not found: signed out', async ({ page }) => {
   await expect(page).toHaveURL(/\/login$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible()
 })
+
+test('verify email without a token', async ({ page }) => {
+  const api = await mockApi(page, [])
+  await page.goto('/verify-email')
+  await expect(page.getByRole('heading', { name: 'Verification failed' })).toBeVisible({ timeout: READY_MS })
+  await expect(page.getByText('No verification token provided.')).toBeVisible()
+  await shot(page, 'verify-without-token')
+  await page.getByRole('button', { name: 'Go to login' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+  expect(api.requests()).toEqual([])
+})
