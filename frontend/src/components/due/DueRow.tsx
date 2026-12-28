@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { overdueOnce } from './overdueOnce'
 import type { DueItem, DueNote } from './dueItem'
 import type { DueRowActions } from './useDueActions'
 import { EntryCreditWarningRow } from '../AllocationsCredit'
@@ -18,17 +19,6 @@ import { useTopBar } from '../../hooks/useTopBar'
 import { DueButton } from './DueButton'
 
 const TONES: Record<StatusTone, string> = { ok: 'text-ok', warn: 'text-warn', danger: 'text-danger', muted: 'text-muted' }
-
-/**
- * An item's notes where how soon it is due is said as well: an overdue one says so once, by its count of days (STU-1032).
- * `beside` is where that count stands on its own, so the notes leave it out; otherwise it is the note.
- */
-export function overdueOnce({ when, notes }: DueItem, beside: boolean): DueNote[] {
-  if (when?.tone !== 'danger') return notes
-  if (beside) return notes.filter((note) => note.id !== 'overdue')
-  const count: DueNote = { id: 'overdue', text: when.text, tone: 'danger', dot: true, testId: 'due-overdue' }
-  return notes.some((note) => note.id === 'overdue') ? notes.map((note) => (note.id === 'overdue' ? count : note)) : [count, ...notes]
-}
 
 /** What stands under a row's name: its states and warnings, one after another, and a card's credit check. */
 export function DueNotes({ item, notes = item.notes, className = '' }: { item: DueItem; notes?: DueNote[]; className?: string }) {
