@@ -2124,6 +2124,7 @@ for (const when of ['before the window opens', 'while the window is open'] as co
     expect(await chosen(), 'after the failure').toEqual(start)
     expect((await notice.boundingBox())!.y).toBeLessThan((await options.first().boundingBox())!.y)
     const again = notice.getByRole('button', { name: 'Try again' })
+    await finishMoves(page)
     if (onPhone(page)) expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44)
 
     // It fails once more, then works.
@@ -2485,6 +2486,7 @@ for (const fails of [false, true])
       await step(page, first)
       const button = (label: string | RegExp): Locator => tour(page).getByRole('button', { name: label, exact: true })
       const pressed = button(name)
+      await finishMoves(page)
       if (onPhone(page))
         for (const label of ['Skip', 'Previous', first === 8 ? 'Get started' : 'Next']) {
           const { width, height } = (await button(label).boundingBox())!

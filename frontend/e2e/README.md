@@ -30,7 +30,7 @@ API. They are not part of `pnpm build`, the lint, or CI. Run them by hand when y
 change the auth or session code.
 
 24 of them choose in a browser's own select. The app's lists are its own now (STU-999), so those choices no longer
-work, or won't once the forms' lists are replaced too: `allocations-kinds`, `card-credit`, `closing-day`,
+work: `allocations-kinds`, `card-credit`, `closing-day`,
 `dialogs-recurring`, `dialogs-sharing`, `dialogs-transactions`, `due-and-overdue`, `installment-from-total`,
 `make-repeat`, `mark-paid-payables`, `picker-optgroups`, `pickers`, `plan-tabs`, `recurring-past-start`,
 `recurring-search`, `repeat-transaction`, `save-and-add-another`, `scheduled-view`, `settlement`, `shared-limit`,

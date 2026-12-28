@@ -2,7 +2,9 @@
 // status text are quiet (docs/design-system.md: 12-13px, 400-500, `muted`), "Mark as not posted" is not a warning, the
 // Settings custom colour swatch is empty until a colour is chosen, and the dashboard tag filter exposes a long name.
 // The API is faked in the browser with the shared household fixture; there is no backend.
+import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Transaction } from '@tally-trace/shared'
@@ -11,7 +13,8 @@ import { accountDetailRoutes, household, householdViewRoutes, LONG_TAG, mockHous
 import type { HouseholdData } from './support/fixtures/household'
 import { forecastOf, planned } from './support/forecast'
 import { addRoutes, apiRoute } from './support/mockApi'
-import { FIELD } from './support/select'
+import { LISTS } from './support/lists'
+import { FIELD, nativeSelects } from './support/select'
 import { shot } from './support/shot'
 import { expandDue, pressAtOnce } from './support/transactions'
 import { chooseTag, closeTagFilter, openTagFilter, showsTag, tagChip, tagField, tagFilters } from './support/tagFilter'
@@ -666,3 +669,33 @@ for (const p of PAGES) {
     await shot(page, `narrow-${p.name.replace(' ', '-')}`)
   })
 }
+
+// ─── No native select (STU-999) ─────────────────────────────────────────────────────────────────
+
+test('no native select: none is written, and no date part is taken from the library', () => {
+  const src = fileURLToPath(new URL('../src', import.meta.url))
+  const under = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((one) => (one.isDirectory() ? under(path.join(dir, one.name)) : [path.join(dir, one.name)]))
+  const files = under(src).filter((file) => /\.tsx?$/.test(file) && !file.includes('.test.'))
+  expect(files.length).toBeGreaterThan(50)
+  const tags = new RegExp('<(select|option|optgroup)[\\s/>]')
+  const dates = /import[^;]*\b(Date\w*|Calendar\w*|TimeField|RangeCalendar)\b[^;]*from 'react-aria/
+  const found = files.flatMap((file) => {
+    const text = fs.readFileSync(file, 'utf8')
+    // A comment may name the element.
+    const code = text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
+    return [...(tags.test(code) ? [`${path.relative(src, file)} writes one`] : []), ...(dates.test(text) ? [`${path.relative(src, file)} takes a date part`] : [])]
+  })
+  expect(found).toEqual([])
+})
+
+for (const p of PAGES)
+  test(`no native select: ${p.name}`, async ({ page }) => {
+    await openLook(page, p)
+    expect(await nativeSelects(page)).toEqual([])
+  })
+
+for (const list of LISTS.filter((one) => one.in === 'form' || one.in === 'filters'))
+  test(`no native select: the window with ${list.name}`, async ({ page }) => {
+    await list.open(page)
+    expect(await nativeSelects(page)).toEqual([])
+  })

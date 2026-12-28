@@ -13,6 +13,7 @@ import { mockApi } from './support/mockApi'
 import { shot } from './support/shot'
 import { signedIn } from './support/signedIn'
 import { closeTransactionFilters, onPhone, openTransactionFilters } from './support/transactions'
+import { endMoves } from './support/add'
 
 test.use({ timezoneId: 'Asia/Manila' })
 
@@ -472,6 +473,8 @@ test('AC6 on a touch device each option is at least 44 px each way', async ({ pa
   test.skip(testInfo.project.name !== 'phone', 'the touch layout')
   await open(page)
   await openTransactionFilters(page)
+  // A box measured on the way has sides that are fractions, and 44 px can read 43.99994: the move is finished first.
+  await endMoves(page)
   for (const name of ['Month', 'Year'] as const) {
     const b = await boxOf(option(page, name))
     expect(b.width, `${name}'s width (${b.width})`).toBeGreaterThanOrEqual(MIN_TARGET)

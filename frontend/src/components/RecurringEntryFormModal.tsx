@@ -26,9 +26,10 @@ import {
   withoutError,
 } from '@tally-trace/shared'
 import type { BankKind, BillingKindChoice, DaySetting, FieldErrors, ScheduleContext, Settlement } from '@tally-trace/shared'
-import { accountPickerGroups, categoryPickerGroups } from '@tally-trace/shared'
-import { PickerOptGroups } from './PickerOptGroups'
+import { accountPickerGroups, categoryPickerGroups, selectOptGroups } from '@tally-trace/shared'
 import { AccountSelect } from './AccountSelect'
+import { Select } from './Select'
+import type { Choice, ChoiceGroup } from './Select'
 import { Dialog } from './Dialog'
 import { DialogHead } from './DialogHead'
 import { RecurringScheduleFields } from './RecurringScheduleFields'
@@ -147,13 +148,25 @@ const REQUIRED_COPY: Partial<Record<RecurringFieldKey, string>> = {
   next_occurrence: 'Please choose the next occurrence date and time.',
 }
 
+/** The categories as rows, under the headings of their kinds. */
+function categoryChoices(categories: Category[]): (Choice | ChoiceGroup)[] {
+  return selectOptGroups(categoryPickerGroups(categories)).flatMap<Choice | ChoiceGroup>(({ label, options }) => {
+    const rows = options.map(({ id, label }) => ({ value: String(id), label }))
+    return label === null ? rows : [{ heading: label, choices: rows }]
+  })
+}
+
 interface RecurringEntryFormModalProps {
   /** The entry to edit, or null to add one. An entry the caller can edit is never Limited. */
   entry: FullBudgetEntry | SharedFullBudgetEntry | null
   accounts: Account[]
   categories: Category[]
+  /** The categories are on their way. */
+  categoriesLoading?: boolean
   /** The budget envelopes an entry can link to. */
   budgetEnvelopes: Allocation[]
+  /** They are on their way. */
+  budgetEnvelopesLoading?: boolean
   onClose: () => void
   onSaved: () => void | Promise<void>
   /** Called on any 409 refusal of a save (a stale copy or an ended schedule): reload the caller's entries so reopening shows the current one. */
@@ -169,7 +182,9 @@ export function RecurringEntryFormModal({
   entry: editingBudgetEntry,
   accounts,
   categories,
+  categoriesLoading,
   budgetEnvelopes,
+  budgetEnvelopesLoading,
   onClose,
   onSaved,
   onStale,
@@ -197,9 +212,9 @@ export function RecurringEntryFormModal({
     fieldErrorProps(fieldErrors, key, `recurring-${key}-error`)
   const fail = (key: RecurringFieldKey, message: string) => {
     setFieldErrors({ [key]: message })
-    // An account field is the dropdown's button, found in the form by its data-field.
+    // An account field is the dropdown's button and a list's is its closed field, found in the form by data-field.
     const target =
-      fieldRefs.current[key] ?? formRef.current?.querySelector<HTMLElement>(`[data-account-select-trigger][data-field="${key}"]`)
+      fieldRefs.current[key] ?? formRef.current?.querySelector<HTMLElement>(`:is([data-account-select-trigger], [data-select])[data-field="${key}"]`)
     target?.focus()
   }
   const renderFieldError = (key: RecurringFieldKey) =>
@@ -227,7 +242,7 @@ export function RecurringEntryFormModal({
   // collected is the first invalid field. A timer, not a microtask: on a real click the
   // microtask queue drains between two events, so a microtask would see one field per attempt.
   const handleInvalid = (e: React.FormEvent<HTMLFormElement>) => {
-    const target = e.target as HTMLInputElement | HTMLSelectElement
+    const target = e.target as HTMLInputElement
     // Every invalid control loses its popup, wired or not: an unwired one (no data-field) is
     // reported in the form-level message above Save, so it fails visibly, never in a bubble.
     e.preventDefault()
@@ -638,20 +653,15 @@ export function RecurringEntryFormModal({
                 </div>
                 ) : (
                 <div>
-                  <label className="block text-sm font-medium text-body">Category</label>
-                  <select
-                    value={subscriptionForm.category_id ?? 0}
-                    onChange={(e) =>
-                      setSubscriptionForm((prev) => ({
-                        ...prev,
-                        category_id: parseInt(e.target.value) || undefined,
-                      }))
-                    }
-                    className="tap-target mt-1 block w-full border border-line px-3 py-2"
-                  >
-                    <option value={0}>Uncategorized</option>
-                    <PickerOptGroups groups={categoryPickerGroups(categories)} />
-                  </select>
+                  <Select
+                    label="Category"
+                    labelClassName="block text-sm font-medium text-body"
+                    value={String(subscriptionForm.category_id ?? 0)}
+                    choices={[{ value: '0', label: 'Uncategorized' }, ...categoryChoices(categories)]}
+                    loading={categoriesLoading}
+                    onChange={(picked) => setSubscriptionForm((prev) => ({ ...prev, category_id: parseInt(picked) || undefined }))}
+                    className="tap-target select-box focus-ring mt-1 w-full"
+                  />
                 </div>
                 )}
           </div>
@@ -700,28 +710,19 @@ export function RecurringEntryFormModal({
           )}
 
           <div>
-                <label className="block text-sm font-medium text-body">Currency</label>
-                <select
+                <Select
+                  label="Currency"
+                  labelClassName="block text-sm font-medium text-body"
                   value={subscriptionForm.currency}
-                  onChange={(e) =>
-                    setSubscriptionForm((prev) => ({
-                      ...prev,
-                      currency: e.target.value as CurrencyCode,
-                    }))
-                  }
-                  className="tap-target mt-1 block w-full border border-line px-3 py-2"
+                  choices={currencyOptions.map((code) => ({ value: code, label: code }))}
+                  onChange={(picked) => setSubscriptionForm((prev) => ({ ...prev, currency: picked as CurrencyCode }))}
+                  className="tap-target select-box focus-ring mt-1 w-full"
                   // A recurring loan payment is in the loan's currency.
                   disabled={
                     !!subscriptionForm.transfer_to_account_id &&
                     accountsById.get(subscriptionForm.transfer_to_account_id)?.account_type === 'loan'
                   }
-                >
-                  {currencyOptions.map((code) => (
-                    <option key={code} value={code}>
-                      {code}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
 
           <div>
@@ -789,6 +790,7 @@ export function RecurringEntryFormModal({
                   (editingBudgetEntry.max_occurrences ?? 0) > 0
                 }
                 finalMonthHelp={finalMonthHelp}
+                onPick={(field) => clearFieldError(field as RecurringFieldKey)}
                 endDateBounds={boundsFor('end_date')}
                 dateField={
                 <div>
@@ -849,24 +851,15 @@ export function RecurringEntryFormModal({
               </div>
                 {!(editingBudgetEntry && isSharedFull(editingBudgetEntry)) && (
                 <div>
-                  <label className="block text-sm font-medium text-body">Link to budget (optional)</label>
-                  <select
-                    value={subscriptionForm.allocation_id ?? 0}
-                    onChange={(e) =>
-                      setSubscriptionForm((prev) => ({
-                        ...prev,
-                        allocation_id: parseInt(e.target.value, 10) || undefined,
-                      }))
-                    }
-                    className="tap-target mt-1 block w-full border border-line px-3 py-2"
-                  >
-                    <option value={0}>No linked envelope</option>
-                    {budgetEnvelopes.map((allocation) => (
-                      <option key={allocation.id} value={allocation.id}>
-                        {allocation.name}
-                      </option>
-                    ))}
-                  </select>
+                  <Select
+                    label="Link to budget (optional)"
+                    labelClassName="block text-sm font-medium text-body"
+                    value={String(subscriptionForm.allocation_id ?? 0)}
+                    choices={[{ value: '0', label: 'No linked envelope' }, ...budgetEnvelopes.map((allocation) => ({ value: String(allocation.id), label: allocation.name }))]}
+                    loading={budgetEnvelopesLoading}
+                    onChange={(picked) => setSubscriptionForm((prev) => ({ ...prev, allocation_id: parseInt(picked, 10) || undefined }))}
+                    className="tap-target select-box focus-ring mt-1 w-full"
+                  />
                 </div>
                 )}
               </div>

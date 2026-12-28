@@ -1,18 +1,34 @@
 // The app's short lists (STU-999): the only place in the suite that chooses in one, reads its rows or finds its field.
-// A field is the app's own (`components/Select.tsx`) or, until the last one is replaced, the browser's select. Both have
-// the same reads and choices here, so a test doesn't say which of the two it is looking at.
+// A field is the app's own (`components/Select.tsx`).
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { endDoublePress } from './press'
 
-/** Every closed field, for a sweep over a page's controls. Never the hidden select the library puts beside its own. */
-export const FIELD = ':is([data-select], select:not([data-testid="hidden-select-container"] select))'
+/** Every closed field, for a sweep over a page's controls. */
+export const FIELD = '[data-select]'
 
 /**
  * What a list has in the text of its page and a browser's own had not: the chosen words, and a name that only a screen
  * reader has. For a check that compares the text with one from before. The rows were in it, and are.
  */
 export const NEW_WORDS = '[data-select], [data-select-label="unseen"]'
+
+/** The labels a reader sees: a list's is no `label` element, and the one its hidden field has is seen by no one. */
+export const seenLabels = (scope: Locator): Promise<string[]> =>
+  scope.locator('label, [data-select-label]:not([data-select-label="unseen"])').evaluateAll((els) =>
+    els
+      .filter((e) => !e.matches('.switch') && !e.closest('[data-testid="hidden-select-container"]') && e.getBoundingClientRect().width > 0)
+      .map((e) => (e as HTMLElement).innerText.trim()),
+  )
+
+/**
+ * A list's hidden field has a row that stands above the groups after them. Puts it first again, where a browser's own
+ * list had it, before the text of a page is compared with one from before. The order a reader sees is in the list.
+ */
+export const leadRowFirst = (scope: Page | Locator): Promise<void> =>
+  scope.locator('[data-testid="hidden-select-container"] option').evaluateAll((els) => {
+    for (const el of els) if (el.textContent === 'Uncategorized') el.parentElement!.insertBefore(el, el.parentElement!.children[1])
+  })
 
 /** A row by its value, by its words or by its place in the list. */
 export type Choice = string | { label: string } | { index: number }
@@ -31,8 +47,6 @@ export const fieldsIn = (scope: Page | Locator): Locator => scope.locator(FIELD)
 
 /** The field under a visible label. */
 export const fieldAfter = (scope: Page | Locator, label: string): Locator => scope.locator(`:is(label, [data-select-label]):text-is("${label}") + ${FIELD}`)
-
-const isNative = (field: Locator): Promise<boolean> => field.evaluate((el) => el.tagName === 'SELECT')
 
 /** The list a field has open. It is drawn outside the field's window, so the field says which one is its own. */
 export async function listOf(field: Locator): Promise<Locator> {
@@ -71,12 +85,6 @@ export const rowOf = async (field: Locator, choice: Choice): Promise<Locator> =>
 
 /** Chooses a row, as a person does, without scrolling the page. */
 export async function chooseIn(field: Locator, choice: Choice): Promise<void> {
-  if (await isNative(field)) {
-    // A browser says nothing of a pick of the row that is chosen, and this call would.
-    if (typeof choice === 'string' && (await field.inputValue()) === choice) return
-    await field.selectOption(choice)
-    return
-  }
   const list = await openList(field)
   await rowIn(list, choice).click()
   await expect(list, 'the list closes on a choice').toHaveCount(0)
@@ -85,37 +93,47 @@ export async function chooseIn(field: Locator, choice: Choice): Promise<void> {
 }
 
 /** The value a field holds. */
-export const valueOf = async (field: Locator): Promise<string> => ((await isNative(field)) ? field.inputValue() : ((await field.getAttribute('data-value')) ?? ''))
+export const valueOf = async (field: Locator): Promise<string> => (await field.getAttribute('data-value')) ?? ''
 
 /** What the library's own hidden select holds for a field. Empty is its "nothing chosen". */
 export const hiddenValue = (field: Locator): Promise<string | undefined> =>
   field.evaluate((el) => el.parentElement?.querySelector<HTMLSelectElement>('[data-testid="hidden-select-container"] select')?.value)
 
+/** Puts a value in the hidden select with the events a browser's own filling sends. */
+export const fillAsBrowser = (field: Locator, value: string): Promise<void> =>
+  field.evaluate((el, value) => {
+    const hidden = el.parentElement!.querySelector<HTMLSelectElement>('[data-testid="hidden-select-container"] select')!
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(hidden, value)
+    for (const type of ['input', 'change']) hidden.dispatchEvent(new Event(type, { bubbles: true }))
+  }, value)
+
+/** Every select in the page, the library's hidden ones left out. */
+export const nativeSelects = (page: Page): Promise<string[]> =>
+  page.evaluate(() => [...document.querySelectorAll('select')].filter((el) => !el.closest('[data-testid="hidden-select-container"]')).map((el) => el.outerHTML.slice(0, 120)))
+
 /** The words a field shows. */
 export const wordsOf = (field: Locator): Promise<string> =>
-  field.evaluate((el) => {
-    const text = el instanceof HTMLSelectElement ? el.selectedOptions[0]?.textContent : el.querySelector('[data-select-words]')?.textContent
-    return (text ?? '').replace(/\s+/g, ' ').trim()
-  })
+  field.evaluate((el) => (el.querySelector('[data-select-words]')?.textContent ?? '').replace(/\s+/g, ' ').trim())
 
-export async function expectValue(field: Locator, value: string, message?: string): Promise<void> {
-  if (await isNative(field)) await expect(field, message).toHaveValue(value)
-  else await expect(field, message).toHaveAttribute('data-value', value)
-}
+export const expectValue = async (field: Locator, value: string, message?: string): Promise<void> => expect(field, message).toHaveAttribute('data-value', value)
 
 export const expectWords = (field: Locator, words: string, message?: string): Promise<void> => expect.poll(() => wordsOf(field), { message }).toBe(words)
 
-/** Every row, top to bottom. The app's own list is opened to read them, and closed again. */
+/** Every row, top to bottom. The list is opened to read them, and closed again. One that is locked doesn't open. */
 export async function rowsOf(field: Locator): Promise<Row[]> {
-  if (await isNative(field)) {
+  // The library's hidden select has the rows too, without their headings.
+  if (await field.isDisabled()) {
     return field.evaluate((el) =>
-      [...(el as HTMLSelectElement).options].map((option) => ({
-        value: option.value,
-        words: (option.textContent ?? '').replace(/\s+/g, ' ').trim(),
-        group: option.closest('optgroup')?.label ?? null,
-        checked: option.selected,
-        disabled: option.disabled,
-      })),
+      [...(el.parentElement?.querySelector<HTMLSelectElement>('[data-testid="hidden-select-container"] select')?.options ?? [])]
+        // Its first is the library's own, for nothing chosen.
+        .slice(1)
+        .map((option) => ({
+          value: option.value,
+          words: (option.textContent ?? '').replace(/\s+/g, ' ').trim(),
+          group: null,
+          checked: option.selected,
+          disabled: option.disabled,
+        })),
     )
   }
   const list = await openList(field)

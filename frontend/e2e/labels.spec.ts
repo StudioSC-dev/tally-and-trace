@@ -14,7 +14,7 @@ import { allUpcomingHousehold, household, mockHousehold } from './support/fixtur
 import type { HouseholdData } from './support/fixtures/household'
 import { openMore } from './support/entryForm'
 import { openWish } from './support/lists'
-import { chooseIn, rowWords } from './support/select'
+import { chooseIn, rowWords, seenLabels } from './support/select'
 
 // This spec lives in <repo>/frontend/e2e.
 const FRONTEND = fileURLToPath(new URL('..', import.meta.url))
@@ -242,7 +242,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
       const dialog = overlay(page)
       await expect(dialog.getByRole('heading', { name: /^Create / })).toBeVisible()
       if (form.mode) await dialog.getByRole('button', { name: form.mode }).click()
-      const labels = await dialog.locator('label').evaluateAll((els) => els.filter((e) => !e.matches('.switch') && e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
+      const labels = await seenLabels(dialog)
       expect.soft(labels, `the ${form.name} label texts`).toEqual(form.labels)
       const caps = await uppercaseIn(dialog)
       expect.soft(caps.scanned, 'the scan saw the form').toBeGreaterThan(20)
@@ -251,15 +251,12 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     })
   }
 
-  // Forms outside the four AC1 surfaces: every visible `<label>` reads in sentence case, as held here.
-  const visibleLabels = (scope: Locator): Promise<string[]> =>
-    scope.locator('label').evaluateAll((els) => els.filter((e) => !e.matches('.switch') && e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
-
+  // Forms outside the four AC1 surfaces: every visible label reads in sentence case, as held here.
   test('labels are sentence case: sign-up form', async ({ page }) => {
     await mockApi(page, [])
     await page.goto('/register')
     await expect(page.getByLabel('First name')).toBeVisible()
-    expect.soft(await visibleLabels(page.locator('main, form').first()), 'the sign-up label texts').toEqual(SIGN_UP_LABELS)
+    expect.soft(await seenLabels(page.locator('main, form').first()), 'the sign-up label texts').toEqual(SIGN_UP_LABELS)
     await shot(page, 'labels-sign-up')
   })
 
@@ -267,7 +264,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
     await mockApi(page, [])
     await page.goto('/login')
     await expect(page.getByLabel('Email address')).toBeVisible()
-    expect.soft(await visibleLabels(page.locator('form').first()), 'the sign-in label texts').toEqual(['Email address', 'Password', 'Remember me'])
+    expect.soft(await seenLabels(page.locator('form').first()), 'the sign-in label texts').toEqual(['Email address', 'Password', 'Remember me'])
     await shot(page, 'labels-sign-in')
   })
 
@@ -284,7 +281,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
       await expect(dialog.getByText('Account name')).toBeVisible()
       if (form.type) await chooseIn(dialog.locator('#account-form-type'), form.type)
       if (form.type === 'credit') await dialog.getByRole('button', { name: 'Show details' }).click()
-      expect.soft(await visibleLabels(dialog), `the ${form.name} account form label texts`).toEqual(form.labels)
+      expect.soft(await seenLabels(dialog), `the ${form.name} account form label texts`).toEqual(form.labels)
       const caps = await uppercaseIn(dialog)
       expect.soft(caps.found, 'nothing in the form is uppercase').toEqual([])
       await viewportShot(page, `labels-account-${form.name.replace(/ /g, '-')}`)
@@ -293,7 +290,7 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
   test('labels are sentence case: recurring entry form', async ({ page }) => {
     const dialog = await openRecurringEntry(page)
-    expect.soft(await visibleLabels(dialog), 'the recurring entry label texts').toEqual(RECURRING_LABELS)
+    expect.soft(await seenLabels(dialog), 'the recurring entry label texts').toEqual(RECURRING_LABELS)
     await viewportShot(page, 'labels-recurring-entry')
   })
 
@@ -505,6 +502,8 @@ test.describe('Labels, counts and chrome (STU-677)', () => {
 
     // The Add transaction dialog's recurring-entry choices keep each entry's name, cadence and amount.
     const dialog = await openAddTransaction(page)
+    // A list is read from its field, which is under More options.
+    await openMore(dialog)
     const options = await rowWords(dialog.locator('#transaction-budget-entry'))
     for (const [name, cadence, amount] of [['Rent', 'Monthly', '₱22,000.00'], ['Palengke run', 'Weekly', '₱1,300.00'], ['Yaya salary', 'Twice a month', '₱4,500.00']]) {
       const option = options.find((o) => o.startsWith(name)) ?? ''

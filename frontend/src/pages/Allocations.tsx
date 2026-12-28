@@ -23,6 +23,7 @@ import { useToast } from '../hooks/useToast'
 import { CategoryPicker } from '../components/GroupedPicker'
 import { AccountMultiSelect } from '../components/AccountMultiSelect'
 import { AccountSelect } from '../components/AccountSelect'
+import { Select } from '../components/Select'
 import { Dialog } from '../components/Dialog'
 import { DialogHead } from '../components/DialogHead'
 import { onDialogOpened } from '../components/openDialogs'
@@ -85,6 +86,12 @@ const ALLOCATION_REQUIRED_COPY: Partial<Record<AllocationFieldKey, string>> = {
   name: 'Please enter a name for this allocation.',
   account_id: 'Please choose a primary account.',
   period_start: 'Provide a start date for this budget period.',
+}
+
+/** Whether the server's refusal is about the currency sent. */
+const namesCurrency = (error: unknown): boolean => {
+  const detail = (error as { data?: { detail?: unknown } } | undefined)?.data?.detail
+  return Array.isArray(detail) && detail.some((item) => (item as { loc?: unknown[] }).loc?.includes('currency'))
 }
 
 type BudgetCadence = 'daily' | 'weekly' | 'monthly' | 'quarterly'
@@ -663,7 +670,7 @@ export function AllocationsPage() {
   // collected is the first invalid field. A timer, not a microtask: on a real click the
   // microtask queue drains between two events, so a microtask would see one field per attempt.
   const handleInvalid = (e: React.FormEvent<HTMLFormElement>) => {
-    const target = e.target as HTMLInputElement | HTMLSelectElement
+    const target = e.target as HTMLInputElement
     // Every invalid control loses its popup, wired or not: an unwired one (no data-field) is
     // reported in the form-level message above Save, so it fails visibly, never in a bubble.
     e.preventDefault()
@@ -923,6 +930,8 @@ export function AllocationsPage() {
       console.error('Error saving allocation data:', error)
       // The form stays open with what was typed; the list changes only after a save the API accepted.
       setFormError(apiErrorMessage(error) || 'Could not save this allocation. Please try again.')
+      // A currency the server names has its field.
+      if (namesCurrency(error)) document.getElementById('allocation-currency')?.focus()
     }
   }
 
@@ -1139,6 +1148,8 @@ export function AllocationsPage() {
         accountsSettled={accountsSettled}
         categories={categories}
         categoriesById={categoriesById}
+        categoriesLoading={categoriesView.phase === 'pending' || categoriesView.retrying}
+        allocationsLoading={!hasLoaded || isResetting || isFetchingMore}
         allocationsById={allocationsById}
         budgetEnvelopes={budgetEnvelopes}
         recurringModal={recurringModal}
@@ -1497,20 +1508,19 @@ export function AllocationsPage() {
 
                   {allocationForm.allocation_type === 'savings' && (
                     <div>
-                      <label className="block text-sm font-medium text-body" htmlFor="allocation-currency">Currency</label>
-                      <select
+                      <Select
+                        label="Currency"
+                        labelClassName="block text-sm font-medium text-body"
                         id="allocation-currency"
                         value={savingsCurrency}
-                        onChange={(e) =>
-                          setAllocationForm((prev) => ({ ...prev, currency: e.target.value as CurrencyCode }))
-                        }
-                        className="tap-target mt-1 block w-full border border-line px-3 py-2"
+                        choices={CURRENCY_OPTIONS.map((c) => ({ value: c, label: `${c} (${getCurrencySymbol(c)})` }))}
+                        onChange={(picked) => {
+                          setFormError('')
+                          setAllocationForm((prev) => ({ ...prev, currency: picked as CurrencyCode }))
+                        }}
+                        className="tap-target select-box focus-ring mt-1 w-full"
                         data-field="currency"
-                      >
-                        {CURRENCY_OPTIONS.map((c) => (
-                          <option key={c} value={c}>{c} ({getCurrencySymbol(c)})</option>
-                        ))}
-                      </select>
+                      />
                     </div>
                   )}
 

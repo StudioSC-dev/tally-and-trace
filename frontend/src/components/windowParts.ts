@@ -50,7 +50,7 @@ export function fitParts(middle: HTMLElement, parts: HTMLElement): { fit: () => 
     setScroller(height - taken < LEAST)
     // Less of it is seen than before, so what is typed in may be out of sight.
     const field = document.activeElement
-    if (height < highest && between?.contains(field) && field?.matches('input, select, textarea')) field.scrollIntoView({ block: 'nearest' })
+    if (height < highest && between?.contains(field) && field?.matches('input, textarea, [data-select]')) field.scrollIntoView({ block: 'nearest' })
     highest = height
   }
 

@@ -24,6 +24,8 @@ import { colouredTexts, contrast, fadedOver } from './support/contrast'
 import { shot } from './support/shot'
 import { signedIn } from './support/signedIn'
 import { trackOf } from './support/switch'
+import { seenLabels } from './support/select'
+import { endMoves as finishMoves } from './support/add'
 
 // STU-798 in the browser: the budget envelope form (account picker, carry-over switch, no "Amount already spent"),
 // the card, the refetch on opening it or its history, and the envelope detail (period history and the
@@ -164,8 +166,7 @@ const editForm = async (page: Page, name = 'Groceries'): Promise<Locator> => {
 
 const field = (form: Locator, key: string): Locator => form.locator(`[data-field="${key}"]`)
 // A switch's track is a label with no text: its name is on the checkbox inside.
-const labelsOf = (form: Locator): Promise<string[]> =>
-  form.locator('label').evaluateAll((els) => els.filter((e) => !e.matches('.switch') && e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
+const labelsOf = seenLabels
 const carrySwitch = (form: Locator): Locator => form.getByRole('switch', { name: 'Carry over to next period' })
 const ACCOUNTS = 'budget_account_ids'
 /** What the closed account filter says: "All accounts" or the count chosen. */
@@ -1056,6 +1057,7 @@ test.describe('budget envelope detail (STU-798)', () => {
     expect(await inside(), 'Shift+Tab wraps inside the dialog').toBe(true)
     // The icon-only close button is a full touch target on a phone.
     if (testInfo.project.name === 'phone') {
+      await finishMoves(page)
       const box = await close.boundingBox()
       expect(box?.width ?? 0).toBeGreaterThanOrEqual(44)
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)

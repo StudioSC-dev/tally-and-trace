@@ -6,21 +6,29 @@ import { fileURLToPath } from 'node:url'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
-import type { HouseholdView } from '@tally-trace/shared'
+import type { FullBudgetEntry, HouseholdView } from '@tally-trace/shared'
+import { chooseAction, openFromList } from './support/accountPage'
+import { chooseAccount } from './support/accountSelect'
+import { addButton, endMoves } from './support/add'
 import { openPage } from './support/dialogs'
-import { household, mockHousehold, withDollars } from './support/fixtures/household'
+import { entryPanel, openEdit, openMore, saveButton } from './support/entryForm'
+import { mockEnvelopes } from './support/envelopes'
+import { addRoutes, apiRoute } from './support/mockApi'
+import { household, housingLoan, minimumDuePreset, mockHousehold, withDollars, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
-import { FORM_SAVES, LISTED, LISTS, LONG_SHARER, THREE_ON_HOME, inCurrencies, listNamed, openHousehold, openStored, openWish, refusePayment } from './support/lists'
+import { FORM_SAVES, LISTED, LISTS, LONG_ENTRY, LONG_SHARER, THREE_ON_HOME, inCurrencies, listNamed, openGoal, openHousehold, openRecurring, openRepeat, openShare, openSignUp, openStored, openWish, refusePayment } from './support/lists'
 import type { ListCase } from './support/lists'
 import { movesOf, seekMoves, stopMovesNow } from './support/moves'
 import { moved, recordMotion } from './support/pageRules'
+import { entryOf, payServer } from './support/payments'
 import { endDoublePress, pressAt } from './support/press'
 import { standInView } from './support/seenView'
-import { FIELD, NEW_WORDS, chooseIn, closeList, expectClosed, expectValue, expectWords, hiddenValue, openList, rowOf, rowWords, rowsOf, valueOf, wordsOf } from './support/select'
+import { FIELD, NEW_WORDS, chooseIn, closeList, expectClosed, expectValue, expectWords, fieldAfter, fillAsBrowser, hiddenValue, openList, rowOf, rowWords, rowsOf, valueOf, wordsOf } from './support/select'
 import type { Row } from './support/select'
 import { closeTagFilter, openTagFilter, tagChip, tagField, tagFilters, tagWindow } from './support/tagFilter'
 import { temporaryTag } from './support/tagsFake'
 import { ASKS, asked, discard, keepEditing, recordQuestions, watchWrites } from './support/unsaved'
+import { DUE_URL, editEntry } from './support/transactions'
 
 test.use({ locale: 'en-US', timezoneId: 'Asia/Manila' })
 
@@ -283,6 +291,23 @@ const askedOf = (page: Page): string[] => {
   return asks
 }
 
+test('closed fields: a long name of a recurring entry is cut, and whole in the title', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await openPage(page, '/transactions', 'Activity', LISTED)
+  await addButton(page).click()
+  await openMore(entryPanel(page))
+  const field = page.locator('#transaction-budget-entry')
+  await endMoves(page)
+  const before = await boxOf(field)
+  await chooseIn(field, '990')
+  const words = field.locator('[data-select-words]')
+  await expect(words).toContainText(LONG_ENTRY)
+  await expect(words).toHaveAttribute('title', (await words.textContent())!)
+  expect(await words.evaluate((el) => el.scrollWidth - el.clientWidth), 'it is cut').toBeGreaterThan(0)
+  expect(Math.abs((await boxOf(field)).width - before.width), 'the field is as wide as before').toBeLessThanOrEqual(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'the page is no wider').toBe(0)
+})
+
 interface Placed {
   field: { top: number; bottom: number; left: number; width: number }
   panel: { top: number; bottom: number; left: number; right: number; width: number; height: number }
@@ -324,6 +349,7 @@ async function expectWell(page: Page, field: Locator): Promise<void> {
   expect(at.panel.height, says).toBeLessThanOrEqual(320)
   expect(at.panel.height, `as high as it can be, ${says}`).toBeGreaterThanOrEqual(Math.min(at.wants, (over ? above : below) - 12) - 1)
   expect(at.panel.width, says).toBeGreaterThanOrEqual(at.field.width - 0.5)
+  await endMoves(field.page())
   const rows = await list.getByRole('option').evaluateAll((all) =>
     all.map((row) => {
       const [box, inside] = [row.getBoundingClientRect(), row.closest('[data-select-list]')!.getBoundingClientRect()]
@@ -338,6 +364,19 @@ async function expectWell(page: Page, field: Locator): Promise<void> {
   expect(rows.filter((row) => row.checked).map((row) => row.whole), 'the chosen row is in view').toEqual([true])
   // Its ring is inside it: outside, the list would cut it.
   expect(rows.flatMap(({ ring }) => ring ?? []), 'the ring is inside the row it is on').toEqual(['2px -2px'])
+}
+
+/** Each pick is another row than the one before, the first too, so one that is ignored is seen. */
+async function pickInTurn(page: Page, field: Locator, values: readonly string[], toBlock: () => Promise<void>): Promise<void> {
+  for (const value of values) {
+    await toBlock()
+    await chooseIn(field, value)
+    await expectValue(field, value, 'the pick is heard')
+    await openList(field)
+    await expectWell(page, field)
+    await expect(openLists(page).locator('[role="option"][aria-selected="true"]'), 'the row picked is the checked one').toHaveAttribute('data-value', value)
+    await closeList(field)
+  }
 }
 
 test('long lists on a phone', async ({ page }) => {
@@ -376,27 +415,48 @@ for (const seen of [null, 360])
     await openPage(page, '/transactions', 'Activity', FULL)
     await openTagFilter(page)
     const tags = tagField(page)
-    await tags.scrollIntoViewIfNeeded()
-    for (const chosen of ['', '135']) {
-      await chooseIn(tags, chosen)
-      await openList(tags)
-      await expectWell(page, tags)
-      await closeList(tags)
-    }
+    await pickInTurn(page, tags, ['135', ''], () => tags.scrollIntoViewIfNeeded())
     await closeTagFilter(page)
 
     const wish = await openWish(page)
     const currency = wish.locator('#wishlist-currency')
-    for (const block of ['start', 'end'] as const) {
-      await currency.evaluate((el, block) => el.scrollIntoView({ block }), block)
-      for (const chosen of ['PHP', { index: (await rowsOf(currency)).length - 1 }]) {
-        await chooseIn(currency, chosen)
-        await openList(currency)
-        await expectWell(page, currency)
-        await closeList(currency)
-      }
-    }
+    const last = (await rowsOf(currency)).at(-1)!.value
+    for (const block of ['start', 'end'] as const) await pickInTurn(page, currency, [last, 'PHP'], () => currency.evaluate((el, block) => el.scrollIntoView({ block }), block))
   })
+
+/** Forty entries to link to. */
+const MANY_ENTRIES: HouseholdData = (() => {
+  const first = LISTED.entries.find((e) => e.id === 990)!
+  return { ...LISTED, entries: [...LISTED.entries, ...Array.from({ length: 39 }, (_, at) => ({ ...first, id: 1000 + at, name: `Due ${at + 1}` }))] }
+})()
+/** The longest lists of the forms, each in its window. */
+const LONG: readonly [name: string, open: (page: Page) => Promise<Locator>, rows: number][] = [
+  ['31 days', (page) => listNamed('due day').open(page), 32],
+  ['every currency', (page) => listNamed('account currency').open(page), 11],
+  [
+    '40 recurring entries',
+    async (page) => {
+      await openPage(page, '/transactions', 'Activity', MANY_ENTRIES)
+      await addButton(page).click()
+      await openMore(entryPanel(page))
+      return page.locator('#transaction-budget-entry')
+    },
+    41,
+  ],
+]
+for (const [name, open, atLeast] of LONG)
+  for (const seen of [null, 360])
+    test(`over a sheet: ${name}, ${seen === null ? 'the whole screen' : 'over a keyboard'}`, async ({ page }) => {
+      const view = seen === null ? null : { height: seen, offsetTop: 0 }
+      if (view) await standInView(page, view)
+      await page.setViewportSize({ width: 360, height: 800 })
+      const field = await open(page)
+      const rows = await rowsOf(field)
+      expect(rows.length).toBeGreaterThanOrEqual(atLeast)
+      const [first, last] = [rows[0].value, rows.at(-1)!.value]
+      const turns = (await valueOf(field)) === last ? [first, last] : [last, first]
+      for (const block of ['start', 'end'] as const) await pickInTurn(page, field, turns, () => field.evaluate((el, block) => el.scrollIntoView({ block }), block))
+    })
 
 test('closing without choosing', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 })
@@ -833,8 +893,7 @@ for (const [how, id, shown] of [['one that comes', LISTED.tags[0].id, LISTED.tag
     await expect(field).toHaveAccessibleName('Filter by tag')
   })
 
-const OWN = LISTS.filter((list) => list.pr === 'A')
-for (const list of OWN)
+for (const list of LISTS)
   test(`names: ${list.name}`, async ({ page }) => {
     const field = await show(page, list)
     const isTag = list.in === 'filters'
@@ -852,6 +911,8 @@ for (const list of OWN)
     }
     await isNamed()
     await clean()
+    // A locked one takes neither a press nor the keys.
+    if (await field.isDisabled()) return
     if (list.label !== null) {
       await field.evaluate((el) => (el as HTMLElement).blur())
       await field.locator('xpath=..').getByText(list.label, { exact: true }).filter({ visible: true }).last().click()
@@ -867,18 +928,29 @@ for (const list of OWN)
     await isNamed()
   })
 
+/** Counts, from now on, the picks the fields report: each says `change` once for a pick. */
+async function countPicks(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    const seen = window as unknown as { picks: number }
+    seen.picks = 0
+    document.addEventListener('change', (event) => void ((event.target as Element).matches('[data-select]') && (seen.picks += 1)), true)
+  })
+  return () => page.evaluate(() => (window as unknown as { picks: number }).picks)
+}
+
 for (const list of AT_ONCE)
-  test(`lists that act at once: ${list.name}`, async ({ page }) => {
+  test(`lists that act at once: ${list.name}`, async ({ page }, info) => {
     const field = await show(page, list)
     await page.waitForLoadState('networkidle')
     const [first, visits] = [await valueOf(field), await page.evaluate(() => window.history.length)]
     const asks = askedOf(page)
+    const picks = await countPicks(page)
     await field.scrollIntoViewIfNeeded()
     await openList(field)
     await pressOn(page, await rowOf(field, first))
     await expectClosed(field)
-    await page.waitForLoadState('networkidle')
-    expect(asks, 'the chosen row does nothing').toEqual([])
+    expect(await picks(), 'the chosen row is no pick').toBe(0)
+    expect(asks, 'and asks for nothing').toEqual([])
     expect(await page.evaluate(() => window.history.length)).toBe(visits)
     await endDoublePress(page)
     await openList(field)
@@ -886,10 +958,472 @@ for (const list of AT_ONCE)
     await expectClosed(field)
     await isFocused(field)
     await expect.poll(() => valueOf(field)).not.toBe(first)
-    await page.waitForLoadState('networkidle')
-    expect(asks.filter((ask, at) => asks.indexOf(ask) !== at), 'nothing is asked for twice').toEqual([])
-    expect(await page.evaluate(() => window.history.length), 'one page more at most').toBeLessThanOrEqual(visits + 1)
+    expect(await picks(), 'one pick').toBe(1)
+    const visitsNow = await page.evaluate(() => window.history.length)
+    if (list.in === 'filters') await closeTagFilter(page)
+    // The page has shown what the pick asks for before the requests are looked at.
+    const expected = readBaseline().pages[list.name][info.project.name]
+    await expect.poll(() => wordsOn(page)).toEqual(expected.words)
+    await expect.poll(() => [...asks].sort(), 'each thing asked for as often as it was').toEqual(expected.asks)
+    expect(visitsNow, 'one page more at most').toBeLessThanOrEqual(visits + 1)
+    expect(await picks(), 'still one pick').toBe(1)
   })
+
+// ─── The lists of the forms ─────────────────────────────────────────────────────────────────────
+
+test('lists that act at once: the role of a person', async ({ page }) => {
+  const form = await openShare(page)
+  const field = form.getByTestId('share-row-role')
+  let role = 'editor'
+  let status = 422
+  const sent: unknown[] = []
+  await page.route(/\/api\/v1\/accounts\/11\/shares$/, (route) =>
+    route.fulfill({ json: { account_id: 11, owner: { user_id: household.user.id, display_name: 'Mara S.', role: 'owner' }, shares: [{ id: 311, account_id: 11, user_id: 2, display_name: 'Jun R.', role, created_at: '2026-02-01T09:00:00Z' }] } }),
+  )
+  await page.route(/\/api\/v1\/accounts\/11\/shares\/311$/, (route) => {
+    sent.push(route.request().postDataJSON())
+    if (status === 200) role = 'viewer'
+    return route.fulfill({ status, json: status === 200 ? {} : { detail: 'Made-up refusal of the role' } })
+  })
+  const question = page.getByTestId('confirm-dialog-confirm')
+  const cancel = page.getByTestId('confirm-dialog-cancel')
+  const picks = await countPicks(page)
+  await chooseIn(field, 'viewer')
+  await expect(question).toBeVisible()
+  expect(await picks(), 'one pick').toBe(1)
+  await expectValue(field, 'editor', 'while the question is open')
+  await endDoublePress(page)
+  await cancel.click()
+  await expect(question).toHaveCount(0)
+  await expectValue(field, 'editor', 'after Cancel')
+  await isFocused(field)
+  expect(sent).toEqual([])
+
+  await chooseIn(field, 'viewer')
+  await question.click()
+  await expect(page.getByText('Made-up refusal of the role')).toBeVisible()
+  await expectValue(field, 'editor', 'after a refusal')
+  await endDoublePress(page)
+  await cancel.click()
+  await expectValue(field, 'editor')
+
+  status = 200
+  await chooseIn(field, 'viewer')
+  await endDoublePress(page)
+  await question.click()
+  await expectValue(field, 'viewer', 'after the yes')
+  await expectWords(field, 'Viewer')
+  expect(sent).toEqual([{ role: 'viewer' }, { role: 'viewer' }])
+  expect(await picks(), 'one pick each time').toBe(3)
+})
+
+/** A field has its message, says so, and has the focus. */
+const isRefused = async (field: Locator, describedBy: string, message: Locator): Promise<void> => {
+  await expect(message).toBeVisible()
+  await expect(field).toHaveAttribute('aria-invalid', 'true')
+  await expect(field).toHaveAttribute('aria-describedby', new RegExp(describedBy))
+  await isFocused(field)
+}
+const isCleared = async (field: Locator, describedBy: string, message: Locator): Promise<void> => {
+  await expect(message).toHaveCount(0)
+  await expect(field).not.toHaveAttribute('aria-invalid')
+  expect((await field.getAttribute('aria-describedby')) ?? '').not.toContain(describedBy)
+}
+
+test('errors: a refused day in the recurring form', async ({ page }) => {
+  const form = await openRecurring(page)
+  const field = form.locator('[data-field="day"]')
+  await chooseIn(field, 'last_weekday')
+  // A date that the choice of day doesn't fit.
+  await form.locator('[data-field="next_occurrence"]').fill('2026-03-12T10:00')
+  await form.getByRole('button', { name: 'Save recurring entry', exact: true }).click()
+  const message = form.getByTestId('field-error-day')
+  await isRefused(field, 'recurring-day-error', message)
+  await chooseIn(field, 'same_as_date')
+  await isCleared(field, 'recurring-day-error', message)
+})
+
+test('errors: a refused cadence in Repeat', async ({ page }) => {
+  const form = await openRepeat(page)
+  await page.route(/\/api\/v1\/transactions\/repeating$/, (route) =>
+    route.fulfill({ status: 422, json: { detail: [{ loc: ['body', 'repeat', 'cadence'], msg: 'Made-up refusal of the cadence', type: 'value_error' }] } }),
+  )
+  await saveButton(form).click()
+  const field = form.locator('[data-field="cadence"]')
+  const message = form.getByTestId('repeat-error-cadence')
+  await isRefused(field, 'repeat-cadence-error', message)
+  await expect(message).toHaveText('Made-up refusal of the cadence')
+  await chooseIn(field, 'weekly')
+  await isCleared(field, 'repeat-cadence-error', message)
+})
+
+test('errors: a refused currency of a savings goal', async ({ page }) => {
+  const form = await openGoal(page)
+  await page.route(/\/api\/v1\/allocations\/?$/, (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 422, json: { detail: [{ loc: ['body', 'currency'], msg: 'Made-up refusal of the currency', type: 'value_error' }] } })
+      : route.fallback(),
+  )
+  const field = form.locator('#allocation-currency')
+  await chooseIn(field, 'USD')
+  await form.getByRole('button', { name: 'Create savings tracker', exact: true }).click()
+  await expect(form.getByText('Made-up refusal of the currency')).toBeVisible()
+  await isFocused(field)
+  await expectValue(field, 'USD')
+  await chooseIn(field, 'EUR')
+  await expect(form.getByText('Made-up refusal of the currency')).toHaveCount(0)
+})
+
+/** The row that has the focus in the open list. */
+const rowFocused = (page: Page): Promise<string> => page.evaluate(() => document.querySelector('[role="option"]:focus')?.getAttribute('data-value') ?? '')
+/** Goes down and up the whole list by the arrows, and says which rows had the focus. */
+async function walk(page: Page, field: Locator): Promise<string[]> {
+  await openList(field)
+  const seen = new Set<string>()
+  const count = await openLists(page).getByRole('option').count()
+  for (const key of ['ArrowDown', 'ArrowUp'])
+    for (let at = 0; at < count; at += 1) {
+      seen.add(await rowFocused(page))
+      await page.keyboard.press(key)
+    }
+  for (const key of ['Home', 'End']) {
+    await page.keyboard.press(key)
+    seen.add(await rowFocused(page))
+  }
+  await closeList(field)
+  return [...seen].sort()
+}
+
+for (const [name, can] of [['occurrence in Mark paid', ['2026-02-10', '2026-04-10']], ['occurrence in Mark paid, one to choose', ['2026-04-20']]] as const)
+  test(`what can't be chosen: ${name}`, async ({ page }) => {
+    const field = await listNamed(name).open(page)
+    const off = (await rowsOf(field)).filter((row) => row.disabled)
+    expect(off.length).toBeGreaterThan(0)
+    const before = await valueOf(field)
+    const seen = await walk(page, field)
+    expect(seen.filter((value) => value !== '')).toEqual(expect.arrayContaining([...can].slice(-1)))
+    expect(seen, 'no row that is off').not.toContain('')
+    await openList(field)
+    await openLists(page).getByRole('option', { name: off.at(-1)!.words, exact: true }).click({ force: true })
+    await expect(openLists(page), 'a press on it does nothing').toBeVisible()
+    await closeList(field)
+    await expectValue(field, before)
+  })
+
+/** A locked field doesn't open, by a press or by the keys. */
+async function isLocked(page: Page, field: Locator, value: string): Promise<void> {
+  await expect(field).toBeDisabled()
+  await field.scrollIntoViewIfNeeded()
+  await field.click({ force: true })
+  await field.evaluate((el: HTMLElement) => el.focus())
+  await page.keyboard.press('ArrowDown')
+  await expect(openLists(page)).toHaveCount(0)
+  await expectValue(field, value)
+}
+
+test("what can't be chosen: the day of a Repeat", async ({ page }) => {
+  const form = await openRepeat(page)
+  await chooseIn(form.locator('[data-field="cadence"]'), 'weekly')
+  const field = form.getByTestId('weekday-select')
+  await isLocked(page, field, await valueOf(field))
+})
+
+test("what can't be chosen: the currency of a transfer to a loan", async ({ page }) => {
+  await openPage(page, '/allocations', 'Plans', withLoan(LISTED))
+  await page.getByRole('button', { name: 'Add recurring entry', exact: true }).click()
+  const form = page.locator('.modal-backdrop').last()
+  await chooseAccount(form, 'account_id', 'BPI Payroll')
+  await chooseAccount(form, 'transfer_to_account_id', housingLoan.name)
+  await isLocked(page, fieldAfter(form, 'Currency'), 'PHP')
+})
+
+test("what can't be chosen: the settlement of a foreign entry, with its reason", async ({ page }) => {
+  const form = await openRecurring(page)
+  await chooseIn(fieldAfter(form, 'Currency'), 'USD')
+  const field = form.getByTestId('recurring-settlement')
+  await isLocked(page, field, 'manual')
+  const reason = form.getByTestId('recurring-settlement-help')
+  await expect(reason).toBeVisible()
+  await expect(reason, 'why it is locked').not.toContainText('Autopay posts each payment')
+})
+
+test("what can't be chosen: the type of a loan", async ({ page }) => {
+  await openPage(page, '/accounts', 'Accounts', withLoan(household))
+  await openFromList(page, housingLoan.name)
+  await chooseAction(page, 'Edit account')
+  const form = page.getByRole('dialog').last()
+  await isLocked(page, form.locator('#account-form-type'), 'loan')
+  await expect(form.getByText('A loan account keeps its type.')).toBeVisible()
+})
+
+// Rows that are on their way, didn't come or don't have the value the form holds.
+type Rows = 'held' | 'failed' | 'lacking'
+/** Holds, refuses or leaves alone the request for some rows. */
+async function rowsAre(page: Page, rows: Rows, address: RegExp): Promise<() => void> {
+  let release = (): void => undefined
+  const held = new Promise<void>((resolve) => (release = resolve))
+  if (rows !== 'lacking')
+    await page.route(address, async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      if (rows === 'failed') return route.fulfill({ status: 500, json: { detail: 'Made-up failure' } })
+      await held
+      return route.fallback()
+    })
+  return release
+}
+
+interface Missing {
+  name: string
+  address: RegExp
+  /** A value some row holds, and that row's words. */
+  value: string
+  words: string
+  open: (page: Page, value: string, before: () => Promise<() => void>) => Promise<{ field: Locator; save: () => Promise<void>; sent: (body: unknown) => void; release: () => void }>
+}
+
+const recurringWith = (key: 'category_id' | 'allocation_id', label: string): Missing['open'] => async (page, value, before) => {
+  await payServer(page, { debts: [], held: [], entries: [{ entry: entryOf('Water', 700, '2026-03-20', { [key]: Number(value) }), days: [{ day: '2026-03-20' }] }] })
+  const release = await before()
+  await page.goto(DUE_URL)
+  await editEntry(page, 'Water')
+  const form = page.locator('.modal-backdrop').last()
+  return {
+    field: fieldAfter(form, label),
+    release,
+    save: async () => {
+      await form.locator('[data-field="amount"]').fill('750')
+      await form.getByRole('button', { name: 'Update recurring entry', exact: true }).click()
+    },
+    sent: (body) => expect(body).toMatchObject({ amount: 750, [key]: Number(value) }),
+  }
+}
+
+const CARD = household.accounts.find((account) => account.account_type === 'credit')!
+const MISSING: readonly Missing[] = [
+  { name: 'category', address: /\/api\/v1\/categories\/?(\?.*)?$/, value: String(household.categories.find((one) => one.is_expense)!.id), words: household.categories.find((one) => one.is_expense)!.name, open: recurringWith('category_id', 'Category') },
+  { name: 'linked budget', address: /\/api\/v1\/allocations\/?(\?.*)?$/, value: String(household.allocations.find((one) => one.allocation_type === 'budget')!.id), words: household.allocations.find((one) => one.allocation_type === 'budget')!.name, open: recurringWith('allocation_id', 'Link to budget (optional)') },
+  {
+    name: 'minimum due rule',
+    address: /\/api\/v1\/accounts\/minimum-due-presets$/,
+    value: minimumDuePreset.key,
+    words: minimumDuePreset.label,
+    open: async (page, value, before) => {
+      const rule = { ...minimumDuePreset.rule, preset: value as typeof minimumDuePreset.rule.preset }
+      const accounts = household.accounts.map((one) => (one.id === CARD.id ? { ...one, minimum_due_rule: rule } : one))
+      await openPage(page, '/accounts', 'Accounts', { ...household, accounts })
+      const release = await before()
+      await openFromList(page, CARD.name)
+      await chooseAction(page, 'Edit account')
+      const form = page.getByRole('dialog').last()
+      await form.getByRole('button', { name: 'Show details' }).click()
+      return {
+        field: form.locator('#minimum-due-preset'),
+        release,
+        save: async () => {
+          await form.getByPlaceholder('Enter account name').fill('Renamed card')
+          await form.getByRole('button', { name: 'Update account', exact: true }).click()
+        },
+        // An unchanged rule isn't sent, or is sent as it was.
+        sent: (body) => {
+          expect(body).toMatchObject({ name: 'Renamed card' })
+          const sentRule = (body as { minimum_due_rule?: unknown }).minimum_due_rule
+          if (sentRule !== undefined) expect(sentRule).toMatchObject({ preset: value })
+        },
+      }
+    },
+  },
+]
+
+for (const missing of MISSING)
+  for (const rows of ['held', 'failed', 'lacking'] as const)
+    test(`not in the list: ${missing.name}, ${rows}`, async ({ page }) => {
+      const value = rows === 'lacking' ? (missing.name === 'minimum due rule' ? 'metrobank' : '999') : missing.value
+      const sent: unknown[] = []
+      page.on('request', (request) => void (request.method() === 'PUT' && sent.push(request.postDataJSON())))
+      const opened = await missing.open(page, value, () => rowsAre(page, rows, missing.address))
+      const words = rows === 'held' ? 'Loading…' : 'Not in this list'
+      await expectWords(opened.field, words)
+      await expectValue(opened.field, value)
+      expect((await rowsOf(opened.field)).filter((row) => row.checked), 'no row is checked').toEqual([])
+      if (rows === 'held') {
+        opened.release()
+        await expectWords(opened.field, missing.words)
+        return
+      }
+      await opened.save()
+      await expect.poll(() => sent.length).toBeGreaterThan(0)
+      opened.sent(sent[0])
+    })
+
+for (const missing of MISSING)
+  test(`not in the list: ${missing.name}, held and saved`, async ({ page }) => {
+    const sent: unknown[] = []
+    page.on('request', (request) => void (request.method() === 'PUT' && sent.push(request.postDataJSON())))
+    const opened = await missing.open(page, missing.value, () => rowsAre(page, 'held', missing.address))
+    await expectWords(opened.field, 'Loading…')
+    await opened.save()
+    await expect.poll(() => sent.length).toBeGreaterThan(0)
+    opened.sent(sent[0])
+    opened.release()
+  })
+
+const RIDE = household.transactions.find((t) => t.view !== 'limited' && t.description === 'Grab to Makati')!
+const LINK = household.entries.find((e) => e.view === 'full' && e.entry_type === 'expense') as FullBudgetEntry
+const NO_ENTRIES = 'No recurring entries of this type yet.'
+/** The reads of the recurring entries there are. */
+const ENTRIES = /\/api\/v1\/budget-entries\/?(\?.*)?$/
+
+/**
+ * A spending that is linked to `linked`, open to be changed. Every page waits for the first read of the entries before a
+ * row can be opened, so `held` is the second one: the page kept rows without the linked entry and is reading them again.
+ * `of the type` leaves no entry that could be linked to a spending.
+ */
+async function openLinked(page: Page, rows: Rows | 'none of the type' | 'held, none of the type', linked: number): Promise<{ form: Locator; field: Locator; sent: unknown[]; release: () => void }> {
+  const transactions = household.transactions.map((t) => (t.id === RIDE.id ? { ...t, budget_entry_id: linked } : t))
+  const entries = rows.endsWith('none of the type')
+    ? household.entries.filter((e) => e.entry_type !== 'expense')
+    : rows === 'held' ? household.entries.filter((e) => e.id !== linked) : household.entries
+  await openPage(page, '/transactions', 'Activity', { ...household, transactions, entries })
+  const row = transactions.find((t) => t.id === RIDE.id)!
+  await addRoutes(page, [apiRoute('GET', `/transactions/${RIDE.id}`, row), apiRoute('PUT', `/transactions/${RIDE.id}`, row)])
+  const sent: unknown[] = []
+  page.on('request', (request) => void (request.method() === 'PUT' && sent.push(request.postDataJSON())))
+  let release = (): void => undefined
+  let form: Locator
+  if (rows.startsWith('held')) {
+    await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+    await page.waitForLoadState('networkidle')
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(ENTRIES, async (route) => {
+      await held
+      return route.fulfill({ json: { items: household.entries, total: household.entries.length, page: 1, page_size: 200, has_more: false } })
+    })
+    await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
+    await page.locator(`[data-transaction-id="${RIDE.id}"]`).getByTestId('row-open').first().click()
+    await page.getByTestId('transaction-details-overlay').getByRole('button', { name: /^Edit/ }).first().click()
+    form = entryPanel(page)
+  } else {
+    release = await rowsAre(page, rows === 'failed' ? 'failed' : 'lacking', ENTRIES)
+    form = await openEdit(page, RIDE.id)
+  }
+  await openMore(form)
+  return { form, field: form.locator('#transaction-budget-entry'), sent, release }
+}
+
+for (const rows of ['held', 'held, none of the type', 'failed', 'lacking', 'none of the type'] as const) {
+  const linked = rows === 'lacking' ? 999 : LINK.id
+  const words = rows.startsWith('held') ? 'Loading…' : 'Not in this list'
+  test(`not in the list: recurring entry of an entry, ${rows}`, async ({ page }) => {
+    const { form, field, sent, release } = await openLinked(page, rows, linked)
+    await expectWords(field, words)
+    await expectValue(field, String(linked))
+    const offered = await rowsOf(field)
+    expect(offered.filter((row) => row.checked), 'no row is checked').toEqual([])
+    expect(offered[0].words).toBe('None')
+    await expect(form.getByText(NO_ENTRIES)).toHaveCount(0)
+    await form.locator('#transaction-description').fill('Grab home')
+    await saveButton(form).click()
+    await expect.poll(() => sent.length).toBeGreaterThan(0)
+    expect(sent[0]).toMatchObject({ description: 'Grab home', budget_entry_id: linked })
+    release()
+  })
+
+  test(`not in the list: recurring entry of an entry, ${rows}, and then None`, async ({ page }) => {
+    const { form, field, sent, release } = await openLinked(page, rows, linked)
+    await expectWords(field, words)
+    await chooseIn(field, { label: 'None' })
+    await expectWords(field, 'None')
+    await saveButton(form).click()
+    await expect.poll(() => sent.length).toBeGreaterThan(0)
+    // As None has always been sent: the key is left out.
+    expect(sent[0]).not.toHaveProperty('budget_entry_id')
+    release()
+  })
+}
+
+test('not in the list: recurring entry of an entry, held until it comes', async ({ page }) => {
+  const { field, release } = await openLinked(page, 'held', LINK.id)
+  await expectWords(field, 'Loading…')
+  release()
+  await expect.poll(() => wordsOf(field)).toContain(LINK.name)
+})
+
+test('not in the list: recurring entry of an entry, none to link and none linked', async ({ page }) => {
+  await openPage(page, '/transactions', 'Activity', { ...household, entries: [] })
+  await addButton(page).click()
+  await openMore(entryPanel(page))
+  await expect(entryPanel(page).getByText(NO_ENTRIES)).toBeVisible()
+  await expect(entryPanel(page).locator('#transaction-budget-entry')).toHaveCount(0)
+})
+
+// Rows the page has kept, read again: a value that only the new read holds is on its way, not missing.
+const CATEGORIES = /\/api\/v1\/categories\/?(\?.*)?$/
+const KEPT = household.categories.find((one) => one.is_expense)!
+for (const [value, fails] of [['the new one', false], ['the new one', true], ['a kept one', false]] as const)
+  test(`not in the list: category, ${value} while the kept rows are read again${fails ? ', and the read fails' : ''}`, async ({ page }) => {
+    const id = value === 'a kept one' ? KEPT.id : 999
+    await payServer(page, { debts: [], held: [], entries: [{ entry: entryOf('Water', 700, '2026-03-20', { category_id: id }), days: [{ day: '2026-03-20' }] }] })
+    await page.goto(DUE_URL)
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
+    await page.waitForLoadState('networkidle')
+    let release = (): void => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(CATEGORIES, async (route) => {
+      await held
+      return fails ? route.fulfill({ status: 500, json: { detail: 'Made-up failure' } }) : route.fulfill({ json: [...household.categories, { ...KEPT, id: 999, name: 'Added elsewhere' }] })
+    })
+    await page.getByRole('link', { name: 'Plans', exact: true }).filter({ visible: true }).first().click()
+    await page.getByRole('button', { name: 'Recurring', exact: true }).click()
+    await editEntry(page, 'Water')
+    const field = fieldAfter(page.locator('.modal-backdrop').last(), 'Category')
+    await expectWords(field, value === 'a kept one' ? KEPT.name : 'Loading…')
+    release()
+    await expectWords(field, value === 'a kept one' ? KEPT.name : fails ? 'Not in this list' : 'Added elsewhere')
+  })
+
+for (const fails of [false, true])
+  test(`not in the list: linked budget, on the next page that is on its way${fails ? ', and the read fails' : ''}`, async ({ page }) => {
+    await payServer(page, { debts: [], held: [], entries: [{ entry: entryOf('Water', 700, '2026-03-20', { allocation_id: 715 }), days: [{ day: '2026-03-20' }] }] })
+    const envelopes = await mockEnvelopes(page)
+    let release = (): void => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(
+      (url) => url.pathname === '/api/v1/allocations/' && url.searchParams.get('offset') === '10',
+      async (route) => {
+        await held
+        return fails ? route.fulfill({ status: 500, json: { detail: 'Made-up failure' } }) : route.fallback()
+      },
+    )
+    await page.goto(DUE_URL)
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('button', { name: 'Budgets', exact: true }).click()
+    const second = page.waitForRequest((request) => request.url().includes('offset=10'))
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+    await second
+    await page.getByRole('button', { name: 'Recurring', exact: true }).click()
+    await editEntry(page, 'Water')
+    const field = fieldAfter(page.locator('.modal-backdrop').last(), 'Link to budget (optional)')
+    await expectWords(field, 'Loading…')
+    release()
+    await expectWords(field, fails ? 'Not in this list' : 'Envelope 16')
+    expect(envelopes.asked).toContain('10 from 0')
+  })
+
+test('sign-up: a value the browser fills in is shown and sent', async ({ page }) => {
+  const form = await openSignUp(page)
+  for (const [id, value] of [['firstName', 'Mara'], ['lastName', 'Santos'], ['email', 'mara@example.com'], ['password', 'Made-up-1'], ['confirmPassword', 'Made-up-1']] as const) {
+    const box = form.locator(`#${id}`)
+    if ((await box.count()) > 0) await box.fill(value)
+  }
+  const field = form.locator('#defaultCurrency')
+  await fillAsBrowser(field, 'JPY')
+  await expectValue(field, 'JPY')
+  await expectWords(field, (await rowsOf(field)).find((row) => row.value === 'JPY')!.words)
+  const sent = page.waitForRequest((request) => request.url().includes('/auth/register'))
+  await form.locator('button[type="submit"]').click()
+  expect((await sent).postDataJSON()).toMatchObject({ default_currency: 'JPY' })
+})
 
 test('a list shows at once', async ({ page }) => {
   await openPage(page, '/allocations', 'Plans', LISTED)
@@ -945,7 +1479,13 @@ async function openHome(page: Page): Promise<void> {
   await expect(headingOf(page)).toHaveText('Home', { timeout: 15_000 })
 }
 /** Holds or refuses the file of the list. */
-async function listFile(page: Page): Promise<{ asked: () => number; answer: (fails?: boolean) => void }> {
+async function listFile(page: Page): Promise<{ asked: () => number; answer: (fails?: boolean) => void; failed: (times: number) => Promise<void> }> {
+  // The build says when a file of its own did not load. A turn of the page's loop later the app has heard it too.
+  await page.addInitScript(() => {
+    const seen = window as unknown as { refused: number }
+    seen.refused = 0
+    window.addEventListener('vite:preloadError', () => void setTimeout(() => (seen.refused += 1)))
+  })
   let [asked, fails] = [0, false]
   let release = (): void => undefined
   let held = new Promise<void>((resolve) => (release = resolve))
@@ -956,6 +1496,9 @@ async function listFile(page: Page): Promise<{ asked: () => number; answer: (fai
   })
   return {
     asked: () => asked,
+    failed: async (times) => {
+      await page.waitForFunction((times) => (window as unknown as { refused: number }).refused >= times, times)
+    },
     answer: (failing = false) => {
       fails = failing
       release()
@@ -1040,17 +1583,18 @@ test('home before the list is there: the file does not load', async ({ page }) =
   const field = page.getByTestId('currency-select')
   await expect.poll(file.asked).toBe(1)
   file.answer(true)
+  await file.failed(1)
   for (const times of [2, 3]) {
     const fails = times === 2
-    await expect
-      .poll(async () => {
-        await endDoublePress(page)
-        if (file.asked() < times) await pressOn(page, field)
-        return file.asked()
-      }, 'the next press asks again')
-      .toBe(times)
+    await endDoublePress(page)
+    // One press, and only the number of requests is waited for.
+    await pressOn(page, field)
+    await expect.poll(file.asked, 'that press asks again').toBe(times)
     file.answer(fails)
-    if (fails) await expect(page.getByText(/could not be loaded/).first()).toBeVisible()
+    if (!fails) continue
+    await file.failed(2)
+    await expect(page.getByText(/could not be loaded/).first()).toBeVisible()
+    await expect(field).toHaveAttribute('aria-busy', 'false')
   }
   await expect(openLists(page)).toBeVisible()
   await closeList(field)

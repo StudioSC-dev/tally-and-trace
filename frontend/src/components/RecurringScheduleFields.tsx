@@ -11,6 +11,7 @@ import type {
 } from '@tally-trace/shared'
 import { chargedOnCloseLabel, formatCadenceLabel } from '../utils/recurringEntry'
 import { SegmentedControl } from './SegmentedControl'
+import { Select } from './Select'
 
 /** The schedule controls that carry an inline error. */
 export type ScheduleFieldKey = 'day' | 'day_of_month' | 'end_date' | 'max_occurrences'
@@ -49,6 +50,8 @@ interface RecurringScheduleFieldsProps {
   /** Wires the further controls (cadence, Ends, Kind, Settlement) for inline errors; unwired when left out. */
   controlProps?: (key: ScheduleControlKey) => ScheduleControlProps
   renderControlError?: (key: ScheduleControlKey) => ReactNode
+  /** A choice in the lists of cadence, Day, Kind or Settlement, by the field's `data-field`: it sends a form no change event. */
+  onPick?: (field: string) => void
   /** The date control, beside the cadence. */
   dateField?: ReactNode
   /** Rendered between the Day control and Ends. */
@@ -83,6 +86,7 @@ export function RecurringScheduleFields({
   bindField,
   controlProps,
   renderControlError,
+  onPick,
   dateField,
   beforeEnds,
   showFinalMonthHelp,
@@ -93,6 +97,14 @@ export function RecurringScheduleFields({
   endDateBounds,
 }: RecurringScheduleFieldsProps) {
   const control = touch ? 'mt-1 block w-full min-h-11 border border-line px-3 py-2' : 'tap-target mt-1 block w-full border border-line px-3 py-2'
+  // A list is as high as a finger needs, and boxed like the fields around it.
+  const listBox = `${touch ? 'min-h-11' : 'tap-target'} select-box focus-ring mt-1 w-full`
+  /** What a list takes of a field's wiring, and what a pick in it does: the message of its field goes. */
+  const wiring = (wired?: { 'data-field'?: string; 'aria-invalid': true | undefined; 'aria-describedby': string | undefined }) => ({
+    'data-field': wired?.['data-field'],
+    invalid: wired?.['aria-invalid'],
+    'aria-describedby': wired?.['aria-describedby'],
+  })
   const { chargedOnClose, cardCloseDay, cadence } = state
   const chooseDay = (day: DaySetting) =>
     onChange((prev) => ({
@@ -123,25 +135,20 @@ export function RecurringScheduleFields({
           </div>
           ) : (
           <div>
-                  <label className="block text-sm font-medium text-body">Cadence</label>
-            <select
+                  <Select
+                    label="Cadence"
+                    labelClassName="block text-sm font-medium text-body"
                     value={draft.cadence}
-                    data-field="cadence"
-                    onChange={(e) => {
-                      const cadence = e.target.value as ScheduleDraft['cadence']
+                    choices={state.cadenceChoices.map((value) => ({ value, label: formatCadenceLabel(value) }))}
+                    onChange={(picked) => {
+                      const cadence = picked as ScheduleDraft['cadence']
+                      onPick?.('cadence')
                       onChange((prev) => ({ ...prev, cadence }))
                     }}
-                    className={control}
-                    {...controlProps?.('cadence')}
-                  >
-                    {state.cadenceChoices.map(
-                      (value) => (
-                        <option key={value} value={value}>
-                          {formatCadenceLabel(value)}
-                        </option>
-                      )
-                    )}
-                  </select>
+                    className={listBox}
+                    {...wiring(controlProps?.('cadence'))}
+                    data-field="cadence"
+                  />
                   {renderControlError?.('cadence')}
           </div>
           )}
@@ -158,11 +165,14 @@ export function RecurringScheduleFields({
                 <div className="space-y-2">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-medium text-body">Day</label>
-                      <select
+                      <Select
+                        label="Day"
+                        labelClassName="block text-sm font-medium text-body"
                         value={state.day.kind}
-                        onChange={(e) => {
-                          const kind = e.target.value as DaySetting['kind']
+                        choices={state.dayChoices.map((kind) => ({ value: kind, label: DAY_LABELS[kind] }))}
+                        onChange={(picked) => {
+                          const kind = picked as DaySetting['kind']
+                          onPick?.('day')
                           if (kind === 'day') {
                             // Start from the date's own day, so the date stays put.
                             const day = parseEntryDate(draft.next_occurrence).getUTCDate()
@@ -171,15 +181,10 @@ export function RecurringScheduleFields({
                             chooseDay({ kind })
                           }
                         }}
-                        className={control}
-                        ref={bindField('day')}
+                        className={listBox}
+                        {...wiring(fieldProps('day'))}
                         data-field="day"
-                        {...fieldProps('day')}
-                      >
-                        {state.dayChoices.map((kind) => (
-                          <option key={kind} value={kind}>{DAY_LABELS[kind]}</option>
-                        ))}
-                      </select>
+                      />
                     </div>
                     {state.day.kind === 'day' && (
                       <div>
@@ -221,22 +226,19 @@ export function RecurringScheduleFields({
                 <div className="space-y-2">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-medium text-body">Day of week</label>
-                      <select
-                        value={weekday}
+                      <Select
+                        label="Day of week"
+                        labelClassName="block text-sm font-medium text-body"
+                        value={String(weekday)}
                         disabled={dateFixed}
-                        onChange={(e) => {
+                        choices={(dateFixed ? [weekday] : [1, 2, 3, 4, 5, 6, 0]).map((day) => ({ value: String(day), label: WEEKDAY_NAMES[day] }))}
+                        onChange={(picked) => {
                           // Forward to the next such day on or after the date, never earlier.
-                          const picked = Number(e.target.value)
-                          onChange((prev) => ({ ...prev, next_occurrence: dateForWeekday(prev.next_occurrence, picked) }))
+                          onChange((prev) => ({ ...prev, next_occurrence: dateForWeekday(prev.next_occurrence, Number(picked)) }))
                         }}
-                        className={`${control} disabled:opacity-60`}
+                        className={listBox}
                         data-testid="weekday-select"
-                      >
-                        {(dateFixed ? [weekday] : [1, 2, 3, 4, 5, 6, 0]).map((day) => (
-                          <option key={day} value={day}>{WEEKDAY_NAMES[day]}</option>
-                        ))}
-                      </select>
+                      />
                     </div>
                   </div>
                   {preview && !('error' in preview) && (
@@ -339,22 +341,21 @@ export function RecurringScheduleFields({
 
               {state.showKindSelect && (
                 <div>
-                  <label className="block text-sm font-medium text-body" htmlFor={`${idPrefix}-kind`}>Kind</label>
-                  <select
+                  <Select
+                    label="Kind"
+                    labelClassName="block text-sm font-medium text-body"
                     id={`${idPrefix}-kind`}
                     value={state.kindValue}
-                    onChange={(e) => {
-                      const kindChoice = e.target.value as BillingKindChoice['id']
+                    choices={state.kindChoices.map((choice) => ({ value: choice.id, label: choice.label }))}
+                    onChange={(picked) => {
+                      const kindChoice = picked as BillingKindChoice['id']
+                      onPick?.('kind')
                       onChange((prev) => pickCardKind(prev, kindChoice))
                     }}
-                    className={control}
+                    className={listBox}
                     data-testid={`${idPrefix}-kind`}
-                    {...controlProps?.('kind')}
-                  >
-                    {state.kindChoices.map((choice) => (
-                      <option key={choice.id} value={choice.id}>{choice.label}</option>
-                    ))}
-                  </select>
+                    {...wiring(controlProps?.('kind'))}
+                  />
                   {renderControlError?.('kind')}
                   <p className="mt-1 text-xs text-muted">
                     {state.kindCapped
@@ -366,22 +367,21 @@ export function RecurringScheduleFields({
 
               {state.showBankKindSelect && (
                 <div>
-                  <label className="block text-sm font-medium text-body" htmlFor={`${idPrefix}-bank-kind`}>Kind</label>
-                  <select
+                  <Select
+                    label="Kind"
+                    labelClassName="block text-sm font-medium text-body"
                     id={`${idPrefix}-bank-kind`}
                     value={state.bankKindValue}
-                    onChange={(e) => {
-                      const bankKind = e.target.value as BankKind
+                    choices={state.bankKindChoices.map((choice) => ({ value: choice.id, label: choice.label }))}
+                    onChange={(picked) => {
+                      const bankKind = picked as BankKind
+                      onPick?.('kind')
                       onChange((prev) => pickBankKind(prev, bankKind, state))
                     }}
-                    className={control}
+                    className={listBox}
                     data-testid={`${idPrefix}-bank-kind`}
-                    {...controlProps?.('kind')}
-                  >
-                    {state.bankKindChoices.map((choice) => (
-                      <option key={choice.id} value={choice.id}>{choice.label}</option>
-                    ))}
-                  </select>
+                    {...wiring(controlProps?.('kind'))}
+                  />
                   {renderControlError?.('kind')}
                   <p className="mt-1 text-xs text-muted">
                     {draft.end_mode === 'indefinite' && 'A subscription is listed under Subscriptions in Plans; anything else stays in Due and overdue. '}
@@ -392,22 +392,25 @@ export function RecurringScheduleFields({
 
               {settlementControl.shown && (
                 <div>
-                  <label className="block text-sm font-medium text-body" htmlFor={`${idPrefix}-settlement`}>Settlement</label>
-                  <select
+                  <Select
+                    label="Settlement"
+                    labelClassName="block text-sm font-medium text-body"
                     id={`${idPrefix}-settlement`}
                     value={settlementControl.disabledReason === null ? draft.settlement : 'manual'}
-                    onChange={(e) => {
-                      const settlement = e.target.value === 'autopay' ? 'autopay' : 'manual'
+                    choices={[
+                      { value: 'manual', label: 'Manual: I record each payment' },
+                      { value: 'autopay', label: 'Autopay: post it on its date' },
+                    ]}
+                    onChange={(picked) => {
+                      const settlement = picked === 'autopay' ? 'autopay' : 'manual'
+                      onPick?.('settlement')
                       onChange((prev) => ({ ...prev, settlement }))
                     }}
                     disabled={settlementControl.disabledReason !== null}
-                    className={`${control} disabled:opacity-60`}
+                    className={listBox}
                     data-testid={`${idPrefix}-settlement`}
-                    {...controlProps?.('settlement')}
-                  >
-                    <option value="manual">Manual: I record each payment</option>
-                    <option value="autopay">Autopay: post it on its date</option>
-                  </select>
+                    {...wiring(controlProps?.('settlement'))}
+                  />
                   {renderControlError?.('settlement')}
                   <p className="mt-1 text-xs text-muted" data-testid={`${idPrefix}-settlement-help`}>
                     {settlementControl.disabledReason ?? 'Autopay posts each payment by itself on its date. Manual waits for you.'}

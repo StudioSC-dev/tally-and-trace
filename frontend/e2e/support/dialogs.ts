@@ -180,6 +180,8 @@ export interface DialogCase {
   outside: boolean
   /** Changes something in it, as a person does (STU-998). Null for one that holds nothing that can be lost. */
   change: ((panel: Locator) => Promise<void>) | null
+  /** For one that is drawn before all it reads is in: what waits for the rest, which brings more controls. */
+  loaded?: (panel: Locator) => Promise<void>
   /** Goes to where `opener` can be pressed. */
   ready: (page: Page) => Promise<ApiMock>
   /** The menu button to press first, when `opener` is a choice in a menu. */
@@ -264,6 +266,7 @@ export const DIALOGS: readonly DialogCase[] = [
       await chooseIn(fieldAfter(page, 'Statement closes (day of month)'), '24')
       return api
     },
+    loaded: (panel) => expect(panel.getByTestId('close-day-confirm')).toBeVisible(),
     opener: (page) => page.getByRole('button', { name: 'Update account', exact: true }),
     starts: 'panel',
   },
@@ -318,6 +321,7 @@ export const DIALOGS: readonly DialogCase[] = [
     outside: true,
     change: fills((panel) => panel.getByTestId('card-pay-amount'), '512'),
     ready: (page) => duePage(page),
+    loaded: (panel) => expect(panel.getByTestId('card-pay-amount')).toBeVisible(),
     opener: (page) => page.getByTestId('due-pay').first(),
     starts: close,
   },
@@ -330,6 +334,7 @@ export const DIALOGS: readonly DialogCase[] = [
     outside: true,
     change: null,
     ready: (page) => openPage(page, '/', 'Home'),
+    loaded: (panel) => expect(panel.getByTestId('due-details-edit-entry')).toBeVisible(),
     opener: (page) => page.getByTestId('due-row').locator('button[data-row-title]').first(),
     starts: close,
   },
@@ -354,6 +359,7 @@ export const DIALOGS: readonly DialogCase[] = [
     outside: true,
     change: null,
     ready: (page) => openPage(page, '/transactions', 'Activity'),
+    loaded: (panel) => expect(panel.getByRole('button', { name: /^Rent/ })).toBeVisible(),
     opener: (page) => page.getByRole('button', { name: 'Breakdown', exact: true }),
     starts: close,
   },
@@ -436,6 +442,7 @@ export const DIALOGS: readonly DialogCase[] = [
       await filterDue(page, 'installments')
       return api
     },
+    loaded: (panel) => expect(panel.getByTestId('installment-review-submit')).toBeVisible(),
     opener: (page) => page.getByTestId('due-review').first(),
     starts: close,
   },
@@ -470,6 +477,7 @@ export const DIALOGS: readonly DialogCase[] = [
       return api
     },
     menu: actionsButton,
+    loaded: (panel) => expect(panel.getByTestId('share-email')).toBeVisible(),
     opener: (page) => page.getByRole('menuitem', { name: 'Share account', exact: true }),
     starts: 'panel',
   },
@@ -483,6 +491,10 @@ export const DIALOGS: readonly DialogCase[] = [
     outside: false,
     change: fills((panel) => descriptionBox(panel), 'Pet'),
     ready: (page) => openPage(page, '/transactions', 'Activity'),
+    loaded: async (panel) => {
+      await expect(panel.getByTestId('recent-entry')).toHaveCount(3)
+      await expect(panel.getByRole('button', { name: 'Household', exact: true })).toBeVisible()
+    },
     opener: (page) => addButton(page),
     starts: (panel) => amountBox(panel),
     form: { text: (panel) => descriptionBox(panel), ...accountChoice },
@@ -618,6 +630,7 @@ export const DIALOGS: readonly DialogCase[] = [
       await page.waitForLoadState('networkidle')
       return api
     },
+    loaded: (panel) => expect(panel.getByTestId('usual-one-offs-more')).toBeVisible(),
     opener: adjustButton,
     starts: close,
   },

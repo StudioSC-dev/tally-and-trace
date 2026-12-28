@@ -7,7 +7,7 @@ import { householdWishlistRoutes } from './support/fixtures/household'
 import { dueStubs, landingStubs } from './support/landing'
 import { apiRoute, mockApi } from './support/mockApi'
 import type { ApiMock } from './support/mockApi'
-import { chooseIn, expectValue } from './support/select'
+import { chooseIn, expectValue, seenLabels } from './support/select'
 import { shot } from './support/shot'
 import { signedIn } from './support/signedIn'
 import { pressAtOnce } from './support/transactions'
@@ -153,8 +153,7 @@ const addForm = async (page: Page, title: RegExp, label = 'Add savings goal'): P
 }
 
 // A switch's track is a label with no text: its name is on the checkbox inside.
-const labelsOf = (form: Locator): Promise<string[]> =>
-  form.locator('label').evaluateAll((els) => els.filter((e) => !e.matches('.switch') && e.getBoundingClientRect().width > 0).map((e) => (e as HTMLElement).innerText.trim()))
+const labelsOf = seenLabels
 
 const field = (form: Locator, key: string): Locator => form.locator(`[data-field="${key}"]`)
 const card = (page: Page, name: string): Locator =>

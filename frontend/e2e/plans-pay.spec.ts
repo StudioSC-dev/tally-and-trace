@@ -1551,7 +1551,9 @@ test('open form: another save lands while its own is on its way', async ({ page 
   await submit(page).click()
   await expect.poll(() => server.tries.length).toBe(2)
   await releaseFirst()
-  await expectRows(occurrenceList(page), [/Apr/], 'the list was read again')
+  // The new read is in before the list is opened: it puts a new field in the old one's place.
+  await expectWords(occurrenceList(page), 'Not in this list', 'the list was read again')
+  await expectRows(occurrenceList(page), [/Apr/])
   await expect(page.getByTestId('mark-paid-which'), 'nothing is asked while it is on its way').toHaveCount(0)
   await releaseOwn()
   await expect(page.getByTestId('mark-paid-already')).toHaveText('Already paid')

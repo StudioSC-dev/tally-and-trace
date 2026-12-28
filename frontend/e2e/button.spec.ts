@@ -104,7 +104,7 @@ import { WISHLIST_WORDING } from './support/fixtures/wishlistPlan'
 import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton } from './support/avatarMenu'
 import { descriptionBox, openMore } from './support/entryForm'
-import { FIELD, NEW_WORDS } from './support/select'
+import { FIELD, NEW_WORDS, leadRowFirst } from './support/select'
 import { discard } from './support/unsaved'
 
 // This spec lives in <repo>/frontend/e2e.
@@ -832,14 +832,16 @@ const boxesIn = (scope: Locator): Promise<Box[]> =>
 
 /** The scope's text, whitespace collapsed: labels, status words and figures, independent of layout. */
 /** The text of a surface, without the chosen words of a list and the name only a screen reader has: neither was text in a browser's own. */
-const textOf = (scope: Locator): Promise<string> =>
-  scope.evaluate((root, newWords) => {
+const textOf = async (scope: Locator): Promise<string> => {
+  await leadRowFirst(scope)
+  return scope.evaluate((root, newWords) => {
     const copy = root.cloneNode(true) as Element
     for (const el of copy.querySelectorAll(newWords)) el.remove()
     // A list's hidden select has every choice, as the browser's own had, and white space around them.
     for (const el of copy.querySelectorAll('[data-testid="hidden-select-container"]')) el.textContent = el.textContent.trim()
     return (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
   }, NEW_WORDS)
+}
 
 /** What activating a control does: where the page is, what it asked the API, and what is on screen afterwards. */
 interface Effect {
@@ -880,11 +882,17 @@ async function screenOf(page: Page, row?: Locator): Promise<Omit<Effect, 'reques
   )
   // A row nested in another matching row counts once, as the innermost.
   const rows = row
-    ? await row.evaluateAll((els) =>
+    ? await row.evaluateAll((els, newWords) =>
         els
           .filter((e) => (e as HTMLElement).offsetParent !== null && !els.some((o) => o !== e && e.contains(o)))
-          .map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim()),
-      )
+          .map((e) => {
+            // As `textOf` reads it: what a browser's own list had in the text of its row.
+            const copy = e.cloneNode(true) as Element
+            for (const el of copy.querySelectorAll(newWords)) el.remove()
+            for (const el of copy.querySelectorAll('[data-testid="hidden-select-container"]')) el.textContent = el.textContent.trim()
+            return (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
+          }),
+      NEW_WORDS)
     : []
   return {
     fields,

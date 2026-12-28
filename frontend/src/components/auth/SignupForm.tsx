@@ -5,6 +5,7 @@ import { Link } from '@tanstack/react-router'
 import { Button } from '../Button'
 import { Icon } from '../Icon'
 import { IconSwap } from '../IconSwap'
+import { Select } from '../Select'
 import { CURRENCIES } from './signupCurrencies'
 
 type ValidationError = {
@@ -53,7 +54,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
   
   const isPasswordValid = Object.values(passwordRequirements).every(Boolean)
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target
     setFormData(prev => ({
       ...prev,
@@ -199,20 +200,16 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
             </div>
 
             <div>
-              <label htmlFor="defaultCurrency" className={labelClass}>Default currency</label>
-              <select
+              <Select
+                label="Default currency"
+                labelClassName={labelClass}
                 id="defaultCurrency"
                 name="defaultCurrency"
-                className="w-full px-3 py-2.5 border border-line bg-surface text-ink focus:outline-hidden focus:border-ink transition-colors duration-200 text-sm"
+                className="tap-target select-box focus-ring w-full bg-surface py-2.5 text-sm text-ink focus:border-ink focus:outline-hidden pointer-coarse:py-2 pointer-coarse:text-base"
                 value={formData.defaultCurrency}
-                onChange={handleChange}
-              >
-                {CURRENCIES.map((currency) => (
-                  <option key={currency.value} value={currency.value}>
-                    {currency.label}
-                  </option>
-                ))}
-              </select>
+                choices={CURRENCIES}
+                onChange={(defaultCurrency) => setFormData((prev) => ({ ...prev, defaultCurrency }))}
+              />
             </div>
 
             <div>

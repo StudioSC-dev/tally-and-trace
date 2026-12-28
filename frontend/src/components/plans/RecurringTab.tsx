@@ -52,6 +52,9 @@ interface Props {
   accountsSettled: boolean
   categories: Category[]
   categoriesById: ReadonlyMap<number, Category>
+  /** The categories, or the allocations, are on their way. */
+  categoriesLoading: boolean
+  allocationsLoading: boolean
   allocationsById: ReadonlyMap<number, Allocation>
   budgetEnvelopes: Allocation[]
   /** The recurring entry form, which the page's header button opens too: null when closed, else the entry it edits (null to add one). */
@@ -76,6 +79,8 @@ export function RecurringTab({
   accountsSettled,
   categories,
   categoriesById,
+  categoriesLoading,
+  allocationsLoading,
   allocationsById,
   budgetEnvelopes,
   recurringModal,
@@ -329,7 +334,9 @@ export function RecurringTab({
           entry={recurringModal.entry}
           accounts={accounts}
           categories={categories}
+          categoriesLoading={categoriesLoading}
           budgetEnvelopes={budgetEnvelopes}
+          budgetEnvelopesLoading={allocationsLoading}
           onClose={() => setRecurringModal(null)}
           onSaved={handleBudgetEntrySaved}
           onStale={() => void loadBudgetEntriesRef.current()}

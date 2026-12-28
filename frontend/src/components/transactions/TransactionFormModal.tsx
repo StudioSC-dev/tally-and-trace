@@ -12,6 +12,7 @@ import { EntryFooter, EntryPanel } from '../EntryPanel'
 import { CategoryPicker } from '../GroupedPicker'
 import { Icon } from '../Icon'
 import { SegmentedControl } from '../SegmentedControl'
+import { Select } from '../Select'
 import { TagPicker } from '../TagPicker'
 import { DescriptionAutofillInput } from './DescriptionAutofillInput'
 import { InstallmentSection, InstallmentFieldError } from './InstallmentSection'
@@ -123,6 +124,7 @@ export function TransactionFormModal({ dialogs, recent, returnFocus }: {
     transferDestinationOptions,
     transferDestinationGroups,
     matchingBudgetEntries,
+    budgetEntriesLoading,
     selectedBudgetEntry,
     visibleCategories,
     editFormHint,
@@ -174,11 +176,12 @@ export function TransactionFormModal({ dialogs, recent, returnFocus }: {
   const unanswered = entrySave?.step === 'unanswered'
   // A list or a switch that could only be opened for nothing stays shut. A text field keeps its focus and its Enter.
   const refuse = (event: SyntheticEvent) => {
-    if (!entrySave?.locked || !(event.target as Element).closest('button, select, label, input[type="checkbox"], [role="button"]')) return
+    if (!entrySave?.locked || !(event.target as Element).closest('button, label, input[type="checkbox"], [role="button"]')) return
     if (event.type === 'keydown' && ['Tab', 'Escape'].includes((event as KeyboardEvent).key)) return
     event.preventDefault()
     event.stopPropagation()
   }
+  const linkNote = <p className="text-xs text-muted">Link this to one of your recurring income or expenses.</p>
   return (
     <EntryPanel title={editingTransaction ? 'Edit entry' : 'Add entry'} values={heldEntry} returnFocus={returnFocus} initialFocus={editingTransaction ? undefined : amountInput}>
       <form ref={transactionForm} onSubmit={handleSubmit} onInvalidCapture={handleInvalidCapture} noValidate={unanswered || entrySave?.step === 'saving'} className="flex min-h-0 flex-1 flex-col">
@@ -504,20 +507,16 @@ export function TransactionFormModal({ dialogs, recent, returnFocus }: {
 
               {!formData.is_posted && (
                 <div>
-                  <label className="label" htmlFor="transaction-currency">Currency</label>
-                  <select
+                  <Select
+                    label="Currency"
+                    labelClassName="label"
                     id="transaction-currency"
                     value={amountCurrency}
-                    onChange={(e) => pickCurrency(e.target.value as CurrencyCode)}
+                    choices={currencyOptions.map((currency) => ({ value: currency, label: currency }))}
+                    onChange={(picked) => pickCurrency(picked as CurrencyCode)}
                     className="select-field focus-ring"
                     data-field="projected_currency"
-                  >
-                    {currencyOptions.map((currency) => (
-                      <option key={currency} value={currency}>
-                        {currency}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
               )}
 
@@ -598,34 +597,32 @@ export function TransactionFormModal({ dialogs, recent, returnFocus }: {
               )}
 
               {type !== 'transfer' && !repeatActive && !installmentActive && !(editingTransaction && isSharedFull(editingTransaction)) && (
-                <div className="space-y-3">
-                  <label className="label" htmlFor={matchingBudgetEntries.length > 0 ? 'transaction-budget-entry' : undefined}>Recurring entry</label>
-                  <p className="text-xs text-muted">Link this to one of your recurring income or expenses.</p>
-                  {matchingBudgetEntries.length === 0 ? (
-                    <p className="text-sm text-muted">No recurring entries of this type yet.</p>
+                <div className="flex flex-col gap-3">
+                  {/* A link that is stored is sent again with a save, so it shows even where no row can be offered. */}
+                  {matchingBudgetEntries.length === 0 && !formData.budget_entry_id && !editingTransaction?.budget_entry_id ? (
+                    <>
+                      <span className="label">Recurring entry</span>
+                      {linkNote}
+                      <p className="text-sm text-muted">No recurring entries of this type yet.</p>
+                    </>
                   ) : (
-                    <select
+                    <Select
+                      label="Recurring entry"
+                      labelClassName="label"
+                      note={linkNote}
                       id="transaction-budget-entry"
                       className="select-field focus-ring"
-                      value={formData.budget_entry_id ?? ''}
-                      onChange={(event) => {
-                        const value = event.target.value
-                        if (!value) {
-                          handleBudgetEntrySelect(undefined)
-                          return
-                        }
-                        const entryId = Number(value)
-                        const entry = matchingBudgetEntries.find((candidate) => candidate.id === entryId)
-                        handleBudgetEntrySelect(entry ?? undefined)
-                      }}
-                    >
-                      <option value="">None</option>
-                      {matchingBudgetEntries.map((entry) => (
-                        <option key={entry.id} value={entry.id}>
-                          {entry.name} ({formatCadenceLabel(entry.cadence)}, {formatCurrency(entry.amount, entry.currency)})
-                        </option>
-                      ))}
-                    </select>
+                      value={String(formData.budget_entry_id ?? '')}
+                      loading={budgetEntriesLoading}
+                      choices={[
+                        { value: '', label: 'None' },
+                        ...matchingBudgetEntries.map((entry) => ({
+                          value: String(entry.id),
+                          label: `${entry.name} (${formatCadenceLabel(entry.cadence)}, ${formatCurrency(entry.amount, entry.currency)})`,
+                        })),
+                      ]}
+                      onChange={(picked) => handleBudgetEntrySelect(matchingBudgetEntries.find((entry) => String(entry.id) === picked))}
+                    />
                   )}
                   {selectedBudgetEntry && (
                     <div className="rounded bg-sunken p-3 text-xs text-body space-y-1">

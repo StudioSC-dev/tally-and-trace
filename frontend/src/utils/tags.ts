@@ -18,7 +18,7 @@ export const sameTagIds = (a: number[], b: number[]): boolean => {
 export const tagIdsIfChanged = (selected: number[], original: number[]): { tag_ids?: number[] } =>
   sameTagIds(selected, original) ? {} : { tag_ids: selected }
 
-/** A `?tag=` value from a `<select>`: the tag id, or undefined for "all tags". */
+/** A `?tag=` value from a list of tags: the tag id, or undefined for "all tags". */
 export const parseTagFilter = (value: string): number | undefined => {
   const id = Number(value)
   return value !== '' && Number.isInteger(id) ? id : undefined

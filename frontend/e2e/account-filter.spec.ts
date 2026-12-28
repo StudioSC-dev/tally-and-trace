@@ -31,6 +31,7 @@ import type { ApiMock, ApiRoute } from './support/mockApi'
 import { chooseIn, expectValue } from './support/select'
 import { shot } from './support/shot'
 import { entryRows } from './support/transactions'
+import { endMoves } from './support/add'
 
 /** How long the first render may take: the preview server is cold on a spec's first visit. */
 const READY_MS = 15_000
@@ -651,6 +652,8 @@ test.describe('AC6 pick-several sequences', () => {
     const small: string[] = []
     const measure = async (l: Locator, what: string): Promise<void> => {
       await l.scrollIntoViewIfNeeded()
+      // A box measured on the way has sides that are fractions, and 44 px can read 43.99994: the move is finished first.
+      await endMoves(l.page())
       const b = await l.boundingBox()
       if (!b || b.width < 44 || b.height < 44) small.push(`${what} ${JSON.stringify(b)}`)
     }
@@ -739,6 +742,7 @@ test('AC8 on a touch device the allocation Account search box is at least 44 px 
   await trigger.click()
   const search = (await surfaceOf(trigger)).locator('[data-account-select-search]')
   await expect(search).toBeVisible()
+  await endMoves(page)
   const box = await search.boundingBox()
   expect(box?.height ?? 0, 'the search box height').toBeGreaterThanOrEqual(44)
 })

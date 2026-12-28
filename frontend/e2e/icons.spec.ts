@@ -50,7 +50,7 @@ import { openWish, wishRows } from './support/wishlist'
 import { withoutAnimationsCard } from './support/animationsSetting'
 import { avatarButton, openAvatarMenu } from './support/avatarMenu'
 import { descriptionBox } from './support/entryForm'
-import { NEW_WORDS, chooseIn, expectRow, rowWords, rowsOf } from './support/select'
+import { NEW_WORDS, chooseIn, expectRow, leadRowFirst, rowWords, rowsOf } from './support/select'
 import { tagField } from './support/tagFilter'
 import { discard } from './support/unsaved'
 
@@ -378,8 +378,9 @@ const SURFACES: Surface[] = [
 ]
 
 /** `innerText` of the body: the text a reader sees, without hidden elements. */
-const bodyText = (page: Page): Promise<string> =>
-  page.locator('body').evaluate((b, newWords) => {
+const bodyText = async (page: Page): Promise<string> => {
+  await leadRowFirst(page)
+  return page.locator('body').evaluate((b, newWords) => {
     // The chart package measures text in a hidden element, which no one sees.
     const without = b.querySelectorAll<HTMLElement>(`#recharts_measurement_span, ${newWords}`)
     for (const el of without) el.style.display = 'none'
@@ -387,6 +388,7 @@ const bodyText = (page: Page): Promise<string> =>
     for (const el of without) el.style.display = ''
     return text
   }, NEW_WORDS)
+}
 
 /** Every visible button and link, by accessible name, in document order, but for a field that opens a list (STU-999). */
 const controlNames = (page: Page): Promise<string[]> =>

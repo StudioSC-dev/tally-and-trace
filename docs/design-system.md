@@ -696,7 +696,7 @@ list, `NAV_TABS`, and only one shows at a time.
 - **Short list (`Select`, `frontend/src/components/Select.tsx`), STU-999:**
   - Picks one of a few choices, in place of the browser's own select: a currency, a status, a tag. For an account use
     `AccountSelect`, which has groups, logos and a search. For two or three choices that fit side by side use
-    `SegmentedControl`. The lists of the forms are still the browser's own until the second part of STU-999.
+    `SegmentedControl`.
   - The closed field is underlined (`select-field`) with the chosen words on one line and a caret. Words that don't fit
     are cut, and the `title` has them whole. On touch it is at least 44px high, with 16px words. In a bar it is as wide as
     the chosen words need.
@@ -713,6 +713,12 @@ list, `NAV_TABS`, and only one shows at a time.
   - Home asks for this file once it is drawn, so that it isn't in Home's script (`CurrencyControl`).
   - Hooks: `data-select`, `data-value` and `data-select-words` on the field, `data-select-label`, `data-select-list`.
     Tests go through `frontend/e2e/support/select.ts`.
+  - In a form whose fields are boxed it has an edge all round (`select-box`), as the fields beside it do. A locked one
+    is faded and doesn't open, and the reason stays beside it. A refused one is marked (`invalid`), is described by the
+    message and takes the focus, and another pick clears all three.
+  - A line that belongs between the label and the field goes in `note`.
+  - A pick counts as a change to its form. A list that acts at once, such as a person's role, keeps showing what is
+    saved until the yes.
 - **Account filter (`AccountMultiSelect`, `frontend/src/components/AccountMultiSelect.tsx`):**
   - Picks several accounts (Activity's Accounts filter, a savings tracker's accounts
     and a budget's accounts). The closed trigger is the same field, showing up to three
