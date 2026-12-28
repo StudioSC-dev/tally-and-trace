@@ -10,9 +10,10 @@ import type { FullBudgetEntry, HouseholdView } from '@tally-trace/shared'
 import { chooseAction, openFromList } from './support/accountPage'
 import { chooseAccount } from './support/accountSelect'
 import { addButton, endMoves } from './support/add'
-import { openPage } from './support/dialogs'
+import { DIALOGS, openCase, openPage } from './support/dialogs'
 import { entryPanel, openEdit, openMore, saveButton } from './support/entryForm'
 import { mockEnvelopes } from './support/envelopes'
+import { FORMS, NO_FIELDS, fieldsOf } from './support/forms'
 import { addRoutes, apiRoute } from './support/mockApi'
 import { household, housingLoan, minimumDuePreset, mockHousehold, withDollars, withLoan } from './support/fixtures/household'
 import type { HouseholdData } from './support/fixtures/household'
@@ -1820,4 +1821,70 @@ test('an open list is placed anew when its rows grow', async ({ page }) => {
   await expect.poll(() => offField(field, 'above'), 'over its field, where there is room').toBe(0)
   await expect(page.getByRole('option')).toHaveCount(3)
   await closeList(field)
+})
+
+// ─── One kind of field (STU-1033) ───────────────────────────────────────────────────────────────
+
+/** How each field on screen is drawn. The one with the focus has its line in the text colour, as a focused field does. */
+const looks = (form: Locator): Promise<Array<Record<string, string>>> =>
+  fieldsOf(form).evaluateAll((els) =>
+    els
+      .filter((el) => el.getBoundingClientRect().width > 0)
+      .map((el) => {
+        const s = getComputedStyle(el)
+        return {
+          field: el.id || el.getAttribute('data-field') || el.getAttribute('data-testid') || el.getAttribute('aria-label') || el.outerHTML.slice(0, 90),
+          lines: [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].join(' '),
+          line: el === document.activeElement ? 'focused' : s.borderBottomColor,
+          background: s.backgroundColor,
+          corners: s.borderRadius,
+        }
+      }),
+  )
+
+/** Every field is drawn as the account form's are: one line at the bottom, no background, square corners. */
+const oneKind = async (form: Locator): Promise<void> => {
+  const line = await form.page().evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('div'))
+    probe.className = 'input-field'
+    const colour = getComputedStyle(probe).borderBottomColor
+    probe.remove()
+    return colour
+  })
+  await expect
+    .poll(async () => {
+      const all = await looks(form)
+      expect(all.length, 'fields are on screen').toBeGreaterThan(0)
+      return all.filter((f) => f.lines !== '0px 0px 1px 0px' || (f.line !== line && f.line !== 'focused') || f.background !== 'rgba(0, 0, 0, 0)' || f.corners !== '0px')
+    })
+    .toEqual([])
+}
+
+for (const shown of FORMS)
+  test(`one kind of field: ${shown.name}`, async ({ page }) => {
+    const form = await shown.open(page)
+    await oneKind(form)
+    if (!shown.refuse) return
+    const { message, field } = await shown.refuse(page, form)
+    await expect(message).toBeVisible()
+    if (field) {
+      await expect(field).toHaveAttribute('aria-invalid', 'true')
+      const described = (await field.getAttribute('aria-describedby')) ?? ''
+      await expect(page.locator(`[id="${described.split(' ').at(-1)}"]`)).toHaveText(await message.innerText())
+    }
+    await oneKind(form)
+  })
+
+test('one kind of field: the pop-ups left out have none', async ({ page }) => {
+  test.setTimeout(150_000)
+  for (const dialog of DIALOGS.filter((d) => NO_FIELDS.includes(d.name))) {
+    await test.step(dialog.name, async () => {
+      const own = await page.context().newPage()
+      await dialog.ready(own)
+      const panel = await openCase(own, dialog)
+      await dialog.loaded?.(panel)
+      await expect(fieldsOf(panel), dialog.name).toHaveCount(0)
+      await own.close()
+    })
+  }
 })

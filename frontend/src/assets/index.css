@@ -566,13 +566,6 @@ button.select-field {
   @apply flex min-w-0 items-center gap-1 pr-0 text-left transition-none;
 }
 
-/* A list in a form of boxed fields: their edge and room, and the browser's own fill for a field. */
-.select-box {
-  @apply border border-line px-3 py-2;
-  background-color: Field;
-  line-height: 1.4;
-}
-
 /* A browser dims its own field that can't be changed. */
 .select-button:disabled {
   opacity: 0.6;

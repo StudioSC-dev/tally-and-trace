@@ -589,7 +589,7 @@ export function RecurringEntryFormModal({
                   type="text"
                   value={subscriptionForm.name}
                   onChange={(e) => setSubscriptionForm((prev) => ({ ...prev, name: e.target.value }))}
-                  className="mt-1 block w-full border border-line px-3 py-2"
+                  className="input-field focus-ring mt-1"
                   required
                   ref={bindField('name')}
                   data-field="name"
@@ -660,7 +660,7 @@ export function RecurringEntryFormModal({
                     choices={[{ value: '0', label: 'Uncategorized' }, ...categoryChoices(categories)]}
                     loading={categoriesLoading}
                     onChange={(picked) => setSubscriptionForm((prev) => ({ ...prev, category_id: parseInt(picked) || undefined }))}
-                    className="tap-target select-box focus-ring mt-1 w-full"
+                    className="select-field focus-ring mt-1"
                   />
                 </div>
                 )}
@@ -716,7 +716,7 @@ export function RecurringEntryFormModal({
                   value={subscriptionForm.currency}
                   choices={currencyOptions.map((code) => ({ value: code, label: code }))}
                   onChange={(picked) => setSubscriptionForm((prev) => ({ ...prev, currency: picked as CurrencyCode }))}
-                  className="tap-target select-box focus-ring mt-1 w-full"
+                  className="select-field focus-ring mt-1"
                   // A recurring loan payment is in the loan's currency.
                   disabled={
                     !!subscriptionForm.transfer_to_account_id &&
@@ -740,7 +740,7 @@ export function RecurringEntryFormModal({
                       amount: parseFloat(e.target.value) || 0,
                     }))
                   }
-              className="mt-1 block w-full border border-line px-3 py-2"
+              className="input-field focus-ring mt-1"
               required
               ref={bindField('amount')}
               data-field="amount"
@@ -762,7 +762,7 @@ export function RecurringEntryFormModal({
                       const value = e.target.value
                       setSubscriptionForm((prev) => ({ ...prev, final_amount: value }))
                     }}
-                    className="mt-1 block w-full border border-line px-3 py-2"
+                    className="input-field focus-ring mt-1"
                     ref={bindField('final_amount')}
                     data-field="final_amount"
                     {...fieldProps('final_amount')}
@@ -804,7 +804,7 @@ export function RecurringEntryFormModal({
                         next_occurrence: e.target.value,
                       }))
                     }
-              className="mt-1 block w-full border border-line px-3 py-2"
+              className="input-field focus-ring mt-1"
               required
                   ref={bindField('next_occurrence')}
                   data-field="next_occurrence"
@@ -842,7 +842,7 @@ export function RecurringEntryFormModal({
                         lead_time_days: parseInt(e.target.value) || 0,
                       }))
                     }
-                    className="mt-1 block w-full border border-line px-3 py-2"
+                    className="input-field focus-ring mt-1"
                     ref={bindField('lead_time_days')}
                     data-field="lead_time_days"
                     {...fieldProps('lead_time_days')}
@@ -858,7 +858,7 @@ export function RecurringEntryFormModal({
                     choices={[{ value: '0', label: 'No linked budget' }, ...budgetEnvelopes.map((allocation) => ({ value: String(allocation.id), label: allocation.name }))]}
                     loading={budgetEnvelopesLoading}
                     onChange={(picked) => setSubscriptionForm((prev) => ({ ...prev, allocation_id: parseInt(picked, 10) || undefined }))}
-                    className="tap-target select-box focus-ring mt-1 w-full"
+                    className="select-field focus-ring mt-1"
                   />
                 </div>
                 )}
@@ -911,7 +911,7 @@ export function RecurringEntryFormModal({
                       description: e.target.value,
                     }))
                   }
-                  className="mt-1 block w-full border border-line px-3 py-2"
+                  className="input-field focus-ring mt-1 resize-none"
                   rows={3}
                 />
               </div>

@@ -1337,7 +1337,7 @@ export function AllocationsPage() {
                           name: e.target.value,
                         }))
                       }
-                  className="mt-1 block w-full border border-line px-3 py-2"
+                  className="input-field focus-ring mt-1"
                   required
                   ref={bindField('name')}
                   data-field="name"
@@ -1356,7 +1356,7 @@ export function AllocationsPage() {
                           description: e.target.value,
                         }))
                       }
-                  className="mt-1 block w-full border border-line px-3 py-2"
+                  className="input-field focus-ring mt-1 resize-none"
                       rows={3}
                     />
                   </div>
@@ -1456,7 +1456,7 @@ export function AllocationsPage() {
                           type="date"
                           value={allocationForm.period_start ?? ''}
                           onChange={(e) => handleBudgetPeriodStartChange(e.target.value)}
-                  className="mt-1 block w-full border border-line px-3 py-2"
+                  className="input-field focus-ring mt-1"
                   required
                           ref={bindField('period_start')}
                           data-field="period_start"
@@ -1475,7 +1475,7 @@ export function AllocationsPage() {
                               period_end: e.target.value || undefined,
                             }))
                           }
-                          className="mt-1 block w-full border border-line px-3 py-2"
+                          className="input-field focus-ring mt-1"
                           ref={bindField('period_end')}
                           data-field="period_end"
                           {...fieldProps('period_end')}
@@ -1513,7 +1513,7 @@ export function AllocationsPage() {
                           setFormError('')
                           setAllocationForm((prev) => ({ ...prev, currency: picked as CurrencyCode }))
                         }}
-                        className="tap-target select-box focus-ring mt-1 w-full"
+                        className="select-field focus-ring mt-1"
                         data-field="currency"
                       />
                     </div>
@@ -1549,7 +1549,7 @@ export function AllocationsPage() {
                                 : parseFloat(e.target.value) || undefined,
                           }))
                         }
-                  className={`mt-1 block w-full border border-line px-3 py-2${allocationForm.allocation_type === 'savings' ? ' pl-9' : ''}`}
+                  className={`input-field focus-ring mt-1${allocationForm.allocation_type === 'savings' ? ' pl-9' : ''}`}
                         ref={bindField('target_amount')}
                         data-field="target_amount"
                         {...fieldProps('target_amount')}
@@ -1608,7 +1608,7 @@ export function AllocationsPage() {
                               monthly_target: parseFloat(e.target.value) || undefined,
                             }))
                           }
-                  className="mt-1 block w-full border border-line px-3 py-2 pl-9"
+                  className="input-field focus-ring mt-1 pl-9"
                   ref={bindField('monthly_target')}
                   data-field="monthly_target"
                   {...fieldProps('monthly_target')}
@@ -1632,7 +1632,7 @@ export function AllocationsPage() {
                               target_date: e.target.value || undefined,
                             }))
                           }
-                  className="mt-1 block w-full border border-line px-3 py-2"
+                  className="input-field focus-ring mt-1"
                   ref={bindField('target_date')}
                   data-field="target_date"
                   {...fieldProps('target_date')}

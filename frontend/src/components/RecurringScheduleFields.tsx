@@ -96,9 +96,9 @@ export function RecurringScheduleFields({
   dateFixed = false,
   endDateBounds,
 }: RecurringScheduleFieldsProps) {
-  const control = touch ? 'mt-1 block w-full min-h-11 border border-line px-3 py-2' : 'tap-target mt-1 block w-full border border-line px-3 py-2'
+  const control = touch ? 'input-field focus-ring mt-1 min-h-11' : 'input-field focus-ring mt-1'
   // A list is as high as a finger needs, and boxed like the fields around it.
-  const listBox = `${touch ? 'min-h-11' : 'tap-target'} select-box focus-ring mt-1 w-full`
+  const listBox = touch ? 'select-field focus-ring mt-1 min-h-11' : 'select-field focus-ring mt-1'
   /** What a list takes of a field's wiring, and what a pick in it does: the message of its field goes. */
   const wiring = (wired?: { 'data-field'?: string; 'aria-invalid': true | undefined; 'aria-describedby': string | undefined }) => ({
     'data-field': wired?.['data-field'],
