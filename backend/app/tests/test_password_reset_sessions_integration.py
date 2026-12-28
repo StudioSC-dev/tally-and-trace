@@ -167,13 +167,14 @@ def _engine():
     return engine
 
 
-def assert_waits_on(pid, request) -> None:
-    """Returns once Postgres says a backend waits for ``pid``. Fails when ``request``
-    finishes without waiting, or at the limit."""
+def assert_waits_on(pid, request, waiter=None) -> None:
+    """Returns once Postgres says a backend (``waiter``, when given) waits for ``pid``.
+    Fails when ``request`` finishes without waiting, or at the limit."""
     deadline = time.monotonic() + WAIT
     while time.monotonic() < deadline:
         waiting = sql("SELECT count(*) FROM pg_stat_activity "
-                      "WHERE pg_blocking_pids(pid) @> ARRAY[CAST(:p AS integer)]", p=pid)[0][0]
+                      "WHERE pg_blocking_pids(pid) @> ARRAY[CAST(:p AS integer)] "
+                      "AND pid = coalesce(CAST(:w AS integer), pid)", p=pid, w=waiter)[0][0]
         if waiting:
             return
         assert not request.finished.wait(0.02), (
@@ -426,29 +427,43 @@ def test_sign_in_and_reset_take_turns(client, users, gate, captured, monkeypatch
     assert_signed_in(client, token)
 
 
-def test_one_refresh_wins(client, users, monkeypatch):
+def test_one_refresh_wins(client, users, gate, monkeypatch):
     from app.core import auth as auth_core
 
     _, email = users()
     token = sign_in(client, email)
-    both_have_read = threading.Barrier(2, timeout=WAIT)
+    first_holds, second_read = gate(), gate()
+    second_read.opened.set()  # noted, never held
     real_read = auth_core._get_valid_refresh
-    first_reads, guard = [], threading.Lock()
+    first_reads = []
 
-    def read_together(db, value):
+    def hold_with_the_row(_conn, cursor, statement, *_args):
+        """Holds the first refresh as soon as its read of the person's row is done."""
+        if "FROM users" in statement and not first_holds.reached.is_set():
+            first_holds.pid = cursor.connection.info.backend_pid
+            first_holds.hold()
+
+    def note_the_second(db, value):
         record = real_read(db, value)
-        with guard:
-            first = db not in first_reads
-            first_reads.append(db)
-        if first:  # each request's first read, before it asks for the row
-            assert record is not None
-            both_have_read.wait()
+        if first_holds.reached.is_set() and not second_read.reached.is_set():
+            first_reads.append(record is not None)
+            second_read.hold(db)
         return record
 
-    with monkeypatch.context() as m:
-        m.setattr(auth_core, "_get_valid_refresh", read_together)
-        requests = [InBackground(lambda: refresh(client, token)) for _ in range(2)]
-        won, lost = sorted((r.result() for r in requests), key=lambda r: r.status_code)
+    event.listen(_engine(), "after_cursor_execute", hold_with_the_row)
+    try:
+        with monkeypatch.context() as m:
+            m.setattr(auth_core, "_get_valid_refresh", note_the_second)
+            first = InBackground(lambda: refresh(client, token))
+            first_holds.wait_reached()
+            second = InBackground(lambda: refresh(client, token))
+            second_read.wait_reached()
+            assert first_reads == [True]
+            assert_waits_on(first_holds.pid, second, waiter=second_read.pid)
+            first_holds.opened.set()
+            won, lost = first.result(), second.result()
+    finally:
+        event.remove(_engine(), "after_cursor_execute", hold_with_the_row)
     assert (won.status_code, lost.status_code) == (200, 401)
     assert lost.json() == BAD_REFRESH
     assert_signed_in(client, won.json()["refresh_token"])
