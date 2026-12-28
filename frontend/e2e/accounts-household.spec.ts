@@ -216,3 +216,42 @@ test.describe('no household', () => {
     await expect(page.getByTestId('household-title')).toHaveText('Your household')
   })
 })
+
+// ─── STU-1031: the tabs on a phone ──────────────────────────────────────────────────────────────
+
+/** Every tab's words inside it and each 44px high; where they don't all fit the strip, the chosen one is in view. */
+const tabsFit = (page: Page): Promise<string[]> =>
+  page.getByRole('tablist').evaluate((strip) => {
+    const wrong: string[] = []
+    for (const tab of strip.querySelectorAll('[role="tab"]')) {
+      const box = tab.getBoundingClientRect()
+      const range = document.createRange()
+      const walker = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT)
+      walker.nextNode()
+      range.selectNodeContents(walker.currentNode)
+      const words = range.getBoundingClientRect()
+      if (words.left < box.left - 0.5 || words.right > box.right + 0.5) wrong.push(`${tab.textContent} is ${words.width} wide in ${box.width}`)
+      if (box.height < 44) wrong.push(`${tab.textContent} is ${box.height} high`)
+      const seen = strip.getBoundingClientRect()
+      if (tab.getAttribute('aria-selected') === 'true' && (box.left < seen.left - 0.5 || box.right > seen.right + 0.5)) wrong.push(`${tab.textContent} is chosen and out of view`)
+    }
+    return wrong
+  })
+
+for (const tab of ['Dashboard', 'Transactions', 'Upcoming', 'Monthly'])
+  for (const width of [360, 375, 390])
+    test(`household tabs fit: ${tab} at ${width}`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'phone', 'on the phone')
+      await page.setViewportSize({ width, height: 740 })
+      await open(page, `/accounts/household${tab === 'Dashboard' ? '' : `?tab=${tab.toLowerCase()}`}`, [MINE, ANAS])
+      await expect(page.getByRole('tab', { name: tab, exact: true })).toHaveAttribute('aria-selected', 'true')
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForLoadState('networkidle')
+      expect(await tabsFit(page)).toEqual([])
+      // Larger text, as a person may set it: now they can't all be in the strip at once.
+      await page.addStyleTag({ content: '[role="tab"] { font-size: 1.5rem !important; }' })
+      await expect.poll(() => tabsFit(page), 'with larger text').toEqual([])
+      expect(await page.getByRole('tablist').evaluate((strip) => strip.scrollWidth - strip.clientWidth), 'the strip scrolls').toBeGreaterThan(0)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'the page does not').toBe(0)
+    })
+
