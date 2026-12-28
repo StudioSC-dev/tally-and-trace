@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useResendVerificationMutation } from '../../store/authApi'
 import { apiErrorMessage } from '../../utils/apiError'
+import { keepTypedEmail } from '../../store/typedEmail'
 import { Button } from '../Button'
 
 type ApiErrorPayload = {
@@ -28,6 +29,16 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess, successMessage 
 
   const { login } = useAuth()
   const [resendVerification] = useResendVerificationMutation()
+
+  // A message can arrive while the form is up: a password saved after the reader had gone on to here.
+  const [shownFor, setShownFor] = useState(successMessage)
+  if (successMessage !== shownFor) {
+    setShownFor(successMessage)
+    setShowSuccessMessage(!!successMessage)
+  }
+
+  // Opened again, the form starts empty, and so does the forgot password page after it.
+  useEffect(() => keepTypedEmail(''), [])
 
   // Clear success message from URL after it's shown
   useEffect(() => {
@@ -268,12 +279,17 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess, successMessage 
                 </label>
               </div>
               <div className="text-sm">
-                <a
-                  href="#"
+                <Link
+                  to="/forgot-password"
+                  onClick={(event) => {
+                    // A press that opens another tab leaves nothing behind in this one.
+                    const elsewhere = event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+                    if (!elsewhere) keepTypedEmail(email)
+                  }}
                   className="text-muted underline decoration-line-strong underline-offset-4 hover:text-ink hover:decoration-ink"
                 >
                   Forgot password?
-                </a>
+                </Link>
               </div>
             </div>
 

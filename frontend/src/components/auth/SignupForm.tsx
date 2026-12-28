@@ -7,6 +7,8 @@ import { Icon } from '../Icon'
 import { IconSwap } from '../IconSwap'
 import { Select } from '../Select'
 import { CURRENCIES } from './signupCurrencies'
+import { PasswordRequirements } from './PasswordRequirements'
+import { meetsPasswordRules } from './passwordRules'
 
 type ValidationError = {
   type: string
@@ -43,16 +45,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
 
   const { register } = useAuth()
   
-  // Password validation
-  const passwordRequirements = {
-    minLength: formData.password.length >= 8,
-    hasUpperCase: /[A-Z]/.test(formData.password),
-    hasLowerCase: /[a-z]/.test(formData.password),
-    hasNumber: /\d/.test(formData.password),
-    hasSpecialChar: /[!@#$%^&*()._+\-=]/.test(formData.password),
-  }
-  
-  const isPasswordValid = Object.values(passwordRequirements).every(Boolean)
+  const isPasswordValid = meetsPasswordRules(formData.password)
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target
@@ -235,33 +228,7 @@ export const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
                   <IconSwap name={showPassword ? 'hide' : 'show'} />
                 </button>
               </div>
-              {formData.password && (
-                <div className="mt-2 space-y-1">
-                  <p className="text-xs text-body font-medium">Password requirements:</p>
-                  <ul className="text-xs space-y-1">
-                    <li className={`flex items-center ${passwordRequirements.minLength ? 'text-ok' : 'text-muted'}`}>
-                      <span className="mr-2 inline-flex"><Icon name={passwordRequirements.minLength ? 'check' : 'requirement-unmet'} /></span>
-                      At least 8 characters
-                    </li>
-                    <li className={`flex items-center ${passwordRequirements.hasUpperCase ? 'text-ok' : 'text-muted'}`}>
-                      <span className="mr-2 inline-flex"><Icon name={passwordRequirements.hasUpperCase ? 'check' : 'requirement-unmet'} /></span>
-                      One uppercase letter
-                    </li>
-                    <li className={`flex items-center ${passwordRequirements.hasLowerCase ? 'text-ok' : 'text-muted'}`}>
-                      <span className="mr-2 inline-flex"><Icon name={passwordRequirements.hasLowerCase ? 'check' : 'requirement-unmet'} /></span>
-                      One lowercase letter
-                    </li>
-                    <li className={`flex items-center ${passwordRequirements.hasNumber ? 'text-ok' : 'text-muted'}`}>
-                      <span className="mr-2 inline-flex"><Icon name={passwordRequirements.hasNumber ? 'check' : 'requirement-unmet'} /></span>
-                      One number
-                    </li>
-                    <li className={`flex items-center ${passwordRequirements.hasSpecialChar ? 'text-ok' : 'text-muted'}`}>
-                      <span className="mr-2 inline-flex"><Icon name={passwordRequirements.hasSpecialChar ? 'check' : 'requirement-unmet'} /></span>
-                      One special character (!@#$%^&*().-_+=)
-                    </li>
-                  </ul>
-                </div>
-              )}
+              {formData.password && <PasswordRequirements password={formData.password} />}
             </div>
 
             <div>
