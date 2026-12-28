@@ -46,6 +46,7 @@ async function fillPasswords(page: Page, password: string, confirm = password): 
 
 interface Sent {
   bodies: unknown[]
+  methods: string[]
   release: () => void
 }
 
@@ -57,14 +58,16 @@ async function answer(page: Page, path: 'forgot-password' | 'reset-password', re
   let release: () => void = () => undefined
   const released = new Promise<void>((resolve) => (release = resolve))
   const bodies: unknown[] = []
+  const methods: string[] = []
   await page.route(`**/api/v1/auth/${path}`, async (route: Route) => {
     bodies.push(route.request().postDataJSON() as unknown)
+    methods.push(route.request().method())
     const reply = replies[Math.min(bodies.length, replies.length) - 1]
     if (held) await released
     if (reply === 'offline') return route.abort('internetdisconnected')
     await route.fulfill({ status: reply.status, contentType: 'application/json', body: JSON.stringify(reply.body ?? { message: 'ok' }) })
   })
-  return { bodies, release }
+  return { bodies, methods, release }
 }
 
 const probe = apiRoute('GET', '/e2e-probe', { ok: true })
@@ -75,12 +78,13 @@ async function settled(page: Page): Promise<void> {
 }
 /** What this browser keeps of a session. */
 const storedSession = (page: Page) => page.evaluate(() => ['access_token', 'refresh_token', 'user'].map((key) => localStorage.getItem(key)))
-
+/** The session `signedIn` puts there. */
+const SEEDED = ['e2e-access-token', null, JSON.stringify(user)]
+const NOBODY = [null, null, null]
 /** The whole of the address after the site's own name. */
 const wholeAddress = (page: Page) => page.url().replace(new URL(page.url()).origin, '')
 /** A move inside the app, as a link to `address` would make it. */
 const moveTo = (page: Page, address: string) => page.evaluate((to) => window.history.pushState({}, '', to), address)
-const NOBODY = [null, null, null]
 const loadingScreen = (page: Page) => page.getByRole('status').filter({ hasText: 'Loading' })
 const signUp = (page: Page) => page.getByRole('heading', { name: 'Create your account' })
 
@@ -97,12 +101,12 @@ test('from sign in to forgot password', async ({ page }) => {
     else await link.press('Enter')
     await expect(heading(page, 'Forgot your password?')).toBeVisible()
     await expect(emailField(page)).toHaveValue(typed)
-    expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/forgot-password')
+    expect(wholeAddress(page)).toBe('/forgot-password')
     expect(await page.evaluate(() => JSON.stringify(window.history.state)), 'not in the history either').not.toContain(typed)
 
     await page.getByRole('link', { name: 'Back to sign in' }).click()
     await expect(heading(page, 'Sign in')).toBeVisible()
-    await expect(page).toHaveURL(/\/login$/)
+    expect(wholeAddress(page)).toBe('/login')
   }
 })
 
@@ -116,20 +120,26 @@ for (const which of ['forgot', 'reset'] as const) {
       await page.goto(address)
       const back = page.getByRole('link', { name: 'Back to sign in' })
       await expect(back).toBeVisible()
-      const before = await storedSession(page)
-      expect(before[0] === null).toBe(who === 'signed out')
+      const put = who === 'signed in' ? SEEDED : NOBODY
+      const home = who === 'signed in' ? '/' : '/login'
+      expect(await storedSession(page), 'on arrival').toEqual(put)
       await back.click()
       await expect(heading(page, who === 'signed in' ? 'Home' : 'Sign in')).toBeVisible()
-      expect(await storedSession(page), 'the session is as it was').toEqual(before)
+      expect(wholeAddress(page)).toBe(home)
+      expect(await storedSession(page), 'after going back').toEqual(put)
 
       if (which === 'reset') {
         // A link the server refuses signs nobody out, and neither does asking for another.
         await page.goto(address)
+        expect(await storedSession(page), 'on arrival').toEqual(put)
         await fillPasswords(page, GOOD)
         await saveButton(page).click()
+        await expect(heading(page, "This link doesn't work any more")).toBeVisible()
+        expect(await storedSession(page), 'after the refusal').toEqual(put)
         await page.getByRole('button', { name: 'Email me a new link' }).click()
         await expect(heading(page, 'Forgot your password?')).toBeVisible()
-        expect(await storedSession(page)).toEqual(before)
+        expect(wholeAddress(page)).toBe('/forgot-password')
+        expect(await storedSession(page), 'after asking for another').toEqual(put)
         expect(sent.bodies).toHaveLength(1)
       }
       expect(api.count('POST', '/auth/logout')).toBe(0)
@@ -177,6 +187,7 @@ test('asking for a link', async ({ page }) => {
   await emailField(page).press('Enter')
   const second = await confirmation('bea@example.com')
   expect(sent.bodies).toEqual([{ email: 'ada@example.com' }, { email: 'bea@example.com' }])
+  expect(sent.methods).toEqual(['POST', 'POST'])
   expect(second, 'the same words and buttons for another address').toEqual(first)
 })
 
@@ -260,8 +271,10 @@ for (const { who, logout } of SAVES) {
     if (who === 'signed in') await signedIn(page, user)
     await mockApi(page, [], { allow: [probe, ...(who === 'signed in' ? landingStubs() : [])] })
     let signedOut = 0
+    let signOutMethod = ''
     await page.route('**/api/v1/auth/logout', async (route) => {
       signedOut += 1
+      signOutMethod = route.request().method()
       if (logout === 'no connection') return route.abort('internetdisconnected')
       await route.fulfill({ status: 200, contentType: 'application/json', body: '{"message":"ok"}' })
     })
@@ -271,6 +284,8 @@ for (const { who, logout } of SAVES) {
     await page.goto(RESET)
     if (who === 'signed in') await page.evaluate(() => localStorage.setItem('refresh_token', 'left-over'))
     await expect(page.getByText(SIGNS_OUT)).toBeVisible()
+    const whole = await storedSession(page)
+    expect(whole).toEqual(who === 'signed in' ? ['e2e-access-token', 'left-over', JSON.stringify(user)] : NOBODY)
     await fillPasswords(page, spaced)
     await saveButton(page).click()
     const saving = page.getByRole('button', { name: 'Saving…' })
@@ -279,12 +294,15 @@ for (const { who, logout } of SAVES) {
     await confirmField(page).press('Enter')
     await settled(page)
     expect(sent.bodies).toEqual([{ token: LINK_TOKEN, new_password: spaced }])
+    expect(sent.methods).toEqual(['POST'])
     expect(signedOut, 'nobody is signed out before the save has worked').toBe(0)
+    expect(await storedSession(page), 'the session is whole while the save is out').toEqual(whole)
     sent.release()
 
     await expect(heading(page, 'Sign in')).toBeVisible()
     await expect(page.getByText(CHANGED)).toBeVisible()
     await expect.poll(() => signedOut).toBe(who === 'signed in' ? 1 : 0)
+    expect(signOutMethod).toBe(who === 'signed in' ? 'POST' : '')
     expect(await storedSession(page)).toEqual([null, null, null])
     expect(sent.bodies).toHaveLength(1)
 
@@ -348,7 +366,9 @@ for (const { why, address, reply } of DEAD_LINKS) {
     }
     await expect(heading(page, "This link doesn't work any more")).toBeVisible()
     await expect(page.getByText('It may have been used already, or be more than 4 hours old.')).toBeVisible()
-    await expect(passwordField(page)).toHaveCount(0)
+    await expect(page.locator('input[type="password"], input[autocomplete="new-password"]')).toHaveCount(0)
+    const values = await page.locator('input').evaluateAll((all) => all.map((input) => (input as HTMLInputElement).value))
+    expect(values.filter((value) => value.includes('echoed') || value.includes(GOOD))).toEqual([])
     const shown = await page.locator('body').innerText()
     expect(shown).not.toContain('echoed')
     expect(shown).not.toContain(GOOD)
@@ -356,7 +376,8 @@ for (const { why, address, reply } of DEAD_LINKS) {
     await expect(heading(page, 'Forgot your password?')).toBeVisible()
     await expect(page).toHaveURL(/\/forgot-password$/)
     await settled(page)
-    expect(sent.bodies).toHaveLength(reply ? 1 : 0)
+    const token = new URL(address, 'http://site').searchParams.get('token')
+    expect(sent.bodies).toEqual(reply ? [{ token, new_password: GOOD }] : [])
   })
 }
 
@@ -393,6 +414,11 @@ for (const { how, told, reply, first = GOOD, then = first } of SAVE_FAILURES) {
   })
 }
 
+interface Trace {
+  transaction?: string
+  spans?: { description?: string }[]
+}
+
 test('nothing private is left behind', async ({ page }) => {
   const TOKEN = 'MARKERtoken-abcdefghijklmnop'
   const FIRST = 'MARKERfirst-Password-1!'
@@ -412,6 +438,16 @@ test('nothing private is left behind', async ({ page }) => {
   page.on('pageerror', (error) => said.push(`${error.message} ${error.stack}`))
   const requests: Request[] = []
   page.on('request', (request) => requests.push(request))
+  // Every write to either storage, from before the page's first script.
+  const written: string[] = []
+  await page.exposeFunction('noteWrite', (write: string) => void written.push(write))
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key: string, value: string) {
+      void (window as unknown as { noteWrite: (write: string) => Promise<void> }).noteWrite(`${key}=${value}`)
+      set.call(this, key, value)
+    }
+  })
 
   // Into the built files: the app's store and router, for the spec to read, and a way to break the page.
   let exposed = 0
@@ -477,10 +513,15 @@ test('nothing private is left behind', async ({ page }) => {
 
   // The trace of the page's load ends with the request in it, while the page is still open.
   const items = () => reported.flatMap((envelope) => envelope.split('\n'))
-  const traces = () => items().filter((line) => line.includes('"type":"transaction"')).length
-  await expect
-    .poll(() => items().some((line) => line.includes('"spans"') && line.includes('auth/reset-password')), { message: 'a trace that covers the request', timeout: 45_000 })
-    .toBe(true)
+  // An envelope is lines of JSON. A transaction's own body says its type and carries its name.
+  const traces = () =>
+    items().flatMap((line) => {
+      if (!line.startsWith('{')) return []
+      const item = JSON.parse(line) as Trace & { type?: string }
+      return item.type === 'transaction' && item.transaction !== undefined ? [item] : []
+    })
+  const coversReset = (trace: Trace) => (trace.spans ?? []).some((span) => /^POST \S*\/auth\/reset-password$/.test(span.description ?? ''))
+  await expect.poll(() => traces().some(coversReset), { message: 'a trace with a span for the reset POST', timeout: 45_000 }).toBe(true)
 
   await page.evaluate(() => Object.assign(window, { breakPage: true }))
   await passwordField(page).press('End')
@@ -488,25 +529,32 @@ test('nothing private is left behind', async ({ page }) => {
   await expect(page.getByText('Something went wrong')).toBeVisible()
   await kept()
   await expect.poll(() => items().some((line) => line.includes('"exception"') && line.includes('the page itself broke')), { message: 'an error report is sent' }).toBe(true)
-  const before = traces()
+  const before = traces().length
 
   await page.evaluate(() => (window as unknown as { e2e_router: { navigate: (to: unknown) => Promise<void> } }).e2e_router.navigate({ to: '/login', search: {} }))
   await expect(heading(page, 'Sign in')).toBeVisible()
   await kept(true)
   // The move away is traced too, from the address with the token.
-  await expect.poll(traces, { message: 'a trace of leaving', timeout: 45_000 }).toBeGreaterThan(before)
+  await expect
+    .poll(() => traces().slice(before).map((trace) => trace.transaction), { message: 'a later trace, of the page that was left to', timeout: 45_000 })
+    .toContain('/login')
 
   expect(leaks(reported.join('\n')), 'sent to Sentry').toEqual([])
   expect(leaks(said.join('\n')), 'in the console').toEqual([])
   await kept(true)
   expect(requests[0].url(), 'the page’s own request comes first').toContain(TOKEN)
-  const carried: string[] = []
+  const carried: unknown[] = []
   for (const request of requests.slice(1)) {
-    const { referer = '' } = await request.allHeaders()
-    expect(leaks(`${request.url()} ${referer}`), `address and Referer of ${request.url().split('?')[0]}`).toEqual([])
-    if (leaks(request.postData() ?? '').length > 0) carried.push(`${request.method()} ${new URL(request.url()).pathname}`)
+    const at = request.url().split('?')[0]
+    const headers = await request.allHeaders()
+    expect(leaks(`${request.url()} ${JSON.stringify(headers)}`), `address and headers of ${at}`).toEqual([])
+    const body = request.postDataBuffer()?.toString() ?? ''
+    if (leaks(body).length > 0) carried.push([request.method(), new URL(request.url()).pathname, JSON.parse(body) as unknown])
   }
-  expect(carried, 'only in the body of the one request').toEqual(['POST /api/v1/auth/reset-password'])
+  expect(carried, 'only in the body of the one request').toEqual([['POST', '/api/v1/auth/reset-password', { token: TOKEN, new_password: FIRST }]])
+  expect(leaks(written.join('\n')), 'written to storage').toEqual([])
+  await page.evaluate(() => localStorage.setItem('canary', 'seen'))
+  await expect.poll(() => written, { message: 'writes are noted' }).toContain('canary=seen')
 })
 
 const WIDTHS = [360, 390, 768, 1440]
@@ -687,62 +735,6 @@ test('resending the verification email still works', async ({ page }) => {
   expect(api.bodies('POST', '/auth/resend-verification')).toEqual([{ email: user.email }])
 })
 
-/** The app has had the answer and done what it does at once. */
-async function answered(page: Page, release: () => void): Promise<void> {
-  const reply = page.waitForResponse('**/api/v1/auth/reset-password')
-  release()
-  await (await reply).finished()
-  await settled(page)
-}
-
-const LINK_A = '/reset-password?token=made-up-link-a'
-const LINK_B = '/reset-password?token=made-up-link-b'
-
-async function expectFresh(page: Page): Promise<void> {
-  await expect(passwordField(page)).toHaveValue('')
-  await expect(confirmField(page)).toHaveValue('')
-  await expect(passwordField(page)).toHaveAttribute('type', 'password')
-  await expect(saveButton(page)).toBeEnabled()
-  await expect(page.getByText('Password requirements:')).toHaveCount(0)
-  await expect(page.getByRole('alert')).toHaveCount(0)
-}
-
-test('another link starts empty', async ({ page }) => {
-  await fake(page)
-  await page.goto(LINK_A)
-  await fillPasswords(page, GOOD)
-  await page.getByRole('button', { name: 'Show password' }).first().click()
-  await moveTo(page, LINK_B)
-  await expectFresh(page)
-})
-
-for (const { how, first } of [
-  { how: 'refused', first: { status: 400, body: { detail: 'Invalid or expired token' } } },
-  { how: 'saved', first: { status: 200 } },
-]) {
-  test(`a late answer for the first link does nothing to the second: ${how}`, async ({ page }) => {
-    await fake(page)
-    const sent = await answer(page, 'reset-password', [first, { status: 200 }], true)
-    await page.goto(LINK_A)
-    await fillPasswords(page, GOOD)
-    await saveButton(page).click()
-    await moveTo(page, LINK_B)
-    await expectFresh(page)
-    await answered(page, sent.release)
-    await expect(heading(page, 'Choose a new password')).toBeVisible()
-    expect(wholeAddress(page)).toBe(LINK_B)
-    await expectFresh(page)
-
-    await fillPasswords(page, GOOD)
-    await saveButton(page).click()
-    await expect(page.getByText(CHANGED)).toBeVisible()
-    expect(sent.bodies).toEqual([
-      { token: 'made-up-link-a', new_password: GOOD },
-      { token: 'made-up-link-b', new_password: GOOD },
-    ])
-  })
-}
-
 // Who is signed in, and where the reader is, when a save that was slow to answer works.
 const second: User = { ...user, id: 2, email: 'bea@example.com', first_name: 'Bea' }
 
@@ -763,6 +755,14 @@ async function sendHeld(page: Page, who: 'signed in' | 'signed out', from?: stri
   }
   await fillPasswords(page, GOOD)
   return { sent, count }
+}
+
+/** The app has had the answer and done what it does at once. */
+async function answered(page: Page, release: () => void): Promise<void> {
+  const reply = page.waitForResponse('**/api/v1/auth/reset-password')
+  release()
+  await (await reply).finished()
+  await settled(page)
 }
 
 /** The paths this tab's history holds. */
@@ -865,6 +865,54 @@ for (const who of ['signed in', 'signed out'] as const) {
     release()
     await expect(heading(page, 'Sign in')).toBeVisible()
     await expect(page.getByText(CHANGED)).toBeVisible()
+  })
+}
+
+const LINK_A = '/reset-password?token=made-up-link-a'
+const LINK_B = '/reset-password?token=made-up-link-b'
+
+async function expectFresh(page: Page): Promise<void> {
+  await expect(passwordField(page)).toHaveValue('')
+  await expect(confirmField(page)).toHaveValue('')
+  await expect(passwordField(page)).toHaveAttribute('type', 'password')
+  await expect(saveButton(page)).toBeEnabled()
+  await expect(page.getByText('Password requirements:')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+}
+
+test('another link starts empty', async ({ page }) => {
+  await fake(page)
+  await page.goto(LINK_A)
+  await fillPasswords(page, GOOD)
+  await page.getByRole('button', { name: 'Show password' }).first().click()
+  await moveTo(page, LINK_B)
+  await expectFresh(page)
+})
+
+for (const { how, first } of [
+  { how: 'refused', first: { status: 400, body: { detail: 'Invalid or expired token' } } },
+  { how: 'saved', first: { status: 200 } },
+]) {
+  test(`a late answer for the first link does nothing to the second: ${how}`, async ({ page }) => {
+    await fake(page)
+    const sent = await answer(page, 'reset-password', [first, { status: 200 }], true)
+    await page.goto(LINK_A)
+    await fillPasswords(page, GOOD)
+    await saveButton(page).click()
+    await moveTo(page, LINK_B)
+    await expectFresh(page)
+    await answered(page, sent.release)
+    await expect(heading(page, 'Choose a new password')).toBeVisible()
+    expect(wholeAddress(page)).toBe(LINK_B)
+    await expectFresh(page)
+
+    await fillPasswords(page, GOOD)
+    await saveButton(page).click()
+    await expect(page.getByText(CHANGED)).toBeVisible()
+    expect(sent.bodies).toEqual([
+      { token: 'made-up-link-a', new_password: GOOD },
+      { token: 'made-up-link-b', new_password: GOOD },
+    ])
   })
 }
 
