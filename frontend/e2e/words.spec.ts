@@ -777,42 +777,44 @@ for (const width of [360, 390, 1440]) {
 
 const ROW_MENUS: { row: string; choices: string[] }[] = [
   { row: LONG_CATEGORY, choices: ['Edit', 'Delete'] },
+  { row: household.categories[1]!.name, choices: ['Edit', 'Delete'] },
   { row: 'tag Japan trip', choices: ['Summary', 'Edit', 'Delete'] },
   { row: `tag ${LONG_TAG}`, choices: ['Summary', 'Archive now', 'Edit', 'Delete'] },
   { row: 'tag Cebu trip', choices: ['Summary', 'Unarchive', 'Edit', 'Delete'] },
   { row: 'tag Household', choices: ['Summary', 'Recolour', 'Delete'] },
 ]
 
-/** Where each choice leads. */
+/** What each choice leads to is about its own row: by the name on it, or the id in what is asked and sent. */
 async function ledTo(page: Page, api: ApiMock, row: string, choice: string): Promise<void> {
   const tag = ROWS_HOUSEHOLD.tags.find((t) => row === `tag ${t.name}`)
   const name = tag?.name ?? row
   if (choice === 'Summary') await expect(page).toHaveURL(new RegExp(`/tags/${tag!.id}$`))
   else if (choice === 'Archive now') await expect.poll(() => written(api)).toEqual([`POST /tags/${tag!.id}/archive`])
   else if (choice === 'Unarchive') await expect.poll(() => written(api)).toEqual([`POST /tags/${tag!.id}/unarchive`])
-  else if (choice === 'Delete') await expect(page.getByTestId('confirm-dialog')).toContainText(name)
-  else await expect(page.getByRole('dialog').getByLabel('Name').or(page.getByRole('dialog').locator('input[type="text"]')).first()).toHaveValue(name)
+  else if (choice === 'Delete') await expect(page.getByTestId('confirm-dialog-message')).toContainText(`"${name}"`)
+  else await expect(page.getByRole('dialog').locator('#tag-name, input[type="text"]').first()).toHaveValue(name)
 }
 
 for (const choice of ['Summary', 'Archive now', 'Unarchive', 'Edit', 'Recolour', 'Delete']) {
   test(`the row's menu: ${choice}`, async ({ page }) => {
-    const api = await openSettingsRows(page)
-    // Every row offers what it did, and Delete stays off for the system's own tag.
-    for (const { row, choices } of ROW_MENUS) {
+    // Delete stays off for the system's own tag, so it is not one of the rows to choose it on.
+    const offering = ROW_MENUS.filter((menu) => menu.choices.includes(choice) && !(choice === 'Delete' && menu.row === 'tag Household'))
+    expect(offering.length).toBeGreaterThan(0)
+    for (const { row, choices } of offering) {
+      // Each row starts from a page of its own, with nothing sent yet.
+      const api = await openSettingsRows(page)
       await moreButton(page, row).click()
       await expect(page.getByRole('menuitem'), row).toHaveText(choices)
       if (row === 'tag Household') await expect(menuChoice(page, 'Delete')).toHaveAttribute('aria-disabled', 'true')
       else if (choices.includes('Delete')) await expect(menuChoice(page, 'Delete')).not.toHaveAttribute('aria-disabled', 'true')
       await page.keyboard.press('Escape')
       await expect(moreButton(page, row), `${row}: Escape puts the focus back`).toBeFocused()
+      // By keyboard: open, walk down to the choice and pick it.
+      await page.keyboard.press('Enter')
+      for (let at = 0; at < choices.indexOf(choice); at += 1) await page.keyboard.press('ArrowDown')
+      await expect(menuChoice(page, choice), row).toBeFocused()
+      await page.keyboard.press('Enter')
+      await ledTo(page, api, row, choice)
     }
-    const { row, choices } = ROW_MENUS.find((menu) => menu.choices.includes(choice) && !(choice === 'Delete' && menu.row === 'tag Household'))!
-    // By keyboard: open, walk down to the choice and pick it.
-    await moreButton(page, row).focus()
-    await page.keyboard.press('Enter')
-    for (let at = 0; at < choices.indexOf(choice); at += 1) await page.keyboard.press('ArrowDown')
-    await expect(menuChoice(page, choice)).toBeFocused()
-    await page.keyboard.press('Enter')
-    await ledTo(page, api, row, choice)
   })
 }
