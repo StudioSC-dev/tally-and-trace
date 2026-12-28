@@ -1146,8 +1146,10 @@ async function expectSelected(el: Locator, g: Group): Promise<void> {
   const fill = strip ? pillOf(el) : el
   await expect(fill).toHaveCSS('background-color', strip ? PILL : SUNKEN)
   await expect(fill).toHaveCSS('box-shadow', EDGE)
+  // A list's rows are square but for the one that has the outline, the one Enter picks (docs/design-system.md).
+  const square = g.kind === 'option' && !(await el.evaluate((e) => e.classList.contains('is-active')))
   for (const corner of ['top-left', 'top-right', 'bottom-right', 'bottom-left']) {
-    await expect(fill).toHaveCSS(`border-${corner}-radius`, g.kind === 'option' ? '0px' : '12px')
+    await expect(fill).toHaveCSS(`border-${corner}-radius`, square ? '0px' : '12px')
   }
 }
 
