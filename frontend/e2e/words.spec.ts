@@ -249,7 +249,19 @@ async function closeTop(page: Page): Promise<void> {
   await expect(page.getByRole('dialog')).toHaveCount(before - 1)
 }
 
-const refused = (method: 'POST' | 'PUT', path: string) => errorRoute(method, path, 422, 'Made-up refusal')
+/** The first save of `path` is refused with a reason and the second with none. */
+const refusedTwice = (path: string) =>
+  sequenceRoute<{ detail?: string }>('POST', path, [{ status: 422, body: { detail: 'Made-up refusal' } }, { status: 422, body: {} }])
+
+/** Saves a filled form twice and reads the words of each refusal once it shows: the server's, then ours. */
+async function refusedSaves(page: Page, api: ApiMock, path: string, save: () => Promise<void>, error: Locator, ours: string): Promise<void> {
+  for (const [sent, message] of [[1, 'Made-up refusal'], [2, ours]] as const) {
+    await save()
+    await expect.poll(() => api.count('POST', path)).toBe(sent)
+    await expect(error).toHaveText(message)
+    await noOldWords(page, `a refused save that says: ${message}`)
+  }
+}
 
 interface PlansForm {
   tab: 'budgets' | 'savings'
@@ -266,8 +278,8 @@ for (const { tab, noun, add, addFirst, submit } of [
   const title = tab === 'budgets' ? 'Budgets' : 'Savings'
 
   test(`one word for one thing: Plans ${title}`, async ({ page }) => {
-    await mockHousehold(page, household)
-    await addRoutes(page, [refused('POST', '/allocations/')])
+    const api = await mockHousehold(page, household)
+    await addRoutes(page, [refusedTwice('/allocations/')])
     await page.goto(`/allocations?tab=${tab}`)
     if (tab === 'budgets') {
       await openBudget(page, 'Dining out')
@@ -291,13 +303,12 @@ for (const { tab, noun, add, addFirst, submit } of [
     await press(page, submit)
     await noOldWords(page, 'a form that is not valid')
     await top(page).locator('[data-field="name"]').fill('House fund')
-    if (tab === 'budgets') await press(page, submit)
-    else {
-      await chooseAccount(top(page), 'account_id', 'BPI Payroll')
-      await press(page, submit)
+    if (tab === 'budgets') await top(page).getByRole('button', { name: 'Dining out', exact: true }).click()
+    else await chooseAccount(top(page), 'account_id', 'BPI Payroll')
+    for (const amount of await top(page).locator('input[type="number"]').all()) {
+      if ((await amount.inputValue()) === '') await amount.fill('3000')
     }
-    await noOldWords(page, 'what is still missing, or the refusal')
-    await expect(top(page)).toBeVisible()
+    await refusedSaves(page, api, '/allocations/', () => press(page, submit), page.getByTestId('allocation-form-error'), `Could not save this ${noun}. Please try again.`)
   })
 
   test(`one word for one thing: Plans ${title}, with none`, async ({ page }) => {
@@ -320,8 +331,8 @@ for (const { tab, noun, add, addFirst, submit } of [
 }
 
 test('one word for one thing: Plans Recurring', async ({ page }) => {
-  await mockHousehold(page, household)
-  await addRoutes(page, [...householdDialogRoutes(household), ...dueRowRoutes(household), refused('POST', '/budget-entries/')])
+  const api = await mockHousehold(page, household)
+  await addRoutes(page, [...householdDialogRoutes(household), ...dueRowRoutes(household), refusedTwice('/budget-entries/')])
   await page.goto('/allocations?tab=recurring')
   await expect(page.getByTestId('to-pay-total')).toBeVisible({ timeout: READY_MS })
   await noOldWords(page, 'the list')
@@ -337,13 +348,13 @@ test('one word for one thing: Plans Recurring', async ({ page }) => {
   await noOldWords(page, 'a form that is not valid')
   await top(page).locator('input[type="text"]').first().fill('Rent')
   await top(page).locator('[data-field="amount"] input, input[data-field="amount"], input[type="number"]').first().fill('100')
-  await submit.click()
-  await noOldWords(page, 'what is still missing, or the refusal')
+  await chooseAccount(top(page), 'account_id', 'BPI Payroll')
+  await refusedSaves(page, api, '/budget-entries/', () => submit.click(), page.getByTestId('recurring-save-error'), 'Could not save the recurring entry. Please try again.')
 })
 
 test('one word for one thing: Plans Wishlist', async ({ page }) => {
-  await mockHousehold(page, household)
-  await addRoutes(page, [...householdWishlistRoutes(), refused('POST', '/wishlist/')])
+  const api = await mockHousehold(page, household)
+  await addRoutes(page, [...householdWishlistRoutes(), refusedTwice('/wishlist/')])
   await page.goto('/allocations?tab=wishlist')
   await expect(page.getByTestId('wishlist-panel')).toBeVisible({ timeout: READY_MS })
   await expect(page.getByText('Work laptop').first()).toBeVisible()
@@ -351,8 +362,12 @@ test('one word for one thing: Plans Wishlist', async ({ page }) => {
   await press(page, 'Add wishlist item')
   await expect(top(page)).toBeVisible()
   await noOldWords(page, 'the form')
-  await top(page).locator('button[type="submit"]').click()
+  const submit = top(page).locator('button[type="submit"]')
+  await submit.click()
   await noOldWords(page, 'a form that is not valid')
+  await top(page).locator('input[type="text"]').first().fill('New monitor')
+  await top(page).locator('input[type="number"]').first().fill('9000')
+  await refusedSaves(page, api, '/wishlist/', () => submit.click(), page.getByTestId('wishlist-save-error'), 'Could not save the wishlist item.')
 })
 
 test('one word for one thing: Home', async ({ page }) => {
@@ -375,8 +390,8 @@ test('one word for one thing: Home, with none and not loaded', async ({ page }) 
 })
 
 test('one word for one thing: Activity', async ({ page }) => {
-  await mockHousehold(page, household)
-  await addRoutes(page, [...householdDialogRoutes(household), refused('POST', '/transactions/')])
+  const api = await mockHousehold(page, household)
+  await addRoutes(page, [...householdDialogRoutes(household), refusedTwice('/transactions/repeating')])
   await page.goto('/transactions')
   await page.getByText('Meralco February bill').first().click()
   await expect(top(page)).toBeVisible({ timeout: READY_MS })
@@ -392,6 +407,14 @@ test('one word for one thing: Activity', async ({ page }) => {
   await noOldWords(page, 'an entry that repeats')
   await saveButton(form).click()
   await noOldWords(page, 'a form that is not valid')
+  // The form moves to what is missing a moment after the press, and typing waits for that.
+  await expect(amountBox(form)).toBeFocused()
+  await amountBox(form).fill('350')
+  await chooseAccount(form, 'account_id', 'BPI Payroll')
+  await descriptionBox(form).fill('Water delivery')
+  await expect(descriptionBox(form)).toHaveValue('Water delivery')
+  await expect(amountBox(form)).toHaveValue('350')
+  await refusedSaves(page, api, '/transactions/repeating', () => saveButton(form).click(), form.getByTestId('transaction-form-error'), 'Could not save the transaction. Please try again.')
 })
 
 test('one word for one thing: a recurring entry from an account', async ({ page }) => {
