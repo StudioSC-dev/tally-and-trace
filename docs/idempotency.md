@@ -142,7 +142,8 @@ changed since the list was read.
 
 ### Undo of a Mark paid (STU-1020)
 
-Deleting a payment gives the balance back and leaves the bill's schedule moved on. `POST
+Deleting a payment gives the balance back and leaves the bill's schedule moved on. Taking its link to the bill off
+(`PUT /transactions/{id}` with `"budget_entry_id": null`) leaves it moved on too, and the balance as it is. `POST
 /budget-entries/{id}/materialize/undo` deletes the payment and gives the bill its next date, its count of payments
 left and its active state from before, in one commit. Code: `backend/app/services/payment_undo.py`.
 
