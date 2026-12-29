@@ -3,7 +3,11 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import type { Allocation } from '@tally-trace/shared'
-import { household, mockHousehold } from './support/fixtures/household'
+import { chooseAccount } from './support/accountSelect'
+import { addButton } from './support/add'
+import { amountBox, descriptionBox, entryForm, saveButton } from './support/entryForm'
+import { household, householdDialogRoutes, mockHousehold } from './support/fixtures/household'
+import { addRoutes, apiRoute } from './support/mockApi'
 
 test.use({ locale: 'en-US' })
 
@@ -99,13 +103,34 @@ async function report(page: Page, ...inSight: boolean[]): Promise<void> {
 interface Reads {
   /** What each request asked for, in order. */
   asked: string[]
-  /** Holds the answers from now on until `release`. */
-  hold: () => void
+  /** Holds the answers to the requests made from now on. Calling what it returns, or `release`, lets them go. */
+  hold: () => () => void
   release: () => void
   /** The next further page fails. */
   failNext: () => void
   /** Answers from now on name one row differently, so a read that has landed can be seen. */
   rename: (from: string, to: string) => void
+}
+
+/** Two calls, each reporting the end in sight, with no chance for the page to redraw between them. */
+async function reportTwiceAtOnce(page: Page): Promise<void> {
+  const reached = await page.evaluate(() => {
+    const { reportEnd } = window as unknown as Reporting
+    return [reportEnd([true]), reportEnd([true])]
+  })
+  expect(reached, 'observers of the end of the list').toEqual([1, 1])
+  await drawn(page)
+}
+
+/** Saves an entry from the bar, after which the list is read again from its start. */
+async function saveEntry(page: Page): Promise<void> {
+  await addButton(page).click()
+  const form = entryForm(page)
+  await amountBox(form).fill('350')
+  await chooseAccount(form, 'account_id', 'BPI Payroll')
+  await descriptionBox(form).fill('Water delivery')
+  await saveButton(form).click()
+  await expect(form).toHaveCount(0)
 }
 
 /** Opens the tab with its first page read. */
@@ -117,6 +142,7 @@ async function openTab(page: Page, of: Tab): Promise<Reads> {
   let fail = false
   await ownObserver(page)
   await mockHousehold(page, household)
+  await addRoutes(page, [...householdDialogRoutes(household), apiRoute('POST', '/transactions/', household.transactions[0], 201)])
   await page.route((url) => url.pathname === '/api/v1/allocations/' && url.searchParams.get('ranked') === 'false', async (route) => {
     const url = new URL(route.request().url())
     const [limit, offset] = [Number(url.searchParams.get('limit')), Number(url.searchParams.get('offset'))]
@@ -133,6 +159,7 @@ async function openTab(page: Page, of: Tab): Promise<Reads> {
     asked,
     hold: () => {
       gate = new Promise((resolve) => (open = resolve))
+      return open
     },
     release: () => open(),
     failNext: () => {
@@ -213,6 +240,42 @@ for (const of of TABS) {
       // Each row once: a second read of the page would list its rows twice.
       await expect(rowNames(page, of)).toHaveText(TWO_PAGES)
       expect(reads.asked).toEqual([FIRST, SECOND])
+    })
+
+    test('two reports in one task read the page once', async ({ page }) => {
+      const reads = await openTab(page, of)
+      reads.hold()
+      await reportTwiceAtOnce(page)
+      await expect(loading(page, of)).toBeVisible()
+      reads.release()
+      await expect(count(page)).toHaveText(`Showing 17 ${of.noun}`)
+      // Each row once: two reads of one page share a request, and both would list its rows.
+      await expect(rowNames(page, of)).toHaveText(TWO_PAGES)
+      expect(reads.asked).toEqual([FIRST, SECOND])
+    })
+
+    test('a page dropped by a reset can be read again', async ({ page }) => {
+      const reads = await openTab(page, of)
+      const releaseDropped = reads.hold()
+      await report(page, true)
+      await expect(loading(page, of)).toBeVisible()
+      const releaseReset = reads.hold()
+      await saveEntry(page)
+      await expect.poll(() => reads.asked).toEqual([FIRST, SECOND, FIRST])
+      // The reset lands while the page it dropped is still out.
+      reads.rename(named(19), `${named(19)} again`)
+      releaseReset()
+      await expect(rowNames(page, of).first()).toHaveText(`${named(19)} again`)
+      const releaseNext = reads.hold()
+      await report(page, true)
+      await expect.poll(() => reads.asked).toEqual([FIRST, SECOND, FIRST, SECOND])
+      // The dropped page arriving late changes nothing, and the newer read goes on.
+      releaseDropped()
+      await report(page, true)
+      releaseNext()
+      await expect(count(page)).toHaveText(`Showing 17 ${of.noun}`)
+      await expect(rowNames(page, of)).toHaveText(TWO_PAGES.map((name) => (name === named(19) ? `${name} again` : name)))
+      expect(reads.asked).toEqual([FIRST, SECOND, FIRST, SECOND])
     })
 
     test('reports while the list is read again are ignored', async ({ page }) => {
