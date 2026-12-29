@@ -401,16 +401,17 @@ export function AllocationsPage() {
   const [loadError, setLoadError] = useState(false)
   // The last load-more failed: the sentinel stops asking until Retry, or a reset, clears it.
   const [loadMoreError, setLoadMoreError] = useState(false)
-  // A further page is being read. `isFetchingMore` says so only from the next redraw, and two asks can come before it.
-  const readingMoreRef = useRef(false)
+  // A read of the list is out, from the start or of a further page. State says so only from the next redraw, and a
+  // report can come before it: a second one, or one that was queued for an observer since disconnected.
+  const readingRef = useRef(false)
   // `keepRows`: a reset that asks for as many rows as are on screen, so the page keeps its length and place.
   const loadAllocations = useCallback(
     async (reset = false, keepRows = false, save?: number) => {
-      if (!isAuthenticated || (!reset && readingMoreRef.current)) {
+      // No further page is asked for while a read is out. A reset always goes ahead, and drops the one that is.
+      if (!isAuthenticated || (!reset && readingRef.current)) {
         return
       }
-      // A reset drops a further page that is out, so the next one can be asked for.
-      readingMoreRef.current = !reset
+      readingRef.current = true
 
       // A reset starts a new generation; a load-more joins it, and is dropped if a
       // reset begins before it lands.
@@ -458,11 +459,11 @@ export function AllocationsPage() {
         }
       } finally {
         if (isCurrent()) {
+          readingRef.current = false
           if (reset) {
             setIsResetting(false)
             setHasLoaded(true)
           } else {
-            readingMoreRef.current = false
             setIsFetchingMore(false)
           }
         }

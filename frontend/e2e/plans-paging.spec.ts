@@ -47,7 +47,13 @@ interface Watched {
   callback: IntersectionObserverCallback
   targets: Set<Element>
 }
-type Reporting = Window & { reportEnd: (inSight: boolean[]) => number }
+type Reporting = Window & {
+  reportEnd: (inSight: boolean[]) => number
+  /** Keeps an "in sight" report for the observers of now. Returns how many there are. */
+  queueEnd: () => number
+  /** Delivers what was kept, as a browser may after `disconnect()`. */
+  deliverQueued: () => void
+}
 
 /** An observer that reports only what the test tells it to. */
 async function ownObserver(page: Page): Promise<void> {
@@ -76,17 +82,30 @@ async function ownObserver(page: Page): Promise<void> {
         return []
       }
     }
-    // One call to each observer of the end of the list, holding one report for each of `inSight`, oldest first.
-    ;(window as unknown as Reporting).reportEnd = (inSight) => {
-      let reached = 0
-      for (const { observer, callback, targets } of [...live]) {
-        for (const target of targets) {
-          if (!target.matches('div.h-3')) continue
-          reached += 1
-          callback(inSight.map((isIntersecting, i) => ({ isIntersecting, target, time: i }) as unknown as IntersectionObserverEntry), observer)
-        }
-      }
-      return reached
+    /** One call for each observer of the end of the list now, holding one report for each of `inSight`, oldest first. */
+    const calls = (inSight: boolean[]): (() => void)[] =>
+      [...live].flatMap(({ observer, callback, targets }) =>
+        [...targets]
+          .filter((target) => target.matches('div.h-3'))
+          .map((target) => {
+            const entries = inSight.map((isIntersecting, i) => ({ isIntersecting, target, time: i }) as unknown as IntersectionObserverEntry)
+            return () => callback(entries, observer)
+          }),
+      )
+    let queued: (() => void)[] = []
+    const reporting = window as unknown as Reporting
+    reporting.reportEnd = (inSight) => {
+      const now = calls(inSight)
+      now.forEach((call) => call())
+      return now.length
+    }
+    reporting.queueEnd = () => {
+      queued = calls([true])
+      return queued.length
+    }
+    reporting.deliverQueued = () => {
+      queued.forEach((call) => call())
+      queued = []
     }
   })
 }
@@ -276,6 +295,25 @@ for (const of of TABS) {
       await expect(count(page)).toHaveText(`Showing 17 ${of.noun}`)
       await expect(rowNames(page, of)).toHaveText(TWO_PAGES.map((name) => (name === named(19) ? `${name} again` : name)))
       expect(reads.asked).toEqual([FIRST, SECOND, FIRST, SECOND])
+    })
+
+    test('a report queued before a reset asks for nothing', async ({ page }) => {
+      const reads = await openTab(page, of)
+      expect(await page.evaluate(() => (window as unknown as Reporting).queueEnd()), 'observers of the end of the list').toBe(1)
+      reads.hold()
+      await saveEntry(page)
+      await expect.poll(() => reads.asked).toEqual([FIRST, FIRST])
+      await page.evaluate(() => (window as unknown as Reporting).deliverQueued())
+      await drawn(page)
+      await expect(loading(page, of)).toHaveCount(0)
+      expect(reads.asked).toEqual([FIRST, FIRST])
+      reads.rename(named(19), `${named(19)} again`)
+      reads.release()
+      await expect(rowNames(page, of).first()).toHaveText(`${named(19)} again`)
+      await report(page, true)
+      await expect(count(page)).toHaveText(`Showing 17 ${of.noun}`)
+      await expect(rowNames(page, of)).toHaveText(TWO_PAGES.map((name) => (name === named(19) ? `${name} again` : name)))
+      expect(reads.asked).toEqual([FIRST, FIRST, SECOND])
     })
 
     test('reports while the list is read again are ignored', async ({ page }) => {
