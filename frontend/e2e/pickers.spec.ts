@@ -1575,8 +1575,12 @@ test('repeat with the category removed', async ({ page }) => {
   await pickCategory(form, 'Uncategorized')
   await openMore(form)
   await form.getByTestId('repeat-toggle').check()
+  const asked: string[] = []
+  page.on('request', (request) => void (request.method() !== 'GET' && asked.push(`${request.method()} ${new URL(request.url()).pathname}`)))
   await saveButton(form).click()
   await expect.poll(() => sent.length).toBe(1)
+  expect(asked).toEqual([`POST /api/v1/transactions/${RIDE.id}/repeat`])
+  expect(sent[0]).not.toHaveProperty('budget_entry_id')
   const transaction = sent[0].transaction as Record<string, unknown>
   expect(transaction).toHaveProperty('category_id', null)
   expect(transaction).not.toHaveProperty('budget_entry_id')
