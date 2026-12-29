@@ -585,3 +585,39 @@ def test_stored_mismatch_uses_actual_amount(world):
     entry = _three_runs(client, me, txn_id)
     stored = _entry(client, me, entry["id"])
     assert (stored["amount"], stored["currency"]) == (2519.7, "PHP")
+
+
+# --- STU-1030: a category taken off ----------------------------------------------------------
+
+def _categorised(world) -> int:
+    category = sw_post(world["client"], world["me"], "/categories/",
+                       {"name": "Streaming", "kind": "expense"})["id"]
+    return _saved(world["client"], world["me"], _txn(world["checking"], category_id=category))
+
+
+def test_an_edit_removes_the_category(world):
+    client, db, me = world["client"], world["db"], world["me"]
+    txn_id = _categorised(world)
+    assert _stored(db, txn_id)["category_id"] is not None
+
+    r = client.put(f"{API}/transactions/{txn_id}", json={"description": "Netflix"},
+                   headers=me["headers"])
+    assert r.status_code == 200, r.text
+    assert _stored(db, txn_id)["category_id"] is not None, "a key left out keeps it"
+
+    r = client.put(f"{API}/transactions/{txn_id}", json={"category_id": None},
+                   headers=me["headers"])
+    assert r.status_code == 200, r.text
+    assert r.json()["category_id"] is None
+    assert _stored(db, txn_id)["category_id"] is None
+
+
+def test_repeat_with_the_category_removed(world):
+    client, db, me = world["client"], world["db"], world["me"]
+    txn_id = _categorised(world)
+
+    body = _make(client, me, txn_id, {"category_id": None})
+
+    assert _stored(db, txn_id)["category_id"] is None
+    assert _entry(client, me, body["entry"]["id"])["category_id"] is None
+
