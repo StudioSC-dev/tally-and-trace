@@ -3099,6 +3099,20 @@ test('approved form', async ({ page }) => {
   expect(seen.slice(-2)).toEqual(['More options', 'Save'])
 })
 
+test('a shared entry edit omits both creator fields', async ({ page }) => {
+  await openOverActivity(page)
+  const sent: unknown[] = []
+  page.on('request', (request) => void (request.method() === 'PUT' && sent.push(request.postDataJSON())))
+  await addRoutes(page, [apiRoute<Transaction>('GET', `/transactions/${SHARED.id}`, SHARED), apiRoute<Transaction>('PUT', `/transactions/${SHARED.id}`, SHARED)])
+  const form = await openEdit(page, SHARED.id)
+  await descriptionBox(form).fill('Water, both floors')
+  await saveButton(form).click()
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toMatchObject({ description: 'Water, both floors' })
+  expect(sent[0]).not.toHaveProperty('category_id')
+  expect(sent[0]).not.toHaveProperty('budget_entry_id')
+})
+
 test('the hint under the types: a card charge, a card payment and a savings contribution', async ({ page }) => {
   await openOverActivity(page)
   const form = await openForm(page)

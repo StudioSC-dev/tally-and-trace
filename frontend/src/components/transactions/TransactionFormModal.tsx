@@ -126,6 +126,7 @@ export function TransactionFormModal({ dialogs, recent, returnFocus }: {
     matchingBudgetEntries,
     budgetEntriesLoading,
     selectedBudgetEntry,
+    unlinkNote,
     visibleCategories,
     editFormHint,
     repeatBlockedReason,
@@ -622,7 +623,11 @@ export function TransactionFormModal({ dialogs, recent, returnFocus }: {
                         })),
                       ]}
                       onChange={(picked) => handleBudgetEntrySelect(matchingBudgetEntries.find((entry) => String(entry.id) === picked))}
+                      aria-describedby={unlinkNote ? 'transaction-budget-entry-unlink' : undefined}
                     />
+                  )}
+                  {unlinkNote && (
+                    <p id="transaction-budget-entry-unlink" className="text-xs text-muted">{unlinkNote}</p>
                   )}
                   {selectedBudgetEntry && (
                     <div className="rounded bg-sunken p-3 text-xs text-body space-y-1">

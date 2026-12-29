@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page, Request } from '@playwright/test'
-import type { FullBudgetEntry, HouseholdView } from '@tally-trace/shared'
+import type { FullBudgetEntry, FullTransaction, HouseholdView } from '@tally-trace/shared'
 import { chooseAction, openFromList } from './support/accountPage'
 import { chooseAccount } from './support/accountSelect'
 import { addButton, endMoves } from './support/add'
@@ -1274,6 +1274,7 @@ for (const missing of MISSING)
 const RIDE = household.transactions.find((t) => t.view !== 'limited' && t.description === 'Grab to Makati')!
 const LINK = household.entries.find((e) => e.view === 'full' && e.entry_type === 'expense') as FullBudgetEntry
 const NO_ENTRIES = 'No recurring entries of this type yet.'
+const RIDE_CATEGORY = 25
 /** The reads of the recurring entries there are. */
 const ENTRIES = /\/api\/v1\/budget-entries\/?(\?.*)?$/
 
@@ -1339,8 +1340,8 @@ for (const rows of ['held', 'held, none of the type', 'failed', 'lacking', 'none
     await expectWords(field, 'None')
     await saveButton(form).click()
     await expect.poll(() => sent.length).toBeGreaterThan(0)
-    // As None has always been sent: the key is left out.
-    expect(sent[0]).not.toHaveProperty('budget_entry_id')
+    // A key left out would keep the link (STU-1030).
+    expect(sent[0]).toHaveProperty('budget_entry_id', null)
     release()
   })
 }
@@ -1358,6 +1359,233 @@ test('not in the list: recurring entry of an entry, none to link and none linked
   await openMore(entryPanel(page))
   await expect(entryPanel(page).getByText(NO_ENTRIES)).toBeVisible()
   await expect(entryPanel(page).locator('#transaction-budget-entry')).toHaveCount(0)
+})
+
+// ─── Taking a category or a link off an entry (STU-1030) ────────────────────────────────────────
+
+const OUT = household.categories.find((one) => one.id === RIDE_CATEGORY)!
+const INCOME_LINK = household.entries.find((e) => e.view === 'full' && e.entry_type === 'income') as FullBudgetEntry
+const LINKED: Partial<FullTransaction> = { category_id: RIDE_CATEGORY, budget_entry_id: LINK.id }
+/** A move to savings, with a contribution category. */
+const SAVED_MOVE: Partial<FullTransaction> = {
+  transaction_type: 'transfer',
+  category_id: household.categories.find((one) => one.id === 29)!.id,
+  transfer_from_account_id: (RIDE as FullTransaction).account_id,
+  transfer_to_account_id: household.accounts.find((one) => one.account_type === 'savings')!.id,
+}
+const STORED_VERSION = '2026-03-11T09:00:00'
+const UNLINKED = 'Once saved, this is no longer linked to its recurring entry.'
+const UNLINK_WORDS = /^Once saved, this /
+
+/**
+ * "Grab to Makati" with `stored` on it, open to be changed, behind a stand-in that keeps what a PUT says as the API
+ * does: a null takes a value off and a key left out keeps it. `refuse` answers a PUT in the stand-in's place. `open`
+ * takes the form's place of being opened by its address, from the list `lists` as the page first reads them.
+ */
+async function openOwn(page: Page, stored: Partial<FullTransaction>, { open, lists = household }: { open?: (row: FullTransaction) => Promise<Locator>; lists?: HouseholdData } = {}): Promise<{ form: Locator; sent: Record<string, unknown>[]; row: FullTransaction; refuse: (status: number, detail: unknown) => void }> {
+  const row = { ...(RIDE as FullTransaction), category_id: undefined, budget_entry_id: undefined, updated_at: STORED_VERSION, ...stored }
+  const transactions = household.transactions.map((t) => (t.id === row.id ? row : t))
+  await openPage(page, '/transactions', 'Activity', { ...lists, transactions })
+  await addRoutes(page, [apiRoute('GET', `/transactions/${row.id}`, row), apiRoute('PUT', `/transactions/${row.id}`, row), apiRoute('POST', `/transactions/${row.id}/repeat`, { transaction: row, entry: LINK }, 201)])
+  const sent: Record<string, unknown>[] = []
+  let refusal: { status: number; detail: unknown } | null = null
+  await page.route(new RegExp(`/api/v1/transactions/${row.id}(/repeat)?$`), async (route) => {
+    const request = route.request()
+    if (request.method() === 'GET') return route.fallback()
+    const body = request.postDataJSON() as Record<string, unknown>
+    sent.push(body)
+    if (refusal) return route.fulfill({ status: refusal.status, json: { detail: refusal.detail } })
+    if (request.method() !== 'PUT') return route.fallback()
+    const kept = row as unknown as Record<string, unknown>
+    for (const [key, value] of Object.entries(body)) {
+      if (key === 'expected_updated_at') continue
+      if (value === null) delete kept[key]
+      else kept[key] = value
+    }
+    return route.fulfill({ json: row })
+  })
+  const form = open ? await open(row) : await openEdit(page, row.id)
+  return { form, sent, row, refuse: (status, detail) => void (refusal = { status, detail }) }
+}
+
+const categoryField = (form: Locator): Locator => form.locator('[data-field="category_id"]')
+const linkField = (form: Locator): Locator => form.locator('#transaction-budget-entry')
+const categoryShown = (form: Locator): Locator => categoryField(form).locator('[data-picker-value]')
+async function pickCategory(form: Locator, name: string): Promise<void> {
+  await categoryField(form).getByRole('button', { name: /^Change/ }).click()
+  await categoryField(form).getByRole('button', { name, exact: true }).last().click()
+}
+const typeOf = (form: Locator, name: 'Expense' | 'Income' | 'Transfer'): Locator => form.getByRole('button', { name, exact: true })
+async function savedBody(form: Locator, sent: Record<string, unknown>[]): Promise<Record<string, unknown>> {
+  await saveButton(form).click()
+  await expect.poll(() => sent.length).toBe(1)
+  await expect(form).toHaveCount(0)
+  return sent[0]
+}
+
+for (const [kind, stored, none, shown] of [
+  ['an expense', { category_id: RIDE_CATEGORY }, 'Uncategorized', 'Uncategorized'],
+  ['a transfer', SAVED_MOVE, 'None', 'Transfer'],
+] as const)
+  test(`an edit removes the category of ${kind}`, async ({ page }) => {
+    const { form, sent, row } = await openOwn(page, stored)
+    await pickCategory(form, none)
+    expect(await savedBody(form, sent)).toHaveProperty('category_id', null)
+    await expect(page.locator(`[data-transaction-id="${row.id}"]`)).toContainText(shown)
+    const again = await openEdit(page, row.id)
+    await expect(categoryShown(again)).toHaveText(none)
+  })
+
+test('an edit removes the linked recurring entry', async ({ page }) => {
+  const { form, sent, row } = await openOwn(page, LINKED)
+  await openMore(form)
+  await expectValue(linkField(form), String(LINK.id))
+  await chooseIn(linkField(form), { label: 'None' })
+  const body = await savedBody(form, sent)
+  expect(body).toHaveProperty('budget_entry_id', null)
+  expect(body, 'the category stays').toHaveProperty('category_id', RIDE_CATEGORY)
+  const again = await openEdit(page, row.id)
+  await openMore(again)
+  await expectWords(linkField(again), 'None')
+})
+
+for (const [kind, stored, line] of [
+  ['an expense', LINKED, `Once saved, this no longer counts as a payment for ${LINK.name}.`],
+  ['an income', { transaction_type: 'credit', category_id: 21, budget_entry_id: INCOME_LINK.id }, `Once saved, this no longer counts as income from ${INCOME_LINK.name}.`],
+  ['an entry that is not in the list', { budget_entry_id: 999 }, UNLINKED],
+] as const)
+  test(`taking the link off says what it does: ${kind}`, async ({ page }) => {
+    const { form } = await openOwn(page, stored)
+    await openMore(form)
+    const field = linkField(form)
+    await expect(form.getByText(UNLINK_WORDS)).toHaveCount(0)
+    await chooseIn(field, { label: 'None' })
+    await expect(form.getByText(UNLINK_WORDS)).toHaveText(line)
+    await expect(field).toHaveAccessibleDescription(line)
+    const [above, under] = [await field.boundingBox(), await form.getByText(UNLINK_WORDS).boundingBox()]
+    expect(under!.y, 'under the field').toBeGreaterThanOrEqual(above!.y + above!.height)
+    // An entry that is picked again, the stored one or another, takes the line away.
+    await chooseIn(field, { index: 1 })
+    await expect(form.getByText(UNLINK_WORDS)).toHaveCount(0)
+    await expect(field).not.toHaveAccessibleDescription(line)
+  })
+
+for (const rows of ['missing', 'loading', 'failed'] as const)
+  test(`an untouched transaction category keeps its stored ID, ${rows}`, async ({ page }) => {
+    const id = rows === 'missing' ? 999 : RIDE_CATEGORY
+    let release = (): void => undefined
+    const lists = rows === 'loading' ? { ...household, categories: household.categories.filter((one) => one.id !== id) } : household
+    const open = async (row: FullTransaction): Promise<Locator> => {
+      if (rows === 'failed') await rowsAre(page, 'failed', CATEGORIES)
+      if (rows !== 'loading') return openEdit(page, row.id)
+      // The rows the page has kept lack the stored one, and are being read again.
+      await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+      await page.waitForLoadState('networkidle')
+      const held = new Promise<void>((resolve) => (release = resolve))
+      await page.route(CATEGORIES, async (route) => {
+        await held
+        return route.fulfill({ json: household.categories })
+      })
+      await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
+      await page.locator(`[data-transaction-id="${row.id}"]`).getByTestId('row-open').first().click()
+      await page.getByTestId('transaction-details-overlay').getByRole('button', { name: /^Edit/ }).first().click()
+      return entryPanel(page)
+    }
+    const { form, sent } = await openOwn(page, { category_id: id }, { open, lists })
+    await expect(categoryShown(form)).not.toHaveText(rows === 'missing' ? 'Uncategorized' : OUT.name)
+    await form.locator('#transaction-description').fill('Grab home')
+    expect(await savedBody(form, sent)).toMatchObject({ description: 'Grab home', category_id: id })
+    release()
+  })
+
+test('nothing to remove sends no null', async ({ page }) => {
+  const { form, sent } = await openOwn(page, {})
+  await form.locator('#transaction-description').fill('Grab home')
+  const edit = await savedBody(form, sent)
+  expect(edit).not.toHaveProperty('category_id')
+  expect(edit).not.toHaveProperty('budget_entry_id')
+
+  const made: Record<string, unknown>[] = []
+  page.on('request', (request) => void (request.method() === 'POST' && request.url().includes('/transactions') && made.push(request.postDataJSON())))
+  await addRoutes(page, [apiRoute('POST', '/transactions/', RIDE, 201)])
+  await addButton(page).click()
+  const added = entryPanel(page)
+  await added.locator('#transaction-amount').fill('120')
+  await added.locator('#transaction-description').fill('Fare')
+  await chooseAccount(added, 'account_id', 'GCash')
+  await saveButton(added).click()
+  await expect.poll(() => made.length).toBe(1)
+  expect(made[0]).not.toHaveProperty('category_id')
+  expect(made[0]).not.toHaveProperty('budget_entry_id')
+})
+
+test('a type change removes what no longer fits', async ({ page }) => {
+  const income = await openOwn(page, LINKED)
+  await typeOf(income.form, 'Income').click()
+  expect(await savedBody(income.form, income.sent)).toMatchObject({ transaction_type: 'credit', category_id: null, budget_entry_id: null })
+
+  const move = await openOwn(page, LINKED)
+  await typeOf(move.form, 'Transfer').click()
+  await chooseAccount(move.form, 'transfer_to_account_id', 'Metrobank Savings')
+  const body = await savedBody(move.form, move.sent)
+  expect(body).toMatchObject({ transaction_type: 'transfer', category_id: null })
+  expect(body).not.toHaveProperty('budget_entry_id')
+})
+
+test('changing back to the original type keeps the category and recurring entry cleared', async ({ page }) => {
+  const { form, sent } = await openOwn(page, LINKED)
+  await typeOf(form, 'Income').click()
+  await typeOf(form, 'Expense').click()
+  await expect(categoryShown(form)).toHaveText('Uncategorized')
+  await openMore(form)
+  await expectWords(linkField(form), 'None')
+  expect(await savedBody(form, sent)).toMatchObject({ transaction_type: 'debit', category_id: null, budget_entry_id: null })
+})
+
+test('repeat with the category removed', async ({ page }) => {
+  const { form, sent } = await openOwn(page, { category_id: RIDE_CATEGORY })
+  await pickCategory(form, 'Uncategorized')
+  await openMore(form)
+  await form.getByTestId('repeat-toggle').check()
+  await saveButton(form).click()
+  await expect.poll(() => sent.length).toBe(1)
+  const transaction = sent[0].transaction as Record<string, unknown>
+  expect(transaction).toHaveProperty('category_id', null)
+  expect(transaction).not.toHaveProperty('budget_entry_id')
+})
+
+test('removing a link is refused: the entry changed', async ({ page }) => {
+  const { form, sent, row, refuse } = await openOwn(page, LINKED)
+  await openMore(form)
+  await chooseIn(linkField(form), { label: 'None' })
+  refuse(409, { code: 'stale_copy', message: 'This transaction changed since you opened it; reload it and try again' })
+  await saveButton(form).click()
+  // As any change made from an outdated copy (STU-973): the form goes, and the toast keeps what was chosen.
+  const toast = page.locator('[data-testid="save-toast"][data-state="failed"]')
+  await expect(toast).toContainText('This entry changed after you opened it.')
+  await expect(toast.getByRole('button')).toHaveText(['Load the latest', 'Save mine anyway', 'Discard'])
+  await expect(form).toHaveCount(0)
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatchObject({ budget_entry_id: null, expected_updated_at: STORED_VERSION })
+  expect(row.budget_entry_id, 'the link stays').toBe(LINK.id)
+  await toast.getByRole('button', { name: 'Load the latest' }).click()
+  const latest = entryPanel(page)
+  await openMore(latest)
+  await expectValue(linkField(latest), String(LINK.id))
+})
+
+test('removing a link is refused: access was lost', async ({ page }) => {
+  const { form, sent, row, refuse } = await openOwn(page, LINKED)
+  await openMore(form)
+  await chooseIn(linkField(form), { label: 'None' })
+  refuse(404, 'Transaction not found')
+  await saveButton(form).click()
+  await expect(form.getByTestId('transaction-form-error')).toHaveText('Transaction not found')
+  await expectWords(linkField(form), 'None')
+  await expect(form.getByText(UNLINK_WORDS)).toHaveText(`Once saved, this no longer counts as a payment for ${LINK.name}.`)
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toHaveProperty('budget_entry_id', null)
+  expect(row.budget_entry_id, 'the link stays').toBe(LINK.id)
 })
 
 // Rows the page has kept, read again: a value that only the new read holds is on its way, not missing.
