@@ -492,7 +492,8 @@ export function AllocationsPage() {
       }
 
       loadMoreObserver.current = new IntersectionObserver((entries) => {
-        if (entries[0]?.isIntersecting && !isResetting && !isFetchingMore && hasLoaded && hasMoreAllocations && !loadMoreError) {
+        // One call may hold several reports, oldest first: the last one is how things stand.
+        if (entries[entries.length - 1]?.isIntersecting && !isResetting && !isFetchingMore && hasLoaded && hasMoreAllocations && !loadMoreError) {
           loadAllocations(false)
         }
       })
