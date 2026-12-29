@@ -1470,27 +1470,36 @@ for (const [kind, stored, line] of [
     await expect(field).not.toHaveAccessibleDescription(line)
   })
 
+/**
+ * Opens a row's form while the lists at `reads` have failed, or are held: the page has kept rows of them, is reading
+ * them again, and `release` answers with every row. `missing` is the rows as they are.
+ */
+function openWith(page: Page, rows: 'missing' | 'loading' | 'failed', reads: readonly (readonly [RegExp, unknown])[]): { open: (row: FullTransaction) => Promise<Locator>; release: () => void } {
+  let release = (): void => undefined
+  const open = async (row: FullTransaction): Promise<Locator> => {
+    if (rows === 'failed') for (const [address] of reads) await rowsAre(page, 'failed', address)
+    if (rows !== 'loading') return openEdit(page, row.id)
+    await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
+    await page.waitForLoadState('networkidle')
+    const held = new Promise<void>((resolve) => (release = resolve))
+    for (const [address, json] of reads)
+      await page.route(address, async (route) => {
+        await held
+        return route.fulfill({ json })
+      })
+    await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
+    await page.locator(`[data-transaction-id="${row.id}"]`).getByTestId('row-open').first().click()
+    await page.getByTestId('transaction-details-overlay').getByRole('button', { name: /^Edit/ }).first().click()
+    return entryPanel(page)
+  }
+  return { open, release: () => release() }
+}
+
 for (const rows of ['missing', 'loading', 'failed'] as const)
   test(`an untouched transaction category keeps its stored ID, ${rows}`, async ({ page }) => {
     const id = rows === 'missing' ? 999 : RIDE_CATEGORY
-    let release = (): void => undefined
     const lists = rows === 'loading' ? { ...household, categories: household.categories.filter((one) => one.id !== id) } : household
-    const open = async (row: FullTransaction): Promise<Locator> => {
-      if (rows === 'failed') await rowsAre(page, 'failed', CATEGORIES)
-      if (rows !== 'loading') return openEdit(page, row.id)
-      // The rows the page has kept lack the stored one, and are being read again.
-      await page.getByRole('link', { name: 'Accounts', exact: true }).filter({ visible: true }).first().click()
-      await page.waitForLoadState('networkidle')
-      const held = new Promise<void>((resolve) => (release = resolve))
-      await page.route(CATEGORIES, async (route) => {
-        await held
-        return route.fulfill({ json: household.categories })
-      })
-      await page.getByRole('link', { name: 'Activity', exact: true }).filter({ visible: true }).first().click()
-      await page.locator(`[data-transaction-id="${row.id}"]`).getByTestId('row-open').first().click()
-      await page.getByTestId('transaction-details-overlay').getByRole('button', { name: /^Edit/ }).first().click()
-      return entryPanel(page)
-    }
+    const { open, release } = openWith(page, rows, [[CATEGORIES, household.categories]])
     const { form, sent } = await openOwn(page, { category_id: id }, { open, lists })
     await expect(categoryShown(form)).not.toHaveText(rows === 'missing' ? 'Uncategorized' : OUT.name)
     await form.locator('#transaction-description').fill('Grab home')
@@ -1541,6 +1550,25 @@ test('changing back to the original type keeps the category and recurring entry 
   await expectWords(linkField(form), 'None')
   expect(await savedBody(form, sent)).toMatchObject({ transaction_type: 'debit', category_id: null, budget_entry_id: null })
 })
+
+for (const rows of ['missing', 'loading', 'failed'] as const)
+  test(`pressing the selected type keeps the stored category and recurring entry, ${rows}`, async ({ page }) => {
+    const [category, entry] = rows === 'missing' ? [999, 999] : [RIDE_CATEGORY, LINK.id]
+    const lists = rows === 'loading'
+      ? { ...household, categories: household.categories.filter((one) => one.id !== category), entries: household.entries.filter((one) => one.id !== entry) }
+      : household
+    const entries = { items: household.entries, total: household.entries.length, page: 1, page_size: 200, has_more: false }
+    const { open, release } = openWith(page, rows, [[CATEGORIES, household.categories], [ENTRIES, entries]])
+    const { form, sent } = await openOwn(page, { category_id: category, budget_entry_id: entry }, { open, lists })
+    await openMore(form)
+    await expectWords(linkField(form), rows === 'loading' ? 'Loading…' : 'Not in this list')
+    await typeOf(form, 'Expense').click()
+    await expect(typeOf(form, 'Expense')).toHaveAttribute('aria-pressed', 'true')
+    await expectValue(linkField(form), String(entry))
+    await expect(form.getByText(UNLINK_WORDS)).toHaveCount(0)
+    expect(await savedBody(form, sent)).toMatchObject({ category_id: category, budget_entry_id: entry })
+    release()
+  })
 
 test('repeat with the category removed', async ({ page }) => {
   const { form, sent } = await openOwn(page, { category_id: RIDE_CATEGORY })

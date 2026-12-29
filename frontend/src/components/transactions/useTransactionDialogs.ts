@@ -1165,6 +1165,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   }, [tagsSettled])
 
   const handleTypeChange = (nextType: Transaction['transaction_type']) => {
+    // The type that is already chosen changes nothing: the clean-up would drop what a list that isn't here holds (STU-1030).
+    if (nextType === formData.transaction_type) return
     // The destination, fee and received figure come and go with the type.
     setFieldErrors((prev) => withoutErrors(prev, ['transfer_to_account_id', 'transfer_fee', 'received_amount']))
     setFormData((prev) => cleanFormForType(prev, nextType, typeFits))
