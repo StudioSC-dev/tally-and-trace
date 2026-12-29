@@ -707,6 +707,18 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     ? budgetEntries.find((entry) => entry.id === formData.budget_entry_id)
     : undefined
 
+  // What the form shows none of, and the person's own stored row has: a save says so with a null, since a key left out
+  // keeps what is stored (STU-1030). A transfer has no Recurring entry field, so its stored link is left alone.
+  const storedOwn = editingTransaction && isOwnerFull(editingTransaction) ? editingTransaction : null
+  const categoryTakenOff = !!storedOwn?.category_id && formData.category_id === undefined
+  const linkTakenOff = !!storedOwn?.budget_entry_id && formData.budget_entry_id === undefined && formData.transaction_type !== 'transfer'
+  const unlinked = linkTakenOff ? budgetEntries.find((entry) => entry.id === storedOwn?.budget_entry_id) : undefined
+  const unlinkNote = !linkTakenOff
+    ? null
+    : !unlinked
+      ? 'Once saved, this is no longer linked to its recurring entry.'
+      : `Once saved, this no longer counts as ${unlinked.entry_type === 'income' ? 'income from' : 'a payment for'} ${unlinked.name}.`
+
   // Only offer categories whose kind matches the current type; a transfer now
   // gets its own (savings/investment/contribution) categories.
   const categoryKindForType = TYPE_TO_KIND[formData.transaction_type]
@@ -1153,6 +1165,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
   }, [tagsSettled])
 
   const handleTypeChange = (nextType: Transaction['transaction_type']) => {
+    // The type that is already chosen changes nothing: the clean-up would drop what a list that isn't here holds (STU-1030).
+    if (nextType === formData.transaction_type) return
     // The destination, fee and received figure come and go with the type.
     setFieldErrors((prev) => withoutErrors(prev, ['transfer_to_account_id', 'transfer_fee', 'received_amount']))
     setFormData((prev) => cleanFormForType(prev, nextType, typeFits))
@@ -1640,6 +1654,9 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         // Only a transfer between currencies carries what the destination received.
         ...(crossing ? { received_amount: formData.received_amount ?? null } : {}),
       }
+
+      if (categoryTakenOff) payload.category_id = null
+      if (linkTakenOff) payload.budget_entry_id = null
 
       // Someone else's transaction on a shared account keeps its creator's category,
       // allocation and schedule link: the server refuses an edit that sends them.
@@ -2731,6 +2748,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
     matchingBudgetEntries,
     budgetEntriesLoading,
     selectedBudgetEntry,
+    unlinkNote,
     visibleCategories,
     editFormHint,
     postingFormHint,

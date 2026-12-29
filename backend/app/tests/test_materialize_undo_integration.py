@@ -694,3 +694,37 @@ def test_mark_paid_and_delete_answer_as_before(home):
         assert got.status_code == 200, got.text
         assert (got.content if isinstance(body, bytes) else got.json()) == body
     assert _balance(home, home["joint"]) == 10_000 and _bill(home, water) == (NOV, 0, False)
+
+
+# --- STU-1030: taking the link off a payment ---------------------------------------------------
+
+def _owed_dates(home, water) -> list:
+    """The bill's dates the due list asks for."""
+    return [p["occurrence_date"] for p in _due(home, "a")["payables"]
+            if p["source"] == "budget_entry" and p["source_id"] == water]
+
+
+def test_unlinking_a_marked_payment_leaves_the_bill_moved_on(home):
+    water = _water(home, **TWO_LEFT)
+    _, payment = _paid(home, "a", water)
+    balance = _balance(home, home["joint"])
+
+    _edit(home, payment, budget_entry_id=None)
+
+    assert (_rows(home, water), _balance(home, home["joint"])) == ([], balance)
+    assert _bill(home, water) == (NOV, 1, True)
+    assert _owed_dates(home, water) == [NOV]
+
+
+def test_unlinking_a_hand_linked_entry_makes_its_date_due_again(home):
+    water = _water(home, **TWO_LEFT)
+    payment = _debit(home["client"], home["a"], home["joint"], OCT, "Water by hand", posted=True,
+                     budget_entry_id=water)
+    balance = _balance(home, home["joint"])
+    assert (_bill(home, water), _owed_dates(home, water)) == ((OCT, 2, True), [NOV])
+
+    _edit(home, payment, budget_entry_id=None)
+
+    assert (_rows(home, water), _balance(home, home["joint"])) == ([], balance)
+    assert _bill(home, water) == (OCT, 2, True)
+    assert _owed_dates(home, water) == [OCT, NOV]
