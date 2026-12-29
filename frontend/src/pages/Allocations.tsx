@@ -401,12 +401,17 @@ export function AllocationsPage() {
   const [loadError, setLoadError] = useState(false)
   // The last load-more failed: the sentinel stops asking until Retry, or a reset, clears it.
   const [loadMoreError, setLoadMoreError] = useState(false)
+  // A read of the list is out, from the start or of a further page. State says so only from the next redraw, and a
+  // report can come before it: a second one, or one that was queued for an observer since disconnected.
+  const readingRef = useRef(false)
   // `keepRows`: a reset that asks for as many rows as are on screen, so the page keeps its length and place.
   const loadAllocations = useCallback(
     async (reset = false, keepRows = false, save?: number) => {
-      if (!isAuthenticated) {
+      // No further page is asked for while a read is out. A reset always goes ahead, and drops the one that is.
+      if (!isAuthenticated || (!reset && readingRef.current)) {
         return
       }
+      readingRef.current = true
 
       // A reset starts a new generation; a load-more joins it, and is dropped if a
       // reset begins before it lands.
@@ -454,6 +459,7 @@ export function AllocationsPage() {
         }
       } finally {
         if (isCurrent()) {
+          readingRef.current = false
           if (reset) {
             setIsResetting(false)
             setHasLoaded(true)
@@ -492,7 +498,8 @@ export function AllocationsPage() {
       }
 
       loadMoreObserver.current = new IntersectionObserver((entries) => {
-        if (entries[0]?.isIntersecting && !isResetting && !isFetchingMore && hasLoaded && hasMoreAllocations && !loadMoreError) {
+        // One call may hold several reports, oldest first: the last one is how things stand.
+        if (entries[entries.length - 1]?.isIntersecting && !isResetting && !isFetchingMore && hasLoaded && hasMoreAllocations && !loadMoreError) {
           loadAllocations(false)
         }
       })
