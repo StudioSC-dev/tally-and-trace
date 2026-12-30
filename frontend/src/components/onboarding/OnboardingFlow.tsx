@@ -563,7 +563,7 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
         {/* Arrow pointing to the highlighted element */}
         {bubbleLayout.placement !== 'center' && (
           <div
-            className={`absolute w-0 h-0 border-8 ${ bubbleLayout.placement === 'bottom' ? 'border-b-surface border-t-transparent border-l-transparent border-r-transparent -top-4 -translate-x-1/2' : bubbleLayout.placement === 'top' ? 'border-t-surface border-b-transparent border-l-transparent border-r-transparent -bottom-4 -translate-x-1/2' : bubbleLayout.placement === 'right' ? 'border-r-surface border-l-transparent border-t-transparent border-b-transparent -left-4 -translate-y-1/2' : 'border-l-surface border-r-transparent border-t-transparent border-b-transparent -right-4 -translate-y-1/2' }`}
+            className={`absolute w-0 h-0 border-8 border-transparent ${bubbleLayout.placement === 'bottom' ? 'border-b-surface -top-4 -translate-x-1/2' : bubbleLayout.placement === 'top' ? 'border-t-surface -bottom-4 -translate-x-1/2' : bubbleLayout.placement === 'right' ? 'border-r-surface -left-4 -translate-y-1/2' : 'border-l-surface -right-4 -translate-y-1/2' }`}
             style={
               bubbleLayout.placement === 'top' || bubbleLayout.placement === 'bottom'
                 ? { left: bubbleLayout.arrowOffset }
