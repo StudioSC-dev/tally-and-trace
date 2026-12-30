@@ -1,4 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit'
+import type { OutboxEntry } from '@tally-trace/shared'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 
 // STU-1020: a payment that one press recorded can be undone, whatever fails while its words are read.
@@ -62,4 +63,20 @@ it('Undo is only for a payment that this press recorded', async () => {
   expect((await toastOf()).undo).toBeUndefined()
   outcome = 'already_posted'
   expect(await toastOf()).toEqual({ said: 'Water', undo: undefined })
+})
+
+// STU-1043: a payment that comes off its bill.
+it.each([
+  ['a bill given back', 'Water', { due_date: '2026-11-05', autopay_off: false }, 'Water. The bill is due again on Nov 5, 2026.'],
+  ['one whose autopay went off', 'Water', { due_date: '2026-11-05', autopay_off: true }, 'Water. The bill is due again on Nov 5, 2026. Autopay is now off.'],
+  ['a name that ends its own sentence', 'Paid!', { due_date: '2027-01-31', autopay_off: false }, 'Paid! The bill is due again on Jan 31, 2027.'],
+])('says the bill is due again: %s', async (_what, name, back, said) => {
+  const { onePressWords } = await import('./onePressWords')
+  const entry: OutboxEntry = {
+    clientId: 'gone', kind: 'delete', targetId: 9, form: 'transaction', draft: null, label: `Deleting "${name}"…`, description: name,
+    request: { method: 'DELETE', url: 'transactions/9' }, idempotencyKey: 'gone', tags: [], status: 'sending',
+  }
+  const answer = { data: { message: 'Transaction deleted successfully', bill_due_again: { entry_id: 5, ...back } }, outcome: null }
+  expect(await onePressWords(entry, answer, vi.fn())).toEqual({ said, tags: ['BudgetEntry'] })
+  expect(await onePressWords(entry, { data: { message: 'Transaction deleted successfully' }, outcome: null }, vi.fn())).toEqual({})
 })

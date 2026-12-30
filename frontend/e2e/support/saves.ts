@@ -94,8 +94,10 @@ export async function saveServer(page: Page, saved: (sent: Try) => Answer, refus
       const answer = saved(sent)
       if (answer.status >= 400) return route.fulfill(answer).catch(() => undefined)
       server.made.push(sent)
-      // A repeated change is told only that it was saved.
-      const again: Answer = sent.method === 'POST' ? answer : { status: 200, json: { outcome: 'saved', id: Number(sent.path.split('/').at(-1)), updated_at: null } }
+      // A repeated change is told only that it was made. A delete's version is the one it was sent with.
+      const deleted = sent.method === 'DELETE'
+      const version = deleted ? new URL(request.url()).searchParams.get('expected_updated_at') : null
+      const again: Answer = sent.method === 'POST' ? answer : { status: 200, json: { outcome: deleted ? 'deleted' : 'saved', id: Number(sent.path.split('/').at(-1)), updated_at: version } }
       if (sent.key !== undefined) answers.set(sent.key, { body, reply: again })
       // The page may have gone meanwhile.
       return reply === 'lost' ? route.abort('connectionreset') : route.fulfill(answer).catch(() => undefined)

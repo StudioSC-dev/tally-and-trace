@@ -98,12 +98,14 @@ export interface OutboxEntry {
   said?: string
 }
 
-/** What a save's answer adds to its toast. */
+/** What a save's answer adds to its toast, and to what is read again. */
 export interface OutboxAnswerWords {
   /** In place of `description`. */
   said?: string
   /** What Undo sends. */
   undo?: NewOutboxEntry
+  /** Tags on top of the entry's own. */
+  tags?: string[]
 }
 
 /** A settled success, kept for its toast and until the list it belongs to has refetched. */
@@ -219,7 +221,7 @@ export function markSending(state: OutboxState, clientId: string): OutboxState {
  * The entry succeeded: it leaves the queue, its tags wait for the drain, and a completion is kept. `alreadyRecorded`: the
  * server found the occurrence paid and wrote nothing, which is news unless the form said so (`onlyAdvances`).
  */
-export function succeedEntry(state: OutboxState, clientId: string, serverId?: number, alreadyRecorded = false, { said, undo }: OutboxAnswerWords = {}): OutboxState {
+export function succeedEntry(state: OutboxState, clientId: string, serverId?: number, alreadyRecorded = false, { said, undo, tags: more = [] }: OutboxAnswerWords = {}): OutboxState {
   const entry = state.entries.find((e) => e.clientId === clientId)
   if (!entry) return state
   const completion: OutboxCompletion = {
@@ -237,7 +239,7 @@ export function succeedEntry(state: OutboxState, clientId: string, serverId?: nu
     ...(alreadyRecorded && !entry.onlyAdvances ? { alreadyPaid: true } : {}),
   }
   const tags = [...state.drainTags]
-  for (const tag of entry.tags) if (!tags.includes(tag)) tags.push(tag)
+  for (const tag of [...entry.tags, ...more]) if (!tags.includes(tag)) tags.push(tag)
   const completions = [...state.completions, completion]
   return {
     ...state,

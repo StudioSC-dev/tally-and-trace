@@ -15,6 +15,7 @@ from app.models.transaction import RecurrenceFrequency
 from app.services.statements import resolve_cycle_fields
 
 BILLING_KINDS = ("subscription", "bill")
+MAX_PAYMENTS = 360  # the schema's maximum for max_occurrences and occurrences_paid_offset
 
 
 def is_kind_eligible(e) -> bool:

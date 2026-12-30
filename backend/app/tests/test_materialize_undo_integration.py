@@ -1,9 +1,9 @@
 """Undo of a payment recorded with Mark paid (STU-1020).
 
 Owner, admin and editor share "Joint account". "Water" is a monthly bill of 1,000 on it, due
-2026-10-05, in the owner's Utilities budget. Deleting its payment gives the balance back and
-leaves the bill moved on. ``POST /budget-entries/{id}/materialize/undo`` puts the bill back
-too, for the person who paid, while nothing changed since. Skips without a database.
+2026-10-05, in the owner's Utilities budget. ``POST /budget-entries/{id}/materialize/undo``
+deletes its payment and puts the bill back as it was, for the person who paid, while nothing
+changed since. Skips without a database.
 """
 import json
 import threading
@@ -163,14 +163,14 @@ def test_undo_puts_everything_back(home, bill, who):
     assert look() == before
 
 
-def test_deleting_the_payment_leaves_the_bill_moved_on(home):
-    """Why there is an Undo: this is what Delete does, and still does."""
+def test_deleting_the_payment_gives_the_bill_its_date_back(home):
+    """So does Delete, which works the date out from the bill as it is (STU-1043)."""
     water = _water(home, **TWO_LEFT)
     _, payment = _paid(home, "a", water)
     r = home["client"].delete(f"{API}/transactions/{payment}", headers=home["a"]["headers"])
     assert r.status_code == 200, r.text
     assert (_rows(home, water), _balance(home, home["joint"])) == ([], 10_000)
-    assert _bill(home, water) == (NOV, 1, True)
+    assert _bill(home, water) == (OCT, 2, True)
 
 
 # --- AC2 ---------------------------------------------------------------------------------------
@@ -653,8 +653,7 @@ def _encoded(value) -> bytes:
 
 
 def test_mark_paid_and_delete_answer_as_before(home):
-    """The bytes and headers of Mark paid, its repeat and Delete, written out here. The same
-    test passes on the server without Undo."""
+    """The bytes and headers of Mark paid, its repeat and Delete, written out here."""
     water = _water(home, **TWO_LEFT)
     key, first = _pay(home, "b", water)
     payment = first.json()["id"]
@@ -685,15 +684,17 @@ def test_mark_paid_and_delete_answer_as_before(home):
     deleted = home["client"].delete(f"{API}/transactions/{payment}", headers=headers)
     assert (deleted.status_code, deleted.content) == (
         200, b'{"message":"Transaction deleted successfully"}')
+    # The last date the bill used: its delete says that it is due again, once (STU-1043).
     version, undo_key = r.json()["updated_at"], str(uuid.uuid4())
-    for body in (b'{"message":"Transaction deleted successfully"}',
+    for body in (b'{"message":"Transaction deleted successfully","bill_due_again":'
+                 b'{"entry_id":%d,"due_date":"2026-11-05","autopay_off":false}}' % water,
                  {"outcome": "deleted", "id": r.json()["id"], "updated_at": version}):
         got = home["client"].delete(
             f"{API}/transactions/{r.json()['id']}", params={"expected_updated_at": version or "null"},
             headers={**headers, "Idempotency-Key": undo_key})
         assert got.status_code == 200, got.text
         assert (got.content if isinstance(body, bytes) else got.json()) == body
-    assert _balance(home, home["joint"]) == 10_000 and _bill(home, water) == (NOV, 0, False)
+    assert _balance(home, home["joint"]) == 10_000 and _bill(home, water) == (NOV, 1, True)
 
 
 # --- STU-1030: taking the link off a payment ---------------------------------------------------
@@ -704,7 +705,7 @@ def _owed_dates(home, water) -> list:
             if p["source"] == "budget_entry" and p["source_id"] == water]
 
 
-def test_unlinking_a_marked_payment_leaves_the_bill_moved_on(home):
+def test_unlinking_a_marked_payment_makes_its_date_due_again(home):
     water = _water(home, **TWO_LEFT)
     _, payment = _paid(home, "a", water)
     balance = _balance(home, home["joint"])
@@ -712,8 +713,8 @@ def test_unlinking_a_marked_payment_leaves_the_bill_moved_on(home):
     _edit(home, payment, budget_entry_id=None)
 
     assert (_rows(home, water), _balance(home, home["joint"])) == ([], balance)
-    assert _bill(home, water) == (NOV, 1, True)
-    assert _owed_dates(home, water) == [NOV]
+    assert _bill(home, water) == (OCT, 2, True)
+    assert _owed_dates(home, water) == [OCT, NOV]
 
 
 def test_unlinking_a_hand_linked_entry_makes_its_date_due_again(home):

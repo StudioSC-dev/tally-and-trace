@@ -55,6 +55,12 @@ def _autopay(home, plan, kind) -> None:
     _flag(home["db"], plan, reviewed=kind == "card")
 
 
+def _autopay_is_on(home, plan) -> bool:
+    home["db"].rollback()
+    return home["db"].execute(text("SELECT auto_post_enabled FROM budget_entries WHERE id = :e"),
+                              {"e": plan}).scalar_one()
+
+
 def _state(home, plan) -> tuple:
     """``(payments left, payments made, next date, active)``."""
     r = home["client"].get(f"{API}/budget-entries/{plan}", headers=home["a"]["headers"])
@@ -433,7 +439,7 @@ def test_a_payment_made_a_refund_elsewhere_counts_no_more(home, kind):
 CHANGES = {
     # What the person does: the plan's (left, paid, next date) right after, before the schedule
     # passed October and after it.
-    "deleted": ((6, 0, OCT), (5, 0, NOV)), "untied": ((6, 0, OCT), (5, 0, NOV)),
+    "deleted": ((6, 0, OCT), (6, 0, OCT)), "untied": ((6, 0, OCT), (6, 0, OCT)),
     "later": ((6, 0, OCT), (5, 1, NOV)), "unposted": ((6, 0, OCT), (5, 0, NOV)),
     "other_account": ((6, 0, OCT), (5, 1, NOV)), "own_account": ((6, 1, OCT), (5, 1, NOV))}
 
@@ -464,6 +470,8 @@ def test_a_payment_that_goes_back(home, kind, change, passed):
     own = [row for row in _rows(home, plan) if row[0] != payment]
     if passed:
         assert (own, _state(home, plan)) == ([], (*CHANGES[change][True], True))
+        # October is due again (STU-1043), so autopay is off and doesn't pay it.
+        assert _autopay_is_on(home, plan) is (change not in ("deleted", "untied"))
         if change == "later":  # November isn't paid by it
             _created(_mark(home, plan, 1_000, day=NOV))
             assert _state(home, plan) == (4, 2, DEC, True)
@@ -503,7 +511,7 @@ def test_the_last_payment_made_elsewhere(home, kind, who):
     assert _state(home, plan) == (0, 1, OCT, False)
     assert _balance(home, account) == before
     _delete(home, payment)
-    assert _state(home, plan) == (0, 0, OCT, False)
+    assert _state(home, plan) == (1, 0, OCT, True)
 
 
 @BOTH
@@ -1030,8 +1038,9 @@ def test_reconcile_gives_back_only_a_passed_date(home, kind, case):
 @BOTH
 @pytest.mark.parametrize("change", ["deleted", "untied", "finished", "edited"])
 def test_reconcile_gives_back_only_the_last_date_used(home, kind, change):
-    """August and September used two payments, and September's goes, or the form moves the plan's
-    next date on: giving August back would make the plan use September's payment twice."""
+    """August and September used two payments, and September's is gone, or the form moves the
+    plan's next date on: giving August back would make the plan use September's payment twice.
+    A payment that went before STU-1043 left its plan like this, moved on."""
     finished, edited = change == "finished", change == "edited"
     plan, _ = _plan(home, kind, AUG, 2 if finished else 6)
     august = _hold(home, plan, AUG, home["card"], posted=True)
@@ -1040,10 +1049,11 @@ def test_reconcile_gives_back_only_the_last_date_used(home, kind, change):
         _put(home["client"], home["a"], plan, {"next_occurrence": f"{OCT}T00:00:00"})
     else:
         september = _created(_mark(home, plan, 1_000, day=SEP))
-        if change == "untied":
-            _put_payment(home, september, {"budget_entry_id": None})
-        else:
-            _delete(home, september)
+        home["db"].execute(text(
+            "UPDATE transactions SET budget_entry_id = NULL, occurrence_date = NULL WHERE id = :t"
+            if change == "untied" else "DELETE FROM transactions WHERE id = :t"),
+            {"t": september})
+        home["db"].commit()
     # The form counts the date it leaves out as paid.
     assert _state(home, plan) == (
         (0, 1, SEP, False) if finished else (4, 2 if edited else 1, OCT, True))
@@ -1055,6 +1065,30 @@ def test_reconcile_gives_back_only_the_last_date_used(home, kind, change):
                "this row by hand and run the dry run again")
     assert (status, answer["detail"]["message"]) == (409, refused) and refused in note
     assert _stored(home) == before
+
+
+@BOTH
+@pytest.mark.parametrize("left", [2, 6])
+def test_reconcile_gives_back_the_date_before_a_deleted_payment(home, kind, left):
+    """Deleting September's payment puts the plan back on September (STU-1043), so August is
+    the last date used and the reconcile gives it back too."""
+    plan, _ = _plan(home, kind, AUG, left)
+    _hold(home, plan, AUG, home["card"], posted=True)
+    september = _created(_mark(home, plan, 1_000, day=SEP))
+    assert _state(home, plan) == ((0, 2, SEP, False) if left == 2 else (4, 2, OCT, True))
+    _delete(home, september)
+    assert _state(home, plan) == (left - 1, 1, SEP, True)
+    _row(_as_reconciler(home, home["card"]), AUG, 100)
+
+    status, note, *_ = _reconcile(home, home["card"], close="2026-08-24", day=AUG)
+
+    assert (status, "is given back" in note) == (200, True)
+    assert _state(home, plan) == (left, 0, AUG, True)
+    assert _rows(home, plan) == []
+    for paid, day in enumerate((AUG, SEP), start=1):  # each date takes one payment again
+        _created(_mark(home, plan, 1_000, day=day))
+        assert _state(home, plan)[:2] == (left - paid, paid)
+    assert _state(home, plan)[2:] == ((SEP, False) if left == 2 else (OCT, True))
 
 
 @BOTH

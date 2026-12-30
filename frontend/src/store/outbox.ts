@@ -21,7 +21,7 @@ import {
   retryEntry,
   succeedEntry,
 } from '@tally-trace/shared'
-import type { NewOutboxEntry, OutboxAnswerWords, OutboxEntry, OutboxError, OutboxState, Transaction } from '@tally-trace/shared'
+import type { BillDueAgainReply, NewOutboxEntry, OutboxAnswerWords, OutboxEntry, OutboxError, OutboxState, Transaction } from '@tally-trace/shared'
 import { accountingApi } from './api'
 import { apiErrorMessage } from '../utils/apiError'
 
@@ -251,9 +251,10 @@ outboxListener.startListening({
     const answer = 'data' in result ? result.data : undefined
     const serverId = serverIdOf(answer?.data)
     // Undo is only for a payment that this save recorded. What is said is read by a file of its own, which came with the
-    // press: without it, as after a reload with no connection, it is just "Saved".
-    const words = entry.onePress && answer && {
-      ...(answer.outcome === 'created' && { undo: entry.onePress.undo }),
+    // press: without it, as after a reload with no connection, it is just "Saved". The same file has the words for a bill
+    // that is due again (STU-1043).
+    const words = answer && (entry.onePress ?? (answer.data as Partial<BillDueAgainReply> | null)?.bill_due_again) && {
+      ...(answer.outcome === 'created' && { undo: entry.onePress?.undo }),
       ...(await import('./onePressWords').then((file) => file.onePressWords(entry, answer, api.dispatch)).catch(() => undefined)),
     }
     api.dispatch(

@@ -41,6 +41,9 @@ import { useRecentPicks } from '../../hooks/useRecentPicks'
 import { tagIdsIfChanged, tagIdsOf } from '../../utils/tags'
 import { keepsRetainedActual } from '../../utils/retainedActual'
 
+/** A save that starts a bill, or takes its payment off: the bill may be due again, which a repeated save isn't told (STU-1043). */
+const BILL_TAGS = [...TRANSACTION_TAGS, 'BudgetEntry']
+
 // An unposted row is Pending once its day has come and Planned before; see `transactionStatus`.
 export const STATUS_LABELS: Record<TransactionStatus, string> = { posted: 'Posted', pending: 'Pending', planned: 'Planned' }
 
@@ -1844,6 +1847,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         : repeatBody
           ? { method: 'POST', url: 'transactions/repeating', body: repeatBody }
           : { method: 'POST', url: 'transactions/', body: payload }
+      const leavesBill = !!storedOwn?.budget_entry_id && payload.budget_entry_id !== undefined && payload.budget_entry_id !== storedOwn.budget_entry_id
       const clientId = newOutboxId()
       const draft: TransactionDraft = {
         formData,
@@ -1868,7 +1872,7 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         request,
         // Every POST here is an idempotent create (PERF-9); an edit gets its key with its version.
         ...(request.method === 'POST' ? { idempotencyKey: clientId } : {}),
-        tags: planBody ? INSTALLMENT_PLAN_TAGS : repeatBody ? [...TRANSACTION_TAGS, 'BudgetEntry'] : TRANSACTION_TAGS,
+        tags: planBody ? INSTALLMENT_PLAN_TAGS : repeatBody || leavesBill ? BILL_TAGS : TRANSACTION_TAGS,
         ...(editingRow || planBody
           ? {}
           : {
@@ -2151,6 +2155,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         withOpenedVersion(
           {
             ...transactionDelete(transaction.id, description?.trim() || 'Untitled transaction'),
+            // Only an entry that is read in full says whether it pays a bill.
+            ...(isOwnerFull(transaction) && !transaction.budget_entry_id ? {} : { tags: BILL_TAGS }),
             ...(openerAccountId !== undefined ? { openerAccountId } : {}),
           },
           transaction,

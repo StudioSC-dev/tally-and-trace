@@ -4,7 +4,8 @@ Every write path takes the locks it needs in this order, skipping the ones it
 does not need, so no two paths can wait on each other in a cycle:
 
 0. the owner's budget lock (``lock_owner_budgets``), always first;
-1. the recurring entry being edited, deleted or materialised (``lock_entry``),
+1. the recurring entry being edited, deleted or materialised (``lock_entry``), or the
+   one whose payment is being deleted or unlinked (``bill_due_again.lock_bill``),
    or the wishlist item being edited, which marking it purchased may turn into
    a card installment (``lock_wishlist_item``; it never locks an entry);
 2. the transaction row being edited or deleted (``lock_transaction``), or an

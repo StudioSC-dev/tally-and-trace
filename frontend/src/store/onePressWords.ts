@@ -1,9 +1,9 @@
-// What the toast of a bill paid in one press says (STU-1020), read from the server's answer. The outbox asks for it once
-// the answer is there. The code that sends such a payment takes its Undo from here and so brings the file with it: nothing of
-// it is in what every page loads.
+// What the toast of a bill paid in one press says (STU-1020), and that of a payment taken off a bill that is due again for it
+// (STU-1043), read from the server's answer. The outbox asks for it once the answer is there. The code that sends a payment
+// takes its Undo from here and so brings the file with it: nothing of it is in what every page loads.
 import type { ThunkDispatch, UnknownAction } from '@reduxjs/toolkit'
 import { formatCurrency, manilaToday, shortDay, transactionDate, wallDay } from '@tally-trace/shared'
-import type { NewOutboxEntry, OutboxAnswerWords, OutboxEntry, Transaction } from '@tally-trace/shared'
+import type { BillDueAgainReply, NewOutboxEntry, OutboxAnswerWords, OutboxEntry, Transaction } from '@tally-trace/shared'
 import { accountingApi } from './api'
 import type { OutboxAnswer } from './api'
 import { newOutboxId } from './outbox'
@@ -43,8 +43,17 @@ export function undoOf(entryId: number, name: string, paymentKey: string): NewOu
   }
 }
 
+/** "Water. The bill is due again on Nov 5, 2026. Autopay is now off." */
+function dueAgainWords(name: string, { due_date, autopay_off }: BillDueAgainReply['bill_due_again']): string {
+  // No day of today's to compare with: the year is always said.
+  return `${/[.!?]$/.test(name) ? name : `${name}.`} The bill is due again on ${shortDay(due_date, '')}.${autopay_off ? ' Autopay is now off.' : ''}`
+}
+
 /** "Water, ₱1,000.00 from Joint account, Dec 20". A date that was already paid has its bill's name alone. */
-export async function onePressWords(entry: OutboxEntry, { data, outcome }: OutboxAnswer, dispatch: Dispatch): Promise<Pick<OutboxAnswerWords, 'said'>> {
+export async function onePressWords(entry: OutboxEntry, { data, outcome }: OutboxAnswer, dispatch: Dispatch): Promise<Omit<OutboxAnswerWords, 'undo'>> {
+  const dueAgain = (data as Partial<BillDueAgainReply> | null)?.bill_due_again
+  // The row that was changed may not name its bill, so its save can't be counted on to have the tag.
+  if (dueAgain) return { said: dueAgainWords(entry.description, dueAgain), tags: ['BudgetEntry'] }
   if (entry.onePress === undefined || outcome === null || outcome === 'already_posted') return {}
   const transaction = data as Transaction
   const amount = formatCurrency(transaction.amount, transaction.currency)

@@ -56,6 +56,7 @@ from app.models.user import CurrencyType, User
 from app.schemas.budget_entry import BudgetEntryMaterialize
 from app.schemas.transaction import TransactionUpdate
 from app.services import loans as loan_svc
+from app.services.archive import forget_if_live
 from app.services.forecast import (
     _linked_rows, _naive, _next_occurrence, capped_distinct_days, iter_occurrences,
     final_occurrence_day, is_refund, occurrence_amount, occurrence_links,
@@ -922,15 +923,18 @@ def _create(db: Session, entry, actor: User, payload: BudgetEntryMaterialize,
     return db_txn
 
 
+def _past_end(entry, occurrence: datetime) -> bool:
+    """Whether ``occurrence`` is after the entry's end date, if it has one."""
+    # Compared as naive UTC: the stored columns may come back aware or naive.
+    return bool(entry.end_mode == "on_date" and entry.end_date
+                and _utc_naive(occurrence) > _utc_naive(entry.end_date))
+
+
 def _advance(entry: BudgetEntry, occurrence: datetime) -> None:
     """Move ``next_occurrence`` past ``occurrence``; a capped entry uses up one
     occurrence, and the entry is deactivated past its end date or its last one."""
     next_occ = advance_occurrence(entry, occurrence)
-    deactivate = False
-    # Compared as naive UTC: the stored columns may come back aware or naive.
-    if (entry.end_mode == "on_date" and entry.end_date
-            and _utc_naive(next_occ) > _utc_naive(entry.end_date)):
-        deactivate = True
+    deactivate = _past_end(entry, next_occ)
     if entry.end_mode == "after_occurrences" and entry.max_occurrences is not None:
         entry.max_occurrences = max(entry.max_occurrences - 1, 0)
         if entry.max_occurrences <= 0:
@@ -947,15 +951,43 @@ def advance_past(entry: BudgetEntry, occurrence: datetime) -> None:
     _advance(entry, occurrence)
 
 
+def _keeps_last_date(entry) -> bool:
+    """Whether the schedule used its last date, which ``_advance`` then leaves as the next
+    one: a plan with no payment left, or an inactive entry whose next step is past its end
+    date. One paused on that date looks the same, and is taken as ended (STU-1043)."""
+    if is_capped(entry):
+        return entry.max_occurrences == 0
+    return not entry.is_active and _past_end(
+        entry, advance_occurrence(entry, entry.next_occurrence))
+
+
 def is_last_passed(entry, occurrence: datetime) -> bool:
-    """Whether a plan's schedule used its last payment for ``occurrence``: the date directly
-    before its next one, or the last date a plan with no payment left keeps
-    (``forecast.has_passed``). False when a later date was used too, or when the schedule was
-    edited since and no longer steps from the one to the other."""
+    """Whether ``occurrence`` is the last date the schedule used: the one directly before its
+    next one, or the last date it keeps (``_keeps_last_date``). False when a later date was
+    used too, or when the schedule was edited since and no longer steps from the one to the
+    other."""
     upcoming = _naive(entry.next_occurrence).date()
-    if entry.max_occurrences == 0:
+    if _keeps_last_date(entry):
         return _naive(occurrence).date() == upcoming
     return _naive(advance_occurrence(entry, occurrence)).date() == upcoming
+
+
+def give_back(entry: BudgetEntry, occurrence: datetime) -> None:
+    """Undo ``_advance`` past ``occurrence``, the last date the schedule used
+    (``is_last_passed``), whose payment is going: ``occurrence`` is next again, a plan has one
+    more payment left, and an entry that ended by it is active again. A paused one stays
+    paused. Autopay goes off, as a schedule edit moving the next date earlier turns it off
+    (``routers/budget_entries.py``), so the next run doesn't record the payment again. A plan
+    that is live again forgets its archive choice (STU-826). The caller holds the entry's lock."""
+    if _keeps_last_date(entry):
+        entry.is_active = True
+    if is_capped(entry):
+        entry.max_occurrences += 1
+    entry.next_occurrence = occurrence
+    entry.installment_reviewed_at = None
+    entry.auto_post_enabled = False
+    forget_if_live(entry)
+    entry.updated_at = utc_now()
 
 
 def can_stand_for(entry, txn: Transaction) -> bool:

@@ -37,7 +37,7 @@ from app.models.transaction import Transaction, TransactionType, pending_face, t
 from app.schemas.due_payment import DUE_CHANGED_HELP, EditConflict, payment_responses
 from app.schemas.transaction import (
     DescriptionSuggestions, RepeatExisting, RepeatingCreate, TransactionCreate, TransactionEdit, TransactionOut, TransactionUpdate, TransactionListResponse,
-    PeriodSummary, TransactionDeleted,
+    EditedTransaction, EditedTransactionOut, PeriodSummary, TransactionDeleted, TransactionResponse,
 )
 from app.schemas.budget_entry import RepeatingCreated, ScheduledList
 from app.core.stale_copy import next_version, refuse_stale_copy
@@ -52,6 +52,7 @@ from app.core.attachments import (
 from app.models.account import Account, AccountType
 from app.services.forecast import is_spending_wallet
 from app.services import due_marker as due_marker_svc
+from app.services import bill_due_again
 from app.services import loans as loan_svc
 from app.services import missed as missed_svc
 from app.services import posting
@@ -1558,24 +1559,28 @@ def get_transaction(transaction_id: int, db: Session = Depends(get_db), current_
     transaction = get_record_or_404(db, Transaction, transaction_id, current_user, "Transaction not found")
     return serialize_transaction(db, current_user, transaction)
 
-def _locked_for_edit(db: Session, current_user: User, transaction_id: int) -> Transaction:
+def _locked_for_edit(db: Session, current_user: User, transaction_id: int, *,
+                     with_bill: bool = False) -> Transaction:
     """The transaction the caller can read, locked for an edit (404 otherwise).
 
     The owner's budget lock first (its owner never changes, so the unlocked read
     is safe), then the row, locked and refreshed before anything reads it: every
     check after this reads it as it is now, after any concurrent edit or delete
-    commits.
+    commits. ``with_bill`` locks the bill it is tied to between the two, for an edit
+    that may take it off.
     """
     db_transaction = get_record_or_404(db, Transaction, transaction_id, current_user,
                                        "Transaction not found")
     locking.lock_owner_budgets(db, db_transaction.user_id)
+    if with_bill:
+        bill_due_again.lock_bill(db, transaction_id)
     db_transaction = locking.lock_transaction(db, transaction_id)
     if db_transaction is None:
         raise HTTPException(status_code=404, detail="Transaction not found")
     return db_transaction
 
 
-@router.put("/{transaction_id}", response_model=Annotated[TransactionOut, OrOutcome()],
+@router.put("/{transaction_id}", response_model=Annotated[EditedTransactionOut, OrOutcome()],
             responses=payment_responses(
                 "`stale_copy`: the row was edited since `expected_updated_at`. Decided before "
                 f"{DUE_CHANGED_HELP}. Either way nothing was changed",
@@ -1629,19 +1634,32 @@ def update_transaction(
     again changes nothing and returns only ``{outcome: "saved", id, updated_at}``, the
     version this edit saved (``core/idempotency.py``, STU-965), while the caller can
     still read the row (404 otherwise).
+
+    An edit that takes a payment off its bill (``budget_entry_id`` null, or another one)
+    makes the bill due again on the date it paid, when that is the last date the bill used,
+    nothing else pays it and the caller may edit the bill. The reply then has
+    ``bill_due_again``, a repeat of the request doesn't. Otherwise the bill stays as it is.
     """
     require_version(idem, "expected_updated_at" in transaction_update.model_fields_set)
     if isinstance(idem, Idempotency) and idem.replay is not None:
         get_record_or_404(db, Transaction, transaction_id, current_user, "Transaction not found")
         return idem.replay
-    db_transaction = _locked_for_edit(db, current_user, transaction_id)
+    sends_bill = "budget_entry_id" in transaction_update.model_fields_set
+    db_transaction = _locked_for_edit(db, current_user, transaction_id, with_bill=sends_bill)
     old_receipt = db_transaction.receipt_url
+    freed = (bill_due_again.date_to_give(db, current_user, db_transaction)
+             if sends_bill and transaction_update.budget_entry_id != db_transaction.budget_entry_id
+             else None)
     db_transaction = apply_transaction_update(db, current_user, db_transaction,
                                               transaction_update)
     db.flush()
     db.refresh(db_transaction)
     new_receipt = db_transaction.receipt_url
     reply = serialize_transaction(db, current_user, db_transaction)
+    given_back = bill_due_again.give(db, freed)
+    if given_back is not None and isinstance(reply, TransactionResponse):
+        reply = EditedTransaction.model_validate(reply)
+        reply.bill_due_again = given_back
     finish_change(idem, db, ChangeOutcome(outcome="saved", id=transaction_id,
                                           updated_at=db_transaction.updated_at))
     # Only once the edit is committed: a rolled-back edit keeps its file.
@@ -2084,15 +2102,20 @@ def delete_transaction(
     again returns only ``{outcome: "deleted", id, updated_at}``, the row's last version
     (``core/idempotency.py``, STU-965). The row is gone, so there is no access left to
     check: the answer says nothing the caller did not send or read before.
+
+    Deleting a payment makes its bill due again on the date it paid, when that is the last
+    date the bill used, nothing else pays it and the caller may edit the bill. The reply then
+    has ``bill_due_again``, a repeat of the request doesn't. Otherwise the bill stays as it is.
     """
     require_version(idem, expected_updated_at is not None)
     if isinstance(idem, Idempotency) and idem.replay is not None:
         return idem.replay
     db_transaction = get_record_or_404(db, Transaction, transaction_id, current_user,
                                        "Transaction not found")
-    # The owner's budget lock first, then the row (FOR UPDATE, as the DELETE needs),
-    # refreshed before anything reads it, then its accounts before their balances.
+    # The owner's budget lock first, then the bill it pays, then the row (FOR UPDATE, as the
+    # DELETE needs), refreshed before anything reads it, then its accounts before their balances.
     locking.lock_owner_budgets(db, db_transaction.user_id)
+    bill_due_again.lock_bill(db, transaction_id)
     db_transaction = locking.lock_transaction(db, transaction_id, for_delete=True)
     if db_transaction is None:
         raise HTTPException(status_code=404, detail="Transaction not found")
@@ -2104,11 +2127,14 @@ def delete_transaction(
     old_receipt = db_transaction.receipt_url
     outcome = ChangeOutcome(outcome="deleted", id=transaction_id,
                             updated_at=db_transaction.updated_at)
+    freed = bill_due_again.date_to_give(db, current_user, db_transaction)
     apply_transaction_delete(db, db_transaction)
+    given_back = bill_due_again.give(db, freed)
     finish_change(idem, db, outcome)
     # Only once the row is gone for good: a rolled-back delete keeps its file.
     remove_stored_receipt(transaction_id, old_receipt)
-    return {"message": "Transaction deleted successfully"}
+    reply = {"message": "Transaction deleted successfully"}
+    return reply if given_back is None else {**reply, "bill_due_again": given_back}
 
 @router.post("/{transaction_id}/upload-receipt")
 async def upload_receipt(

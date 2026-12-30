@@ -909,6 +909,19 @@ export type TransactionInput = Partial<
   }
 
 /**
+ * What the reply to DELETE or PUT /transactions/{id} adds when the payment came off its bill and the bill got its date back
+ * (STU-1043). A repeated request with the same key is answered without it.
+ */
+export interface BillDueAgainReply {
+  bill_due_again: {
+    entry_id: number
+    /** YYYY-MM-DD */
+    due_date: string
+    autopay_off: boolean
+  }
+}
+
+/**
  * `repeat` of POST /transactions/repeating: the schedule of the entry the transaction
  * starts. Its first occurrence is the transaction's date, so no date is sent; the API
  * refuses any other field and a semi-monthly cadence.
