@@ -530,8 +530,9 @@ def test_a_repeat_gives_nothing_back_twice(home, monkeypatch, method):
 
     again = _send(home, method, payment, key=key, **sent)
     assert again.status_code == 200, again.text
-    assert again.json() == {"outcome": "deleted" if method == "DELETE" else "saved", "id": payment,
-                            "updated_at": again.json()["updated_at"]}
+    assert again.json() == {
+        "outcome": "deleted" if method == "DELETE" else "saved", "id": payment,
+        "updated_at": version if method == "DELETE" else first.json()["updated_at"]}
     assert _stored(home) == after
 
 
