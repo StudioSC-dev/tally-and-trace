@@ -80,7 +80,11 @@ function scrollTargetIntoView(element: HTMLElement) {
     return
   }
   const rect = element.getBoundingClientRect()
-  if (rect.top >= CHROME_CLEARANCE && rect.bottom <= window.innerHeight - CHROME_CLEARANCE) return
+  if (rect.top >= CHROME_CLEARANCE && rect.bottom <= window.innerHeight - CHROME_CLEARANCE) {
+    // A scroll still on its way to the last step's part would carry this one along: stop the page here.
+    window.scrollBy(0, 0)
+    return
+  }
   const stop = scrollY + (rect.top + rect.bottom - innerHeight) / 2
   element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: mayMove() ? 'smooth' : 'instant' })
   return Math.max(0, Math.min(stop, document.body.scrollHeight - innerHeight))

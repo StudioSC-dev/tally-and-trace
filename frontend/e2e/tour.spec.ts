@@ -472,6 +472,35 @@ test('the bubble ends beside its part when the page changes on the way', async (
   })
 })
 
+test('a step changed during a scroll stops the page when its part is in view', async ({ page }) => {
+  test.setTimeout(180_000)
+  // Taller on a phone: at 844 px step 7's part is whole on the screen for only 130 px of the scroll, about one frame.
+  if (onPhone(page)) await page.setViewportSize({ width: 390, height: 1000 })
+  await open(page)
+  const { five, six, seven } = await places(page)
+
+  for (const way of [
+    { name: 'Next', from: 5, step: 6, to: 7, end: six, mark: 'upcoming-expenses', on: 8 },
+    { name: 'Previous', from: 6, step: 7, to: 6, end: seven, mark: 'budget-envelopes', on: 7 },
+  ] as const)
+    await test.step(way.name, async () => {
+      // A busy machine can draw no frame in the moment: then it is done again.
+      let at: number | null = null
+      for (let tries = 0; tries < 5 && at === null; tries += 1) {
+        await page.goto('/')
+        await walk(page, 1, way.from === 5 ? 5 : 6)
+        await loaded(page)
+        await rest(page)
+        expect(await scrolled(page), `at rest at step ${way.from}`).toBeCloseTo(way.from === 5 ? five : six, 0)
+        await button(page, 'Next').click()
+        at = await pressAsItScrolls(page, { step: way.step, name: way.name, end: way.end, mark: way.mark, whole: true })
+      }
+      expect(at, `${way.name} during the scroll of step ${way.step}, with the next part whole on the screen`).not.toBeNull()
+      await pressAfter(page, way.to, 0, 'Next')
+      await shows(page, way.on)
+    })
+})
+
 test('the scroll stays smooth, and instant without motion', async ({ page }) => {
   await open(page)
   /** At steps 6 and 7: the places the page passed through, and, when it moves, by how much the highlight was ever off its part. */
