@@ -52,7 +52,8 @@ older rows).
 - A key needs `expected_updated_at` (null counts; `null` in a delete's address), else 422.
 - The first reply is the route's normal one. The same request again changes nothing and gets only
   `{"outcome": "saved" | "deleted", "id": ..., "updated_at": ...}`: the version the edit saved, or the deleted row's
-  last one (null if it was never edited). Nothing else of the reply is stored; read the row again for the rest.
+  last one (null if it was never edited). Nothing else of the reply is stored; read the row again for the rest. That
+  goes for `bill_due_again` too (see "A deleted or unlinked payment"): only the first reply says it.
 - A repeated edit is answered only while the caller can still read the row, else 404. A repeated delete is always
   answered.
 - The version in a delete's address is matched as well as the body. It is compared as text, so repeat the request
@@ -142,10 +143,9 @@ changed since the list was read.
 
 ### Undo of a Mark paid (STU-1020)
 
-Deleting a payment gives the balance back and leaves the bill's schedule moved on. Taking its link to the bill off
-(`PUT /transactions/{id}` with `"budget_entry_id": null`) leaves it moved on too, and the balance as it is. `POST
-/budget-entries/{id}/materialize/undo` deletes the payment and gives the bill its next date, its count of payments
-left and its active state from before, in one commit. Code: `backend/app/services/payment_undo.py`.
+`POST /budget-entries/{id}/materialize/undo` deletes the payment and gives the bill its next date, its count of
+payments left and its active state from before, in one commit. Autopay stays as it is. Code:
+`backend/app/services/payment_undo.py`.
 
 - **Send** `{"payment_key": <the Idempotency-Key the payment was sent with>}`, and an `Idempotency-Key` of its own.
   The reply is `{"entry_id", "transaction_id"}`, the payment that is gone.
@@ -163,6 +163,22 @@ left and its active state from before, in one commit. Code: `backend/app/service
 - **The same key again** gets the first answer while the person may still edit the bill and delete a payment on the
   account it was on. That account is kept with the Undo's key. Another key gets the 409.
 - **The payment's own request again** after an Undo is the 409 of any deleted payment, and records nothing.
+
+### A deleted or unlinked payment (STU-1043)
+
+`DELETE /transactions/{id}`, and `PUT /transactions/{id}` with another `budget_entry_id` or null, need no
+`payment_key`: they work the date out from the bill as it is. The bill is due again on the date the payment was
+recorded for, a plan has one more payment left, and a bill that ended by it is active again, in the same commit.
+Code: `backend/app/services/bill_due_again.py`.
+
+- **Only when it is safe:** the bill is an expense that isn't a transfer, the payment was recorded for one of its dates
+  (`occurrence_date`), that date is the last one the schedule used, no other payment stands for it, a plan has fewer
+  than 360 payments left, and the person may edit the bill. Otherwise the payment goes and the bill stays as it is.
+- **Dates that Mark paid skipped over** don't come back, only the payment's own one.
+- **Autopay is turned off,** or its next run would record the same payment again.
+- **The reply** then has `bill_due_again`: `{"entry_id", "due_date", "autopay_off"}`. `due_date` is the date the lists
+  show, so the day it was moved to if it was. `autopay_off` is true only when autopay was on. In every other case the
+  field is left out.
 
 ## For a route author
 
