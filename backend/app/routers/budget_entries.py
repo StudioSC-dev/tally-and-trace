@@ -94,7 +94,7 @@ from app.services.forecast import (
     occurrences_paid,
 )
 from app.services.recurring_kinds import (
-    auto_post_block, default_billing_kind, entry_kind, installment_close_day, is_capped,
+    MAX_PAYMENTS, auto_post_block, default_billing_kind, entry_kind, installment_close_day, is_capped,
     is_card_installment, is_kind_eligible, is_normalised_installment, settlement_block)
 from app.services.recurrence import (
     DAY_FIELDS, MONTH_FAMILY, DayRuleError, canon, resolve_day_fields,
@@ -421,7 +421,6 @@ def _refuse_leaving_close(db: Session, entry: BudgetEntry, prospective_data: dic
         raise HTTPException(status_code=422, detail=INSTALLMENT_CLOSE_MESSAGE)
 
 
-MAX_PAYMENTS = 360  # the schema's maximum for max_occurrences and occurrences_paid_offset
 SCHEDULE_FIELDS = ("next_occurrence", "cadence", "anchor_day", "day_rule",
                    "semi_monthly_day_1", "semi_monthly_day_2")
 
