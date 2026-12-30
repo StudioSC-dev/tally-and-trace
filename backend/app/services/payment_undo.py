@@ -1,11 +1,11 @@
 """Undo of a payment recorded with Mark paid (STU-1020).
 
-Deleting the payment gives the balance back and leaves the entry's schedule moved on. What
-the schedule was is known only when the payment is recorded, so Mark paid keeps it with its
-``Idempotency-Key``, in the private replay metadata (``record``). Undo reads it there. A
+What the schedule was is known only when the payment is recorded, so Mark paid keeps it with
+its ``Idempotency-Key``, in the private replay metadata (``record``). Undo reads it there. A
 key without it can't be undone: a payment that was held, already there, on another account
 or a transfer, or one saved before this existed. The state from before is never worked out
-from the entry as it is.
+from the entry as it is. Deleting the payment does that instead (``bill_due_again.py``):
+it gives back only the payment's own date, and turns autopay off.
 
 Undo is refused once the payment or the entry changed. That is what ``posting.undo_cascade``
 compares, with two differences: the payment's own ``updated_at`` counts too, and so does

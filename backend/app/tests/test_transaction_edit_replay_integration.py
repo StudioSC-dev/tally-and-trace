@@ -495,14 +495,27 @@ def test_openapi_describes_both_replies():
         schema.pop("title", None)
         return schema
 
-    first = success("get")  # the entry in whichever view the caller has, as GET describes it
+    # The entry in whichever view the caller has, as GET describes it. The owner's says more
+    # when a bill is due again (STU-1043).
+    first = success("get")
     assert first["oneOf"] == [ref("TransactionResponse"), ref("SharedFullTransaction"),
                               ref("LimitedTransaction")]
+    first["oneOf"][0] = ref("EditedTransaction")
+    first["discriminator"]["mapping"]["full"] = ref("EditedTransaction")["$ref"]
     assert success("put") == {"oneOf": [first, ref("ChangeOutcome")]}
+    plain, edited = models["TransactionResponse"], models["EditedTransaction"]
+    assert {k: v for k, v in edited["properties"].items() if k != "bill_due_again"} == plain["properties"]
+    assert edited["required"] == plain["required"]
     assert success("delete") == {"oneOf": [ref("TransactionDeleted"), ref("ChangeOutcome")]}
 
     deleted, outcome = models["TransactionDeleted"], models["ChangeOutcome"]
-    assert set(deleted["properties"]) == set(deleted["required"]) == {"message"}
+    assert deleted["required"] == ["message"]
+    assert set(deleted["properties"]) == {"message", "bill_due_again"}
+    assert edited["properties"]["bill_due_again"] == deleted["properties"]["bill_due_again"]
+    assert "anyOf" not in deleted["properties"]["bill_due_again"]
+    due_again = models["BillDueAgain"]
+    assert (set(due_again["properties"]) == set(due_again["required"])
+            == {"entry_id", "due_date", "autopay_off"})
     assert deleted["properties"]["message"]["type"] == "string"
     fields = outcome["properties"]
     assert set(fields) == set(outcome["required"]) == {"outcome", "id", "updated_at"}

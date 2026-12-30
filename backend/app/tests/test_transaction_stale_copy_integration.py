@@ -815,7 +815,11 @@ def test_without_the_field_as_before(world, sw):
     again = world.repeat(a, txn)
     assert (again.status_code, again.json()["detail"]) == (409, ALREADY_LINKED)
     r = world.delete(b, txn)
-    assert (r.status_code, r.json()) == (200, {"message": "Transaction deleted successfully"})
+    assert (r.status_code, r.json()) == (200, {
+        "message": "Transaction deleted successfully",
+        # The first payment of the entry that Repeat started: its date is due again (STU-1043).
+        "bill_due_again": {"entry_id": done.json()["entry"]["id"], "autopay_off": False,
+                           "due_date": seen["transaction_date"][:10]}})
     assert _balance(world, joint) == Decimal("10000.00")
     assert world.stored(txn) is None
     _missing(world.delete(b, txn))

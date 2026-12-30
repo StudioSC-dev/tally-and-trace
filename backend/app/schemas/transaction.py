@@ -3,11 +3,11 @@ from pydantic import (
     model_validator,
 )
 from typing import Annotated, Dict, Literal, Optional, List, Union
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from app.core.record_dates import check_record_date
 from app.schemas.access import AccountRef, RecordPermissions
-from app.schemas.described import Nullable
+from app.schemas.described import Nullable, absent
 from app.schemas.due_payment import sent_marker
 from app.models.transaction import TransactionType, RecurrenceFrequency
 from app.models.user import CurrencyType
@@ -215,6 +215,29 @@ class TransactionResponse(TransactionFields):
     created_by: Optional[str] = None
 
 
+class BillDueAgain(BaseModel):
+    """The bill a deleted or unlinked payment gave its date back to (STU-1043). ``due_date`` is
+    the day it is due: the payment's scheduled date, or the date that one was moved to.
+    ``autopay_off``: autopay was on, and was turned off."""
+    entry_id: int
+    due_date: date
+    autopay_off: bool
+
+
+class EditedTransaction(TransactionResponse):
+    """An edit's reply. ``bill_due_again`` is there only when the edit took the row off a bill
+    that got its date back."""
+    bill_due_again: BillDueAgain = absent()
+
+    # No return annotation: with one, the API schema would lose the model's fields.
+    @model_serializer(mode="wrap")
+    def _omit_no_bill(self, handler):
+        data = handler(self)
+        if self.bill_due_again is None:
+            data.pop("bill_due_again", None)
+        return data
+
+
 class SharedFullTransaction(BaseModel):
     """``view`` "shared_full": an editor's or admin's view of someone else's record.
 
@@ -295,9 +318,17 @@ TransactionOut = Annotated[
 ]
 
 
+EditedTransactionOut = Annotated[
+    Union[EditedTransaction, SharedFullTransaction, LimitedTransaction],
+    Field(discriminator="view"),
+]
+
+
 class TransactionDeleted(BaseModel):
-    """What a delete replies (documentation only: the route returns the dict itself)."""
+    """What a delete replies (documentation only: the route returns the dict itself).
+    ``bill_due_again`` is there only when the row paid a bill that got its date back."""
     message: str
+    bill_due_again: BillDueAgain = absent()
 
 
 class TransactionListResponse(BaseModel):
