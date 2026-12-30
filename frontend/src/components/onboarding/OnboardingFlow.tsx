@@ -149,8 +149,8 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
   const targetElement = resolved?.step === currentStep ? resolved.element : null
   const bubbleRef = useRef<HTMLDivElement>(null)
   const skipRef = useRef<() => void>(() => {})
-  // Where a scroll of the tour's own will leave the page, while it is on its way
-  const landing = useRef<number | undefined>(undefined)
+  // Where a scroll of the tour's own will leave the page, while it is on its way. Null once it is given up on.
+  const landing = useRef<number | null | undefined>(undefined)
   const navigate = useNavigate()
   const [completeOnboarding] = useCompleteOnboardingMutation()
   const { saving, save } = useSaving()
@@ -426,7 +426,9 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
             : rect.bottom <= CHROME_CLEARANCE || rect.top >= window.innerHeight - CHROME_CLEARANCE
           if (hidden && now - lastRescroll >= RESCROLL_INTERVAL_MS) {
             lastRescroll = now
-            landing.current = scrollTargetIntoView(targetElement)
+            const stop = scrollTargetIntoView(targetElement)
+            // Given up on, the page is still told to go, but the bubble no longer goes ahead of it.
+            if (landing.current !== null) landing.current = stop
           }
           target.rest -= (landing.current ?? scrollY) - scrollY
         }
@@ -444,7 +446,10 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
         changed = now
       }
       // There, or at rest short of it: from here on the bubble goes by where the target is.
-      if (target && (numbersClose(target.rest, target.top) || now - changed > SCROLL_REST_MS)) landing.current = undefined
+      if (target && landing.current != null) {
+        if (numbersClose(target.rest, target.top)) landing.current = undefined
+        else if (now - changed > SCROLL_REST_MS) landing.current = null
+      }
       const body = bodyRef.current
       const scrollable = !!body && body.scrollHeight > body.clientHeight + 1
       if (scrollable !== lastBodyScrollable.current) {

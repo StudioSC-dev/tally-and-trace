@@ -501,6 +501,31 @@ test('a step changed during a scroll stops the page when its part is in view', a
     })
 })
 
+test('a scroll that never happens is given up on once', async ({ page }) => {
+  // Taller than usual: ahead or not, the bubble is in the same place at 844 px on a phone, and 4 px apart at 900.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 1000 })
+  await open(page)
+  await page.goto('/')
+  await walk(page, 1, 5)
+  await loaded(page)
+  await rest(page)
+  await page.evaluate(() => {
+    Element.prototype.scrollIntoView = () => undefined
+  })
+  const from = await scrolled(page)
+  await button(page, 'Next').click()
+  await shows(page, 6)
+  // Watched for three seconds, from well after the first give-up, which comes 700 ms after the step.
+  await page.waitForFunction(() => performance.now() - (window as unknown as Recording).__tour.at >= 5_000)
+  const { at, frames } = await recorded(page)
+  const after = frames.filter((f) => f.t - at >= 2_000)
+  expect(after[after.length - 1].t - after[0].t, 'watched for long enough').toBeGreaterThan(2_500)
+  expect(await scrolled(page), 'the page never moved').toBe(from)
+  expect(after[0].part![0], 'the part is off the screen').toBeGreaterThanOrEqual((await page.evaluate(() => window.innerHeight)) - 72)
+  const places = new Set(after.map((f) => `${Math.round(f.left)},${Math.round(f.top)}`))
+  expect([...places], 'the bubble stays where it is').toHaveLength(1)
+})
+
 test('the scroll stays smooth, and instant without motion', async ({ page }) => {
   await open(page)
   /** At steps 6 and 7: the places the page passed through, and, when it moves, by how much the highlight was ever off its part. */
