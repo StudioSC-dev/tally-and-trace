@@ -1,0 +1,441 @@
+// STU-1042: the welcome tour's bubble goes straight to where it will end up, so a press on its buttons is not lost while
+// the page scrolls behind it. Times are measured in the page: a slow machine makes a press late, never wrong.
+import { expect, test } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { placeBubble } from '../src/components/onboarding/placeBubble'
+import { mockHousehold, withOnboarding, loanScheduleRoute } from './support/fixtures/household'
+import { homeDue } from './support/homeDue'
+import { addRoutes, apiRoute } from './support/mockApi'
+import type { ApiMock } from './support/mockApi'
+import { onPhone } from './support/transactions'
+
+const ENDED = '/auth/complete-onboarding'
+const PADDING = 12
+
+/** The eight steps: title, words, and the mark of the part each points at. */
+const STEPS = [
+  ['Welcome to Home', 'This is your overview, where you can see all your financial information at a glance.', 'nav-home'],
+  ['Manage your accounts', 'Track all your accounts - cash, savings, checking, and credit cards - in one place.', 'nav-accounts'],
+  ['Record transactions', 'Add and categorize your income and expenses to keep track of your spending.', 'nav-transactions'],
+  ['Set financial goals', 'Create budgets, savings goals, and track your progress toward financial milestones.', 'nav-allocations'],
+  ['Current liquidity', 'See the money you can use now and your net worth, with the money in, money out and net for the selected period.', 'leading-figure'],
+  ['Budgets', 'Monitor your spending against budget limits to stay on track with your financial goals.', 'budget-envelopes'],
+  ['Due next', 'See the bills and income of the next 30 days, and mark them paid.', 'upcoming-expenses'],
+  ['Spending breakdown', 'Open a breakdown of your posted spending by category for the dates shown, then pick a category to filter the list.', 'spending-breakdown'],
+] as const
+
+/** What the page looked like on one frame. */
+interface Frame {
+  t: number
+  y: number
+  left: number
+  top: number
+  part: number | null
+  light: number | null
+}
+
+interface Seen {
+  step: number
+  /** When the step's text appeared. */
+  at: number
+  /** Every frame since then, the first taken as the text appeared. */
+  frames: Frame[]
+  /** A finger stayed down long enough to be a long press. */
+  long: boolean
+}
+
+type Recording = Window & { __tour: Seen }
+
+const tour = (page: Page): Locator => page.locator('[data-onboarding-overlay]')
+const button = (page: Page, name: string): Locator => tour(page).getByRole('button', { name, exact: true })
+const shows = (page: Page, n: number): Promise<void> => expect(tour(page).getByText(`Step ${n} of 8`, { exact: true })).toBeVisible({ timeout: 15_000 })
+
+/** Notes, in the page, when each step's text appears and where everything is on every frame after. */
+async function record(page: Page): Promise<void> {
+  await page.addInitScript((marks: string[]) => {
+    const seen: Seen = { step: 0, at: 0, frames: [], long: false }
+    Object.assign(window, { __tour: seen })
+    // A load made again would put the page back where it was scrolled to, and the tour would have nowhere to go.
+    history.scrollRestoration = 'manual'
+    const look = (): void => {
+      const bubble = document.querySelector('[data-onboarding-controls]')
+      if (!bubble) return
+      const box = bubble.getBoundingClientRect()
+      const part = [...document.querySelectorAll(`[data-onboarding="${marks[seen.step - 1]}"]`)].map((el) => el.getBoundingClientRect()).find((r) => r.width > 0)
+      const light = document.querySelector('[data-onboarding-highlight]')?.getBoundingClientRect()
+      seen.frames.push({ t: performance.now(), y: window.scrollY, left: box.left, top: box.top, part: part?.top ?? null, light: light?.top ?? null })
+    }
+    new MutationObserver(() => {
+      const step = Number(/Step (\d) of 8/.exec(document.querySelector('[data-onboarding-controls]')?.textContent ?? '')?.[1] ?? 0)
+      if (!step || step === seen.step) return
+      Object.assign(seen, { step, at: performance.now(), frames: [] })
+      look()
+    }).observe(document, { subtree: true, childList: true, characterData: true })
+    const tick = (): void => {
+      if (seen.step) look()
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+    window.addEventListener('contextmenu', () => (seen.long = true), true)
+  }, STEPS.map(([, , mark]) => mark))
+}
+
+const recorded = (page: Page): Promise<Seen> => page.evaluate(() => (window as unknown as Recording).__tour)
+
+async function open(page: Page): Promise<ApiMock> {
+  const api = await mockHousehold(page, withOnboarding(homeDue))
+  await addRoutes(page, [loanScheduleRoute(), apiRoute('PATCH', ENDED, homeDue.user)])
+  await record(page)
+  return api
+}
+
+/** Until the page's scroll, the part and the bubble have all stood still for a second. */
+async function rest(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const { frames } = (window as unknown as Recording).__tour
+    const last = frames[frames.length - 1]
+    if (!last || last.light === null) return false
+    const still = (f: Frame): boolean =>
+      f.light !== null && [f.y - last.y, f.left - last.left, f.top - last.top, (f.part ?? 0) - (last.part ?? 0)].every((d) => Math.abs(d) <= 0.5)
+    let i = frames.length - 1
+    while (i > 0 && still(frames[i - 1])) i -= 1
+    return performance.now() - frames[i].t >= 1000
+  })
+}
+
+/** Goes from step `from` to step `to`, each press made at once. */
+async function walk(page: Page, from: number, to: number): Promise<void> {
+  for (let n = from; n < to; n += 1) {
+    await shows(page, n)
+    // Home's reads are all in before step 6.
+    if (n === 5) await page.waitForLoadState('networkidle')
+    await button(page, 'Next').click()
+  }
+  await shows(page, to)
+}
+
+/** A press of 100 ms at the middle of where the button is as it starts, by mouse on desktop and by finger on the phone. */
+async function press(page: Page, name: string): Promise<void> {
+  const box = (await button(page, name).boundingBox())!
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  if (!onPhone(page)) {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.waitForTimeout(100)
+    await page.mouse.up()
+    return
+  }
+  const screen = await page.context().newCDPSession(page)
+  for (;;) {
+    await screen.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await page.waitForTimeout(100)
+    await screen.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    // Held so long by a busy machine that it was a long press, which presses nothing: that was not a press of 100 ms.
+    const long = await page.evaluate(() => {
+      const seen = (window as unknown as Recording | { __tour?: undefined }).__tour
+      const was = seen?.long ?? false
+      if (seen) seen.long = false
+      return was
+    })
+    if (!long) break
+  }
+  await screen.detach()
+}
+
+/** Presses once `ms` have gone by since the step's text appeared, and the bubble is beside its part for that step. */
+async function pressAfter(page: Page, n: number, ms: number, name: string): Promise<void> {
+  await page.waitForFunction(
+    ([step, after]) => {
+      const seen = (window as unknown as Recording).__tour
+      return seen.step === step && performance.now() - seen.at >= after && document.querySelector('[data-onboarding-highlight]') !== null
+    },
+    [n, ms] as const,
+  )
+  await press(page, name)
+}
+
+/** Waits for rest, then holds the bubble to `placeBubble` for the part as it is, and the highlight to the part. */
+async function beside(page: Page, n: number): Promise<void> {
+  await shows(page, n)
+  await rest(page)
+  const at = await page.evaluate((mark) => {
+    const box = (el: Element) => {
+      const { top, left, width, height } = el.getBoundingClientRect()
+      return { top, left, width, height }
+    }
+    const bubble = document.querySelector<HTMLElement>('[data-onboarding-controls]')!
+    return {
+      part: [...document.querySelectorAll(`[data-onboarding="${mark}"]`)].map(box).find((r) => r.width > 0)!,
+      light: box(document.querySelector('[data-onboarding-highlight]')!),
+      bubble: box(bubble),
+      size: { width: bubble.offsetWidth, height: bubble.offsetHeight },
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+    }
+  }, STEPS[n - 1][2])
+  const around = { top: at.part.top - PADDING, left: at.part.left - PADDING, width: at.part.width + PADDING * 2, height: at.part.height + PADDING * 2 }
+  const place = placeBubble(around, at.size, at.viewport)
+  for (const side of ['top', 'left'] as const) expect(Math.abs(at.bubble[side] - place[side]), `step ${n}: bubble ${side}`).toBeLessThanOrEqual(1)
+  for (const side of ['top', 'left', 'width', 'height'] as const) expect(Math.abs(at.light[side] - around[side]), `step ${n}: highlight ${side}`).toBeLessThanOrEqual(1)
+}
+
+/** Whether `done` comes about. */
+const happens = (done: Promise<void>): Promise<boolean> => done.then(() => true, () => false)
+
+// Each test walks the tour with animations on: long enough for a busy machine.
+test.beforeEach(() => test.setTimeout(120_000))
+
+test('a held press on Next counts at every step', async ({ page }) => {
+  const api = await open(page)
+  await page.goto('/')
+  for (let n = 1; n < 8; n += 1) {
+    await shows(page, n)
+    if (n === 5) await expect(page.getByTestId(/-(pending|outline)$/), 'Home has loaded').toHaveCount(0)
+    await pressAfter(page, n, 200, 'Next')
+    await shows(page, n + 1)
+  }
+  await pressAfter(page, 8, 200, 'Get started')
+  await expect(tour(page)).toHaveCount(0)
+  expect(api.count('PATCH', ENDED)).toBe(1)
+})
+
+test('a held press counts at any moment of steps 6 and 7', async ({ page }) => {
+  test.setTimeout(600_000)
+  const api = await open(page)
+  const lost: string[] = []
+  let skipped = 0
+  for (const n of [6, 7])
+    for (const name of ['Next', 'Previous', 'Skip'])
+      for (const ms of [100, 200, 300, 400, 500]) {
+        await page.goto('/')
+        await walk(page, 1, n - 1)
+        if (n === 7) await rest(page)
+        else await page.waitForLoadState('networkidle')
+        await button(page, 'Next').click()
+        await pressAfter(page, n, ms, name)
+        const did =
+          name === 'Skip' ? await happens(expect(tour(page)).toHaveCount(0, { timeout: 15_000 })) : await happens(shows(page, name === 'Next' ? n + 1 : n - 1))
+        if (!did) lost.push(`${name} at step ${n} after ${ms} ms`)
+        else if (name === 'Skip') skipped += 1
+      }
+  expect(lost).toEqual([])
+  expect(api.count('PATCH', ENDED)).toBe(skipped)
+})
+
+test('the bubble goes straight to its place at steps 6 and 7', async ({ page }) => {
+  await open(page)
+  await page.goto('/')
+  await walk(page, 1, 5)
+  await page.waitForLoadState('networkidle')
+  await rest(page)
+  for (const n of [6, 7]) {
+    await button(page, 'Next').click()
+    await shows(page, n)
+    await rest(page)
+    const { at, frames } = await recorded(page)
+    const changes = frames.flatMap((f, i) =>
+      i > 0 && (Math.abs(f.left - frames[i - 1].left) > 1 || Math.abs(f.top - frames[i - 1].top) > 1)
+        ? [{ frame: i, ms: Math.round(f.t - at), to: [Math.round(f.left), Math.round(f.top)] }]
+        : [],
+    )
+    expect(changes.length, `step ${n}: ${JSON.stringify(changes)}`).toBeLessThanOrEqual(1)
+    // Six frames are 100 ms: a machine that draws them more slowly is not held to the clock.
+    for (const change of changes) expect(change.ms <= 100 || change.frame <= 6, `step ${n}: ${JSON.stringify(change)}`).toBe(true)
+  }
+})
+
+test('at rest the bubble is beside its part at every step', async ({ page }) => {
+  await open(page)
+  await page.goto('/')
+  for (let n = 1; n <= 8; n += 1) {
+    await beside(page, n)
+    if (n < 8) await button(page, 'Next').click()
+  }
+})
+
+/** Where the part of the step shown is on the page, however far the page is scrolled. */
+const partOnPage = (page: Page, n: number): Promise<number> =>
+  page.evaluate(
+    (mark) => [...document.querySelectorAll(`[data-onboarding="${mark}"]`)].map((el) => el.getBoundingClientRect()).find((r) => r.width > 0)!.top + window.scrollY,
+    STEPS[n - 1][2],
+  )
+
+/** Waits for the page to start to scroll, then presses a button of the tour in the page, on that very frame. */
+const pressAsItScrolls = (page: Page, n: number, name: string): Promise<number> =>
+  page.evaluate(
+    ([step, label]) =>
+      new Promise<number>((done) => {
+        const look = (): void => {
+          const seen = (window as unknown as Recording).__tour
+          if (seen.step !== step || Math.abs(window.scrollY - seen.frames[0].y) <= 1) return void requestAnimationFrame(look)
+          const at = window.scrollY
+          ;[...document.querySelectorAll<HTMLButtonElement>('[data-onboarding-controls] button')].find((b) => b.textContent === label)!.click()
+          done(at)
+        }
+        look()
+      }),
+    [n, name] as const,
+  )
+
+/** At rest beside its part, and a press of 100 ms on Next moves on by exactly one step. */
+async function ends(page: Page, n: number): Promise<void> {
+  await beside(page, n)
+  await press(page, 'Next')
+  await shows(page, n + 1)
+}
+
+const scrolled = (page: Page): Promise<number> => page.evaluate(() => window.scrollY)
+
+test('the bubble ends beside its part when the page changes on the way', async ({ page }) => {
+  await open(page)
+
+  await test.step('late answers', async () => {
+    let release = (): void => undefined
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route(
+      (url) => ['/api/v1/allocations/', '/api/v1/dashboard/snapshot'].includes(url.pathname),
+      async (route) => {
+        await held
+        return route.fallback()
+      },
+    )
+    await page.goto('/')
+    for (let n = 1; n < 6; n += 1) {
+      await shows(page, n)
+      await button(page, 'Next').click()
+    }
+    await shows(page, 6)
+    await page.waitForFunction(() => window.scrollY > 0)
+    const before = await partOnPage(page, 6)
+    release()
+    await page.waitForLoadState('networkidle')
+    await beside(page, 6)
+    expect(Math.abs((await partOnPage(page, 6)) - before), 'the answers moved the part').toBeGreaterThan(2)
+    await ends(page, 6)
+  })
+
+  await test.step('a resize', async () => {
+    const size = page.viewportSize()!
+    const narrower = { width: size.width - (onPhone(page) ? 70 : 440), height: size.height }
+    const partTop = (): Promise<number> => page.getByTestId('envelopes').evaluate((el) => el.closest('[data-onboarding]')!.getBoundingClientRect().top)
+    await page.goto('/')
+    await walk(page, 1, 6)
+    await rest(page)
+    const unresized = await partTop()
+    const end = await scrolled(page)
+    // A busy machine can let the scroll end before the window has changed: then it is done again.
+    let resizedAt = end
+    for (let tries = 0; tries < 5 && resizedAt >= end - 1; tries += 1) {
+      await page.setViewportSize(size)
+      await button(page, 'Previous').click()
+      await shows(page, 5)
+      await rest(page)
+      await page.evaluate(() => window.addEventListener('resize', () => Object.assign(window, { __resizedAt: window.scrollY }), { once: true }))
+      await button(page, 'Next').click()
+      await page.waitForFunction(() => window.scrollY > 0)
+      await page.setViewportSize(narrower)
+      await shows(page, 6)
+      await rest(page)
+      resizedAt = await page.evaluate(() => (window as unknown as { __resizedAt: number }).__resizedAt)
+    }
+    expect(resizedAt, 'resized during the scroll').toBeLessThan(end - 1)
+    expect(Math.abs((await partTop()) - unresized), 'the part came to rest elsewhere').toBeGreaterThan(2)
+    await ends(page, 6)
+    await page.setViewportSize(size)
+  })
+
+  await test.step('Next, then Previous', async () => {
+    await page.goto('/')
+    await walk(page, 1, 6)
+    await rest(page)
+    const six = await scrolled(page)
+    await button(page, 'Next').click()
+    await shows(page, 7)
+    await rest(page)
+    const seven = await scrolled(page)
+    await button(page, 'Previous').click()
+    await shows(page, 6)
+    await button(page, 'Previous').click()
+    await shows(page, 5)
+    await rest(page)
+    await button(page, 'Next').click()
+    expect(Math.abs((await pressAsItScrolls(page, 6, 'Next')) - six), 'Next during the scroll of step 6').toBeGreaterThan(1)
+    expect(Math.abs((await pressAsItScrolls(page, 7, 'Previous')) - seven), 'Previous during the scroll of step 7').toBeGreaterThan(1)
+    await ends(page, 6)
+  })
+})
+
+test('the scroll stays smooth, and instant without motion', async ({ page }) => {
+  await open(page)
+  /** At steps 6 and 7: the places the page was seen at, and by how much the highlight was ever off its part. */
+  const scrolls = async (): Promise<{ between: number; off: number }[]> => {
+    await page.goto('/')
+    await walk(page, 1, 5)
+    await page.waitForLoadState('networkidle')
+    const found: { between: number; off: number }[] = []
+    for (const n of [6, 7]) {
+      await rest(page)
+      // Read before the press: without motion the page is there before the step's first frame.
+      const from = await scrolled(page)
+      await button(page, 'Next').click()
+      await shows(page, n)
+      await rest(page)
+      const { frames } = await recorded(page)
+      const to = frames[frames.length - 1].y
+      expect(Math.abs(to - from), `step ${n} scrolls`).toBeGreaterThan(20)
+      const between = new Set(frames.map((f) => f.y).filter((y) => Math.abs(y - from) > 1 && Math.abs(y - to) > 1)).size
+      // The highlight is drawn from the frame before, or the one before that.
+      const lit = frames.findIndex((f) => f.light !== null)
+      const off = Math.max(
+        ...frames.slice(lit + 2).map((f, i) => Math.min(...frames.slice(lit + i, lit + i + 3).map((g) => Math.abs(f.light! - (g.part! - PADDING))))),
+      )
+      found.push({ between, off })
+      await beside(page, n)
+    }
+    return found
+  }
+  for (const { between, off } of await scrolls()) {
+    expect(between, 'places in between').toBeGreaterThan(0)
+    expect(off, 'the highlight stays with the part').toBeLessThanOrEqual(1)
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  expect((await scrolls()).map((s) => s.between), 'reduced motion').toEqual([0, 0])
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addInitScript(() => localStorage.setItem('studiosc-animations', 'off'))
+  expect((await scrolls()).map((s) => s.between), 'animations off').toEqual([0, 0])
+})
+
+test('the words, the order, the focus and the keys are as they were', async ({ page }) => {
+  const api = await open(page)
+  await page.goto('/')
+  const bubble = tour(page).getByRole('dialog')
+  const primary = (n: number): Locator => button(page, n === 8 ? 'Get started' : 'Next')
+  for (const [i, [title, says]] of STEPS.entries()) {
+    const n = i + 1
+    await shows(page, n)
+    await expect(bubble.getByRole('heading')).toHaveText(title)
+    await expect(bubble.locator('p')).toHaveText(says)
+    await expect(primary(n)).toBeFocused()
+    // Tab goes round the bubble's controls and no further.
+    const controls = ['Skip', ...(n > 1 ? ['Previous'] : []), n === 8 ? 'Get started' : 'Next']
+    for (const name of controls) {
+      await page.keyboard.press('Tab')
+      await expect(button(page, name)).toBeFocused()
+    }
+    for (const name of [...controls].reverse().slice(1).concat(controls[controls.length - 1])) {
+      await page.keyboard.press('Shift+Tab')
+      await expect(button(page, name)).toBeFocused()
+    }
+    if (n === 2) {
+      // Space on Previous, then Enter to come back.
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press(' ')
+      await shows(page, 1)
+      await page.keyboard.press('Enter')
+      await shows(page, 2)
+    }
+    if (n < 8) await page.keyboard.press(n % 2 ? 'Enter' : ' ')
+  }
+  await page.keyboard.press('Escape')
+  await expect(tour(page)).toHaveCount(0)
+  expect(api.count('PATCH', ENDED)).toBe(1)
+})

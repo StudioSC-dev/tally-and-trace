@@ -31,6 +31,8 @@ const CHROME_CLEARANCE = 72
 // Minimum gap between corrective re-scrolls, so a smooth scroll in progress is
 // not restarted every frame.
 const RESCROLL_INTERVAL_MS = 500
+// Longer than that, as the first smooth scroll can come to nothing while a page loads.
+const SCROLL_REST_MS = 700
 
 function isInFixedLayer(element: HTMLElement) {
   for (let node: HTMLElement | null = element; node; node = node.parentElement) {
@@ -70,7 +72,8 @@ function revealWithinClippingAncestor(element: HTMLElement) {
 
 // Bring a below-the-fold target to the middle of the screen. Nav items live in
 // fixed bars and are always on screen, so the page is left alone and only the
-// bar's own clipped strip is scrolled, if needed.
+// bar's own clipped strip is scrolled, if needed. Returns where the page will
+// stop, if it was told to scroll.
 function scrollTargetIntoView(element: HTMLElement) {
   if (isInFixedLayer(element)) {
     revealWithinClippingAncestor(element)
@@ -78,7 +81,9 @@ function scrollTargetIntoView(element: HTMLElement) {
   }
   const rect = element.getBoundingClientRect()
   if (rect.top >= CHROME_CLEARANCE && rect.bottom <= window.innerHeight - CHROME_CLEARANCE) return
+  const stop = scrollY + (rect.top + rect.bottom - innerHeight) / 2
   element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: mayMove() ? 'smooth' : 'instant' })
+  return Math.max(0, Math.min(stop, document.body.scrollHeight - innerHeight))
 }
 
 const FOCUSABLE = 'button:not([disabled]), [tabindex="0"]'
@@ -100,9 +105,14 @@ interface Size {
   height: number
 }
 
+interface Target extends SpotlightRect {
+  /** Where its top will be once the page has stopped: the bubble goes straight there. */
+  rest: number
+}
+
 interface Geometry {
   element: HTMLElement | null
-  target: SpotlightRect | null
+  target: Target | null
   bubble: Size
   viewport: Size
 }
@@ -121,6 +131,7 @@ function sameGeometry(a: Geometry | null, b: Geometry) {
   if (!a.target || !b.target) return a.target === b.target
   return (
     numbersClose(a.target.top, b.target.top) &&
+    numbersClose(a.target.rest, b.target.rest) &&
     numbersClose(a.target.left, b.target.left) &&
     numbersClose(a.target.width, b.target.width) &&
     numbersClose(a.target.height, b.target.height)
@@ -134,6 +145,8 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
   const targetElement = resolved?.step === currentStep ? resolved.element : null
   const bubbleRef = useRef<HTMLDivElement>(null)
   const skipRef = useRef<() => void>(() => {})
+  // Where a scroll of the tour's own will leave the page, while it is on its way
+  const landing = useRef<number | undefined>(undefined)
   const navigate = useNavigate()
   const [completeOnboarding] = useCompleteOnboardingMutation()
   const { saving, save } = useSaving()
@@ -306,7 +319,7 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
       if (!element) return
       stop()
       setResolved({ step: currentStep, element })
-      scrollTargetIntoView(element)
+      landing.current = scrollTargetIntoView(element)
     }
     const observer = new MutationObserver((records) => {
       // The tour's own re-renders (bubble and highlight moving) cannot reveal a target
@@ -387,17 +400,19 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
   useLayoutEffect(() => {
     let frame = 0
     let lastRescroll = 0
+    let changed = 0
     const targetIsFixed = targetElement ? isInFixedLayer(targetElement) : true
     const clipper = targetElement && targetIsFixed ? clippingAncestor(targetElement) : null
     const measure = () => {
-      let target: SpotlightRect | null = null
+      const now = performance.now()
+      let target: Target | null = null
       if (targetElement) {
         const rect = targetElement.getBoundingClientRect()
         if (!targetElement.isConnected || rect.width === 0 || rect.height === 0) {
           // The target went away (re-render, route change): look for it again
           setResolved(null)
         } else {
-          target = { top: rect.top, left: rect.left, width: rect.width, height: rect.height }
+          target = { top: rect.top, left: rect.left, width: rect.width, height: rect.height, rest: rect.top }
           // Content above the target grew after it was scrolled to (a card
           // finishing its own load) and pushed it off screen, or a nav link sits
           // under its strip's clip edge. The user cannot scroll during the
@@ -405,11 +420,11 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
           const hidden = targetIsFixed
             ? clipper !== null && isClippedBy(rect, clipper)
             : rect.bottom <= CHROME_CLEARANCE || rect.top >= window.innerHeight - CHROME_CLEARANCE
-          const now = performance.now()
           if (hidden && now - lastRescroll >= RESCROLL_INTERVAL_MS) {
             lastRescroll = now
-            scrollTargetIntoView(targetElement)
+            landing.current = scrollTargetIntoView(targetElement)
           }
+          target.rest -= (landing.current ?? scrollY) - scrollY
         }
       }
       const bubble = bubbleRef.current
@@ -422,7 +437,10 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
       if (!sameGeometry(lastGeometry.current, next)) {
         lastGeometry.current = next
         setGeometry(next)
+        changed = now
       }
+      // There, or at rest short of it: from here on the bubble goes by where the target is.
+      if (target && (numbersClose(target.rest, target.top) || now - changed > SCROLL_REST_MS)) landing.current = undefined
       const body = bodyRef.current
       const scrollable = !!body && body.scrollHeight > body.clientHeight + 1
       if (scrollable !== lastBodyScrollable.current) {
@@ -445,7 +463,7 @@ export function OnboardingFlow({ onComplete, onSkip }: OnboardingFlowProps) {
     targetElement && geometry?.element === targetElement ? geometry.target : null
   const bubbleLayout = placeBubble(
     targetRect && {
-      top: targetRect.top - HIGHLIGHT_PADDING,
+      top: targetRect.rest - HIGHLIGHT_PADDING,
       left: targetRect.left - HIGHLIGHT_PADDING,
       width: targetRect.width + HIGHLIGHT_PADDING * 2,
       height: targetRect.height + HIGHLIGHT_PADDING * 2,
