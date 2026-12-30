@@ -62,7 +62,7 @@ const shows = (page: Page, n: number, timeout = 15_000): Promise<void> => expect
 
 /** The API requests each page has under way. */
 const underWay = new WeakMap<Page, Set<Request>>()
-/** The presses each page has seen, kept here as Skip ends by loading the page again. */
+/** The presses each page has seen, kept here as ending the tour loads the page again. */
 const presses = new WeakMap<Page, Press[]>()
 
 function watchReads(page: Page): void {
@@ -225,7 +225,13 @@ async function beside(page: Page, n: number): Promise<void> {
 }
 
 /** Whether `done` comes about. */
-const happens = (done: Promise<void>): Promise<boolean> => done.then(() => true, () => false)
+const happens = (done: Promise<unknown>): Promise<boolean> => done.then(() => true, () => false)
+
+/**
+ * Ending the tour hides it and loads the page again, where the mocked household is shown the tour anew. So the load is
+ * what shows that the press counted: the gap with no tour in it is too short to be sure of seeing. Ask before pressing.
+ */
+const reload = (page: Page): Promise<unknown> => page.waitForEvent('load', { timeout: 15_000 })
 
 // Each test walks the tour with animations on: long enough for a busy machine.
 test.beforeEach(() => test.setTimeout(120_000))
@@ -239,8 +245,9 @@ test('a held press on Next counts at every step', async ({ page }) => {
     await pressAfter(page, n, 200, 'Next')
     await shows(page, n + 1)
   }
+  const ended = reload(page)
   await pressAfter(page, 8, 200, 'Get started')
-  await expect(tour(page)).toHaveCount(0)
+  await ended
   expect(api.count('PATCH', ENDED)).toBe(1)
 })
 
@@ -271,12 +278,12 @@ test('a held press counts at any moment of steps 6 and 7', async ({ page }) => {
           await shows(page, n)
           const made = presses.get(page)!
           made.length = 0
+          const ended = name === 'Skip' ? happens(reload(page)) : null
           await pressAfter(page, n, ms, name, false)
           await expect.poll(() => made.length, 'the press was seen').toBeGreaterThan(0)
           const why = missed(made[0], ms)
-          const did =
-            name === 'Skip' ? await happens(expect(tour(page)).toHaveCount(0, { timeout: why ? 1_000 : 15_000 })) : await happens(shows(page, name === 'Next' ? n + 1 : n - 1, why ? 1_000 : 15_000))
-          if (name === 'Skip' && did) skipped += 1
+          const did = ended ? await ended : await happens(shows(page, name === 'Next' ? n + 1 : n - 1, why ? 1_000 : 15_000))
+          if (ended && did) skipped += 1
           if (why && tries < 5) continue
           if (why) lost.push(`${which}: missed its moment 5 times, the last because ${why}`)
           else if (!did) lost.push(which)
@@ -602,7 +609,8 @@ test('the words, the order, the focus and the keys are as they were', async ({ p
     }
     if (n < 8) await page.keyboard.press(n % 2 ? 'Enter' : ' ')
   }
+  const ended = reload(page)
   await page.keyboard.press('Escape')
-  await expect(tour(page)).toHaveCount(0)
+  await ended
   expect(api.count('PATCH', ENDED)).toBe(1)
 })
