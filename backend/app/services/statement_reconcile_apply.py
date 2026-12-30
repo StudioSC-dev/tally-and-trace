@@ -145,7 +145,7 @@ from app.core.access import (
     MANAGE_ROLES, NONE, RecordAccess, get_account_or_404, role_map, viewable_account_ids,
 )
 from app.core.idempotency import LEGACY_KEY_MESSAGE, Idempotency
-from app.core.time import manila_day, manila_midnight, manila_today, utc_now
+from app.core.time import manila_day, manila_midnight, manila_today
 from app.models.account import Account, AccountType
 from app.models.budget_entry import BudgetEntry
 from app.models.card_statement_due_override import CardStatementDueOverride
@@ -156,10 +156,9 @@ from app.models.statement_reconciliation import (
 from app.models.transaction import Transaction, TransactionType, transfer_sides
 from app.models.user import CurrencyType, User
 from app.schemas.statement_reconcile import AccountStatement, BankStatement, StatementLine
-from app.services import archive as archive_svc
 from app.services import statement_reconcile as sr
 from app.services.forecast import has_passed
-from app.services.posting import is_last_passed
+from app.services.posting import give_back, is_last_passed
 from app.services.recurring_kinds import is_capped
 from app.services.statements import (
     _card_rows, _split_card_rows, due_in_order, iter_cycles_from, load_close_overrides,
@@ -690,23 +689,9 @@ CARD = _Card()
 
 
 def _give_back(entry: BudgetEntry, txn: Transaction) -> None:
-    """Un-record the installment payment ``txn`` stands for (STU-761), the one path
-    that moves a schedule back past a recorded payment: ``max_occurrences`` (the
-    payments left) gains the one ``posting._advance`` used up, ``next_occurrence``
-    returns to that occurrence, a completed installment is active again, and
-    auto-post is turned off as a schedule edit moving the next date earlier turns
-    it off (``routers/budget_entries.py``), so the next run does not post the
-    occurrence again. A plan given back a payment is live again, so it forgets its
-    archive choice (STU-826, ``archive.forget_if_live``). The caller holds the
-    entry's lock; ``txn`` is then unlinked."""
-    if not entry.is_active and entry.max_occurrences == 0:
-        entry.is_active = True
-    entry.max_occurrences += 1
-    entry.next_occurrence = txn.occurrence_date
-    entry.installment_reviewed_at = None
-    entry.auto_post_enabled = False
-    archive_svc.forget_if_live(entry)
-    entry.updated_at = utc_now()
+    """Un-record the installment payment ``txn`` stands for (STU-761,
+    ``posting.give_back``). The caller holds the entry's lock; ``txn`` is then unlinked."""
+    give_back(entry, txn.occurrence_date)
 
 
 def apply(db: Session, user: User, card: Account, statement: BankStatement,
