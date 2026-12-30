@@ -102,6 +102,11 @@ describe("what a save's answer adds to its toast (STU-1020)", () => {
     expect(restored).toMatchObject({ said: 'a is due again.', onePress: { id: 7, name: 'Joint account', undo }, idempotencyKey: 'key-a' })
     expect(succeedEntry(s, 'a').completions[0].description).toBe('a is due again.')
   })
+
+  it('reads again what the answer names on top of its own (STU-1043)', () => {
+    const s = succeedEntry(markSending(queue('a'), 'a'), 'a', 1, false, { tags: ['BudgetEntry', 'Account'] })
+    expect(drainOutbox(s)?.tags).toEqual(['Transaction', 'Account', 'BudgetEntry'])
+  })
 })
 
 describe('drain', () => {
