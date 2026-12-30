@@ -4,7 +4,7 @@
 // posted, so Activity does. Every figure is made up.
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import type { BillDueAgainReply, BudgetEntry, CashflowTimeline, DashboardDue, DashboardSnapshot, FullBudgetEntry, FullTransaction, PaginatedResponse, ScheduledList, Transaction, UpcomingOccurrence } from '@tally-trace/shared'
+import type { BillDueAgainReply, BudgetEntry, CashflowTimeline, DashboardDue, DashboardSnapshot, FullBudgetEntry, FullTransaction, LimitedTransaction, PaginatedResponse, ScheduledList, SharedFullBudgetEntry, SharedFullTransaction, Transaction, UpcomingOccurrence } from '@tally-trace/shared'
 import { openFromList } from './support/accountPage'
 import { rowById } from './support/activity'
 import { entryForm, openMore, saveButton } from './support/entryForm'
@@ -15,6 +15,7 @@ import { dueOnHome, payableOf } from './support/homeDue'
 import { addRoutes, queryRoute } from './support/mockApi'
 import { entryOf, heldOf } from './support/payments'
 import { saveServer, saveToast } from './support/saves'
+import type { SaveServer } from './support/saves'
 import { chooseIn } from './support/select'
 import { detailsWindow, entryRow, expandDue, filterDue, pastDouble, pressAtOnce } from './support/transactions'
 
@@ -47,24 +48,57 @@ interface Bills {
   power: Bill
 }
 
+/**
+ * How the reader sees Water. `mine`: they made the bill and its payments. `theirs`: Jun made them, on an account that both
+ * can edit. `unshared`: the reader made them, and the held payment is on an account that is no longer shared with them. Only
+ * a payment that is `mine` names its bill.
+ */
+type Seen = 'mine' | 'theirs' | 'unshared'
+const theirsOf = (own: FullTransaction): SharedFullTransaction => {
+  const row = { ...own }
+  delete row.category_id
+  delete row.budget_entry_id
+  return { ...row, view: 'shared_full', created_by: 'Jun R.', category_name: null }
+}
+const theirBill = (own: FullBudgetEntry): SharedFullBudgetEntry => {
+  const entry = { ...own }
+  delete entry.category_id
+  return { ...entry, view: 'shared_full', created_by: 'Jun R.', category_name: null }
+}
+const unsharedOf = (own: FullTransaction): LimitedTransaction => ({
+  view: 'limited', id: own.id, permissions: { can_edit: false, can_delete: true, can_post: false, can_revert: false, can_tag: false }, created_by: own.created_by, date: own.transaction_date,
+  display_description: own.description ?? null, amount: own.amount, transfer_fee: 0, currency: 'PHP', transaction_type: own.transaction_type, is_posted: own.is_posted, category_name: null,
+  account: { id: null, name: 'Other account' }, counterpart: null, tags: [], updated_at: own.updated_at,
+})
+
+interface MockedBills extends Bills {
+  server: SaveServer
+  /** Water's next date in the last list of bills that the page read. */
+  lastRead: () => string | undefined
+}
+
 /** The household with the two bills. The server gives a bill its date back, unless `givesBack` is off. */
-async function mockBills(page: Page, givesBack = true): Promise<Bills> {
+async function mockBills(page: Page, { givesBack = true, seen = 'mine' }: { givesBack?: boolean; seen?: Seen } = {}): Promise<MockedBills> {
   const bills: Bills = { water: billOf('Water', 720, 9801, false, true), power: billOf('Power', 4600, 9811, true, false) }
   const all = [bills.water, bills.power]
   // Few enough entries for one page of Plans' list.
   const nothingDue = withNothingDue(household)
   const base: HouseholdData = { ...nothingDue, entries: nothingDue.entries.slice(0, 4) }
-  let rows: Transaction[] = [...all.flatMap(({ payment, older }) => [payment, older]), ...base.transactions]
+  const { water } = bills
+  const rowOf = (own: FullTransaction): Transaction =>
+    seen === 'theirs' && (own === water.payment || own === water.older) ? theirsOf(own) : seen === 'unshared' && own === water.payment ? unsharedOf(own) : own
+  const billSeen = ({ entry }: Bill): BudgetEntry => (seen === 'theirs' && entry === water.entry ? theirBill(entry) : entry)
+  let rows: Transaction[] = [...all.flatMap(({ payment, older }) => [rowOf(payment), rowOf(older)]), ...base.transactions]
   const due = (): Bill[] => all.filter(({ entry }) => entry.next_occurrence.startsWith(PAID))
 
-  const now = (): HouseholdData => ({ ...base, entries: [...all.map((b) => b.entry), ...base.entries], transactions: rows, occurrences: due().map(occurrenceOf) })
+  const now = (): HouseholdData => ({ ...base, entries: [...all.map(billSeen), ...base.entries], transactions: rows, occurrences: due().map(occurrenceOf) })
   const occurrenceOf = ({ entry }: Bill): UpcomingOccurrence => ({
     view: 'full', entry_id: entry.id, name: entry.name, occurrence_date: PAID, effective_date: PAID, entry_type: 'expense', is_transfer: false, kind: 'cash', plan_kind: null,
     amount: entry.amount, currency: 'PHP', account_name: ACCOUNT, transfer_to_account_name: null, capped: false, can_mark_paid: true, recordable: true, auto_post: null, block_reason: null, can_review: false,
   })
   const dueList = (): DashboardDue => {
     const items = due().map(occurrenceOf)
-    const held = rows.filter((t): t is FullTransaction => t.view === 'full' && !t.is_posted)
+    const held = rows.filter((t): t is FullTransaction | SharedFullTransaction => t.view !== 'limited' && !t.is_posted)
     return { ...base.due, upcoming_occurrences: { items, total: items.length, auto_post_scheduled: true }, unposted: { ...base.due.unposted, items: held, total: held.length } }
   }
   const timeline = (): CashflowTimeline => {
@@ -80,6 +114,12 @@ async function mockBills(page: Page, givesBack = true): Promise<Bills> {
     return { ...base.timeline, events, by_currency: base.timeline.by_currency.map((row) => ({ ...row, events })) }
   }
 
+  let lastRead: string | undefined
+  page.on('response', async (response) => {
+    if (response.request().method() !== 'GET' || !new URL(response.url()).pathname.endsWith('/budget-entries/')) return
+    const { items } = (await response.json()) as PaginatedResponse<BudgetEntry>
+    lastRead = items.find((e) => e.id === water.entry.id)?.next_occurrence.slice(0, 10) ?? lastRead
+  })
   await mockHousehold(page, now())
   await addRoutes(page, [
     ...householdDialogRoutes(now()),
@@ -89,9 +129,9 @@ async function mockBills(page: Page, givesBack = true): Promise<Bills> {
     queryRoute<DashboardDue>('GET', '/dashboard/due', dueList),
     queryRoute<DashboardSnapshot>('GET', '/dashboard/snapshot', () => dueOnHome({ payables: due().map(({ entry }) => payableOf(entry.name, entry.id, PAID, entry.amount)) }, base).snapshot),
     timelineRoute((q) => ofAccount({ ...base, timeline: timeline() }, q.get('account_id'))),
-    ...all.flatMap(({ payment, older }) => [payment, older]).map((t) => queryRoute<Transaction>('GET', `/transactions/${t.id}`, () => rows.find((row) => row.id === t.id) ?? t)),
+    ...all.flatMap(({ payment, older }) => [payment, older]).map((t) => queryRoute<Transaction>('GET', `/transactions/${t.id}`, () => rows.find((row) => row.id === t.id) ?? rowOf(t))),
   ])
-  await saveServer(page, ({ method, path, body }) => {
+  const server = await saveServer(page, ({ method, path, body }) => {
     const bill = all.find(({ payment }) => path === `/transactions/${payment.id}`)
     if (!bill) return { status: 404, json: { detail: 'Transaction not found' } }
     const { entry, payment, autopayOff } = bill
@@ -103,7 +143,7 @@ async function mockBills(page: Page, givesBack = true): Promise<Bills> {
     const back: Partial<BillDueAgainReply> = givesBack ? { bill_due_again: { entry_id: entry.id, due_date: PAID, autopay_off: autopayOff } } : {}
     return { status: 200, json: { ...(deleted ? { message: 'Transaction deleted successfully' } : saved), ...back } }
   })
-  return bills
+  return { ...bills, server, lastRead: () => lastRead }
 }
 
 // ─── The pages ──────────────────────────────────────────────────────────────────────────────────
@@ -116,9 +156,19 @@ async function goTab(page: Page, name: string): Promise<void> {
 
 const DATES = { [PAID]: { short: 'Mar 20', full: 'Mar 20th, 2026' }, [NEXT]: { short: 'Apr 20', full: 'Apr 20th, 2026' } } as const
 
+/** The bill's next date in the form of its older payment, on the account page that is open. */
+async function expectOnAccount(page: Page, { entry, older }: Bill, day: keyof typeof DATES): Promise<void> {
+  await page.locator(`[data-testid="account-transaction"][data-transaction-id="${older.id}"]`).getByTestId('row-open').click()
+  const form = entryForm(page)
+  await openMore(form)
+  await expect(form.getByText('Next due:'), `${entry.name} on the account page`).toHaveText(`Next due: ${DATES[day].full}`)
+  await page.keyboard.press('Escape')
+  await expect(form).toHaveCount(0)
+}
+
 /** Opens Home, the account page, Forecast and Plans in turn, and reads each bill's next date on each. */
-async function expectNext(page: Page, bills: Bills, next: Record<keyof Bills, keyof typeof DATES>): Promise<void> {
-  const each = (Object.keys(bills) as (keyof Bills)[]).map((key) => ({ ...bills[key], day: next[key], ...DATES[next[key]] }))
+async function expectNext(page: Page, { water, power }: Bills, next: Record<keyof Bills, keyof typeof DATES>): Promise<void> {
+  const each = [{ ...water, day: next.water }, { ...power, day: next.power }].map((bill) => ({ ...bill, ...DATES[bill.day] }))
 
   await goTab(page, 'Home')
   await expect(page.getByTestId('due-next')).toBeVisible({ timeout: READY_MS })
@@ -131,14 +181,7 @@ async function expectNext(page: Page, bills: Bills, next: Record<keyof Bills, ke
 
   await goTab(page, 'Accounts')
   await openFromList(page, ACCOUNT)
-  for (const { entry, older, full } of each) {
-    await page.locator(`[data-testid="account-transaction"][data-transaction-id="${older.id}"]`).getByTestId('row-open').click()
-    const form = entryForm(page)
-    await openMore(form)
-    await expect(form.getByText('Next due:'), `${entry.name} on the account page`).toHaveText(`Next due: ${full}`)
-    await page.keyboard.press('Escape')
-    await expect(form).toHaveCount(0)
-  }
+  for (const bill of each) await expectOnAccount(page, bill, bill.day)
 
   await goTab(page, 'Forecast')
   for (const { entry, short } of each)
@@ -221,7 +264,7 @@ for (const { title, state, change } of CHANGES) {
 
 test('no bill given back, no extra words', async ({ page }) => {
   test.slow()
-  const bills = await mockBills(page, false)
+  const bills = await mockBills(page, { givesBack: false })
   const neverReloaded = await openApp(page)
   await deletePayment(page, await openPayment(page, 'Plans', bills.water))
   await expectToast(page, 'Deleted', 'Water for March')
@@ -232,3 +275,35 @@ test('no bill given back, no extra words', async ({ page }) => {
   await expectNext(page, bills, { water: NEXT, power: NEXT })
   await neverReloaded()
 })
+
+// The answer to a repeated delete doesn't say that the bill is due again, and neither payment names its bill.
+for (const [seen, whose] of [['theirs', "someone else's payment"], ['unshared', 'a payment on an account no longer shared']] as const) {
+  test(`a lost reply, the bills are read again: ${whose}`, async ({ page }) => {
+    test.slow()
+    const { water, server, lastRead } = await mockBills(page, { seen })
+    const neverReloaded = await openApp(page)
+    const onAccount = async (day: keyof typeof DATES): Promise<void> => {
+      await goTab(page, 'Accounts')
+      await openFromList(page, ACCOUNT)
+      // The form has the bill's next date only for whoever made the bill. The list it is taken from has it for both.
+      if (seen === 'unshared') await expectOnAccount(page, water, day)
+      else await expect(page.locator(`[data-testid="account-transaction"][data-transaction-id="${water.older.id}"]`)).toBeVisible()
+      await expect.poll(lastRead).toBe(day)
+    }
+    await onAccount(NEXT)
+
+    const details = await openPayment(page, 'Activity', water)
+    server.reply = 'lost'
+    await deletePayment(page, details)
+    await expect(saveToast(page).getByTestId('save-toast-state')).toHaveText('Not confirmed')
+    expect(lastRead()).toBe(NEXT)
+    server.reply = 'saved'
+    await saveToast(page).getByTestId('save-toast-retry').click()
+    await expectToast(page, 'Deleted', 'Water for March')
+    expect([server.tries.length, server.made.length], 'sent twice, deleted once').toEqual([2, 1])
+
+    await expect.poll(lastRead, { message: 'read again without leaving the page' }).toBe(PAID)
+    await onAccount(PAID)
+    await neverReloaded()
+  })
+}

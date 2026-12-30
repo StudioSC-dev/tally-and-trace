@@ -2155,7 +2155,8 @@ export function useTransactionDialogs(options: TransactionDialogsOptions) {
         withOpenedVersion(
           {
             ...transactionDelete(transaction.id, description?.trim() || 'Untitled transaction'),
-            ...(isOwnerFull(transaction) && transaction.budget_entry_id ? { tags: BILL_TAGS } : {}),
+            // Only an entry that is read in full says whether it pays a bill.
+            ...(isOwnerFull(transaction) && !transaction.budget_entry_id ? {} : { tags: BILL_TAGS }),
             ...(openerAccountId !== undefined ? { openerAccountId } : {}),
           },
           transaction,
