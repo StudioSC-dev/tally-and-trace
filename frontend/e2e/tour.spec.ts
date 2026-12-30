@@ -491,18 +491,30 @@ test('a step changed during a scroll stops the page when its part is in view', a
     { name: 'Previous', from: 6, step: 7, to: 6, end: seven, mark: 'budget-envelopes', on: 7 },
   ] as const)
     await test.step(way.name, async () => {
-      // A busy machine can draw no frame in the moment: then it is done again.
-      let at: number | null = null
-      for (let tries = 0; tries < 5 && at === null; tries += 1) {
-        await page.goto('/')
-        await walk(page, 1, way.from === 5 ? 5 : 6)
-        await loaded(page)
-        await rest(page)
-        expect(await scrolled(page), `at rest at step ${way.from}`).toBeCloseTo(way.from === 5 ? five : six, 0)
-        await button(page, 'Next').click()
-        at = await pressAsItScrolls(page, { step: way.step, name: way.name, end: way.end, mark: way.mark, whole: true })
+      /** Changes the step during the scroll. A busy machine can draw no frame in the moment: then it is done again. */
+      const change = async (): Promise<void> => {
+        let at: number | null = null
+        for (let tries = 0; tries < 5 && at === null; tries += 1) {
+          await page.goto('/')
+          await walk(page, 1, way.from === 5 ? 5 : 6)
+          await loaded(page)
+          await rest(page)
+          expect(await scrolled(page), `at rest at step ${way.from}`).toBeCloseTo(way.from === 5 ? five : six, 0)
+          await button(page, 'Next').click()
+          at = await pressAsItScrolls(page, { step: way.step, name: way.name, end: way.end, mark: way.mark, whole: true })
+        }
+        expect(at, `${way.name} during the scroll of step ${way.step}, with the next part whole on the screen`).not.toBeNull()
       }
-      expect(at, `${way.name} during the scroll of step ${way.step}, with the next part whole on the screen`).not.toBeNull()
+
+      // Left alone: from the new step's first highlight through to rest, the page stands where it is.
+      await change()
+      await shows(page, way.to)
+      await rest(page)
+      const { frames } = await recorded(page)
+      const lit = frames.slice(frames.findIndex((f) => f.light !== null))
+      expect(Math.max(...lit.map((f) => Math.abs(f.y - lit[0].y))), `how far the page moved on at step ${way.to}`).toBeLessThanOrEqual(1)
+
+      await change()
       await pressAfter(page, way.to, 0, 'Next')
       await shows(page, way.on)
     })
@@ -535,12 +547,15 @@ test('a scroll that never happens is given up on once', async ({ page }) => {
 
 test('the scroll stays smooth, and instant without motion', async ({ page }) => {
   await open(page)
-  /** At steps 6 and 7: the places the page passed through, and, when it moves, by how much the highlight was ever off its part. */
-  const scrolls = async (smooth: boolean): Promise<{ between: number; off: number }[]> => {
+  /**
+   * At steps 6 and 7: the places the page passed through, the frames from the step's first highlight on with the page
+   * anywhere but at its end, and, when it moves, by how much the highlight was ever off its part.
+   */
+  const scrolls = async (smooth: boolean): Promise<{ between: number; late: number; off: number }[]> => {
     await page.goto('/')
     await walk(page, 1, 5)
     await loaded(page)
-    const found: { between: number; off: number }[] = []
+    const found: { between: number; late: number; off: number }[] = []
     for (const n of [6, 7]) {
       await rest(page)
       // Read before the press: without motion the page is there before the step's first frame.
@@ -553,6 +568,8 @@ test('the scroll stays smooth, and instant without motion', async ({ page }) => 
       expect(Math.abs(to - from), `step ${n} scrolls`).toBeGreaterThan(20)
       const [low, high] = [Math.min(from, to), Math.max(from, to)]
       const between = new Set(frames.map((f) => f.y).filter((y) => y > low + 1 && y < high - 1)).size
+      const lit = frames.findIndex((f) => f.light !== null)
+      const late = frames.slice(lit).filter((f) => Math.abs(f.y - to) > 1).length
       let off = 0
       if (smooth) {
         const first = frames.findIndex((f) => Math.abs(f.y - from) > 0.5)
@@ -562,7 +579,7 @@ test('the scroll stays smooth, and instant without motion', async ({ page }) => 
           Math.max(...[part[0] - PADDING, part[1] - PADDING, part[2] + PADDING * 2, part[3] + PADDING * 2].map((side, i) => Math.abs(light[i] - side)))
         off = Math.max(...frames.flatMap((f, i) => (i < first ? [] : [Math.min(...frames.slice(Math.max(0, i - 2), i + 1).map((g) => (g.part ? apart(f.light!, g.part) : Infinity)))])))
       }
-      found.push({ between, off })
+      found.push({ between, late, off })
       await beside(page, n)
     }
     return found
@@ -572,10 +589,11 @@ test('the scroll stays smooth, and instant without motion', async ({ page }) => 
     expect(off, 'the highlight stays with the part').toBeLessThanOrEqual(1)
   }
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  expect((await scrolls(false)).map((s) => s.between), 'reduced motion').toEqual([0, 0])
+  const atOnce = { between: 0, late: 0, off: 0 }
+  expect(await scrolls(false), 'reduced motion').toEqual([atOnce, atOnce])
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.addInitScript(() => localStorage.setItem('studiosc-animations', 'off'))
-  expect((await scrolls(false)).map((s) => s.between), 'animations off').toEqual([0, 0])
+  expect(await scrolls(false), 'animations off').toEqual([atOnce, atOnce])
 })
 
 test('the words, the order, the focus and the keys are as they were', async ({ page }) => {
